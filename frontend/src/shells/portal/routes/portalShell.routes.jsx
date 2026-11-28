@@ -19,6 +19,12 @@ import NotFoundPage from '@/app/pages/NotFoundPage'
 import AbilityProvider from '@/casl/AbilityProvider'
 import { feeRoutes } from '@/modules/fees/routes/index'
 import MyFeesPage from '@/modules/fees/pages/MyFeesPage'
+import MyHomeworkPage from '@/modules/my-homework/pages/MyHomeworkPage'
+import { examRoutes } from '@/modules/exams/routes/index'
+import MyExamsPage from '@/modules/exams/pages/MyExamsPage'
+import { entryTestRoutes } from '@/modules/entry-tests/routes/index'
+import { financeRoutes } from '@/modules/finance/routes/index'
+import MyPayslipsPage from '@/modules/finance/pages/MyPayslipsPage'
 import MyProfilePage from '@/modules/account/pages/MyProfilePage'
 import AccountSettingsPage from '@/modules/account/pages/AccountSettingsPage'
 import { myClassesRoutes } from '@/modules/my-classes/routes/myClasses.routes'
@@ -56,8 +62,13 @@ export const portalShellRoutes = {
             { path: 'class-teacher-assignments', children: classTeacherAssignmentRoutes },
             { path: 'attendance',           children: attendanceRoutes },
             { path: 'fees',                 children: feeRoutes },
-            { path: 'fees',                 children: feeRoutes },
             { path: 'my-fees',              element: <MyFeesPage /> },
+            { path: 'my-homework',          element: <MyHomeworkPage /> },
+            { path: 'exams',                children: examRoutes },
+            { path: 'my-exams',             element: <MyExamsPage /> },
+            { path: 'entry-tests',          children: entryTestRoutes },
+            { path: 'finance',              children: financeRoutes },
+            { path: 'my-payslips',          element: <MyPayslipsPage /> },
             { path: 'profile',              element: <MyProfilePage /> },       // top-right menu → My Profile
             { path: 'account',              element: <AccountSettingsPage /> }, // sidebar → Settings
             { path: 'my-classes', children: myClassesRoutes },

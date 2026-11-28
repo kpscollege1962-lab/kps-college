@@ -1,0 +1,128 @@
+import { useNavigate, useOutletContext, useSearchParams } from 'react-router'
+import { Printer } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import RichText from '@/modules/homework/components/RichText'
+import { classLabelText } from '@/modules/homework/utils/labels'
+import ParentContacts from '@/modules/attendance/components/ParentContacts'
+import { useFeeQuery } from '../hooks/useFeeQuery'
+import { feeDefaultersService } from '../services/feeOffice.service'
+import { longDate, rupees } from '../utils/feeFormat'
+import { usePrintJob } from '../components/FeePrint'
+
+// Fees → Defaulters: students whose challan is past its due date and not fully paid, biggest
+// amount first, with how many months, the late fine waiting and the parents' numbers.
+export default function FeeDefaultersPage() {
+  const { campusId, sessionId, campusQuery } = useOutletContext()
+  const navigate = useNavigate()
+  const [params, setParams] = useSearchParams()
+  const classKey = params.get('class') || 'all'
+  const { data, error, loading } = useFeeQuery(`${campusId}|${sessionId}|defaulters`,
+    () => feeDefaultersService(campusId, { sessionId }))
+  const { print, portal } = usePrintJob()
+
+  const all = data?.rows ?? []
+  const classes = [...new Map(all.map((r) => [`${r.class.classGroupId}-${r.class.sectionId}`, r.class])).entries()]
+    .sort((a, b) => a[1].level - b[1].level || String(a[1].sectionName).localeCompare(String(b[1].sectionName)))
+  const rows = classKey === 'all' ? all : all.filter((r) => `${r.class.classGroupId}-${r.class.sectionId}` === classKey)
+  const total = rows.reduce((s, r) => s + r.balance, 0)
+
+  const setClass = (v) => {
+    const next = new URLSearchParams(params)
+    if (v === 'all') next.delete('class')
+    else next.set('class', v)
+    setParams(next, { replace: true })
+  }
+  const open = (r) => navigate(`/portal/fees/collect${campusQuery || '?'}${campusQuery ? '&' : ''}student=${r.enrollmentId}`)
+
+  const table = (forPrint) => (
+    <table className={cn('w-full text-sm', forPrint && 'border-collapse text-[11px] text-black')}>
+      <thead>
+        <tr className={cn('text-left', forPrint ? '' : 'border-b border-border text-xs text-muted-foreground')}>
+          {['Student', 'Class', 'Months', 'Since', 'Owed', 'Parent / guardian'].map((h) => (
+            <th key={h} className={cn('px-3 py-2 font-medium', forPrint && 'border border-black px-1.5 py-1', h === 'Owed' && 'text-right')}>{h}</th>
+          ))}
+          {!forPrint && <th className="px-3 py-2" />}
+        </tr>
+      </thead>
+      <tbody className={forPrint ? '' : 'divide-y divide-border'}>
+        {rows.map((r) => (
+          <tr key={r.challanId} className={forPrint ? '' : 'align-top'}>
+            <td className={cn('px-3 py-2', forPrint && 'border border-black px-1.5 py-1')}>
+              <p className="font-medium">{r.student.fullName}</p>
+              <p className="text-[11px] text-muted-foreground">{r.student.fatherName} · GR {r.student.grNo}</p>
+            </td>
+            <td className={cn('whitespace-nowrap px-3 py-2', forPrint && 'border border-black px-1.5 py-1')}>
+              <RichText text={classLabelText(r.class.className, r.class.sectionName)} ordinal />
+            </td>
+            <td className={cn('px-3 py-2', forPrint && 'border border-black px-1.5 py-1', !forPrint && r.monthsPending > 1 && 'font-semibold text-red-600 dark:text-red-400')}>{r.monthsPending}</td>
+            <td className={cn('whitespace-nowrap px-3 py-2 text-xs', forPrint && 'border border-black px-1.5 py-1')}>
+              {r.period}<br /><span className="text-muted-foreground">due {longDate(r.dueDate)} · {r.daysLate} day(s) late</span>
+            </td>
+            <td className={cn('px-3 py-2 text-right tabular-nums', forPrint && 'border border-black px-1.5 py-1')}>
+              <span className="font-semibold text-red-600 dark:text-red-400">{rupees(r.balance)}</span>
+              {r.pendingFine > 0 && <p className="text-[11px] text-muted-foreground">+ {rupees(r.pendingFine)} fine</p>}
+            </td>
+            <td className={cn('px-3 py-2', forPrint && 'border border-black px-1.5 py-1')}>
+              <ParentContacts contacts={r.student.contacts} fatherName={r.student.fatherName} />
+            </td>
+            {!forPrint && (
+              <td className="px-3 py-2 text-right">
+                <Button type="button" size="xs" variant="outline" onClick={() => open(r)}>Collect</Button>
+              </td>
+            )}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <Select value={classKey} onValueChange={setClass}>
+          <SelectTrigger className="h-8 w-48">
+            <SelectValue>{(v) => {
+              if (v === 'all') return 'All classes'
+              const c = classes.find(([k]) => k === v)?.[1]
+              return c ? classLabelText(c.className, c.sectionName) : 'Class'
+            }}</SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All classes</SelectItem>
+            {classes.map(([k, c]) => <SelectItem key={k} value={k}>{classLabelText(c.className, c.sectionName)}</SelectItem>)}
+          </SelectContent>
+        </Select>
+        {data && (
+          <p className="text-sm">
+            <span className="font-semibold">{new Set(rows.map((r) => r.enrollmentId)).size}</span> student(s) owe{' '}
+            <span className="font-semibold text-red-600 dark:text-red-400">{rupees(total)}</span>
+          </p>
+        )}
+        <Button type="button" size="sm" variant="outline" className="ml-auto" disabled={!rows.length}
+          onClick={() => print(
+            <div className="fee-page space-y-2 text-black">
+              <h2 className="text-base font-bold">Fee defaulters · {new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}</h2>
+              <p className="text-xs">{rows.length} student(s) · total owed {rupees(total)}</p>
+              {table(true)}
+            </div>,
+          )}>
+          <Printer className="mr-1.5 size-3.5" />Print list
+        </Button>
+      </div>
+
+      {loading && <Skeleton className="h-48 w-full rounded-2xl" />}
+      {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
+      {data && rows.length === 0 && (
+        <div className="rounded-2xl border border-dashed border-border py-12 text-center text-sm text-muted-foreground">
+          No defaulters: every challan past its due date is paid.
+        </div>
+      )}
+      {rows.length > 0 && <div className="overflow-x-auto rounded-2xl border border-border bg-card">{table(false)}</div>}
+      {portal}
+    </div>
+  )
+}

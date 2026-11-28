@@ -1,7 +1,26 @@
-import FeeClassesPage from '../pages/FeeClassesPage'
+import { Navigate } from 'react-router'
+import FeesLayout from '../components/FeesLayout'
+import FeeCollectPage from '../pages/FeeCollectPage'
+import FeeChallansPage from '../pages/FeeChallansPage'
+import FeeDefaultersPage from '../pages/FeeDefaultersPage'
+import FeeConcessionsPage from '../pages/FeeConcessionsPage'
+import FeeCollectionReportPage from '../pages/FeeCollectionReportPage'
+import FeeSetupPage from '../pages/FeeSetupPage'
 import FeeHeadsPage from '../pages/FeeHeadsPage'
 
+// /portal/fees: tabs (FeesLayout) — Collect fee, Challans, Defaulters, Concessions, Collection report, Fee setup.
 export const feeRoutes = [
-  { index: true, element: <FeeClassesPage /> },
-  { path: 'fee-heads', element: <FeeHeadsPage /> },
+  {
+    element: <FeesLayout />,
+    children: [
+      { index: true, element: <Navigate to="collect" replace /> },
+      { path: 'collect', element: <FeeCollectPage /> },
+      { path: 'challans', element: <FeeChallansPage /> },
+      { path: 'defaulters', element: <FeeDefaultersPage /> },
+      { path: 'concessions', element: <FeeConcessionsPage /> },
+      { path: 'collection', element: <FeeCollectionReportPage /> },
+      { path: 'setup', element: <FeeSetupPage /> },
+      { path: 'fee-heads', element: <FeeHeadsPage /> },
+    ],
+  },
 ]

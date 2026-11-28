@@ -5,8 +5,14 @@ import ROLES from '@/constants/roles'
 
 const {
   SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN, PRINCIPAL, TEACHER,
-  ACCOUNTANT, RECEPTIONIST, STUDENT,
+  ACCOUNTANT, RECEPTIONIST, STUDENT, EXAM_CONTROLLER,
 } = ROLES
+
+// Examination pages per role: the exam office (Exam Controller, Campus Admin, Super Admin), the
+// viewers (Principal, School Admin), teachers (their award lists / papers / form master results).
+const EXAM_OFFICE = [SUPER_ADMIN, CAMPUS_ADMIN, EXAM_CONTROLLER]
+const EXAM_VIEW = [...EXAM_OFFICE, SCHOOL_ADMIN, PRINCIPAL]
+const examPages = (path, roles, extra = {}) => ({ ...Object.fromEntries(roles.map((r) => [r, path])), ...extra })
 
 /*
  * ONE menu for every role (the client's "sidebar design").
@@ -63,6 +69,8 @@ export const MASTER_NAV = [
             pages: {
               [SUPER_ADMIN]: '/portal/assignments', [SCHOOL_ADMIN]: '/portal/assignments',
               [CAMPUS_ADMIN]: '/portal/assignments', [PRINCIPAL]: '/portal/assignments',
+              // Students: their own classwork and homework, hand-ins.
+              [STUDENT]: '/portal/my-homework',
             },
             hideFor: [TEACHER] },
           // Office (Super Admin, School Admin, Campus Admin, Principal): daily overview; a teacher
@@ -90,41 +98,74 @@ export const MASTER_NAV = [
       {
         type: 'group', id: 'payments-overview-group', title: 'Overview',
         items: [
-          { id: 'last-payment', title: 'Detail of the last payment made' },
-          { id: 'pending-payments', title: 'Pending payments with due date', pages: { [STUDENT]: '/portal/my-fees' } },
+          // Students: their own fees. Office: today's collection / the defaulters list.
+          { id: 'last-payment', title: 'Detail of the last payment made',
+            pages: {
+              [STUDENT]: '/portal/my-fees',
+              [SUPER_ADMIN]: '/portal/fees/collection', [SCHOOL_ADMIN]: '/portal/fees/collection',
+              [CAMPUS_ADMIN]: '/portal/fees/collection', [ACCOUNTANT]: '/portal/fees/collection', [PRINCIPAL]: '/portal/fees/collection',
+            } },
+          { id: 'pending-payments', title: 'Pending payments with due date',
+            pages: {
+              [STUDENT]: '/portal/my-fees',
+              [SUPER_ADMIN]: '/portal/fees/defaulters', [SCHOOL_ADMIN]: '/portal/fees/defaulters',
+              [CAMPUS_ADMIN]: '/portal/fees/defaulters', [ACCOUNTANT]: '/portal/fees/defaulters', [PRINCIPAL]: '/portal/fees/defaulters',
+            } },
         ],
       },
-      { id: 'fees', title: 'Fees', page: '/portal/fees', roles: [SUPER_ADMIN, CAMPUS_ADMIN, ACCOUNTANT] },
+      // Fees office: collect, challans, defaulters, concessions, collection report, setup.
+      { id: 'fees', title: 'Fees', page: '/portal/fees', roles: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN, ACCOUNTANT, PRINCIPAL] },
+      // Finance office (/portal/finance tabs). Accountant enters, admins approve / pay, Principal views.
+      { id: 'cash-bank', title: 'Cash & bank', page: '/portal/finance/accounts', roles: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN, ACCOUNTANT, PRINCIPAL] },
+      { id: 'expenses', title: 'Expenses', page: '/portal/finance/expenses', roles: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN, ACCOUNTANT, PRINCIPAL] },
+      { id: 'payroll', title: 'Payroll & salaries', page: '/portal/finance/payroll', roles: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN, ACCOUNTANT, PRINCIPAL] },
+      { id: 'profit-loss', title: 'Profit & loss', page: '/portal/finance/reports', roles: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN, ACCOUNTANT, PRINCIPAL] },
+      // Staff: their own payslips.
+      { id: 'my-payslips', title: 'My payslips', page: '/portal/my-payslips', roles: [TEACHER, PRINCIPAL, ACCOUNTANT, RECEPTIONIST] },
     ],
   },
 
   {
     type: 'group', id: 'examination', title: 'Examination', icon: ClipboardCheck,
     items: [
-      { id: 'exam-schedule', title: 'Schedule' },
-      { id: 'course-articulation', title: 'Course articulation' },
+      // Date sheet (students: My exams with their date sheet and admit card).
+      { id: 'exam-schedule', title: 'Schedule',
+        pages: examPages('/portal/exams/date-sheet', [...EXAM_VIEW, TEACHER], { [STUDENT]: '/portal/my-exams' }) },
+      // What each exam paper covers (teachers write, the exam office approves; students see it).
+      { id: 'course-articulation', title: 'Course articulation',
+        pages: examPages('/portal/exams/syllabus', [...EXAM_VIEW, TEACHER], { [STUDENT]: '/portal/my-exams' }),
+        noHighlight: [STUDENT] },
       {
         type: 'group', id: 'papers-group', title: 'Papers',
         items: [
-          { id: 'question-papers', title: 'Question papers' },
-          { id: 'answer-papers', title: 'Answer papers' },
-          { id: 'model-papers', title: 'Model papers' },
+          { id: 'question-bank', title: 'Question bank', pages: examPages('/portal/exams/question-bank', [...EXAM_VIEW, TEACHER]) },
+          { id: 'question-papers', title: 'Question papers', pages: examPages('/portal/exams/papers/question', [...EXAM_VIEW, TEACHER]) },
+          { id: 'answer-papers', title: 'Answer papers', pages: examPages('/portal/exams/papers/answer_key', [...EXAM_VIEW, TEACHER]) },
+          { id: 'model-papers', title: 'Model papers',
+            pages: examPages('/portal/exams/papers/model', [...EXAM_VIEW, TEACHER], { [STUDENT]: '/portal/my-exams' }),
+            noHighlight: [STUDENT] },
         ],
       },
       {
         type: 'group', id: 'exam-enrollment-group', title: 'Enrollment',
         items: [
-          { id: 'award-list', title: 'Award list and result entry' },
+          { id: 'roll-numbers', title: 'Roll numbers & admit cards', pages: examPages('/portal/exams/roll-numbers', EXAM_VIEW) },
+          { id: 'award-list', title: 'Award list and result entry', pages: examPages('/portal/exams/award-lists', [...EXAM_VIEW, TEACHER]) },
         ],
       },
-      { id: 'paper-making', title: 'Paper making' },
-      { id: 'entry-tests', title: 'Entry Tests Record' },
+      // Build question papers from the question bank.
+      { id: 'paper-making', title: 'Paper making', pages: examPages('/portal/exams/paper-making', [...EXAM_VIEW, TEACHER]) },
+      // Admission tests: applicants (reception), fee (accounts), marks, merit list, admission.
+      { id: 'entry-tests', title: 'Entry Tests Record', pages: examPages('/portal/entry-tests', [...EXAM_VIEW, RECEPTIONIST, ACCOUNTANT]) },
       {
         type: 'group', id: 'exam-reports-group', title: 'Reports',
         items: [
-          { id: 'dmcs', title: 'DMCs and roll Nos.' },
-          { id: 'evaluation-reports', title: 'Evaluation reports' },
-          { id: 'exam-attendance', title: 'Attendance' },
+          // Results and DMCs: office + viewers; a teacher sees the class they are form master of.
+          { id: 'dmcs', title: 'DMCs and roll Nos.',
+            pages: examPages('/portal/exams/results', [...EXAM_VIEW, TEACHER], { [STUDENT]: '/portal/my-exams' }),
+            noHighlight: [STUDENT] },
+          { id: 'evaluation-reports', title: 'Evaluation reports', pages: examPages('/portal/exams/reports', EXAM_VIEW) },
+          { id: 'exam-attendance', title: 'Attendance', pages: examPages('/portal/exams/attendance', EXAM_VIEW) },
         ],
       },
     ],

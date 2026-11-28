@@ -1,0 +1,377 @@
+const { Op } = require('sequelize');
+const {
+  sequelize, Exam, ExamPaper, ExamAwardList, ExamMark, ExamCandidate, ExamPaperFile,
+  ClassGroup, Section, Subject, Enrollment, Student,
+} = require('../../../models');
+const ApiError = require('../../../utils/ApiError');
+const {
+  DEFAULT_GRADE_SCALE, STATUSES, num, scaleOf, passMarksOf, subjectTeachers, findExam,
+} = require('../utils/examRules');
+
+const day = (d) => (d ? String(d).slice(0, 10) : null);
+const time = (t) => (t ? String(t).slice(0, 5) : null);
+
+const examDto = (exam, extra = {}) => ({
+  id: exam.id,
+  campusId: exam.campus_id,
+  sessionId: exam.session_id,
+  name: exam.name,
+  kind: exam.kind,
+  startDate: day(exam.start_date),
+  endDate: day(exam.end_date),
+  status: exam.status,
+  passPercent: num(exam.pass_percent),
+  gradeScale: scaleOf(exam),
+  instructions: exam.instructions,
+  rollPrefix: exam.roll_prefix,
+  resultsPublishedAt: exam.results_published_at,
+  ...extra,
+});
+
+const paperDto = (p, exam) => ({
+  id: p.id,
+  classGroupId: p.class_group_id,
+  subjectId: p.subject_id,
+  subject: p.subject?.name ?? null,
+  date: day(p.paper_date),
+  startTime: time(p.start_time),
+  durationMinutes: p.duration_minutes,
+  totalMarks: num(p.total_marks),
+  passMarks: num(p.pass_marks),
+  effectivePassMarks: passMarksOf(p, exam),
+  note: p.note,
+});
+
+const paperOrder = [['paper_date', 'ASC'], ['start_time', 'ASC'], ['id', 'ASC']];
+
+// ── Exams ─────────────────────────────────────────────────────────────────────
+
+const listExams = async (campusId, sessionId) => {
+  const exams = await Exam.findAll({
+    where: { campus_id: campusId, ...(sessionId ? { session_id: sessionId } : {}) },
+    order: [['start_date', 'DESC'], ['id', 'DESC']],
+  });
+  const ids = exams.map((e) => e.id);
+  const counts = ids.length ? await ExamPaper.findAll({
+    where: { exam_id: ids },
+    attributes: ['exam_id', [sequelize.fn('COUNT', sequelize.col('id')), 'papers'],
+      [sequelize.fn('COUNT', sequelize.fn('DISTINCT', sequelize.col('class_group_id'))), 'classes']],
+    group: ['exam_id'],
+    raw: true,
+  }) : [];
+  const byExam = new Map(counts.map((c) => [c.exam_id, c]));
+  return exams.map((e) => examDto(e, {
+    papers: Number(byExam.get(e.id)?.papers ?? 0),
+    classes: Number(byExam.get(e.id)?.classes ?? 0),
+  }));
+};
+
+// The classes of the exam's session (with sections), each with its subjects from the timetable
+// and its papers in this exam: what the date sheet screen needs.
+const getExam = async (campusId, examId) => {
+  const exam = await findExam(campusId, examId);
+  const [classes, papers, teachers] = await Promise.all([
+    ClassGroup.findAll({
+      where: { campus_id: campusId, session_id: exam.session_id },
+      include: [{ model: Section, as: 'sections', attributes: ['id', 'name'] }],
+      order: [['level', 'ASC'], ['name', 'ASC'], [{ model: Section, as: 'sections' }, 'name', 'ASC']],
+    }),
+    ExamPaper.findAll({ where: { exam_id: exam.id }, include: [{ model: Subject, as: 'subject', attributes: ['id', 'name'] }], order: paperOrder }),
+    subjectTeachers(campusId, exam.session_id),
+  ]);
+  const subjectIds = new Set();
+  for (const key of teachers.keys()) subjectIds.add(Number(key.split('-')[2]));
+  const subjects = await Subject.findAll({ where: { id: [...subjectIds] }, attributes: ['id', 'name'] });
+  const subjectName = new Map(subjects.map((s) => [s.id, s.name]));
+
+  return examDto(exam, {
+    classes: classes.map((c) => {
+      const timetableSubjects = new Map();
+      for (const key of teachers.keys()) {
+        const [cg, , subj] = key.split('-').map(Number);
+        if (cg === c.id && subjectName.has(subj)) timetableSubjects.set(subj, subjectName.get(subj));
+      }
+      return {
+        id: c.id,
+        name: c.name,
+        level: c.level,
+        sections: c.sections.map((s) => ({ id: s.id, name: s.name })),
+        timetableSubjects: [...timetableSubjects].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name)),
+        papers: papers.filter((p) => p.class_group_id === c.id).map((p) => paperDto(p, exam)),
+      };
+    }),
+  });
+};
+
+const cleanScale = (scale) => {
+  if (!scale) return null;
+  const rows = scale
+    .map((g) => ({ grade: String(g.grade ?? '').trim(), min: Number(g.min), remark: String(g.remark ?? '').trim() || null }))
+    .filter((g) => g.grade && Number.isFinite(g.min) && g.min >= 0 && g.min <= 100);
+  if (!rows.length) throw new ApiError(422, 'The grade scale needs at least one grade');
+  if (new Set(rows.map((g) => g.min)).size !== rows.length) throw new ApiError(422, 'Two grades cannot start at the same percentage');
+  rows.sort((a, b) => b.min - a.min);
+  if (rows[rows.length - 1].min !== 0) throw new ApiError(422, 'The lowest grade must start at 0%');
+  return rows;
+};
+
+const fields = (data) => {
+  const out = {};
+  if (data.name !== undefined) out.name = data.name.trim();
+  if (data.kind !== undefined) out.kind = data.kind;
+  if (data.startDate !== undefined) out.start_date = data.startDate || null;
+  if (data.endDate !== undefined) out.end_date = data.endDate || null;
+  if (data.passPercent !== undefined) out.pass_percent = data.passPercent;
+  if (data.gradeScale !== undefined) out.grade_scale = cleanScale(data.gradeScale);
+  if (data.instructions !== undefined) out.instructions = data.instructions?.trim() || null;
+  if (data.rollPrefix !== undefined) out.roll_prefix = data.rollPrefix?.trim() || null;
+  if (out.start_date && out.end_date && out.end_date < out.start_date) throw new ApiError(422, 'The end date cannot be before the start date');
+  return out;
+};
+
+const createExam = async (campusId, userId, data) => {
+  const exam = await Exam.create({
+    campus_id: campusId,
+    session_id: data.sessionId,
+    grade_scale: DEFAULT_GRADE_SCALE,
+    ...fields(data),
+    status: 'draft',
+    created_by: userId,
+    updated_by: userId,
+  });
+  return examDto(exam);
+};
+
+const updateExam = async (campusId, examId, userId, data) => {
+  const exam = await findExam(campusId, examId);
+  const patch = fields(data);
+  if (exam.status === 'published' && (patch.pass_percent !== undefined || patch.grade_scale !== undefined)) {
+    throw new ApiError(409, 'Results are published: take them back (Unpublish) before changing the pass mark or grades');
+  }
+  if (patch.start_date !== undefined || patch.end_date !== undefined) {
+    const s = patch.start_date !== undefined ? patch.start_date : day(exam.start_date);
+    const e = patch.end_date !== undefined ? patch.end_date : day(exam.end_date);
+    if (s && e && e < s) throw new ApiError(422, 'The end date cannot be before the start date');
+  }
+  await exam.update({ ...patch, updated_by: userId });
+  return examDto(exam);
+};
+
+// Moving forward needs papers; publishing needs every award list submitted (or `force`).
+const setStatus = async (campusId, examId, userId, status, { force = false } = {}) => {
+  const exam = await findExam(campusId, examId);
+  if (!STATUSES.includes(status)) throw new ApiError(422, 'Unknown status');
+  if (exam.status === status) return examDto(exam);
+  const papers = await ExamPaper.count({ where: { exam_id: exam.id } });
+  if (status !== 'draft' && !papers) throw new ApiError(422, 'Add the date sheet (papers) first');
+  if (status === 'published' && !force) {
+    const { missing } = await awardListCompletion(exam);
+    if (missing > 0) {
+      throw new ApiError(409, `${missing} award list(s) are not submitted yet. Submit them, or publish anyway.`);
+    }
+  }
+  await exam.update({
+    status,
+    updated_by: userId,
+    ...(status === 'published' ? { results_published_at: new Date(), results_published_by: userId } : {}),
+    ...(exam.status === 'published' && status !== 'published' ? { results_published_at: null, results_published_by: null } : {}),
+  });
+  return examDto(exam);
+};
+
+// How many (paper, section) award lists exist vs. are expected (sections of each paper's class
+// that have students).
+const awardListCompletion = async (exam) => {
+  const papers = await ExamPaper.findAll({ where: { exam_id: exam.id }, attributes: ['id', 'class_group_id'] });
+  if (!papers.length) return { expected: 0, submitted: 0, missing: 0 };
+  const sections = await Enrollment.findAll({
+    where: { session_id: exam.session_id, campus_id: exam.campus_id, class_group_id: [...new Set(papers.map((p) => p.class_group_id))], status: 'active' },
+    attributes: ['class_group_id', 'section_id'],
+    group: ['class_group_id', 'section_id'],
+    raw: true,
+  });
+  const lists = await ExamAwardList.findAll({ where: { exam_paper_id: papers.map((p) => p.id), status: 'submitted' }, attributes: ['exam_paper_id', 'section_id'], raw: true });
+  const done = new Set(lists.map((l) => `${l.exam_paper_id}-${l.section_id}`));
+  let expected = 0;
+  let submitted = 0;
+  for (const p of papers) {
+    for (const s of sections.filter((x) => x.class_group_id === p.class_group_id)) {
+      expected += 1;
+      if (done.has(`${p.id}-${s.section_id}`)) submitted += 1;
+    }
+  }
+  return { expected, submitted, missing: expected - submitted };
+};
+
+const deleteExam = async (campusId, examId) => {
+  const exam = await findExam(campusId, examId);
+  const papers = await ExamPaper.findAll({ where: { exam_id: exam.id }, attributes: ['id'] });
+  const marks = papers.length ? await ExamMark.count({ where: { exam_paper_id: papers.map((p) => p.id) } }) : 0;
+  if (marks) throw new ApiError(409, 'Marks have been entered for this exam: it cannot be deleted');
+  const files = papers.length ? await ExamPaperFile.count({ where: { exam_paper_id: papers.map((p) => p.id) } }) : 0;
+  if (files) throw new ApiError(409, 'Papers (files) are uploaded for this exam: delete them first');
+  await exam.destroy();
+};
+
+// ── Date sheet: the papers of one class ──────────────────────────────────────
+
+// Replaces the class's papers with `papers` [{ id?, subjectId, date, startTime, durationMinutes,
+// totalMarks, passMarks, note }]. A paper left out is removed (only if it has no marks / files).
+const saveClassPapers = async (campusId, examId, classGroupId, papers) => {
+  const exam = await findExam(campusId, examId);
+  if (exam.status === 'published') throw new ApiError(409, 'Results are published: unpublish them before changing the date sheet');
+  const cls = await ClassGroup.findOne({ where: { id: classGroupId, campus_id: campusId, session_id: exam.session_id } });
+  if (!cls) throw new ApiError(404, 'Class not found in this exam\'s session');
+
+  const subjectIds = papers.map((p) => p.subjectId);
+  if (new Set(subjectIds).size !== subjectIds.length) throw new ApiError(422, 'A subject appears twice for this class');
+  for (const p of papers) {
+    const total = Number(p.totalMarks);
+    const pass = p.passMarks === null || p.passMarks === undefined || p.passMarks === '' ? null : Number(p.passMarks);
+    if (!(total > 0)) throw new ApiError(422, 'Total marks must be more than 0');
+    if (pass !== null && (pass < 0 || pass > total)) throw new ApiError(422, 'Pass marks must be between 0 and the total marks');
+    if (exam.start_date && p.date && p.date < day(exam.start_date)) throw new ApiError(422, `A paper date (${p.date}) is before the exam starts`);
+    if (exam.end_date && p.date && p.date > day(exam.end_date)) throw new ApiError(422, `A paper date (${p.date}) is after the exam ends`);
+  }
+  const found = await Subject.count({ where: { id: subjectIds } });
+  if (found !== new Set(subjectIds).size) throw new ApiError(422, 'Unknown subject');
+
+  await sequelize.transaction(async (transaction) => {
+    const existing = await ExamPaper.findAll({ where: { exam_id: exam.id, class_group_id: classGroupId }, transaction });
+    const keep = new Set(papers.map((p) => p.subjectId));
+    for (const old of existing.filter((e) => !keep.has(e.subject_id))) {
+      const used = await ExamMark.count({ where: { exam_paper_id: old.id }, transaction })
+        + await ExamPaperFile.count({ where: { exam_paper_id: old.id }, transaction });
+      if (used) {
+        const subj = await Subject.findByPk(old.subject_id, { transaction });
+        throw new ApiError(409, `${subj?.name ?? 'A paper'} already has marks or files: it cannot be removed`);
+      }
+      await old.destroy({ transaction });
+    }
+    for (const p of papers) {
+      const values = {
+        paper_date: p.date || null,
+        start_time: p.startTime || null,
+        duration_minutes: p.durationMinutes || null,
+        total_marks: p.totalMarks,
+        pass_marks: p.passMarks === '' || p.passMarks === undefined ? null : p.passMarks,
+        note: p.note?.trim() || null,
+      };
+      const row = existing.find((e) => e.subject_id === p.subjectId);
+      if (row) {
+        if (exam.status !== 'draft' && num(row.total_marks) !== Number(p.totalMarks)) {
+          const marked = await ExamMark.count({ where: { exam_paper_id: row.id, marks: { [Op.gt]: Number(p.totalMarks) } }, transaction });
+          if (marked) throw new ApiError(409, 'Some students already have more marks than the new total');
+        }
+        await row.update(values, { transaction });
+      } else {
+        await ExamPaper.create({ ...values, exam_id: exam.id, class_group_id: classGroupId, subject_id: p.subjectId }, { transaction });
+      }
+    }
+  });
+  return getExam(campusId, examId);
+};
+
+// Copy one class's papers (subjects, dates, times, marks) to other classes that have none.
+const copyClassPapers = async (campusId, examId, fromClassGroupId, toClassGroupIds) => {
+  const exam = await findExam(campusId, examId);
+  const source = await ExamPaper.findAll({ where: { exam_id: exam.id, class_group_id: fromClassGroupId } });
+  if (!source.length) throw new ApiError(422, 'That class has no papers to copy');
+  let copied = 0;
+  for (const cg of toClassGroupIds) {
+    if (cg === fromClassGroupId) continue;
+    const has = await ExamPaper.count({ where: { exam_id: exam.id, class_group_id: cg } });
+    if (has) continue;
+    const cls = await ClassGroup.findOne({ where: { id: cg, campus_id: campusId, session_id: exam.session_id } });
+    if (!cls) continue;
+    await ExamPaper.bulkCreate(source.map((p) => ({
+      exam_id: exam.id, class_group_id: cg, subject_id: p.subject_id, paper_date: p.paper_date, start_time: p.start_time,
+      duration_minutes: p.duration_minutes, total_marks: p.total_marks, pass_marks: p.pass_marks, note: p.note,
+    })));
+    copied += 1;
+  }
+  return { copied, exam: await getExam(campusId, examId) };
+};
+
+// ── Candidates and roll numbers ──────────────────────────────────────────────
+
+// Students of the exam's classes (active enrollments), with their roll numbers.
+const listCandidates = async (campusId, examId, { classGroupId, sectionId } = {}) => {
+  const exam = await findExam(campusId, examId);
+  const classIds = (await ExamPaper.findAll({ where: { exam_id: exam.id }, attributes: ['class_group_id'], group: ['class_group_id'], raw: true }))
+    .map((r) => r.class_group_id);
+  const where = { campus_id: campusId, session_id: exam.session_id, status: 'active', class_group_id: classIds };
+  if (classGroupId) where.class_group_id = classIds.includes(classGroupId) ? classGroupId : -1;
+  if (sectionId) where.section_id = sectionId;
+  const enrollments = await Enrollment.findAll({
+    where,
+    include: [
+      { model: Student, as: 'student', attributes: ['id', 'full_name', 'father_name', 'gr_no', 'gender', 'date_of_birth'] },
+      { model: ClassGroup, as: 'classGroup', attributes: ['id', 'name', 'level'] },
+      { model: Section, as: 'section', attributes: ['id', 'name'] },
+    ],
+    order: [[{ model: ClassGroup, as: 'classGroup' }, 'level', 'ASC'], [{ model: Section, as: 'section' }, 'name', 'ASC'], ['class_no', 'ASC']],
+  });
+  const candidates = await ExamCandidate.findAll({ where: { exam_id: exam.id, enrollment_id: enrollments.map((e) => e.id) } });
+  const byEnrollment = new Map(candidates.map((c) => [c.enrollment_id, c]));
+  return {
+    exam: examDto(exam),
+    candidates: enrollments.map((e) => ({
+      enrollmentId: e.id,
+      classNo: e.class_no,
+      classGroupId: e.class_group_id,
+      className: e.classGroup?.name,
+      sectionId: e.section_id,
+      sectionName: e.section?.name,
+      student: {
+        id: e.student?.id, fullName: e.student?.full_name, fatherName: e.student?.father_name,
+        grNo: e.student?.gr_no, dateOfBirth: day(e.student?.date_of_birth),
+      },
+      rollNo: byEnrollment.get(e.id)?.roll_no ?? null,
+    })),
+  };
+};
+
+// Roll numbers: prefix + a running number from `start`, in class order (level, section, class
+// number). Students who already have one keep it unless `overwrite`.
+const generateRollNumbers = async (campusId, examId, { overwrite = false, start = 1001 } = {}) => {
+  const exam = await findExam(campusId, examId);
+  const { candidates } = await listCandidates(campusId, examId);
+  if (!candidates.length) throw new ApiError(422, 'No students in the exam\'s classes (add the date sheet first)');
+  const prefix = exam.roll_prefix ?? '';
+  let made = 0;
+  await sequelize.transaction(async (transaction) => {
+    if (overwrite) await ExamCandidate.update({ roll_no: null }, { where: { exam_id: exam.id }, transaction });
+    const taken = new Set(overwrite ? [] : candidates.map((c) => c.rollNo).filter(Boolean));
+    let n = Number(start) || 1001;
+    for (const c of candidates) {
+      if (c.rollNo && !overwrite) continue;
+      let roll;
+      do { roll = `${prefix}${n}`; n += 1; } while (taken.has(roll));
+      taken.add(roll);
+      const [row] = await ExamCandidate.findOrCreate({ where: { exam_id: exam.id, enrollment_id: c.enrollmentId }, defaults: { roll_no: roll }, transaction });
+      if (row.roll_no !== roll) await row.update({ roll_no: roll }, { transaction });
+      made += 1;
+    }
+  });
+  return { made };
+};
+
+const setRollNumber = async (campusId, examId, enrollmentId, rollNo) => {
+  const exam = await findExam(campusId, examId);
+  const value = rollNo?.trim() || null;
+  if (value) {
+    const clash = await ExamCandidate.findOne({ where: { exam_id: exam.id, roll_no: value, enrollment_id: { [Op.ne]: enrollmentId } } });
+    if (clash) throw new ApiError(409, `Roll number ${value} is already given to another student`);
+  }
+  const enrollment = await Enrollment.findOne({ where: { id: enrollmentId, campus_id: campusId, session_id: exam.session_id } });
+  if (!enrollment) throw new ApiError(404, 'Student not found in this exam\'s session');
+  const [row] = await ExamCandidate.findOrCreate({ where: { exam_id: exam.id, enrollment_id: enrollmentId } });
+  await row.update({ roll_no: value });
+  return { enrollmentId, rollNo: value };
+};
+
+module.exports = {
+  examDto, paperDto, paperOrder, listExams, getExam, createExam, updateExam, setStatus, deleteExam,
+  awardListCompletion, saveClassPapers, copyClassPapers, listCandidates, generateRollNumbers, setRollNumber,
+};

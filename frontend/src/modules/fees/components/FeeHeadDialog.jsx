@@ -35,18 +35,20 @@ export default function FeeHeadDialog({
 }) {
   const [name, setName]         = useState('')
   const [category, setCategory] = useState('fees')
+  const [frequency, setFrequency] = useState('monthly')
   const isEdit = !!initialData
 
   useEffect(() => {
     if (open) {
       setName(initialData?.name ?? '')
       setCategory(initialData?.category ?? 'fees')
+      setFrequency(initialData?.frequency ?? 'monthly')
     }
   }, [open, initialData])
 
   const handleSubmit = (e) => {
     e.preventDefault()
-    onSubmit({ name, category })
+    onSubmit({ name, category, frequency })
   }
 
   return (
@@ -82,7 +84,7 @@ export default function FeeHeadDialog({
             <Label htmlFor="fee-head-category">Category</Label>
             <Select value={category} onValueChange={setCategory} disabled={saving}>
               <SelectTrigger id="fee-head-category">
-                <SelectValue placeholder="Select category" />
+                <SelectValue>{(v) => CATEGORY_OPTIONS.find((o) => o.value === v)?.label ?? 'Select category'}</SelectValue>
               </SelectTrigger>
               <SelectContent>
                 {CATEGORY_OPTIONS.map((opt) => (
@@ -93,6 +95,20 @@ export default function FeeHeadDialog({
             {fieldErrors?.category && (
               <p className="text-xs text-destructive">{fieldErrors.category}</p>
             )}
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="fee-head-frequency">Charged</Label>
+            <Select value={frequency} onValueChange={setFrequency} disabled={saving}>
+              <SelectTrigger id="fee-head-frequency">
+                <SelectValue>{(v) => (v === 'yearly' ? 'Once a year (first challan of the session)' : 'Every month')}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="monthly">Every month</SelectItem>
+                <SelectItem value="yearly">Once a year (first challan of the session)</SelectItem>
+              </SelectContent>
+            </Select>
+            <p className="text-[11px] text-muted-foreground">Use "once a year" for Admission, Annual or Exam charges.</p>
           </div>
 
           <DialogFooter>

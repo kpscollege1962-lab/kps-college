@@ -22,8 +22,8 @@ export const deleteHomeworkService = (campusId, homeworkId) =>
 export const listSubmissionsService = (campusId, homeworkId) =>
   handleApiCall(() => listSubmissionsApi(campusId, homeworkId), 'Failed to fetch submissions')
 
-export const markSubmissionDoneService = (campusId, homeworkId, submissionId) =>
-  handleApiCall(() => markSubmissionDoneApi(campusId, homeworkId, submissionId), 'Failed to update submission')
+export const markSubmissionDoneService = (campusId, homeworkId, submissionId, done = true) =>
+  handleApiCall(() => markSubmissionDoneApi(campusId, homeworkId, submissionId, done), 'Failed to update submission')
 
 export const submitHomeworkService = (campusId, homeworkId, formData) =>
   handleApiCall(() => submitHomeworkApi(campusId, homeworkId, formData), 'Failed to submit homework')

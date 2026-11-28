@@ -1,0 +1,106 @@
+const { TimetableSlot, ClassGroup, Subject, Staff, Exam } = require('../../../models');
+const ApiError = require('../../../utils/ApiError');
+const { subjectsForTeacher } = require('../../teacher/utils/slotSubjects');
+
+// The usual Pakistani board grading (percentage), highest first. Editable per exam.
+const DEFAULT_GRADE_SCALE = [
+  { grade: 'A1', min: 80, remark: 'Outstanding' },
+  { grade: 'A', min: 70, remark: 'Excellent' },
+  { grade: 'B', min: 60, remark: 'Very good' },
+  { grade: 'C', min: 50, remark: 'Good' },
+  { grade: 'D', min: 40, remark: 'Fair' },
+  { grade: 'E', min: 33, remark: 'Satisfactory' },
+  { grade: 'F', min: 0, remark: 'Fail' },
+];
+
+const KINDS = { test: 'Test', mid_term: 'Mid term', final: 'Final term', other: 'Other' };
+const STATUSES = ['draft', 'scheduled', 'marking', 'published'];
+
+const num = (v) => (v === null || v === undefined || v === '' ? null : Number(v));
+const round2 = (n) => Math.round(n * 100) / 100;
+
+const scaleOf = (exam) => {
+  const s = Array.isArray(exam.grade_scale) && exam.grade_scale.length ? exam.grade_scale : DEFAULT_GRADE_SCALE;
+  return [...s].sort((a, b) => b.min - a.min);
+};
+
+const gradeFor = (percent, scale) => {
+  if (percent === null || percent === undefined) return null;
+  return scale.find((g) => percent >= Number(g.min)) ?? scale[scale.length - 1];
+};
+
+// Pass marks of a paper: its own, else the exam's pass percentage of its total (rounded up).
+const passMarksOf = (paper, exam) => {
+  const own = num(paper.pass_marks);
+  if (own !== null) return own;
+  // whole marks, rounded up: 33% of 50 = 16.5 -> 17
+  return Math.ceil(round2((num(paper.total_marks) * num(exam.pass_percent)) / 100));
+};
+
+// "Who teaches what" from the timetable for a campus + session:
+//   Map `${classGroupId}-${sectionId}-${subjectId}` -> [{ id, name }] (staff)
+const subjectTeachers = async (campusId, sessionId) => {
+  const slots = await TimetableSlot.findAll({
+    include: [
+      { model: ClassGroup, as: 'classGroup', required: true, attributes: ['id'], where: { campus_id: campusId, session_id: sessionId } },
+      { model: Subject, as: 'subject1', attributes: ['id', 'name'] },
+      { model: Subject, as: 'subject2', attributes: ['id', 'name'] },
+      { model: Staff, as: 'staff1', attributes: ['id', 'full_name', 'gender'] },
+      { model: Staff, as: 'staff2', attributes: ['id', 'full_name', 'gender'] },
+    ],
+  });
+  const out = new Map();
+  for (const slot of slots) {
+    if (slot.section_id == null) continue;
+    for (const staff of [slot.staff1, slot.staff2]) {
+      if (!staff) continue;
+      for (const subject of subjectsForTeacher(slot, staff.id)) {
+        const key = `${slot.class_group_id}-${slot.section_id}-${subject.id}`;
+        if (!out.has(key)) out.set(key, []);
+        if (!out.get(key).some((s) => s.id === staff.id)) out.get(key).push({ id: staff.id, name: staff.full_name });
+      }
+    }
+  }
+  return out;
+};
+
+// Does this staff member teach `subjectId` in class (+ section, or any section)?
+const teaches = (teachersMap, staffId, classGroupId, subjectId, sectionId = null) => {
+  if (!staffId) return false;
+  for (const [key, staff] of teachersMap) {
+    const [cg, sec, subj] = key.split('-').map(Number);
+    if (cg !== classGroupId || subj !== subjectId) continue;
+    if (sectionId !== null && sec !== sectionId) continue;
+    if (staff.some((s) => s.id === staffId)) return true;
+  }
+  return false;
+};
+
+const findExam = async (campusId, examId, options = {}) => {
+  const exam = await Exam.findOne({ where: { id: examId, campus_id: campusId }, ...options });
+  if (!exam) throw new ApiError(404, 'Exam not found');
+  return exam;
+};
+
+// Who is acting, from the request: the staff record (teachers) and what the ability allows.
+const actorOf = async (req) => {
+  const staff = await Staff.findOne({ where: { user_id: req.user.id }, attributes: ['id'] });
+  return {
+    userId: req.user.id,
+    staffId: staff?.id ?? null,
+    manageMarks: req.ability.can('manage', 'ExamMarks'),
+    readMarks: req.ability.can('read', 'ExamMarks'),
+    manageResults: req.ability.can('manage', 'ExamResults'),
+    readResults: req.ability.can('read', 'ExamResults'),
+    manageFiles: req.ability.can('manage', 'ExamPaperFile'),
+    readFiles: req.ability.can('read', 'ExamPaperFile'),
+    manageContent: req.ability.can('manage', 'ExamContent'),
+    readContent: req.ability.can('read', 'ExamContent'),
+    writeContent: req.ability.can('write', 'ExamContent'),
+  };
+};
+
+module.exports = {
+  DEFAULT_GRADE_SCALE, KINDS, STATUSES, num, round2, scaleOf, gradeFor, passMarksOf,
+  subjectTeachers, teaches, findExam, actorOf,
+};

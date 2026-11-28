@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Alert, AlertDescription } from '@/components/ui/alert'
+import { useOutletContext } from 'react-router'
 import { useRoleContext } from '@/modules/auth/hooks/useRoleContext'
 import { useFeeHeads } from '../hooks/useFeeHeads'
 import FeeHeadDialog from '../components/FeeHeadDialog'
@@ -19,7 +20,8 @@ const CATEGORY_BADGE_CLASS = {
 
 export default function FeeHeadsPage() {
   const { activeRole } = useRoleContext()
-  const campusId = activeRole?.campusId
+  const outlet = useOutletContext()
+  const campusId = outlet?.campusId ?? activeRole?.campusId
 
   const {
     feeHeads,
@@ -140,6 +142,9 @@ export default function FeeHeadsPage() {
                 <Badge className={`text-xs shrink-0 ${CATEGORY_BADGE_CLASS[fh.category] ?? ''}`}>
                   {CATEGORY_LABEL[fh.category] ?? fh.category}
                 </Badge>
+                {fh.frequency === 'yearly' && (
+                  <Badge variant="outline" className="text-xs shrink-0">Once a year</Badge>
+                )}
                 {!fh.is_active && (
                   <Badge variant="outline" className="text-xs text-muted-foreground shrink-0">Inactive</Badge>
                 )}

@@ -17,6 +17,7 @@ import { groupAssignmentBoxes } from '../utils/assignmentBoxes'
 import PostAssignmentForm from './PostAssignmentForm'
 import AssignmentBox from './AssignmentBox'
 import EditAssignmentDialog from './EditAssignmentDialog'
+import SubmissionsDialog from '@/modules/homework/components/SubmissionsDialog'
 
 const ALL = 'all'
 
@@ -56,6 +57,7 @@ export default function AssignmentsSection({ campusId, sessionId, targets, timet
   const [editTarget, setEditTarget] = useState(null)
   const [deleteTarget, setDeleteTarget] = useState(null)
   const [deleting, setDeleting] = useState(false)
+  const [handInsTarget, setHandInsTarget] = useState(null) // { homework, box }
 
   const {
     assignments, loading, error, saving, fetchAssignments, createBatch, saveBoxEdit, removeBox,
@@ -278,10 +280,21 @@ export default function AssignmentsSection({ campusId, sessionId, targets, timet
       {!loading && !error && boxes.length > 0 && (
         <div className="space-y-3">
           {boxes.map((box) => (
-            <AssignmentBox key={box.key} box={box} onEdit={setEditTarget} onDelete={setDeleteTarget} />
+            <AssignmentBox
+              key={box.key} box={box} onEdit={setEditTarget} onDelete={setDeleteTarget}
+              onHandIns={(homework, b) => setHandInsTarget({ homework, box: b })}
+            />
           ))}
         </div>
       )}
+
+      <SubmissionsDialog
+        open={!!handInsTarget}
+        onOpenChange={(open) => { if (!open) { setHandInsTarget(null); refresh() } }}
+        campusId={campusId}
+        homework={handInsTarget?.homework}
+        title={handInsTarget && `${handInsTarget.box.subjectName} (${handInsTarget.box.classLabel})`}
+      />
 
       <EditAssignmentDialog
         open={!!editTarget}

@@ -62,6 +62,14 @@ router.use('/:campusId/fee-heads',      require('../../fees/routes/feeHeads.rout
 router.use('/:campusId/fee-structures', require('../../fees/routes/feeStructures.routes'));
 router.use('/:campusId/fee-challans', require('../../fees/routes/feeChallans.routes'));
 router.use('/:campusId/fee-class-setup', require('../../fees/routes/classFeeAssignment.routes'));
+router.use('/:campusId/fee-settings',    require('../../fees/routes/feeSettings.routes'));
+router.use('/:campusId/fee-concessions', require('../../fees/routes/feeConcessions.routes'));
+router.use('/:campusId/fee-collection',  require('../../fees/routes/feeCollection.routes'));
+router.use('/:campusId/fee-reports',     require('../../fees/routes/feeReports.routes'));
+router.use('/:campusId/finance',         require('../../finance/routes/finance.routes'));
+router.use('/:campusId/exams',           require('../../exams/routes/exams.routes'));
+router.use('/:campusId/exam-content',    require('../../exams/routes/courseContent.routes'));
+router.use('/:campusId/entry-tests',     require('../../entry-tests/routes/entryTests.routes'));
 
 router.use('/:campusId/homework', require('../../homework/routes/homework.routes'));
 router.use('/:campusId/rota',     require('../../rota/routes/rota.routes'));

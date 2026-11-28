@@ -1,19 +1,12 @@
 import { useEffect } from 'react'
-import { Badge } from '@/components/ui/badge'
+import { cn } from '@/lib/utils'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { useMyFeeChallans } from '../hooks/useMyFeeChallans'
+import { CHALLAN_STATUS, longDate, methodLabel, rupees } from '../utils/feeFormat'
 
-const STATUS_CONFIG = {
-  paid:      { label: 'Paid',      className: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400 border-0' },
-  partial:   { label: 'Partial',   className: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400 border-0' },
-  unpaid:    { label: 'Unpaid',    className: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400 border-0' },
-  overdue:   { label: 'Overdue',   className: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400 border-0' },
-  cancelled: { label: 'Cancelled', className: 'bg-muted text-muted-foreground border-0' },
-}
-
-const MONTH_LABEL = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-
+// Student → My fees: what is owed now, each challan of the session with its lines and the
+// payments made (receipt numbers). Payments are made at the school / bank.
 export default function MyFeesPage() {
   const { challans, loading, error, fetchMyChallans } = useMyFeeChallans()
 
@@ -21,76 +14,71 @@ export default function MyFeesPage() {
     fetchMyChallans()
   }, [fetchMyChallans])
 
+  const live = challans.filter((c) => c.status !== 'cancelled')
+  const owed = live.reduce((s, c) => s + (c.balance ?? 0), 0)
+  const open = live.find((c) => c.balance > 0)
+
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">My Fees</h1>
-        <p className="text-sm text-muted-foreground mt-0.5">
-          View your fee challans for this session. Payments are collected at the accounts office.
+        <p className="mt-0.5 text-sm text-muted-foreground">
+          Your fee challans for this session. Pay at the school accounts office or at the bank shown on the challan.
         </p>
       </div>
 
-      {loading && (
-        <div className="space-y-2">
-          {Array.from({ length: 3 }).map((_, i) => (
-            <Skeleton key={i} className="h-20 w-full rounded-2xl" />
-          ))}
-        </div>
-      )}
+      {loading && <Skeleton className="h-40 w-full rounded-2xl" />}
+      {!loading && error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
 
-      {!loading && error && (
-        <Alert variant="destructive">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
+      {!loading && !error && (
+        <div className={cn('rounded-2xl border p-4', owed > 0 ? 'border-red-300 bg-red-50 dark:border-red-900 dark:bg-red-950/30' : 'border-emerald-300 bg-emerald-50 dark:border-emerald-900 dark:bg-emerald-950/30')}>
+          <p className="text-sm text-muted-foreground">{owed > 0 ? 'To pay now' : 'Nothing to pay'}</p>
+          <p className="text-3xl font-bold">{rupees(owed)}</p>
+          {open && (
+            <p className="mt-1 text-sm">
+              Challan {open.challanNo} · due {longDate(open.dueDate)}
+              {open.isOverdue && <span className="font-medium text-red-600 dark:text-red-400"> · overdue{open.pendingFine ? `, a late fine of ${rupees(open.pendingFine)} is added` : ''}</span>}
+            </p>
+          )}
+        </div>
       )}
 
       {!loading && !error && challans.length === 0 && (
-        <div className="flex flex-col items-center justify-center gap-2 py-20 border border-dashed border-border rounded-2xl">
-          <p className="text-sm font-medium text-foreground">No fee challans yet</p>
-        </div>
+        <div className="rounded-2xl border border-dashed border-border py-16 text-center text-sm text-muted-foreground">No fee challans yet.</div>
       )}
 
-      {!loading && !error && challans.length > 0 && (
-        <div className="space-y-3">
-          {challans.map((challan) => {
-            const config    = STATUS_CONFIG[challan.status]
-            const remaining = (parseFloat(challan.total_amount) - parseFloat(challan.paid_amount)).toFixed(2)
-            return (
-              <div key={challan.id} className="bg-card border border-border rounded-2xl p-4 space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="font-semibold text-sm text-foreground">
-                    {MONTH_LABEL[challan.month]} {challan.year}
-                  </span>
-                  <Badge className={config?.className}>{config?.label ?? challan.status}</Badge>
-                </div>
-
-                <div className="divide-y divide-border/50 text-sm">
-                  {(challan.items ?? []).map((item) => (
-                    <div key={item.id} className="flex items-center justify-between py-1.5">
-                      <span className="text-muted-foreground">{item.feeHead?.name}</span>
-                      <span>Rs. {parseFloat(item.amount).toFixed(2)}</span>
-                    </div>
+      <div className="space-y-3">
+        {challans.map((c) => {
+          const meta = CHALLAN_STATUS[c.isOverdue ? 'overdue' : c.status]
+          const payments = c.payments.filter((p) => !p.voided)
+          return (
+            <div key={c.id} className="space-y-2 rounded-2xl border border-border bg-card p-4">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold">{c.period} <span className="font-mono text-xs text-muted-foreground">{c.challanNo}</span></span>
+                <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-medium', meta?.className)}>{meta?.label ?? c.status}</span>
+              </div>
+              <div className="text-sm">
+                {c.items.map((i) => (
+                  <div key={i.id} className="flex justify-between py-0.5">
+                    <span className="text-muted-foreground">{i.label}</span><span className="tabular-nums">{rupees(i.amount)}</span>
+                  </div>
+                ))}
+                <div className="mt-1 flex justify-between border-t border-border pt-1 font-medium"><span>Total</span><span>{rupees(c.total)}</span></div>
+                {c.balance > 0 && <div className="flex justify-between font-semibold text-red-600 dark:text-red-400"><span>Still to pay</span><span>{rupees(c.balance)}</span></div>}
+                {c.carriedToChallanNo && <p className="text-xs text-muted-foreground">Unpaid balance moved to challan {c.carriedToChallanNo}.</p>}
+              </div>
+              {payments.length > 0 && (
+                <div className="space-y-0.5 border-t border-border pt-2 text-xs text-muted-foreground">
+                  {payments.map((p) => (
+                    <p key={p.id}>Paid {rupees(p.amount)} on {longDate(p.paymentDate)} ({methodLabel(p.method)}) · receipt {p.receiptNo}</p>
                   ))}
                 </div>
-
-                <div className="flex items-center justify-between pt-2 border-t border-border text-sm">
-                  <span className="text-muted-foreground">Total</span>
-                  <span className="font-medium">Rs. {parseFloat(challan.total_amount).toFixed(2)}</span>
-                </div>
-                {challan.status !== 'paid' && challan.status !== 'cancelled' && (
-                  <div className="flex items-center justify-between text-sm">
-                    <span className="text-muted-foreground">Remaining</span>
-                    <span className="font-medium text-destructive">Rs. {remaining}</span>
-                  </div>
-                )}
-                <p className="text-xs text-muted-foreground">
-                  Due {new Date(challan.due_date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
-                </p>
-              </div>
-            )
-          })}
-        </div>
-      )}
+              )}
+              <p className="text-xs text-muted-foreground">Due {longDate(c.dueDate)}</p>
+            </div>
+          )
+        })}
+      </div>
     </div>
   )
 }

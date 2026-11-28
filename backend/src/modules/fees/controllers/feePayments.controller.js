@@ -1,30 +1,23 @@
 const { matchedData } = require('express-validator');
 const ApiResponse = require('../../../utils/ApiResponse');
-const { recordPayment, voidPayment } = require('../services/feePayments.service');
+const { recordPayment } = require('../services/feePayments.service');
 
 const createCtrl = async (req, res) => {
   const campusId = parseInt(req.params.campusId);
   const challanId = parseInt(req.params.challanId);
-  const { amount, paymentDate, method, referenceNo, notes } = matchedData(req, { locations: ['body'] });
-  const payment = await recordPayment({
+  const { amount, paymentDate, method, referenceNo, notes, accountId } = matchedData(req, { locations: ['body'] });
+  const result = await recordPayment({
     challanId,
     campusId,
     amount,
-    paymentDate: paymentDate || new Date(),
+    paymentDate: paymentDate ? String(paymentDate).slice(0, 10) : null,
     method: method || 'cash',
     referenceNo,
     receivedBy: req.user.id,
     notes,
+    accountId: accountId ? Number(accountId) : undefined,
   });
-  res.status(201).json(ApiResponse.success('Payment recorded', { payment }));
+  res.status(201).json(ApiResponse.success('Payment received', result));
 };
 
-const deleteCtrl = async (req, res) => {
-  const campusId = parseInt(req.params.campusId);
-  const challanId = parseInt(req.params.challanId);
-  const paymentId = parseInt(req.params.paymentId);
-  await voidPayment(paymentId, challanId, campusId);
-  res.json(ApiResponse.success('Payment voided successfully'));
-};
-
-module.exports = { create: createCtrl, delete: deleteCtrl };
+module.exports = { create: createCtrl };

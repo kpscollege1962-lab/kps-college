@@ -1,0 +1,223 @@
+import { useState } from 'react'
+import { NavLink, Outlet, useLocation, useSearchParams } from 'react-router'
+import { toast } from 'sonner'
+import { useAbility } from '@casl/react'
+import { ChevronLeft, ChevronRight, Pencil, Plus } from 'lucide-react'
+import { AbilityContext } from '@/casl/AbilityProvider'
+import { cn } from '@/lib/utils'
+import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { useSessionContext } from '@/shells/portal/hooks/useSessionContext'
+import { useFeeCampus } from '@/modules/fees/hooks/useFeeCampus'
+import { useFeeQuery } from '@/modules/fees/hooks/useFeeQuery'
+import { usePrintJob } from '@/modules/fees/components/FeePrint'
+import { useSheetBranding } from '@/modules/homework/hooks/useSheetBranding'
+import { listExamsService, getExamService, setExamStatusService } from '../services/exams.service'
+import { STATUS, STATUS_ORDER, dateRange, kindLabel } from '../utils/examFormat'
+import { StatusPill } from './Bits'
+import ExamDialog from './ExamDialog'
+
+const TABS = [
+  { path: 'list', label: 'Exams', show: (can) => can('read', 'Exam') },
+  { path: 'date-sheet', label: 'Date sheet', show: (can) => can('read', 'Exam'), needsExam: true },
+  { path: 'roll-numbers', label: 'Roll numbers & admit cards', show: (can) => can('read', 'ExamResults'), needsExam: true },
+  { path: 'award-lists', label: 'Award lists', show: (can) => can('read', 'ExamMarks') || can('enter', 'ExamMarks'), needsExam: true },
+  { path: 'results', label: 'Results & DMCs', show: (can) => can('read', 'ExamResults') || can('enter', 'ExamMarks'), needsExam: true },
+  { path: 'reports', label: 'Evaluation', show: (can) => can('read', 'ExamResults'), needsExam: true },
+  { path: 'attendance', label: 'Exam attendance', show: (can) => can('read', 'ExamResults'), needsExam: true },
+  { path: 'papers', label: 'Papers', show: (can) => can('read', 'ExamPaperFile') || can('upload', 'ExamPaperFile'), needsExam: true },
+  { path: 'syllabus', label: 'Course articulation', show: (can) => can('read', 'ExamContent') || can('write', 'ExamContent'), needsExam: true },
+  { path: 'paper-making', label: 'Paper making', show: (can) => can('read', 'ExamContent') || can('write', 'ExamContent'), needsExam: true },
+  { path: 'question-bank', label: 'Question bank', show: (can) => can('read', 'ExamContent') || can('write', 'ExamContent') },
+]
+
+// Examination: one page with tabs. The campus (own / Working campus / picker) and the exam
+// (?exam=) are chosen here; children get them from the outlet context with the print helper.
+export default function ExamsLayout() {
+  const ability = useAbility(AbilityContext)
+  const can = (a, s) => ability.can(a, s)
+  const canManage = can('update', 'Exam')
+  const { activeSession } = useSessionContext()
+  const { campusId, canPick, campuses, pickCampus } = useFeeCampus()
+  const [params, setParams] = useSearchParams()
+  const { pathname } = useLocation()
+  const sessionId = activeSession?.id ?? null
+  const [editing, setEditing] = useState(null) // {} new, or the exam
+  const [confirm, setConfirm] = useState(null) // { status, message }
+  const [busy, setBusy] = useState(false)
+  const printer = usePrintJob()
+  const branding = useSheetBranding(campusId)
+
+  const exams = useFeeQuery(campusId && sessionId ? `${campusId}|${sessionId}|exams` : null, () => listExamsService(campusId, { sessionId }))
+  const list = exams.data?.exams ?? []
+  const wanted = Number(params.get('exam')) || null
+  const examId = list.some((e) => e.id === wanted) ? wanted : list[0]?.id ?? null
+  const exam = useFeeQuery(campusId && examId ? `${campusId}|exam|${examId}` : null, () => getExamService(campusId, examId))
+  const current = exam.data?.exam ?? null
+
+  const query = (extra = {}) => {
+    const q = new URLSearchParams()
+    if (canPick && campusId) q.set('campus', String(campusId))
+    if (examId) q.set('exam', String(examId))
+    for (const [k, v] of Object.entries(extra)) if (v !== null && v !== undefined) q.set(k, String(v))
+    const s = q.toString()
+    return s ? `?${s}` : ''
+  }
+  const pickExam = (id) => {
+    const next = new URLSearchParams(params)
+    next.set('exam', String(id))
+    for (const k of ['class', 'section', 'list', 'tab']) next.delete(k)
+    setParams(next)
+  }
+  const reloadAll = () => { exams.reload(); exam.reload() }
+
+  const move = async (status, force = false) => {
+    setBusy(true)
+    const result = await setExamStatusService(campusId, examId, { status, force })
+    setBusy(false)
+    if (!result.success) {
+      if (status === 'published' && !force && /not submitted/i.test(result.message ?? '')) {
+        setConfirm({ status, message: result.message })
+        return
+      }
+      toast.error(result.message)
+      return
+    }
+    setConfirm(null)
+    toast.success(`Exam is now: ${STATUS[status].label}`)
+    reloadAll()
+  }
+
+  const tabs = TABS.filter((t) => t.show(can))
+  const idx = current ? STATUS_ORDER.indexOf(current.status) : -1
+  const next = idx >= 0 && idx < STATUS_ORDER.length - 1 ? STATUS_ORDER[idx + 1] : null
+  const prev = idx > 0 ? STATUS_ORDER[idx - 1] : null
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Examination</h1>
+          <p className="mt-0.5 text-sm text-muted-foreground">
+            Date sheets, roll numbers, award lists, results and DMCs{activeSession ? ` · ${activeSession.name}` : ''}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {canPick && campuses.length > 0 && (
+            <Select value={campusId ? String(campusId) : ''} onValueChange={(v) => pickCampus(v)}>
+              <SelectTrigger className="h-8 w-44"><SelectValue>{(v) => campuses.find((c) => String(c.id) === v)?.name ?? 'Campus'}</SelectValue></SelectTrigger>
+              <SelectContent>{campuses.map((c) => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}</SelectContent>
+            </Select>
+          )}
+          {list.length > 0 && (
+            <Select value={examId ? String(examId) : ''} onValueChange={(v) => pickExam(v)}>
+              <SelectTrigger className="h-8 w-56"><SelectValue>{(v) => list.find((e) => String(e.id) === v)?.name ?? 'Exam'}</SelectValue></SelectTrigger>
+              <SelectContent>
+                {list.map((e) => <SelectItem key={e.id} value={String(e.id)}>{e.name}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          )}
+          {canManage && (
+            <Button type="button" size="sm" onClick={() => setEditing({})}><Plus className="mr-1 size-3.5" />New exam</Button>
+          )}
+        </div>
+      </div>
+
+      {current && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border border-border bg-card px-4 py-2.5">
+          <div className="min-w-0">
+            <p className="flex flex-wrap items-center gap-2 font-semibold">
+              {current.name} <StatusPill status={current.status} />
+            </p>
+            <p className="text-xs text-muted-foreground">
+              {kindLabel(current.kind)} · {dateRange(current.startDate, current.endDate)} · pass {current.passPercent}% · {STATUS[current.status]?.hint}
+            </p>
+          </div>
+          {canManage && (
+            <div className="ml-auto flex flex-wrap items-center gap-1">
+              <Button type="button" size="sm" variant="ghost" onClick={() => setEditing(current)}><Pencil className="mr-1 size-3.5" />Edit</Button>
+              {prev && (
+                <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => move(prev)}>
+                  <ChevronLeft className="mr-0.5 size-3.5" />Back to {STATUS[prev].label}
+                </Button>
+              )}
+              {next && (
+                <Button type="button" size="sm" disabled={busy} onClick={() => move(next)}>
+                  {next === 'scheduled' ? 'Publish date sheet' : next === 'marking' ? 'Open marks entry' : 'Publish result'}
+                  <ChevronRight className="ml-0.5 size-3.5" />
+                </Button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      <nav className="flex gap-1 overflow-x-auto overflow-y-hidden border-b border-border">
+        {tabs.filter((t) => !t.needsExam || examId).map((t) => (
+          <NavLink
+            key={t.path}
+            to={`${t.path}${query()}`}
+            className={({ isActive }) => cn(
+              '-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-sm',
+              isActive ? 'border-primary font-medium text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground',
+            )}
+          >
+            {t.label}
+          </NavLink>
+        ))}
+      </nav>
+
+      {!campusId || !sessionId ? (
+        <p className="text-sm text-muted-foreground">{!campusId ? 'Choose a campus.' : 'Choose an academic session.'}</p>
+      ) : exams.loading ? (
+        <Skeleton className="h-48 w-full rounded-2xl" />
+      ) : exams.error ? (
+        <Alert variant="destructive"><AlertDescription>{exams.error}</AlertDescription></Alert>
+      ) : !examId && TABS.find((t) => pathname.split('/').includes(t.path))?.needsExam ? (
+        // A page that works on one exam, but the session has none yet.
+        <div className="rounded-2xl border border-dashed border-border px-4 py-14 text-center">
+          <p className="font-medium">No exams in this session yet{activeSession ? ` (${activeSession.name})` : ''}.</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {canManage
+              ? 'Create an exam first (e.g. “First Term Examination”). Its date sheet, roll numbers, award lists, results, course articulation and papers then show here.'
+              : 'The exam office has not created an exam yet. This page fills in once they do.'}
+          </p>
+          {canManage && <Button type="button" size="sm" className="mt-4" onClick={() => setEditing({})}><Plus className="mr-1 size-3.5" />Create the first exam</Button>}
+        </div>
+      ) : (
+        <Outlet context={{
+          campusId, sessionId, exams: list, examId, exam: current, examLoading: exam.loading, examError: exam.error,
+          reloadExam: exam.reload, reloadAll, pickExam, query, canManage, can, printer, branding,
+          canWriteContent: can('manage', 'ExamContent') || can('write', 'ExamContent'),
+          newExam: () => setEditing({}),
+        }} />
+      )}
+
+      {printer.portal}
+
+      <ExamDialog
+        target={editing}
+        campusId={campusId}
+        sessionId={sessionId}
+        onClose={() => setEditing(null)}
+        onSaved={(saved) => { reloadAll(); if (saved?.id) pickExam(saved.id) }}
+      />
+
+      <Dialog open={!!confirm} onOpenChange={(o) => !o && !busy && setConfirm(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Publish the result anyway?</DialogTitle>
+            <DialogDescription>{confirm?.message} Students without marks show as “Pending” on their result.</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button type="button" variant="outline" disabled={busy} onClick={() => setConfirm(null)}>Wait</Button>
+            <Button type="button" disabled={busy} onClick={() => move('published', true)}>Publish anyway</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
+}

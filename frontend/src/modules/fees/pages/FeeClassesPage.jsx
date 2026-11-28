@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router'
+import { useNavigate, useOutletContext } from 'react-router'
 import { ArrowLeft, Settings } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -12,7 +12,6 @@ import { useFeeClassStudents } from '../hooks/useFeeClassStudents'
 import { useFeeChallans } from '../hooks/useFeeChallans'
 import ClassFeeAssignmentModal from '../components/ClassFeeAssignmentModal'
 import FeeClassCard from '../components/FeeClassCard'
-import StudentChallanDialog from '../components/StudentChallanDialog'
 
 const STATUS_CONFIG = {
   paid:      { label: 'Paid',      className: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400 border-0' },
@@ -20,14 +19,20 @@ const STATUS_CONFIG = {
   unpaid:    { label: 'Unpaid',    className: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400 border-0' },
   overdue:   { label: 'Overdue',   className: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400 border-0' },
   cancelled: { label: 'Cancelled', className: 'bg-muted text-muted-foreground border-0' },
+  carried:   { label: 'Carried forward', className: 'bg-muted text-muted-foreground border-0' },
 }
 
 export default function FeeClassesPage() {
   const { activeRole }              = useRoleContext()
   const { activeSession }           = useSessionContext()
 
-  const campusId  = activeRole?.campusId
+  const outlet    = useOutletContext()
+  const navigate  = useNavigate()
+  const campusId  = outlet?.campusId ?? activeRole?.campusId
   const sessionId = activeSession?.id
+  const campusQuery = outlet?.campusQuery ?? ''
+  const openStudent = (enrollmentId) =>
+    navigate(`/portal/fees/collect${campusQuery || '?'}${campusQuery ? '&' : ''}student=${enrollmentId}`)
 
   const { classes, loading: classesLoading, error: classesError, fetchClasses } = useClasses(campusId, sessionId)
   const {
@@ -43,7 +48,6 @@ export default function FeeClassesPage() {
   const { challans, fetchChallans } = useFeeChallans(campusId)
 
   const [feeModalClass, setFeeModalClass] = useState(null)
-  const [challanDialogEnrollment, setChallanDialogEnrollment] = useState(null)
 
   useEffect(() => {
     if (campusId && sessionId) fetchClasses()
@@ -63,7 +67,7 @@ export default function FeeClassesPage() {
     }
   }, [selectedClass, campusId, sessionId]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const challanByEnrollmentId = new Map(challans.map((c) => [c.enrollment_id, c]))
+  const challanByEnrollmentId = new Map(challans.map((c) => [c.enrollmentId, c]))
 
   // ── Detail view: students within a selected class ────────────────────────
   if (selectedClass) {
@@ -123,7 +127,7 @@ export default function FeeClassesPage() {
                     <tr
                       key={enr.id}
                       className="cursor-pointer hover:bg-muted/50"
-                      onClick={() => setChallanDialogEnrollment(enr)}
+                      onClick={() => openStudent(enr.id)}
                     >
                       <td className="px-4 py-3">
                         <span className="font-mono text-xs bg-muted text-muted-foreground px-1.5 py-0.5 rounded">
@@ -147,16 +151,6 @@ export default function FeeClassesPage() {
             </table>
           </div>
         )}
-
-        <StudentChallanDialog
-          open={!!challanDialogEnrollment}
-          onOpenChange={(open) => {
-            if (!open) setChallanDialogEnrollment(null)
-          }}
-          campusId={campusId}
-          sessionId={sessionId}
-          enrollment={challanDialogEnrollment}
-        />
       </div>
     )
   }
@@ -168,14 +162,12 @@ export default function FeeClassesPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Fees</h1>
-          <p className="text-sm text-muted-foreground mt-0.5">Select a class to view students and manage fees</p>
+          <h2 className="text-lg font-semibold">Fee amounts per class</h2>
+          <p className="text-sm text-muted-foreground mt-0.5">Set each class's fee heads and amounts, or open a class to see its students</p>
         </div>
-        <Button size="sm" variant="outline" className="shrink-0" asChild>
-          <Link to="/portal/fees/fee-heads">
-            <Settings className="size-3.5 mr-1.5" />
-            Fee Heads
-          </Link>
+        <Button size="sm" variant="outline" className="shrink-0" onClick={() => navigate(`/portal/fees/fee-heads${campusQuery}`)}>
+          <Settings className="size-3.5 mr-1.5" />
+          Fee Heads
         </Button>
       </div>
 

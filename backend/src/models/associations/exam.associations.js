@@ -1,0 +1,59 @@
+module.exports = (db) => {
+  const {
+    Campus, AcademicSession, ClassGroup, Section, Subject, Enrollment, User,
+    Exam, ExamPaper, ExamAwardList, ExamMark, ExamCandidate, ExamPaperFile,
+    CourseChapter, ExamSyllabus, QuestionBankItem, ExamQuestionPaper,
+    EntryTest, EntryTestPaper, EntryTestApplicant, EntryTestMark, Student,
+  } = db;
+
+  Exam.belongsTo(Campus, { foreignKey: 'campus_id', as: 'campus' });
+  Exam.belongsTo(AcademicSession, { foreignKey: 'session_id', as: 'session' });
+  Exam.hasMany(ExamPaper, { foreignKey: 'exam_id', as: 'papers' });
+  Exam.hasMany(ExamCandidate, { foreignKey: 'exam_id', as: 'candidates' });
+
+  ExamPaper.belongsTo(Exam, { foreignKey: 'exam_id', as: 'exam' });
+  ExamPaper.belongsTo(ClassGroup, { foreignKey: 'class_group_id', as: 'classGroup' });
+  ExamPaper.belongsTo(Subject, { foreignKey: 'subject_id', as: 'subject' });
+  ExamPaper.hasMany(ExamAwardList, { foreignKey: 'exam_paper_id', as: 'awardLists' });
+  ExamPaper.hasMany(ExamMark, { foreignKey: 'exam_paper_id', as: 'marks' });
+  ExamPaper.hasMany(ExamPaperFile, { foreignKey: 'exam_paper_id', as: 'files' });
+
+  ExamAwardList.belongsTo(ExamPaper, { foreignKey: 'exam_paper_id', as: 'paper' });
+  ExamAwardList.belongsTo(Section, { foreignKey: 'section_id', as: 'section' });
+  ExamAwardList.belongsTo(User, { foreignKey: 'submitted_by', as: 'submittedByUser' });
+
+  ExamMark.belongsTo(ExamPaper, { foreignKey: 'exam_paper_id', as: 'paper' });
+  ExamMark.belongsTo(Enrollment, { foreignKey: 'enrollment_id', as: 'enrollment' });
+
+  ExamCandidate.belongsTo(Exam, { foreignKey: 'exam_id', as: 'exam' });
+  ExamCandidate.belongsTo(Enrollment, { foreignKey: 'enrollment_id', as: 'enrollment' });
+
+  ExamPaperFile.belongsTo(ExamPaper, { foreignKey: 'exam_paper_id', as: 'paper' });
+  ExamPaperFile.belongsTo(User, { foreignKey: 'uploaded_by', as: 'uploadedByUser' });
+
+  // Course articulation, question bank, built question papers
+  CourseChapter.belongsTo(Subject, { foreignKey: 'subject_id', as: 'subject' });
+  ExamSyllabus.belongsTo(ExamPaper, { foreignKey: 'exam_paper_id', as: 'paper' });
+  ExamPaper.hasOne(ExamSyllabus, { foreignKey: 'exam_paper_id', as: 'syllabus' });
+  QuestionBankItem.belongsTo(Subject, { foreignKey: 'subject_id', as: 'subject' });
+  QuestionBankItem.belongsTo(CourseChapter, { foreignKey: 'chapter_id', as: 'chapter' });
+  QuestionBankItem.belongsTo(User, { foreignKey: 'created_by', as: 'createdByUser' });
+  ExamQuestionPaper.belongsTo(ExamPaper, { foreignKey: 'exam_paper_id', as: 'paper' });
+  ExamPaper.hasMany(ExamQuestionPaper, { foreignKey: 'exam_paper_id', as: 'questionPapers' });
+  ExamQuestionPaper.belongsTo(User, { foreignKey: 'created_by', as: 'createdByUser' });
+
+  // Entry (admission) tests
+  EntryTest.belongsTo(Campus, { foreignKey: 'campus_id', as: 'campus' });
+  EntryTest.belongsTo(AcademicSession, { foreignKey: 'session_id', as: 'session' });
+  EntryTest.hasMany(EntryTestPaper, { foreignKey: 'entry_test_id', as: 'papers' });
+  EntryTest.hasMany(EntryTestApplicant, { foreignKey: 'entry_test_id', as: 'applicants' });
+  EntryTestPaper.belongsTo(EntryTest, { foreignKey: 'entry_test_id', as: 'test' });
+  EntryTestPaper.belongsTo(ClassGroup, { foreignKey: 'class_group_id', as: 'classGroup' });
+  EntryTestPaper.belongsTo(Subject, { foreignKey: 'subject_id', as: 'subject' });
+  EntryTestApplicant.belongsTo(EntryTest, { foreignKey: 'entry_test_id', as: 'test' });
+  EntryTestApplicant.belongsTo(ClassGroup, { foreignKey: 'class_group_id', as: 'classGroup' });
+  EntryTestApplicant.belongsTo(Student, { foreignKey: 'admitted_student_id', as: 'admittedStudent' });
+  EntryTestApplicant.hasMany(EntryTestMark, { foreignKey: 'applicant_id', as: 'marks' });
+  EntryTestMark.belongsTo(EntryTestApplicant, { foreignKey: 'applicant_id', as: 'applicant' });
+  EntryTestMark.belongsTo(EntryTestPaper, { foreignKey: 'entry_test_paper_id', as: 'paper' });
+};

@@ -6,7 +6,14 @@ module.exports = (can, _cannot) => {
   // Teachers' assignments: view + proformas, edit, soft delete, restore / delete permanently.
   // On HomeworkOverview (not Homework) so a teacher's `manage Homework` never passes these checks.
   can(['read', 'update', 'delete', 'restore'], 'HomeworkOverview');
+  // Fees of every campus: everything (setup, concessions, collection, fines, voids, reports).
+  can('manage', ['FeeHead', 'FeeStructure', 'FeeChallan', 'FeePayment', 'FeeConcession', 'FeeSettings', 'FeeReports']);
+  // Finance of every campus, and the whole-school profit / loss and dashboard.
+  can('manage', ['FinanceAccount', 'FinanceTransaction', 'Expense', 'ExpenseCategory', 'SalaryStructure', 'StaffAdvance', 'Payroll', 'FinanceReports']);
   // Attendance of any campus: registers and reports, view only.
   can('read', 'Attendance');
   can('read', 'AttendanceReports');
+  // Examinations of any campus: view (date sheets, award lists, results, reports, papers).
+  can('read', ['Exam', 'ExamMarks', 'ExamResults', 'ExamPaperFile']);
+  can('read', ['ExamContent', 'EntryTest', 'EntryTestApplicant']);
 };

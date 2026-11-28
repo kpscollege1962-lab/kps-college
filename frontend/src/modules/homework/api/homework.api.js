@@ -17,8 +17,9 @@ export const deleteHomeworkApi = (campusId, homeworkId) => api.delete(`${base(ca
 export const listSubmissionsApi = (campusId, homeworkId) =>
   api.get(`${base(campusId)}/${homeworkId}/submissions`)
 
-export const markSubmissionDoneApi = (campusId, homeworkId, submissionId) =>
-  api.patch(`${base(campusId)}/${homeworkId}/submissions/${submissionId}/mark-done`)
+// done = false takes the "checked" tick back.
+export const markSubmissionDoneApi = (campusId, homeworkId, submissionId, done = true) =>
+  api.patch(`${base(campusId)}/${homeworkId}/submissions/${submissionId}/mark-done`, { done })
 
 export const submitHomeworkApi = (campusId, homeworkId, formData) =>
   api.post(`${base(campusId)}/${homeworkId}/submissions`, formData, { headers: { 'Content-Type': 'multipart/form-data' } })

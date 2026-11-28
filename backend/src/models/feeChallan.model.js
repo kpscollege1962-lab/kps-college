@@ -30,6 +30,12 @@ module.exports = (sequelize) => {
       onUpdate: 'CASCADE',
       comment: 'Denormalized from enrollment at creation time',
     },
+    challan_no: {
+      type: DataTypes.STRING(30),
+      allowNull: true,
+      unique: 'uq_challan_no',
+      comment: 'Printed challan number, CH-000123 (set right after the row is created)',
+    },
     month: {
       type: DataTypes.TINYINT.UNSIGNED,
       allowNull: false,
@@ -53,9 +59,24 @@ module.exports = (sequelize) => {
       defaultValue: 0,
     },
     status: {
-      type: DataTypes.ENUM('unpaid', 'partial', 'paid', 'overdue', 'cancelled'),
+      type: DataTypes.ENUM('unpaid', 'partial', 'paid', 'overdue', 'cancelled', 'carried'),
       allowNull: false,
       defaultValue: 'unpaid',
+      comment: 'carried = its unpaid balance moved into a later challan as arrears (pay that one); overdue is computed, not stored',
+    },
+    carried_to_challan_id: {
+      type: DataTypes.INTEGER.UNSIGNED,
+      allowNull: true,
+      references: { model: 'fee_challans', key: 'id' },
+      onDelete: 'SET NULL',
+      onUpdate: 'CASCADE',
+      comment: 'The later challan that took over this one\'s unpaid balance',
+    },
+    fine_waived: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: false,
+      comment: 'An admin waived the late fine: it is never added to this challan',
     },
   }, {
     tableName: 'fee_challans',

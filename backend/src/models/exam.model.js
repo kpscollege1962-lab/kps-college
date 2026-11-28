@@ -1,0 +1,31 @@
+const { DataTypes } = require('sequelize');
+
+const userRef = { type: DataTypes.INTEGER.UNSIGNED, allowNull: true, references: { model: 'users', key: 'id' }, onDelete: 'SET NULL', onUpdate: 'CASCADE' };
+
+// One examination of a campus in a session (a monthly test, mid term, final ...).
+// status: draft (office builds the date sheet) -> scheduled (date sheet, roll numbers and admit
+// cards visible to students) -> marking (teachers enter marks) -> published (results visible to
+// students, marks locked). The office can step back.
+module.exports = (sequelize) => sequelize.define('Exam', {
+  id: { type: DataTypes.INTEGER.UNSIGNED, primaryKey: true, autoIncrement: true },
+  campus_id: { type: DataTypes.INTEGER.UNSIGNED, allowNull: false, references: { model: 'campuses', key: 'id' }, onDelete: 'RESTRICT', onUpdate: 'CASCADE' },
+  session_id: { type: DataTypes.INTEGER.UNSIGNED, allowNull: false, references: { model: 'academic_sessions', key: 'id' }, onDelete: 'RESTRICT', onUpdate: 'CASCADE' },
+  name: { type: DataTypes.STRING(120), allowNull: false },
+  kind: { type: DataTypes.ENUM('test', 'mid_term', 'final', 'other'), allowNull: false, defaultValue: 'test' },
+  start_date: { type: DataTypes.DATEONLY, allowNull: true },
+  end_date: { type: DataTypes.DATEONLY, allowNull: true },
+  status: { type: DataTypes.ENUM('draft', 'scheduled', 'marking', 'published'), allowNull: false, defaultValue: 'draft' },
+  pass_percent: { type: DataTypes.DECIMAL(5, 2), allowNull: false, defaultValue: 33 },
+  // [{ grade: 'A1', min: 80, remark: 'Outstanding' }, ...] highest first; the last has min 0.
+  grade_scale: { type: DataTypes.JSON, allowNull: true },
+  instructions: { type: DataTypes.TEXT, allowNull: true, comment: 'Printed on admit cards' },
+  roll_prefix: { type: DataTypes.STRING(10), allowNull: true },
+  results_published_at: { type: DataTypes.DATE, allowNull: true },
+  results_published_by: userRef,
+  created_by: userRef,
+  updated_by: userRef,
+}, {
+  tableName: 'exams',
+  timestamps: true,
+  indexes: [{ fields: ['campus_id', 'session_id'], name: 'idx_exam_campus_session' }],
+});

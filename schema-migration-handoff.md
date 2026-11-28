@@ -115,3 +115,83 @@ node src/scripts/createRotaTables.js            # dry run, changes nothing
 node src/scripts/createRotaTables.js --apply    # full backup, then creates the three tables
 ```
 **Order matters:** run it before starting the backend that has the rota. Safe to re-run.
+
+## 6. Fees phase 1 (concessions, arrears, late fine, receipts, challan numbers)
+
+**Why:** the complete fee office: concessions per student, unpaid challans carried forward as
+arrears, a late fine, printed challan / receipt numbers, and voiding a payment instead of deleting it.
+
+**Script:** `backend/src/scripts/addFeesPhase1.js`
+
+Adds columns (existing rows keep their data):
+- `fee_heads.frequency` ENUM('monthly','yearly') default 'monthly'
+- `fee_challan_items`: `fee_head_id` may be empty; `kind` ENUM('fee','concession','arrears','fine') default 'fee'; `label`
+- `fee_challans`: `challan_no` (unique; existing challans get CH-000123), status gains 'carried',
+  `carried_to_challan_id` (FK, SET NULL), `fine_waived`
+- `fee_payments`: `receipt_no` (unique; existing payments get RC-000123), `voided_at`, `voided_by` (FK users, SET NULL), `void_reason`
+
+Creates tables `campus_fee_settings` and `student_concessions`.
+
+**Steps** (backend stopped, from `backend/`):
+```
+node src/scripts/addFeesPhase1.js            # dry run, changes nothing
+node src/scripts/addFeesPhase1.js --apply    # full backup into backend/backups/, then the changes
+```
+**Order matters:** the new backend reads these columns in every fee query, so run this before starting it.
+Safe to re-run: done steps are skipped.
+
+## 7. Finance: cash / bank accounts, ledger, expenses, payroll
+
+**Why:** phases 2-4 of Accounts / finance: every rupee in or out is recorded per cash / bank account
+(day book, balances), expenses with approval, payroll (salary structures, advances, monthly runs,
+payslips), profit and loss and the Home dashboard.
+
+**Script:** `backend/src/scripts/addFinance.js` (run AFTER step 6)
+
+Creates the missing tables `finance_accounts`, `finance_transactions`, `expense_categories`, `expenses`,
+`staff_salary_structures`, `staff_advances`, `payroll_runs`, `payslips`; adds `fee_payments.account_id`
+(FK, SET NULL). Data: a "Cash in hand" account per campus (opening balance 0, set the real one in
+Finance → Cash & bank), 15 usual expense categories, and fee payments already received are written into
+the ledger (into that cash account).
+
+**Steps** (backend stopped, from `backend/`):
+```
+node src/scripts/addFinance.js            # dry run, changes nothing
+node src/scripts/addFinance.js --apply    # full backup into backend/backups/, then the changes
+```
+**Order matters:** run step 6 first, and both before starting the new backend. Safe to re-run.
+
+## 8. Examination: exams, date sheets, award lists, marks, roll numbers, papers
+
+**Why:** the Examination module (date sheets, roll numbers / admit cards, award lists, results and
+DMCs, evaluation reports, question / model papers).
+
+**Script:** `backend/src/scripts/addExams.js`
+
+Creates the missing tables `exams`, `exam_papers`, `exam_award_lists`, `exam_marks`, `exam_candidates`,
+`exam_paper_files`. No existing table or data is changed.
+
+**Steps** (backend stopped, from `backend/`):
+```
+node src/scripts/addExams.js            # dry run, changes nothing
+node src/scripts/addExams.js --apply    # full backup into backend/backups/, then the tables
+```
+Run it before starting the backend that has Examination (the exam pages need these tables). Safe to re-run.
+
+## 9. Examination part 2: course articulation, question bank, paper making, entry tests
+
+**Why:** chapters + exam syllabus (course articulation), the question bank and question papers built
+in the system, and admission (entry) tests with applicants, marks, merit list and admission.
+
+**Script:** `backend/src/scripts/addExamContent.js` (run AFTER step 8)
+
+Creates the missing tables `course_chapters`, `exam_syllabi`, `question_bank`, `exam_question_papers`,
+`entry_tests`, `entry_test_papers`, `entry_test_applicants`, `entry_test_marks`. No existing table or
+data is changed.
+
+**Steps** (backend stopped, from `backend/`):
+```
+node src/scripts/addExamContent.js            # dry run, changes nothing
+node src/scripts/addExamContent.js --apply    # full backup into backend/backups/, then the tables
+```
+Safe to re-run.

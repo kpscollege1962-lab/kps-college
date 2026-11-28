@@ -1,0 +1,74 @@
+const { query, body, param } = require('express-validator');
+
+const sessionQuery = query('sessionId').isInt({ min: 1 }).withMessage('sessionId is required').toInt();
+
+// ── Settings ─────────────────────────────────────────────────────────────────────
+const saveSettingsRules = [
+  body('lateFineAmount').optional({ values: 'falsy' }).isFloat({ min: 0, max: 100000 }).withMessage('Late fine must be 0 or more'),
+  body('fineGraceDays').optional({ values: 'falsy' }).isInt({ min: 0, max: 60 }).withMessage('Grace days must be 0 to 60'),
+  body('bankName').optional({ nullable: true }).isString().trim().isLength({ max: 120 }),
+  body('bankAccountTitle').optional({ nullable: true }).isString().trim().isLength({ max: 150 }),
+  body('bankAccountNo').optional({ nullable: true }).isString().trim().isLength({ max: 60 }),
+  body('challanNote').optional({ nullable: true }).isString().trim().isLength({ max: 500 }),
+];
+
+// ── Concessions ──────────────────────────────────────────────────────────────────
+const KINDS = ['sibling', 'staff_child', 'merit', 'need', 'other'];
+const listConcessionsRules = [
+  sessionQuery,
+  query('enrollmentId').optional().isInt({ min: 1 }).toInt(),
+  query('activeOnly').optional().isBoolean().toBoolean(),
+];
+const createConcessionRules = [
+  body('sessionId').isInt({ min: 1 }).withMessage('sessionId is required').toInt(),
+  body('enrollmentId').isInt({ min: 1 }).withMessage('Choose the student').toInt(),
+  body('feeHeadId').optional({ nullable: true }).isInt({ min: 1 }).toInt(),
+  body('kind').isIn(KINDS).withMessage('Choose the kind of concession'),
+  body('mode').isIn(['percent', 'fixed']).withMessage('Choose percent or fixed amount'),
+  body('value').isFloat({ min: 0.01 }).withMessage('Enter the concession value'),
+  body('note').optional({ nullable: true }).isString().trim().isLength({ max: 255 }),
+];
+const updateConcessionRules = [
+  param('concessionId').isInt({ min: 1 }).toInt(),
+  body('feeHeadId').optional({ nullable: true }).isInt({ min: 1 }).toInt(),
+  body('kind').optional().isIn(KINDS),
+  body('mode').optional().isIn(['percent', 'fixed']),
+  body('value').optional().isFloat({ min: 0.01 }),
+  body('note').optional({ nullable: true }).isString().trim().isLength({ max: 255 }),
+  body('isActive').optional().isBoolean().toBoolean(),
+];
+
+// ── Collection counter ───────────────────────────────────────────────────────────
+const searchStudentsRules = [sessionQuery, query('q').optional().isString().trim().isLength({ max: 100 })];
+const studentAccountRules = [sessionQuery, param('enrollmentId').isInt({ min: 1 }).toInt()];
+
+// ── Reports ──────────────────────────────────────────────────────────────────────
+const defaultersRules = [
+  sessionQuery,
+  query('classGroupId').optional().isInt({ min: 1 }).toInt(),
+  query('sectionId').optional().isInt({ min: 1 }).toInt(),
+];
+const collectionRules = [
+  query('from').isISO8601().withMessage('from date is required'),
+  query('to').isISO8601().withMessage('to date is required')
+    .custom((to, { req }) => {
+      if (String(to) < String(req.query.from)) throw new Error('"To" must be on or after "From"');
+      return true;
+    }),
+];
+const monthSummaryRules = [
+  sessionQuery,
+  query('month').isInt({ min: 1, max: 12 }).toInt(),
+  query('year').isInt({ min: 2000, max: 2100 }).toInt(),
+];
+
+// ── Challan / payment actions ────────────────────────────────────────────────────
+const voidPaymentRules = [
+  param('paymentId').isInt({ min: 1 }).toInt(),
+  body('reason').isString().trim().notEmpty().withMessage('Give the reason for voiding').isLength({ max: 255 }),
+];
+
+module.exports = {
+  saveSettingsRules, listConcessionsRules, createConcessionRules, updateConcessionRules,
+  searchStudentsRules, studentAccountRules, defaultersRules, collectionRules, monthSummaryRules, voidPaymentRules,
+};

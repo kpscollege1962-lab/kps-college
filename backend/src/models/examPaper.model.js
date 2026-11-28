@@ -1,0 +1,23 @@
+const { DataTypes } = require('sequelize');
+
+// One paper of an exam: a subject for a class (all its sections), with its date, time and marks.
+// pass_marks NULL = the exam's pass percentage of total_marks.
+module.exports = (sequelize) => sequelize.define('ExamPaper', {
+  id: { type: DataTypes.INTEGER.UNSIGNED, primaryKey: true, autoIncrement: true },
+  exam_id: { type: DataTypes.INTEGER.UNSIGNED, allowNull: false, references: { model: 'exams', key: 'id' }, onDelete: 'CASCADE', onUpdate: 'CASCADE' },
+  class_group_id: { type: DataTypes.INTEGER.UNSIGNED, allowNull: false, references: { model: 'class_groups', key: 'id' }, onDelete: 'RESTRICT', onUpdate: 'CASCADE' },
+  subject_id: { type: DataTypes.INTEGER.UNSIGNED, allowNull: false, references: { model: 'subjects', key: 'id' }, onDelete: 'RESTRICT', onUpdate: 'CASCADE' },
+  paper_date: { type: DataTypes.DATEONLY, allowNull: true },
+  start_time: { type: DataTypes.TIME, allowNull: true },
+  duration_minutes: { type: DataTypes.SMALLINT.UNSIGNED, allowNull: true },
+  total_marks: { type: DataTypes.DECIMAL(6, 2), allowNull: false, defaultValue: 100 },
+  pass_marks: { type: DataTypes.DECIMAL(6, 2), allowNull: true },
+  note: { type: DataTypes.STRING(255), allowNull: true },
+}, {
+  tableName: 'exam_papers',
+  timestamps: true,
+  indexes: [
+    { unique: true, fields: ['exam_id', 'class_group_id', 'subject_id'], name: 'uq_exam_paper_class_subject' },
+    { fields: ['class_group_id'], name: 'idx_exam_paper_class' },
+  ],
+});

@@ -1,0 +1,31 @@
+import api from '@/lib/api'
+
+const c = (campusId) => `/campuses/${campusId}`
+
+// Settings (late fine, bank details on the challan) + campus name/address/phone
+export const getFeeSettingsApi  = (campusId)       => api.get(`${c(campusId)}/fee-settings`)
+export const saveFeeSettingsApi = (campusId, data) => api.put(`${c(campusId)}/fee-settings`, data)
+
+// Concessions
+export const listConcessionsApi  = (campusId, params)    => api.get(`${c(campusId)}/fee-concessions`, { params })
+export const createConcessionApi = (campusId, data)      => api.post(`${c(campusId)}/fee-concessions`, data)
+export const updateConcessionApi = (campusId, id, data)  => api.patch(`${c(campusId)}/fee-concessions/${id}`, data)
+
+// Counter
+export const searchFeeStudentsApi = (campusId, params)               => api.get(`${c(campusId)}/fee-collection/students`, { params })
+export const studentFeeAccountApi = (campusId, enrollmentId, params) => api.get(`${c(campusId)}/fee-collection/students/${enrollmentId}`, { params })
+
+// Challans
+export const listFeeChallansApi    = (campusId, params)    => api.get(`${c(campusId)}/fee-challans`, { params })
+export const getFeeChallanApi      = (campusId, id)        => api.get(`${c(campusId)}/fee-challans/${id}`)
+export const generateFeeChallansApi = (campusId, data)     => api.post(`${c(campusId)}/fee-challans/generate`, data)
+export const cancelFeeChallanApi   = (campusId, id)        => api.patch(`${c(campusId)}/fee-challans/${id}/cancel`)
+export const waiveFeeFineApi       = (campusId, id)        => api.post(`${c(campusId)}/fee-challans/${id}/waive-fine`)
+export const receivePaymentApi     = (campusId, id, data)  => api.post(`${c(campusId)}/fee-challans/${id}/payments`, data)
+export const voidPaymentApi        = (campusId, id, paymentId, data) =>
+  api.post(`${c(campusId)}/fee-challans/${id}/payments/${paymentId}/void`, data)
+
+// Reports
+export const feeDefaultersApi   = (campusId, params) => api.get(`${c(campusId)}/fee-reports/defaulters`, { params })
+export const feeCollectionApi   = (campusId, params) => api.get(`${c(campusId)}/fee-reports/collection`, { params })
+export const feeMonthSummaryApi = (campusId, params) => api.get(`${c(campusId)}/fee-reports/month`, { params })

@@ -24,16 +24,16 @@ const listFeeHeads = async ({ campusId, search, category, isActive, page = 1, li
   return { data: rows, total: count, page, limit };
 };
 
-const createFeeHead = async ({ campusId, name, category }) => {
+const createFeeHead = async ({ campusId, name, category, frequency }) => {
   const trimmed = name.trim();
   const duplicate = await FeeHead.findOne({ where: { campus_id: campusId, name: trimmed } });
   if (duplicate) {
     throw new ApiError(409, `A fee head named "${trimmed}" already exists for this campus`);
   }
-  return FeeHead.create({ campus_id: campusId, name: trimmed, category });
+  return FeeHead.create({ campus_id: campusId, name: trimmed, category, frequency: frequency || 'monthly' });
 };
 
-const updateFeeHead = async (feeHeadId, campusId, { name, category, is_active }) => {
+const updateFeeHead = async (feeHeadId, campusId, { name, category, frequency, is_active }) => {
   const feeHead = await getFeeHeadById(feeHeadId, campusId);
   if (name !== undefined) {
     const trimmed = name.trim();
@@ -45,6 +45,7 @@ const updateFeeHead = async (feeHeadId, campusId, { name, category, is_active })
   await feeHead.update({
     ...(name      !== undefined && { name: name.trim() }),
     ...(category  !== undefined && { category }),
+    ...(frequency !== undefined && { frequency }),
     ...(is_active !== undefined && { is_active }),
   });
   return feeHead.reload();

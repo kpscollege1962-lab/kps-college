@@ -1,0 +1,259 @@
+const {
+  sequelize, Exam, ExamPaper, ExamAwardList, ExamMark, ExamCandidate,
+  ClassGroup, Section, Subject, Enrollment, Student, User, AcademicSession,
+} = require('../../../models');
+const ApiError = require('../../../utils/ApiError');
+const { num, passMarksOf, subjectTeachers, teaches, findExam } = require('../utils/examRules');
+const { examDto } = require('./exams.service');
+
+const day = (d) => (d ? String(d).slice(0, 10) : null);
+
+// Can this actor enter marks in this paper + section now? -> null (yes) or the reason (no).
+const lockReason = (exam, list, actor) => {
+  if (exam.status === 'published') return 'Results are published: the exam office must unpublish them first';
+  if (list?.status === 'submitted') return 'This award list is submitted. Ask the exam office to unlock it to make a change.';
+  if (actor.manageMarks) return null;
+  if (exam.status !== 'marking') return 'Marks entry is not open yet for this exam';
+  return null;
+};
+
+const paperOf = async (exam, paperId) => {
+  const paper = await ExamPaper.findOne({
+    where: { id: paperId, exam_id: exam.id },
+    include: [
+      { model: Subject, as: 'subject', attributes: ['id', 'name'] },
+      { model: ClassGroup, as: 'classGroup', attributes: ['id', 'name', 'level'] },
+    ],
+  });
+  if (!paper) throw new ApiError(404, 'Paper not found in this exam');
+  return paper;
+};
+
+const sectionOf = async (paper, sectionId) => {
+  const section = await Section.findOne({ where: { id: sectionId, class_group_id: paper.class_group_id } });
+  if (!section) throw new ApiError(404, 'Section not found in this class');
+  return section;
+};
+
+// Office (read/manage ExamMarks) sees every list; a teacher only papers they teach (timetable).
+const assertMayOpen = async (exam, paper, sectionId, actor, { write = false } = {}) => {
+  if (write ? actor.manageMarks : actor.readMarks) return;
+  const map = await subjectTeachers(exam.campus_id, exam.session_id);
+  if (!teaches(map, actor.staffId, paper.class_group_id, paper.subject_id, sectionId)) {
+    throw new ApiError(403, 'Only the teacher of this subject in this class (or the exam office) can enter its marks');
+  }
+};
+
+const rowsFor = async (exam, paper, sectionId) => {
+  const enrollments = await Enrollment.findAll({
+    where: { campus_id: exam.campus_id, session_id: exam.session_id, class_group_id: paper.class_group_id, section_id: sectionId, status: 'active' },
+    include: [{ model: Student, as: 'student', attributes: ['id', 'full_name', 'father_name', 'gr_no', 'gender'] }],
+    order: [['class_no', 'ASC']],
+  });
+  const [marks, candidates] = await Promise.all([
+    ExamMark.findAll({ where: { exam_paper_id: paper.id, enrollment_id: enrollments.map((e) => e.id) } }),
+    ExamCandidate.findAll({ where: { exam_id: exam.id, enrollment_id: enrollments.map((e) => e.id) } }),
+  ]);
+  const markOf = new Map(marks.map((m) => [m.enrollment_id, m]));
+  const rollOf = new Map(candidates.map((c) => [c.enrollment_id, c.roll_no]));
+  return enrollments.map((e) => {
+    const m = markOf.get(e.id);
+    return {
+      enrollmentId: e.id,
+      classNo: e.class_no,
+      rollNo: rollOf.get(e.id) ?? null,
+      student: { id: e.student?.id, fullName: e.student?.full_name, fatherName: e.student?.father_name, grNo: e.student?.gr_no },
+      attendance: m?.attendance ?? null, // null = nothing entered yet
+      marks: m ? num(m.marks) : null,
+      remarks: m?.remarks ?? null,
+    };
+  });
+};
+
+const getAwardList = async (campusId, examId, paperId, sectionId, actor) => {
+  const exam = await findExam(campusId, examId);
+  const paper = await paperOf(exam, paperId);
+  const section = await sectionOf(paper, sectionId);
+  await assertMayOpen(exam, paper, sectionId, actor);
+  const list = await ExamAwardList.findOne({
+    where: { exam_paper_id: paper.id, section_id: sectionId },
+    include: [{ model: User, as: 'submittedByUser', attributes: ['id', 'first_name', 'last_name', 'gender'] }],
+  });
+  const teachers = (await subjectTeachers(campusId, exam.session_id)).get(`${paper.class_group_id}-${sectionId}-${paper.subject_id}`) ?? [];
+  const reason = lockReason(exam, list, actor);
+  let editable = !reason;
+  if (editable && !actor.manageMarks) {
+    // a reader without write rights (principal) or a teacher of another subject cannot write
+    const map = await subjectTeachers(campusId, exam.session_id);
+    editable = teaches(map, actor.staffId, paper.class_group_id, paper.subject_id, sectionId);
+  }
+  return {
+    exam: examDto(exam),
+    paper: {
+      id: paper.id, subjectId: paper.subject_id, subject: paper.subject?.name, classGroupId: paper.class_group_id,
+      className: paper.classGroup?.name, date: day(paper.paper_date), totalMarks: num(paper.total_marks), passMarks: passMarksOf(paper, exam),
+    },
+    section: { id: section.id, name: section.name },
+    teachers: teachers.map((t) => t.name),
+    status: list?.status ?? 'none',
+    submittedAt: list?.submitted_at ?? null,
+    submittedBy: list?.submittedByUser ? [list.submittedByUser.first_name, list.submittedByUser.last_name].filter(Boolean).join(' ') : null,
+    unlockReason: list?.unlock_reason ?? null,
+    editable,
+    lockReason: editable ? null : (reason ?? 'View only'),
+    canUnlock: actor.manageMarks && list?.status === 'submitted' && exam.status !== 'published',
+    students: await rowsFor(exam, paper, sectionId),
+  };
+};
+
+// Save the marks (draft) and, with `submit`, lock the list. Each record: { enrollmentId,
+// attendance: present|absent|exempt, marks, remarks }. Absent / exempt store no marks.
+const saveAwardList = async (campusId, examId, paperId, sectionId, actor, { records, submit = false }) => {
+  const exam = await findExam(campusId, examId);
+  const paper = await paperOf(exam, paperId);
+  await sectionOf(paper, sectionId);
+  await assertMayOpen(exam, paper, sectionId, actor, { write: true });
+  const total = num(paper.total_marks);
+
+  const enrollments = await Enrollment.findAll({
+    where: { campus_id: campusId, session_id: exam.session_id, class_group_id: paper.class_group_id, section_id: sectionId, status: 'active' },
+    attributes: ['id'],
+  });
+  const valid = new Set(enrollments.map((e) => e.id));
+  for (const r of records) {
+    if (!valid.has(r.enrollmentId)) throw new ApiError(422, 'A student in the list is not in this section');
+    if (r.attendance === 'present' && r.marks !== null && r.marks !== undefined && r.marks !== '') {
+      const m = Number(r.marks);
+      if (!Number.isFinite(m) || m < 0 || m > total) throw new ApiError(422, `Marks must be between 0 and ${total}`);
+      if (Math.round(m * 100) !== m * 100) throw new ApiError(422, 'Marks can have at most 2 decimals');
+    }
+  }
+
+  await sequelize.transaction(async (transaction) => {
+    let list = await ExamAwardList.findOne({ where: { exam_paper_id: paper.id, section_id: sectionId }, transaction, lock: transaction.LOCK.UPDATE });
+    const reason = lockReason(exam, list, actor);
+    if (reason) throw new ApiError(409, reason);
+    if (!list) list = await ExamAwardList.create({ exam_paper_id: paper.id, section_id: sectionId, status: 'draft' }, { transaction });
+
+    const existing = await ExamMark.findAll({ where: { exam_paper_id: paper.id, enrollment_id: [...valid] }, transaction });
+    const byEnrollment = new Map(existing.map((m) => [m.enrollment_id, m]));
+    for (const r of records) {
+      const attendance = r.attendance ?? 'present';
+      const hasMarks = attendance === 'present' && r.marks !== null && r.marks !== undefined && r.marks !== '';
+      const values = {
+        attendance,
+        marks: hasMarks ? Number(r.marks) : null,
+        remarks: r.remarks?.trim() || null,
+        entered_by: actor.userId,
+      };
+      const row = byEnrollment.get(r.enrollmentId);
+      if (!r.attendance && !hasMarks && !values.remarks) {
+        if (row) await row.destroy({ transaction }); // cleared
+        byEnrollment.delete(r.enrollmentId);
+        continue;
+      }
+      if (row) await row.update(values, { transaction });
+      else byEnrollment.set(r.enrollmentId, await ExamMark.create({ ...values, exam_paper_id: paper.id, enrollment_id: r.enrollmentId }, { transaction }));
+    }
+
+    if (submit) {
+      const missing = [...valid].filter((id) => {
+        const m = byEnrollment.get(id);
+        return !m || (m.attendance === 'present' && m.marks === null);
+      });
+      if (missing.length) throw new ApiError(422, `${missing.length} student(s) have no marks: enter marks or mark them Absent / Exempt`);
+      await list.update({ status: 'submitted', submitted_by: actor.userId, submitted_at: new Date() }, { transaction });
+    }
+  });
+  return getAwardList(campusId, examId, paperId, sectionId, actor);
+};
+
+const unlockAwardList = async (campusId, examId, paperId, sectionId, actor, reason) => {
+  const exam = await findExam(campusId, examId);
+  if (exam.status === 'published') throw new ApiError(409, 'Results are published: unpublish them first');
+  const paper = await paperOf(exam, paperId);
+  const list = await ExamAwardList.findOne({ where: { exam_paper_id: paper.id, section_id: sectionId } });
+  if (!list || list.status !== 'submitted') throw new ApiError(409, 'This award list is not submitted');
+  await list.update({ status: 'draft', unlocked_by: actor.userId, unlocked_at: new Date(), unlock_reason: reason?.trim() || null });
+  return getAwardList(campusId, examId, paperId, sectionId, actor);
+};
+
+// Every (paper, section) of the exam with its progress: the office's marks grid.
+// For a teacher (no read ExamMarks) only the papers they teach.
+const awardListProgress = async (campusId, examId, actor) => {
+  const exam = await findExam(campusId, examId);
+  const [papers, teachers] = await Promise.all([
+    ExamPaper.findAll({
+      where: { exam_id: exam.id },
+      include: [
+        { model: Subject, as: 'subject', attributes: ['id', 'name'] },
+        { model: ClassGroup, as: 'classGroup', attributes: ['id', 'name', 'level'], include: [{ model: Section, as: 'sections', attributes: ['id', 'name'] }] },
+      ],
+      order: [[{ model: ClassGroup, as: 'classGroup' }, 'level', 'ASC'], ['paper_date', 'ASC'], ['id', 'ASC']],
+    }),
+    subjectTeachers(campusId, exam.session_id),
+  ]);
+  const paperIds = papers.map((p) => p.id);
+  const [lists, counts, students] = await Promise.all([
+    paperIds.length ? ExamAwardList.findAll({ where: { exam_paper_id: paperIds }, raw: true }) : [],
+    paperIds.length ? sequelize.query(
+      `SELECT m.exam_paper_id AS paperId, e.section_id AS sectionId, COUNT(*) AS n
+         FROM exam_marks m JOIN enrollments e ON e.id = m.enrollment_id
+        WHERE m.exam_paper_id IN (:ids) AND (m.attendance <> 'present' OR m.marks IS NOT NULL)
+        GROUP BY m.exam_paper_id, e.section_id`,
+      { replacements: { ids: paperIds }, type: sequelize.QueryTypes.SELECT },
+    ) : [],
+    Enrollment.findAll({
+      where: { campus_id: campusId, session_id: exam.session_id, status: 'active' },
+      attributes: ['class_group_id', 'section_id', [sequelize.fn('COUNT', sequelize.col('id')), 'n']],
+      group: ['class_group_id', 'section_id'],
+      raw: true,
+    }),
+  ]);
+  const listOf = new Map(lists.map((l) => [`${l.exam_paper_id}-${l.section_id}`, l]));
+  const enteredOf = new Map(counts.map((c) => [`${c.paperId}-${c.sectionId}`, Number(c.n)]));
+  const studentsOf = new Map(students.map((s) => [`${s.class_group_id}-${s.section_id}`, Number(s.n)]));
+
+  const rows = [];
+  for (const p of papers) {
+    for (const s of p.classGroup?.sections ?? []) {
+      const teacherList = teachers.get(`${p.class_group_id}-${s.id}-${p.subject_id}`) ?? [];
+      if (!actor.readMarks && !teacherList.some((t) => t.id === actor.staffId)) continue;
+      const total = studentsOf.get(`${p.class_group_id}-${s.id}`) ?? 0;
+      if (!total) continue;
+      rows.push({
+        paperId: p.id,
+        classGroupId: p.class_group_id,
+        className: p.classGroup?.name,
+        level: p.classGroup?.level,
+        sectionId: s.id,
+        sectionName: s.name,
+        subjectId: p.subject_id,
+        subject: p.subject?.name,
+        date: day(p.paper_date),
+        totalMarks: num(p.total_marks),
+        teachers: teacherList.map((t) => t.name),
+        status: listOf.get(`${p.id}-${s.id}`)?.status ?? 'none',
+        entered: enteredOf.get(`${p.id}-${s.id}`) ?? 0,
+        students: total,
+      });
+    }
+  }
+  const submitted = rows.filter((r) => r.status === 'submitted').length;
+  return { exam: examDto(exam), rows, totals: { lists: rows.length, submitted, pending: rows.length - submitted } };
+};
+
+// A teacher's exams at the campus (active session) with the award lists they must fill.
+const myAwardLists = async (campusId, actor) => {
+  const session = await AcademicSession.findOne({ where: { status: 'active' } });
+  if (!session) return { exams: [] };
+  const exams = await Exam.findAll({ where: { campus_id: campusId, session_id: session.id }, order: [['start_date', 'DESC'], ['id', 'DESC']] });
+  const out = [];
+  for (const exam of exams) {
+    const { rows, totals } = await awardListProgress(campusId, exam.id, { ...actor, readMarks: false });
+    if (rows.length) out.push({ exam: examDto(exam), rows, totals });
+  }
+  return { exams: out };
+};
+
+module.exports = { getAwardList, saveAwardList, unlockAwardList, awardListProgress, myAwardLists };

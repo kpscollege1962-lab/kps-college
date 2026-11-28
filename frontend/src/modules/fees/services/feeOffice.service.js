@@ -1,0 +1,34 @@
+import { handleApiCall } from '@/lib/apiUtils'
+import * as a from '../api/feeOffice.api'
+
+// Field errors from the validators read better than the generic message.
+const call = async (fn, fallback) => {
+  const result = await handleApiCall(fn, fallback)
+  const fieldErrors = result.data?.errors?.fieldErrors
+  if (!result.success && fieldErrors && Object.keys(fieldErrors).length) {
+    return { ...result, message: Object.values(fieldErrors).join(' • ') }
+  }
+  return result
+}
+
+export const getFeeSettingsService   = (campusId)       => call(() => a.getFeeSettingsApi(campusId), 'Failed to load fee settings')
+export const saveFeeSettingsService  = (campusId, data) => call(() => a.saveFeeSettingsApi(campusId, data), 'Failed to save fee settings')
+
+export const listConcessionsService  = (campusId, params)   => call(() => a.listConcessionsApi(campusId, params), 'Failed to load concessions')
+export const createConcessionService = (campusId, data)     => call(() => a.createConcessionApi(campusId, data), 'Failed to save the concession')
+export const updateConcessionService = (campusId, id, data) => call(() => a.updateConcessionApi(campusId, id, data), 'Failed to update the concession')
+
+export const searchFeeStudentsService = (campusId, params)               => call(() => a.searchFeeStudentsApi(campusId, params), 'Failed to search students')
+export const studentFeeAccountService = (campusId, enrollmentId, params) => call(() => a.studentFeeAccountApi(campusId, enrollmentId, params), 'Failed to load the fee account')
+
+export const listFeeChallansService     = (campusId, params) => call(() => a.listFeeChallansApi(campusId, params), 'Failed to load challans')
+export const getFeeChallanService       = (campusId, id)     => call(() => a.getFeeChallanApi(campusId, id), 'Failed to load the challan')
+export const generateFeeChallansService = (campusId, data)   => call(() => a.generateFeeChallansApi(campusId, data), 'Failed to generate challans')
+export const cancelFeeChallanService    = (campusId, id)     => call(() => a.cancelFeeChallanApi(campusId, id), 'Failed to cancel the challan')
+export const waiveFeeFineService        = (campusId, id)     => call(() => a.waiveFeeFineApi(campusId, id), 'Failed to waive the fine')
+export const receivePaymentService      = (campusId, id, data) => call(() => a.receivePaymentApi(campusId, id, data), 'Failed to save the payment')
+export const voidPaymentService         = (campusId, id, paymentId, data) => call(() => a.voidPaymentApi(campusId, id, paymentId, data), 'Failed to void the payment')
+
+export const feeDefaultersService   = (campusId, params) => call(() => a.feeDefaultersApi(campusId, params), 'Failed to load defaulters')
+export const feeCollectionService   = (campusId, params) => call(() => a.feeCollectionApi(campusId, params), 'Failed to load the collection report')
+export const feeMonthSummaryService = (campusId, params) => call(() => a.feeMonthSummaryApi(campusId, params), 'Failed to load the month summary')

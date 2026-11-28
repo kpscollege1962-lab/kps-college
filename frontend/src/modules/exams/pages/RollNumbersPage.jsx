@@ -1,0 +1,167 @@
+import { useMemo, useState } from 'react'
+import { useOutletContext, useSearchParams } from 'react-router'
+import { toast } from 'sonner'
+import { Printer, Wand2 } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import RichText from '@/modules/homework/components/RichText'
+import { classLabelText } from '@/modules/homework/utils/labels'
+import { useFeeQuery } from '@/modules/fees/hooks/useFeeQuery'
+import { candidatesService, rollNumbersService, setRollNumberService } from '../services/exams.service'
+import { Empty } from '../components/Bits'
+import { AdmitCardsPrint } from '../components/PrintSheets'
+
+// Examination → Roll numbers & admit cards: every student of the exam's classes with a roll
+// number (generated in class order, editable), and admit cards printed two per page.
+export default function RollNumbersPage() {
+  const { campusId, exam, canManage, printer, branding } = useOutletContext()
+  const [params, setParams] = useSearchParams()
+  const [genOpen, setGenOpen] = useState(false)
+  const list = useFeeQuery(exam ? `${campusId}|cand|${exam.id}` : null, () => candidatesService(campusId, exam.id, {}))
+  const all = useMemo(() => list.data?.candidates ?? [], [list.data])
+  const groups = useMemo(() => {
+    const m = new Map()
+    for (const c of all) {
+      const k = `${c.classGroupId}-${c.sectionId}`
+      if (!m.has(k)) m.set(k, { key: k, label: classLabelText(c.className, c.sectionName), rows: [] })
+      m.get(k).rows.push(c)
+    }
+    return [...m.values()]
+  }, [all])
+  const groupKey = params.get('section') && groups.some((g) => g.key === params.get('section')) ? params.get('section') : 'all'
+  const rows = groupKey === 'all' ? all : groups.find((g) => g.key === groupKey)?.rows ?? []
+  const papersByClass = useMemo(() => new Map((exam?.classes ?? []).map((c) => [c.id, c.papers])), [exam])
+  const without = all.filter((c) => !c.rollNo).length
+
+  if (!exam) return null
+  const setGroup = (v) => {
+    const next = new URLSearchParams(params)
+    if (v === 'all') next.delete('section'); else next.set('section', v)
+    setParams(next, { replace: true })
+  }
+  const printCards = () => {
+    if (rows.some((r) => !r.rollNo)) toast.warning('Some students have no roll number yet')
+    printer.print(<AdmitCardsPrint exam={exam} candidates={rows} papersByClass={papersByClass} titleUrl={branding.titleUrl} />, 'portrait')
+  }
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <Select value={groupKey} onValueChange={setGroup}>
+          <SelectTrigger className="h-8 w-48">
+            <SelectValue>{(v) => (v === 'all' ? 'All classes' : <RichText text={groups.find((g) => g.key === v)?.label} ordinal />)}</SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All classes</SelectItem>
+            {groups.map((g) => <SelectItem key={g.key} value={g.key}><RichText text={g.label} ordinal /> ({g.rows.length})</SelectItem>)}
+          </SelectContent>
+        </Select>
+        <p className="text-sm text-muted-foreground">{all.length} student(s){without ? ` · ${without} without a roll number` : ''}</p>
+        <div className="ml-auto flex gap-1">
+          {canManage && (
+            <Button type="button" size="sm" variant={without ? 'default' : 'outline'} onClick={() => setGenOpen(true)} disabled={!all.length}>
+              <Wand2 className="mr-1 size-3.5" />Give roll numbers
+            </Button>
+          )}
+          <Button type="button" size="sm" variant="outline" disabled={!rows.length} onClick={printCards}>
+            <Printer className="mr-1 size-3.5" />Print admit cards ({rows.length})
+          </Button>
+        </div>
+      </div>
+
+      {list.loading && <Skeleton className="h-48 w-full rounded-2xl" />}
+      {list.error && <Alert variant="destructive"><AlertDescription>{list.error}</AlertDescription></Alert>}
+      {list.data && !all.length && <Empty>No students yet: add the date sheet (papers) for the classes first.</Empty>}
+
+      {rows.length > 0 && (
+        <div className="overflow-x-auto rounded-2xl border border-border bg-card">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-border text-left text-xs text-muted-foreground">
+                {['Roll No.', 'Class', '#', 'Student', "Father's name", 'GR No.'].map((h) => <th key={h} className="px-3 py-2 font-medium">{h}</th>)}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {rows.map((c) => (
+                <tr key={c.enrollmentId}>
+                  <td className="px-3 py-1.5">
+                    {canManage ? <RollInput campusId={campusId} examId={exam.id} c={c} onSaved={list.reload} /> : <span className="font-mono">{c.rollNo ?? '—'}</span>}
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-1.5"><RichText text={classLabelText(c.className, c.sectionName)} ordinal /></td>
+                  <td className="px-3 py-1.5 text-muted-foreground">{c.classNo}</td>
+                  <td className="px-3 py-1.5 font-medium">{c.student.fullName}</td>
+                  <td className="px-3 py-1.5">{c.student.fatherName}</td>
+                  <td className="px-3 py-1.5 font-mono text-xs">{c.student.grNo}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <GenerateDialog open={genOpen} onClose={() => setGenOpen(false)} campusId={campusId} exam={exam} without={without} total={all.length} onDone={list.reload} />
+    </div>
+  )
+}
+
+function RollInput({ campusId, examId, c, onSaved }) {
+  const [value, setValue] = useState(c.rollNo ?? '')
+  const [saving, setSaving] = useState(false)
+  const [seen, setSeen] = useState(c.rollNo)
+  if (seen !== c.rollNo) { setSeen(c.rollNo); setValue(c.rollNo ?? '') }
+  const save = async () => {
+    if ((value.trim() || null) === (c.rollNo ?? null)) return
+    setSaving(true)
+    const result = await setRollNumberService(campusId, examId, c.enrollmentId, value.trim() || null)
+    setSaving(false)
+    if (!result.success) { toast.error(result.message); setValue(c.rollNo ?? ''); return }
+    onSaved()
+  }
+  return (
+    <Input className="h-7 w-28 font-mono text-xs" value={value} maxLength={20} disabled={saving}
+      onChange={(e) => setValue(e.target.value)} onBlur={save} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
+  )
+}
+
+function GenerateDialog({ open, onClose, campusId, exam, without, total, onDone }) {
+  const [start, setStart] = useState('1001')
+  const [saving, setSaving] = useState(false)
+  const run = async (overwrite) => {
+    setSaving(true)
+    const result = await rollNumbersService(campusId, exam.id, { overwrite, start: Number(start) || 1001 })
+    setSaving(false)
+    if (!result.success) { toast.error(result.message); return }
+    toast.success(`${result.data.made} roll number(s) given`)
+    onClose()
+    onDone()
+  }
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && !saving && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Give roll numbers</DialogTitle>
+          <DialogDescription>
+            In class order (class, section, class number){exam.rollPrefix ? `, starting with “${exam.rollPrefix}”` : ''}.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="flex items-center gap-2 text-sm">
+          <span>First number</span>
+          <Input className="w-28" type="number" min="1" value={start} onChange={(e) => setStart(e.target.value)} />
+          <span className="text-muted-foreground">e.g. {exam.rollPrefix ?? ''}{start || 1001}</span>
+        </div>
+        <DialogFooter className="gap-2">
+          <Button type="button" variant="outline" disabled={saving || total === 0} onClick={() => run(true)} title="Numbers everyone again from the start">
+            Renumber all ({total})
+          </Button>
+          <Button type="button" disabled={saving || without === 0} onClick={() => run(false)}>
+            Only students without one ({without})
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}

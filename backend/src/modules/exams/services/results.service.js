@@ -1,0 +1,290 @@
+const {
+  ExamPaper, ExamAwardList, ExamMark, ExamCandidate, ClassGroup, Section, Subject, Enrollment, Student,
+  StudentContact,
+} = require('../../../models');
+const ApiError = require('../../../utils/ApiError');
+const {
+  num, round2, scaleOf, gradeFor, passMarksOf, subjectTeachers, findExam,
+} = require('../utils/examRules');
+const { examDto } = require('./exams.service');
+const { isMyFormMasterClass } = require('../../teacher/utils/formMaster');
+
+const day = (d) => (d ? String(d).slice(0, 10) : null);
+
+// Competition ranking (1, 1, 3) of the PASSED students by percentage, then marks obtained.
+const rank = (rows, field) => {
+  const passed = rows.filter((r) => r.result === 'pass').sort((a, b) => b.percent - a.percent || b.obtained - a.obtained);
+  let prev = null;
+  passed.forEach((r, i) => {
+    const same = prev && prev.percent === r.percent && prev.obtained === r.obtained;
+    r[field] = same ? prev[field] : i + 1;
+    prev = r;
+  });
+};
+
+// The result of every student of a class (all sections) in an exam.
+//   result: pass | fail | pending (some marks not entered)
+//   Absent = 0 marks and fails the paper; Exempt = left out of the student's total.
+//   Pass = every counted paper passed. Positions: passed students only, in section and class.
+const classResults = async (exam, classGroupId) => {
+  const scale = scaleOf(exam);
+  const cls = await ClassGroup.findOne({ where: { id: classGroupId, campus_id: exam.campus_id, session_id: exam.session_id }, attributes: ['id', 'name', 'level'] });
+  if (!cls) throw new ApiError(404, 'Class not found in this exam\'s session');
+  const papers = await ExamPaper.findAll({
+    where: { exam_id: exam.id, class_group_id: classGroupId },
+    include: [{ model: Subject, as: 'subject', attributes: ['id', 'name'] }],
+    order: [['paper_date', 'ASC'], ['start_time', 'ASC'], ['id', 'ASC']],
+  });
+  const enrollments = await Enrollment.findAll({
+    where: { campus_id: exam.campus_id, session_id: exam.session_id, class_group_id: classGroupId, status: 'active' },
+    include: [
+      { model: Student, as: 'student', attributes: ['id', 'full_name', 'father_name', 'gr_no', 'gender', 'date_of_birth'] },
+      { model: Section, as: 'section', attributes: ['id', 'name'] },
+    ],
+    order: [[{ model: Section, as: 'section' }, 'name', 'ASC'], ['class_no', 'ASC']],
+  });
+  const ids = enrollments.map((e) => e.id);
+  const [marks, candidates, lists] = await Promise.all([
+    papers.length && ids.length ? ExamMark.findAll({ where: { exam_paper_id: papers.map((p) => p.id), enrollment_id: ids } }) : [],
+    ids.length ? ExamCandidate.findAll({ where: { exam_id: exam.id, enrollment_id: ids } }) : [],
+    papers.length ? ExamAwardList.findAll({ where: { exam_paper_id: papers.map((p) => p.id) }, raw: true }) : [],
+  ]);
+  const markOf = new Map(marks.map((m) => [`${m.exam_paper_id}-${m.enrollment_id}`, m]));
+  const candOf = new Map(candidates.map((c) => [c.enrollment_id, c]));
+  const listOf = new Map(lists.map((l) => [`${l.exam_paper_id}-${l.section_id}`, l.status]));
+
+  const paperInfo = papers.map((p) => ({
+    id: p.id, subjectId: p.subject_id, subject: p.subject?.name, date: day(p.paper_date),
+    totalMarks: num(p.total_marks), passMarks: passMarksOf(p, exam),
+  }));
+
+  const rows = enrollments.map((e) => {
+    let obtained = 0;
+    let max = 0;
+    let pending = false;
+    let failed = 0;
+    const subjects = paperInfo.map((p) => {
+      const m = markOf.get(`${p.id}-${e.id}`);
+      const attendance = m?.attendance ?? null;
+      const value = m ? num(m.marks) : null;
+      const out = { paperId: p.id, subjectId: p.subjectId, subject: p.subject, totalMarks: p.totalMarks, passMarks: p.passMarks, attendance, marks: value, grade: null, passed: null };
+      if (attendance === 'exempt') return out;
+      max += p.totalMarks;
+      if (attendance === 'absent') {
+        out.passed = false;
+        out.grade = scale[scale.length - 1].grade;
+        failed += 1;
+        return out;
+      }
+      if (value === null) { pending = true; return out; }
+      obtained += value;
+      out.passed = value >= p.passMarks;
+      out.grade = gradeFor(round2((value / p.totalMarks) * 100), scale)?.grade ?? null;
+      if (!out.passed) failed += 1;
+      return out;
+    });
+    const percent = max > 0 ? round2((obtained / max) * 100) : 0;
+    const result = pending ? 'pending' : failed > 0 ? 'fail' : 'pass';
+    const grade = pending ? null : result === 'fail' && failed > 0 ? scale[scale.length - 1] : gradeFor(percent, scale);
+    return {
+      enrollmentId: e.id,
+      classNo: e.class_no,
+      sectionId: e.section_id,
+      sectionName: e.section?.name,
+      rollNo: candOf.get(e.id)?.roll_no ?? null,
+      remarks: candOf.get(e.id)?.remarks ?? null,
+      student: {
+        id: e.student?.id, fullName: e.student?.full_name, fatherName: e.student?.father_name,
+        grNo: e.student?.gr_no, dateOfBirth: day(e.student?.date_of_birth),
+      },
+      subjects,
+      obtained: round2(obtained),
+      max,
+      percent,
+      grade: grade?.grade ?? null,
+      gradeRemark: grade?.remark ?? null,
+      failedSubjects: failed,
+      result,
+      sectionPosition: null,
+      classPosition: null,
+    };
+  });
+  rank(rows, 'classPosition');
+  for (const sectionId of new Set(rows.map((r) => r.sectionId))) rank(rows.filter((r) => r.sectionId === sectionId), 'sectionPosition');
+
+  const sections = [...new Map(enrollments.map((e) => [e.section_id, { id: e.section_id, name: e.section?.name }])).values()];
+  return {
+    classInfo: { id: cls.id, name: cls.name, level: cls.level },
+    papers: paperInfo,
+    sections: sections.map((s) => ({
+      ...s,
+      listsSubmitted: paperInfo.filter((p) => listOf.get(`${p.id}-${s.id}`) === 'submitted').length,
+      listsTotal: paperInfo.length,
+    })),
+    rows,
+  };
+};
+
+const summarise = (rows) => {
+  const done = rows.filter((r) => r.result !== 'pending');
+  const passed = done.filter((r) => r.result === 'pass').length;
+  return {
+    students: rows.length,
+    pending: rows.length - done.length,
+    passed,
+    failed: done.length - passed,
+    passPercent: done.length ? round2((passed / done.length) * 100) : null,
+    average: done.length ? round2(done.reduce((s, r) => s + r.percent, 0) / done.length) : null,
+    top: [...done].filter((r) => r.classPosition && r.classPosition <= 3).sort((a, b) => a.classPosition - b.classPosition)
+      .map((r) => ({ enrollmentId: r.enrollmentId, name: r.student.fullName, sectionName: r.sectionName, percent: r.percent, position: r.classPosition })),
+  };
+};
+
+// Office (read ExamResults) any class; a form master their own class + section.
+const assertMayReadResults = async (exam, actor, classGroupId, sectionId) => {
+  if (actor.readResults) return;
+  if (!sectionId || !(await isMyFormMasterClass(actor.userId, exam.campus_id, classGroupId, sectionId))) {
+    throw new ApiError(403, 'Only the exam office or the form master of this class can see its result');
+  }
+};
+
+const getResults = async (campusId, examId, { classGroupId, sectionId }, actor) => {
+  const exam = await findExam(campusId, examId);
+  await assertMayReadResults(exam, actor, classGroupId, sectionId);
+  const data = await classResults(exam, classGroupId);
+  const rows = sectionId ? data.rows.filter((r) => r.sectionId === sectionId) : data.rows;
+  return {
+    exam: examDto(exam),
+    ...data,
+    rows,
+    summary: summarise(rows),
+    // for "position x of n" on the DMC
+    classSize: data.rows.length,
+    sectionSizes: Object.fromEntries(data.sections.map((s) => [s.id, data.rows.filter((r) => r.sectionId === s.id).length])),
+    canEditRemarks: exam.status !== 'published' && (actor.manageResults || (Boolean(sectionId) && !actor.readResults)),
+  };
+};
+
+// Form master (or office) remarks for the DMCs: [{ enrollmentId, remarks }].
+const saveRemarks = async (campusId, examId, { classGroupId, sectionId, entries }, actor) => {
+  const exam = await findExam(campusId, examId);
+  if (exam.status === 'published') throw new ApiError(409, 'Results are published: remarks are locked');
+  if (!actor.manageResults && !(await isMyFormMasterClass(actor.userId, campusId, classGroupId, sectionId))) {
+    throw new ApiError(403, 'Only the form master of this class (or the exam office) can write remarks');
+  }
+  const enrollments = await Enrollment.findAll({
+    where: { campus_id: campusId, session_id: exam.session_id, class_group_id: classGroupId, section_id: sectionId, status: 'active' },
+    attributes: ['id'],
+  });
+  const valid = new Set(enrollments.map((e) => e.id));
+  for (const e of entries) {
+    if (!valid.has(e.enrollmentId)) throw new ApiError(422, 'A student is not in this section');
+    const [row] = await ExamCandidate.findOrCreate({ where: { exam_id: exam.id, enrollment_id: e.enrollmentId } });
+    await row.update({ remarks: e.remarks?.trim() || null, remarks_by: actor.userId });
+  }
+  return { saved: entries.length };
+};
+
+// Subject-wise evaluation: per paper (and per section) the appeared / absent counts, average,
+// highest, lowest, pass %, grade spread and the teachers. Office only.
+const analysis = async (campusId, examId, { classGroupId }) => {
+  const exam = await findExam(campusId, examId);
+  const scale = scaleOf(exam);
+  const teachers = await subjectTeachers(campusId, exam.session_id);
+  const classIds = classGroupId
+    ? [classGroupId]
+    : (await ExamPaper.findAll({ where: { exam_id: exam.id }, attributes: ['class_group_id'], group: ['class_group_id'], raw: true })).map((r) => r.class_group_id);
+  const classes = [];
+  for (const cg of classIds) {
+    const data = await classResults(exam, cg);
+    const statsFor = (rows, paper) => {
+      const cells = rows.map((r) => r.subjects.find((s) => s.paperId === paper.id)).filter(Boolean);
+      const appeared = cells.filter((c) => c.attendance === 'present' && c.marks !== null);
+      const values = appeared.map((c) => c.marks);
+      const passed = appeared.filter((c) => c.passed).length;
+      const grades = Object.fromEntries(scale.map((g) => [g.grade, 0]));
+      for (const c of appeared) if (c.grade) grades[c.grade] = (grades[c.grade] ?? 0) + 1;
+      return {
+        students: cells.filter((c) => c.attendance !== 'exempt').length,
+        appeared: appeared.length,
+        absent: cells.filter((c) => c.attendance === 'absent').length,
+        pending: cells.filter((c) => c.attendance === null || (c.attendance === 'present' && c.marks === null)).length,
+        average: values.length ? round2(values.reduce((s, v) => s + v, 0) / values.length) : null,
+        averagePercent: values.length ? round2((values.reduce((s, v) => s + v, 0) / values.length / paper.totalMarks) * 100) : null,
+        highest: values.length ? Math.max(...values) : null,
+        lowest: values.length ? Math.min(...values) : null,
+        passed,
+        passPercent: appeared.length ? round2((passed / appeared.length) * 100) : null,
+        grades,
+      };
+    };
+    classes.push({
+      classInfo: data.classInfo,
+      summary: summarise(data.rows),
+      papers: data.papers.map((p) => ({
+        ...p,
+        ...statsFor(data.rows, p),
+        sections: data.sections.map((s) => ({
+          sectionId: s.id,
+          sectionName: s.name,
+          teachers: (teachers.get(`${data.classInfo.id}-${s.id}-${p.subjectId}`) ?? []).map((t) => t.name),
+          ...statsFor(data.rows.filter((r) => r.sectionId === s.id), p),
+        })),
+      })),
+    });
+  }
+  classes.sort((a, b) => (a.classInfo.level ?? 0) - (b.classInfo.level ?? 0));
+  return { exam: examDto(exam), gradeScale: scale, classes };
+};
+
+// Exam attendance: every student marked Absent in a paper, with a parent phone.
+const absentees = async (campusId, examId) => {
+  const exam = await findExam(campusId, examId);
+  const marks = await ExamMark.findAll({
+    where: { attendance: 'absent' },
+    include: [
+      {
+        model: ExamPaper, as: 'paper', required: true, where: { exam_id: exam.id },
+        include: [
+          { model: Subject, as: 'subject', attributes: ['id', 'name'] },
+          { model: ClassGroup, as: 'classGroup', attributes: ['id', 'name', 'level'] },
+        ],
+      },
+      {
+        model: Enrollment, as: 'enrollment',
+        include: [
+          { model: Student, as: 'student', attributes: ['id', 'full_name', 'father_name', 'gr_no', 'gender'] },
+          { model: Section, as: 'section', attributes: ['id', 'name'] },
+        ],
+      },
+    ],
+  });
+  const studentIds = [...new Set(marks.map((m) => m.enrollment?.student?.id).filter(Boolean))];
+  const contacts = studentIds.length
+    ? await StudentContact.findAll({ where: { student_id: studentIds }, order: [['is_primary', 'DESC'], ['id', 'ASC']] })
+    : [];
+  const phoneOf = new Map();
+  for (const c of contacts) {
+    if (c.phone && !phoneOf.has(c.student_id)) phoneOf.set(c.student_id, { label: c.label, name: c.name, phone: c.phone });
+  }
+  const candidates = await ExamCandidate.findAll({ where: { exam_id: exam.id, enrollment_id: marks.map((m) => m.enrollment_id) } });
+  const rollOf = new Map(candidates.map((c) => [c.enrollment_id, c.roll_no]));
+  const rows = marks.map((m) => ({
+    paperId: m.exam_paper_id,
+    date: day(m.paper?.paper_date),
+    subject: m.paper?.subject?.name,
+    classGroupId: m.paper?.class_group_id,
+    className: m.paper?.classGroup?.name,
+    level: m.paper?.classGroup?.level,
+    sectionName: m.enrollment?.section?.name,
+    enrollmentId: m.enrollment_id,
+    rollNo: rollOf.get(m.enrollment_id) ?? null,
+    student: { fullName: m.enrollment?.student?.full_name, fatherName: m.enrollment?.student?.father_name, grNo: m.enrollment?.student?.gr_no },
+    contact: phoneOf.get(m.enrollment?.student?.id) ?? null,
+    remarks: m.remarks,
+  })).sort((a, b) => (a.date ?? '').localeCompare(b.date ?? '') || (a.level ?? 0) - (b.level ?? 0)
+    || (a.sectionName ?? '').localeCompare(b.sectionName ?? '') || (a.student.fullName ?? '').localeCompare(b.student.fullName ?? ''));
+  return { exam: examDto(exam), rows };
+};
+
+module.exports = { classResults, getResults, saveRemarks, analysis, absentees, summarise };

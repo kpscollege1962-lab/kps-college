@@ -1,50 +1,30 @@
 const ApiResponse = require('../../../utils/ApiResponse');
-const ApiError = require('../../../utils/ApiError');
-const { listSubmissionsForHomework, submitHomework, markSubmissionDone } = require('../services/homeworkSubmission.service');
-const { Staff, Student, Enrollment, AcademicSession } = require('../../../models');
+const { listSubmissionsForHomework, markSubmissionDone } = require('../services/homeworkSubmission.service');
+const { submitMyHomework } = require('../services/studentHomework.service');
+const { Staff } = require('../../../models');
 
-const resolveStaffId = async (userId) => {
-  const staff = await Staff.findOne({ where: { user_id: userId } });
-  if (!staff) throw new ApiError(403, 'No staff record is linked to this account');
-  return staff.id;
-};
-
-// Resolve the acting student's own current enrollment — never trust a client-supplied enrollmentId.
-const resolveMyEnrollmentId = async (userId) => {
-  const student = await Student.findOne({ where: { user_id: userId } });
-  if (!student) throw new ApiError(403, 'No student record is linked to this account');
-
-  const activeSession = await AcademicSession.findOne({ where: { status: 'active' } });
-  if (!activeSession) throw new ApiError(404, 'No active academic session is configured');
-
-  const enrollment = await Enrollment.findOne({
-    where: { student_id: student.id, session_id: activeSession.id, status: 'active' },
-  });
-  if (!enrollment) throw new ApiError(403, 'You are not actively enrolled in the current session');
-
-  return enrollment.id;
+// Who is reviewing: the teacher's staff id; Super Admin (manage all) may review any homework.
+const actorFor = async (req) => {
+  const staff = await Staff.findOne({ where: { user_id: req.user.id }, attributes: ['id'] });
+  return { staffId: staff?.id ?? null, isAdmin: req.ability.can('manage', 'all') };
 };
 
 const listCtrl = async (req, res) => {
-  const campusId = parseInt(req.params.campusId);
-  const homeworkId = parseInt(req.params.homeworkId);
-  const submissions = await listSubmissionsForHomework(homeworkId, campusId);
-  res.json(ApiResponse.success('Submissions fetched', { submissions }));
+  const data = await listSubmissionsForHomework(parseInt(req.params.homeworkId), parseInt(req.params.campusId), await actorFor(req));
+  res.json(ApiResponse.success('Submissions fetched', data));
 };
 
+// Older route kept for compatibility: the same checks as POST /me/homework/:id/submission
+// (own class and section only, homework only, not once checked).
 const submitCtrl = async (req, res) => {
-  const homeworkId = parseInt(req.params.homeworkId);
-  const enrollmentId = await resolveMyEnrollmentId(req.user.id);
-  const submission = await submitHomework({ homeworkId, enrollmentId, file: req.file });
-  res.status(201).json(ApiResponse.success('Homework submitted', { submission }));
+  const item = await submitMyHomework(req.user.id, parseInt(req.params.homeworkId), req.file);
+  res.status(201).json(ApiResponse.success('Homework handed in', { item }));
 };
 
 const markDoneCtrl = async (req, res) => {
-  const campusId = parseInt(req.params.campusId);
-  const submissionId = parseInt(req.params.submissionId);
-  const staffId = await resolveStaffId(req.user.id);
-  const submission = await markSubmissionDone(submissionId, campusId, staffId);
-  res.json(ApiResponse.success('Submission marked as done', { submission }));
+  const done = req.body?.done !== false;
+  const submission = await markSubmissionDone(parseInt(req.params.submissionId), parseInt(req.params.campusId), await actorFor(req), done);
+  res.json(ApiResponse.success(done ? 'Marked as checked' : 'Check removed', { submission }));
 };
 
 module.exports = { list: listCtrl, submit: submitCtrl, markDone: markDoneCtrl };

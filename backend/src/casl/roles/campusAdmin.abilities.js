@@ -11,7 +11,15 @@ module.exports = (can, _cannot) => {
   can('manage', 'FeeStructure');
   can('manage', 'FeeChallan');
   can('manage', 'FeePayment');
+  can('manage', 'FeeConcession');
+  can('manage', 'FeeSettings');
+  can('manage', 'FeeReports');
+  // Finance of the campus: accounts, expenses (approve), payroll (approve, pay), reports.
+  can('manage', ['FinanceAccount', 'FinanceTransaction', 'Expense', 'ExpenseCategory', 'SalaryStructure', 'StaffAdvance', 'Payroll', 'FinanceReports']);
   // Teachers' assignments at this campus: view + proformas, edit, soft delete, restore / delete
   // permanently. Campus-scoped like every rule here (only granted at the admin's own campus).
   can(['read', 'update', 'delete', 'restore'], 'HomeworkOverview');
+  // Examinations of the campus: everything the Exam Controller does.
+  can('manage', ['Exam', 'ExamMarks', 'ExamResults', 'ExamPaperFile']);
+  can('manage', ['ExamContent', 'EntryTest', 'EntryTestApplicant']); // incl. admit applicants
 };

@@ -11,6 +11,8 @@ module.exports = (db) => {
     FeeChallan,
     FeeChallanItem,
     FeePayment,
+    CampusFeeSettings,
+    StudentConcession,
   } = db;
 
   // ── FeeHead ───────────────────────────────────────────────────────────────
@@ -57,4 +59,19 @@ module.exports = (db) => {
   // ── FeePayment ────────────────────────────────────────────────────────────
   User.hasMany(FeePayment, { foreignKey: 'received_by', as: 'receivedFeePayments' });
   FeePayment.belongsTo(User, { foreignKey: 'received_by', as: 'receivedByUser' });
+
+  FeePayment.belongsTo(User, { foreignKey: 'voided_by', as: 'voidedByUser' });
+
+  // ── Carried-forward challans (arrears) ────────────────────────────────────
+  FeeChallan.belongsTo(FeeChallan, { foreignKey: 'carried_to_challan_id', as: 'carriedTo' });
+
+  // ── Campus fee settings ───────────────────────────────────────────────────
+  Campus.hasOne(CampusFeeSettings, { foreignKey: 'campus_id', as: 'feeSettings' });
+  CampusFeeSettings.belongsTo(Campus, { foreignKey: 'campus_id', as: 'campus' });
+
+  // ── Student concessions ───────────────────────────────────────────────────
+  Enrollment.hasMany(StudentConcession, { foreignKey: 'enrollment_id', as: 'concessions' });
+  StudentConcession.belongsTo(Enrollment, { foreignKey: 'enrollment_id', as: 'enrollment' });
+  StudentConcession.belongsTo(FeeHead, { foreignKey: 'fee_head_id', as: 'feeHead' });
+  StudentConcession.belongsTo(User, { foreignKey: 'approved_by_user_id', as: 'approvedBy' });
 };

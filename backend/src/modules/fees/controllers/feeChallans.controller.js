@@ -4,13 +4,15 @@ const { listChallans, getChallanById, generateChallans, cancelChallan } = requir
 
 const generateCtrl = async (req, res) => {
   const campusId = parseInt(req.params.campusId);
-  const { sessionId, month, year, classGroupId } = matchedData(req, { locations: ['body'] });
+  const { sessionId, month, year, classGroupId, sectionId, enrollmentId } = matchedData(req, { locations: ['body'] });
   const result = await generateChallans({
     campusId,
     sessionId: parseInt(sessionId),
     month: parseInt(month),
     year: parseInt(year),
     classGroupId: classGroupId ? parseInt(classGroupId) : undefined,
+    sectionId: sectionId ? parseInt(sectionId) : undefined,
+    enrollmentId: enrollmentId ? parseInt(enrollmentId) : undefined,
   });
   res.status(201).json(ApiResponse.success('Fee challans generated', result));
 };

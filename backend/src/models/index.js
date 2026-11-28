@@ -40,11 +40,35 @@ const defineFeeStructure   = require('./feeStructure.model');
 const defineFeeChallan     = require('./feeChallan.model');
 const defineFeeChallanItem = require('./feeChallanItem.model');
 const defineFeePayment     = require('./feePayment.model');
+const defineCampusFeeSettings = require('./campusFeeSettings.model');
+const defineStudentConcession = require('./studentConcession.model');
+const defineFinanceAccount = require('./financeAccount.model');
+const defineFinanceTransaction = require('./financeTransaction.model');
+const defineExpenseCategory = require('./expenseCategory.model');
+const defineExpense = require('./expense.model');
+const defineStaffSalaryStructure = require('./staffSalaryStructure.model');
+const defineStaffAdvance = require('./staffAdvance.model');
+const definePayrollRun = require('./payrollRun.model');
+const definePayslip = require('./payslip.model');
 const defineHomework           = require('./homework.model');
 const defineHomeworkSubmission = require('./homeworkSubmission.model');
 const defineRotaDay            = require('./rotaDay.model');
 const defineRotaAbsence        = require('./rotaAbsence.model');
 const defineRotaEntry          = require('./rotaEntry.model');
+const defineExam = require('./exam.model');
+const defineExamPaper = require('./examPaper.model');
+const defineExamAwardList = require('./examAwardList.model');
+const defineExamMark = require('./examMark.model');
+const defineExamCandidate = require('./examCandidate.model');
+const defineExamPaperFile = require('./examPaperFile.model');
+const defineCourseChapter = require('./courseChapter.model');
+const defineExamSyllabus = require('./examSyllabus.model');
+const defineQuestionBankItem = require('./questionBankItem.model');
+const defineExamQuestionPaper = require('./examQuestionPaper.model');
+const defineEntryTest = require('./entryTest.model');
+const defineEntryTestPaper = require('./entryTestPaper.model');
+const defineEntryTestApplicant = require('./entryTestApplicant.model');
+const defineEntryTestMark = require('./entryTestMark.model');
 
 // ── Initialize models ─────────────────────────────────────────────────────────
 const User               = defineUser(sequelize);
@@ -81,11 +105,35 @@ const FeeStructure   = defineFeeStructure(sequelize);
 const FeeChallan     = defineFeeChallan(sequelize);
 const FeeChallanItem = defineFeeChallanItem(sequelize);
 const FeePayment     = defineFeePayment(sequelize);
+const CampusFeeSettings = defineCampusFeeSettings(sequelize);
+const StudentConcession = defineStudentConcession(sequelize);
+const FinanceAccount = defineFinanceAccount(sequelize);
+const FinanceTransaction = defineFinanceTransaction(sequelize);
+const ExpenseCategory = defineExpenseCategory(sequelize);
+const Expense = defineExpense(sequelize);
+const StaffSalaryStructure = defineStaffSalaryStructure(sequelize);
+const StaffAdvance = defineStaffAdvance(sequelize);
+const PayrollRun = definePayrollRun(sequelize);
+const Payslip = definePayslip(sequelize);
 const Homework           = defineHomework(sequelize);
 const HomeworkSubmission = defineHomeworkSubmission(sequelize);
 const RotaDay            = defineRotaDay(sequelize);
 const RotaAbsence        = defineRotaAbsence(sequelize);
 const RotaEntry          = defineRotaEntry(sequelize);
+const Exam = defineExam(sequelize);
+const ExamPaper = defineExamPaper(sequelize);
+const ExamAwardList = defineExamAwardList(sequelize);
+const ExamMark = defineExamMark(sequelize);
+const ExamCandidate = defineExamCandidate(sequelize);
+const ExamPaperFile = defineExamPaperFile(sequelize);
+const CourseChapter = defineCourseChapter(sequelize);
+const ExamSyllabus = defineExamSyllabus(sequelize);
+const QuestionBankItem = defineQuestionBankItem(sequelize);
+const ExamQuestionPaper = defineExamQuestionPaper(sequelize);
+const EntryTest = defineEntryTest(sequelize);
+const EntryTestPaper = defineEntryTestPaper(sequelize);
+const EntryTestApplicant = defineEntryTestApplicant(sequelize);
+const EntryTestMark = defineEntryTestMark(sequelize);
 
 // ── Register & export ─────────────────────────────────────────────────────────
 const db = {
@@ -124,11 +172,35 @@ const db = {
   FeeChallan,
   FeeChallanItem,
   FeePayment,
+  CampusFeeSettings,
+  StudentConcession,
+  FinanceAccount,
+  FinanceTransaction,
+  ExpenseCategory,
+  Expense,
+  StaffSalaryStructure,
+  StaffAdvance,
+  PayrollRun,
+  Payslip,
   Homework,
   HomeworkSubmission,
   RotaDay,
   RotaAbsence,
   RotaEntry,
+  Exam,
+  ExamPaper,
+  ExamAwardList,
+  ExamMark,
+  ExamCandidate,
+  ExamPaperFile,
+  CourseChapter,
+  ExamSyllabus,
+  QuestionBankItem,
+  ExamQuestionPaper,
+  EntryTest,
+  EntryTestPaper,
+  EntryTestApplicant,
+  EntryTestMark,
 };
 
 // ── Wire up associations (runs after all models are loaded) ───────────────────

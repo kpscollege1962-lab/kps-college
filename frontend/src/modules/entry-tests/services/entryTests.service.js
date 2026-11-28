@@ -1,0 +1,23 @@
+import { handleApiCall } from '@/lib/apiUtils'
+import * as a from '../api/entryTests.api'
+
+export const listEntryTestsService = (campusId) => handleApiCall(() => a.listEntryTestsApi(campusId), 'Could not complete the request (list entry tests)')
+export const createEntryTestService = (campusId, body) => handleApiCall(() => a.createEntryTestApi(campusId, body), 'Could not complete the request (create entry test)')
+export const getEntryTestService = (campusId, testId) => handleApiCall(() => a.getEntryTestApi(campusId, testId), 'Could not complete the request (get entry test)')
+export const updateEntryTestService = (campusId, testId, body) => handleApiCall(() => a.updateEntryTestApi(campusId, testId, body), 'Could not complete the request (update entry test)')
+export const setEntryTestStatusService = (campusId, testId, body) => handleApiCall(() => a.setEntryTestStatusApi(campusId, testId, body), 'Could not complete the request (set entry test status)')
+export const deleteEntryTestService = (campusId, testId) => handleApiCall(() => a.deleteEntryTestApi(campusId, testId), 'Could not complete the request (delete entry test)')
+export const saveEntryClassPapersService = (campusId, testId, classGroupId, papers) => handleApiCall(() => a.saveEntryClassPapersApi(campusId, testId, classGroupId, papers), 'Could not complete the request (save entry class papers)')
+export const applicantsService = (campusId, testId, params) => handleApiCall(() => a.applicantsApi(campusId, testId, params), 'Could not complete the request (applicants)')
+export const createApplicantService = (campusId, testId, formData) => handleApiCall(() => a.createApplicantApi(campusId, testId, formData), 'Could not complete the request (create applicant)')
+export const updateApplicantService = (campusId, testId, applicantId, formData) => handleApiCall(() => a.updateApplicantApi(campusId, testId, applicantId, formData), 'Could not complete the request (update applicant)')
+export const deleteApplicantService = (campusId, testId, applicantId) => handleApiCall(() => a.deleteApplicantApi(campusId, testId, applicantId), 'Could not complete the request (delete applicant)')
+export const receiveFeeService = (campusId, testId, applicantId, body) => handleApiCall(() => a.receiveFeeApi(campusId, testId, applicantId, body), 'Could not complete the request (receive fee)')
+export const undoFeeService = (campusId, testId, applicantId, body) => handleApiCall(() => a.undoFeeApi(campusId, testId, applicantId, body), 'Could not complete the request (undo fee)')
+export const entryRollNumbersService = (campusId, testId, body) => handleApiCall(() => a.entryRollNumbersApi(campusId, testId, body), 'Could not complete the request (entry roll numbers)')
+export const entryMarksService = (campusId, testId, classGroupId) => handleApiCall(() => a.entryMarksApi(campusId, testId, classGroupId), 'Could not complete the request (entry marks)')
+export const saveEntryMarksService = (campusId, testId, body) => handleApiCall(() => a.saveEntryMarksApi(campusId, testId, body), 'Could not complete the request (save entry marks)')
+export const meritListService = (campusId, testId, params) => handleApiCall(() => a.meritListApi(campusId, testId, params), 'Could not complete the request (merit list)')
+export const decisionService = (campusId, testId, applicantId, body) => handleApiCall(() => a.decisionApi(campusId, testId, applicantId, body), 'Could not complete the request (decision)')
+export const nextGrNoService = (campusId) => handleApiCall(() => a.nextGrNoApi(campusId), 'Could not complete the request (next gr no)')
+export const admitService = (campusId, testId, applicantId, body) => handleApiCall(() => a.admitApi(campusId, testId, applicantId, body), 'Could not complete the request (admit)')

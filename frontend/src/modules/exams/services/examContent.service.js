@@ -1,0 +1,23 @@
+import { handleApiCall } from '@/lib/apiUtils'
+import * as a from '../api/examContent.api'
+
+export const contentSubjectsService = (campusId) => handleApiCall(() => a.contentSubjectsApi(campusId), 'Could not complete the request (content subjects)')
+export const chaptersService = (campusId, params) => handleApiCall(() => a.chaptersApi(campusId, params), 'Could not complete the request (chapters)')
+export const addChaptersService = (campusId, body) => handleApiCall(() => a.addChaptersApi(campusId, body), 'Could not complete the request (add chapters)')
+export const updateChapterService = (campusId, chapterId, body) => handleApiCall(() => a.updateChapterApi(campusId, chapterId, body), 'Could not complete the request (update chapter)')
+export const deleteChapterService = (campusId, chapterId) => handleApiCall(() => a.deleteChapterApi(campusId, chapterId), 'Could not complete the request (delete chapter)')
+export const syllabiService = (campusId, examId) => handleApiCall(() => a.syllabiApi(campusId, examId), 'Could not complete the request (syllabi)')
+export const saveSyllabusService = (campusId, examId, paperId, body) => handleApiCall(() => a.saveSyllabusApi(campusId, examId, paperId, body), 'Could not complete the request (save syllabus)')
+export const reviewSyllabusService = (campusId, examId, paperId, body) => handleApiCall(() => a.reviewSyllabusApi(campusId, examId, paperId, body), 'Could not complete the request (review syllabus)')
+export const questionsService = (campusId, params) => handleApiCall(() => a.questionsApi(campusId, params), 'Could not complete the request (questions)')
+export const createQuestionService = (campusId, formData) => handleApiCall(() => a.createQuestionApi(campusId, formData), 'Could not complete the request (create question)')
+export const updateQuestionService = (campusId, questionId, formData) => handleApiCall(() => a.updateQuestionApi(campusId, questionId, formData), 'Could not complete the request (update question)')
+export const deleteQuestionService = (campusId, questionId) => handleApiCall(() => a.deleteQuestionApi(campusId, questionId), 'Could not complete the request (delete question)')
+export const questionPapersService = (campusId, examId) => handleApiCall(() => a.questionPapersApi(campusId, examId), 'Could not complete the request (question papers)')
+export const createQuestionPaperService = (campusId, examId, paperId, body) => handleApiCall(() => a.createQuestionPaperApi(campusId, examId, paperId, body), 'Could not complete the request (create question paper)')
+export const getQuestionPaperService = (campusId, qpId) => handleApiCall(() => a.getQuestionPaperApi(campusId, qpId), 'Could not complete the request (get question paper)')
+export const saveQuestionPaperService = (campusId, qpId, body) => handleApiCall(() => a.saveQuestionPaperApi(campusId, qpId, body), 'Could not complete the request (save question paper)')
+export const submitQuestionPaperService = (campusId, qpId) => handleApiCall(() => a.submitQuestionPaperApi(campusId, qpId), 'Could not complete the request (submit question paper)')
+export const reviewQuestionPaperService = (campusId, qpId, body) => handleApiCall(() => a.reviewQuestionPaperApi(campusId, qpId, body), 'Could not complete the request (review question paper)')
+export const deleteQuestionPaperService = (campusId, qpId) => handleApiCall(() => a.deleteQuestionPaperApi(campusId, qpId), 'Could not complete the request (delete question paper)')
+export const suggestQuestionsService = (campusId, qpId, body) => handleApiCall(() => a.suggestQuestionsApi(campusId, qpId, body), 'Could not complete the request (suggest questions)')

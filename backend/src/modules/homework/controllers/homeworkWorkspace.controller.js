@@ -2,6 +2,7 @@ const { matchedData } = require('express-validator');
 const ApiResponse = require('../../../utils/ApiResponse');
 const { listMyAssignments, listClassReport, createHomeworkBatch } = require('../services/homeworkWorkspace.service');
 const { assertFormMaster } = require('../../teacher/utils/formMaster');
+const { submissionCounts } = require('../services/homeworkSubmission.service');
 
 const toInt = (value) => (value !== undefined && value !== null && value !== '' ? parseInt(value) : undefined);
 
@@ -20,6 +21,11 @@ const mineCtrl = async (req, res) => {
     sectionId:    toInt(q.sectionId),
     subjectId:    toInt(q.subjectId),
   });
+  // Hand-in counts for homework rows (the "Hand-ins" button on the teacher's boxes).
+  const counts = await submissionCounts(assignments.filter((a) => a.type === 'homework').map((a) => a.id));
+  for (const a of assignments) {
+    if (a.type === 'homework') a.setDataValue('handIns', counts.get(a.id) ?? { submitted: 0, checked: 0 });
+  }
   res.json(ApiResponse.success('Assignments fetched', { assignments }));
 };
 

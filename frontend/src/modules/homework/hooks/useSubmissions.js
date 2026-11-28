@@ -1,28 +1,24 @@
-import { useState, useCallback } from 'react'
+import { useCallback, useState } from 'react'
+import { useFeeQuery } from '@/modules/fees/hooks/useFeeQuery'
 import { listSubmissionsService, markSubmissionDoneService } from '../services/homework.service'
 
-export const useSubmissions = (campusId) => {
-  const [submissions, setSubmissions] = useState([])
-  const [loading, setLoading]         = useState(false)
-  const [error, setError]             = useState(null)
-  const [marking, setMarking]         = useState(false)
+// The class list for one homework with each student's hand-in (teacher's review). Loads while
+// `homeworkId` is set; `toggleChecked` marks a hand-in checked or takes the tick back.
+export const useSubmissions = (campusId, homeworkId) => {
+  const query = useFeeQuery(
+    campusId && homeworkId ? `${campusId}|${homeworkId}` : null,
+    () => listSubmissionsService(campusId, homeworkId),
+  )
+  const [busyId, setBusyId] = useState(null)
+  const { reload } = query
 
-  const fetchSubmissions = useCallback(async (homeworkId) => {
-    setLoading(true)
-    setError(null)
-    const result = await listSubmissionsService(campusId, homeworkId)
-    setLoading(false)
-    if (result.success) setSubmissions(result.data.submissions)
-    else setError(result.message)
-  }, [campusId])
-
-  const markDone = useCallback(async (homeworkId, submissionId) => {
-    setMarking(true)
-    const result = await markSubmissionDoneService(campusId, homeworkId, submissionId)
-    setMarking(false)
-    if (result.success) await fetchSubmissions(homeworkId)
+  const toggleChecked = useCallback(async (submission) => {
+    setBusyId(submission.id)
+    const result = await markSubmissionDoneService(campusId, homeworkId, submission.id, submission.status !== 'done')
+    setBusyId(null)
+    if (result.success) reload()
     return result
-  }, [campusId, fetchSubmissions])
+  }, [campusId, homeworkId, reload])
 
-  return { submissions, loading, error, marking, fetchSubmissions, markDone }
+  return { ...query, busyId, toggleChecked }
 }

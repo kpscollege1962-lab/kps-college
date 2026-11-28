@@ -1,0 +1,77 @@
+const { matchedData } = require('express-validator');
+const ApiResponse = require('../../../utils/ApiResponse');
+const { readFeeSettings, saveFeeSettings } = require('../services/feeSettings.service');
+const { listConcessions, createConcession, updateConcession } = require('../services/concessions.service');
+const { searchStudents, studentAccount } = require('../services/feeCollection.service');
+const { defaulters, collection, monthSummary } = require('../services/feeReports.service');
+const { waiveFine, getChallanDetail } = require('../services/feeChallans.service');
+const { voidPayment } = require('../services/feePayments.service');
+
+const campusOf = (req) => parseInt(req.params.campusId);
+
+module.exports = {
+  getSettings: async (req, res) => {
+    res.json(ApiResponse.success('Fee settings', { settings: await readFeeSettings(campusOf(req)) }));
+  },
+  saveSettings: async (req, res) => {
+    const settings = await saveFeeSettings(campusOf(req), matchedData(req, { locations: ['body'] }));
+    res.json(ApiResponse.success('Fee settings saved', { settings }));
+  },
+
+  listConcessions: async (req, res) => {
+    const { sessionId, enrollmentId, activeOnly } = matchedData(req, { locations: ['query'] });
+    const concessions = await listConcessions({ campusId: campusOf(req), sessionId, enrollmentId, activeOnly });
+    res.json(ApiResponse.success('Concessions', { concessions }));
+  },
+  createConcession: async (req, res) => {
+    const data = matchedData(req, { locations: ['body'] });
+    const concession = await createConcession({ campusId: campusOf(req), ...data, userId: req.user.id });
+    res.status(201).json(ApiResponse.success('Concession saved', { concession }));
+  },
+  updateConcession: async (req, res) => {
+    const { concessionId } = matchedData(req, { locations: ['params'] });
+    const data = matchedData(req, { locations: ['body'] });
+    const concession = await updateConcession({ campusId: campusOf(req), concessionId, data, userId: req.user.id });
+    res.json(ApiResponse.success('Concession updated', { concession }));
+  },
+
+  searchStudents: async (req, res) => {
+    const { sessionId, q } = matchedData(req, { locations: ['query'] });
+    res.json(ApiResponse.success('Students', { students: await searchStudents({ campusId: campusOf(req), sessionId, q }) }));
+  },
+  studentAccount: async (req, res) => {
+    const { sessionId } = matchedData(req, { locations: ['query'] });
+    const { enrollmentId } = matchedData(req, { locations: ['params'] });
+    res.json(ApiResponse.success('Student fee account', await studentAccount({ campusId: campusOf(req), sessionId, enrollmentId })));
+  },
+
+  defaulters: async (req, res) => {
+    const q = matchedData(req, { locations: ['query'] });
+    res.json(ApiResponse.success('Defaulters', await defaulters({ campusId: campusOf(req), ...q })));
+  },
+  collection: async (req, res) => {
+    const { from, to } = matchedData(req, { locations: ['query'] });
+    res.json(ApiResponse.success('Collection', await collection({ campusId: campusOf(req), from: from.slice(0, 10), to: to.slice(0, 10) })));
+  },
+  monthSummary: async (req, res) => {
+    const q = matchedData(req, { locations: ['query'] });
+    res.json(ApiResponse.success('Month summary', await monthSummary({ campusId: campusOf(req), ...q })));
+  },
+
+  challanDetail: async (req, res) => {
+    res.json(ApiResponse.success('Fee challan', await getChallanDetail(parseInt(req.params.challanId), campusOf(req))));
+  },
+  waiveFine: async (req, res) => {
+    const challanId = parseInt(req.params.challanId);
+    const { removed } = await waiveFine(challanId, campusOf(req));
+    res.json(ApiResponse.success(removed ? `Late fine of Rs ${removed} waived` : 'Late fine waived', await getChallanDetail(challanId, campusOf(req))));
+  },
+  voidPayment: async (req, res) => {
+    const { paymentId } = matchedData(req, { locations: ['params'] });
+    const { reason } = matchedData(req, { locations: ['body'] });
+    const detail = await voidPayment({
+      paymentId, challanId: parseInt(req.params.challanId), campusId: campusOf(req), reason, userId: req.user.id,
+    });
+    res.json(ApiResponse.success('Payment voided', detail));
+  },
+};

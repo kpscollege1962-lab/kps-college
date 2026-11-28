@@ -31,6 +31,9 @@ const createRules = [
     .isLength({ max: 100 }).withMessage('Fee head name must not exceed 100 characters'),
   body('category')
     .isIn(['fees', 'facilities', 'fines']).withMessage('Category is required and must be one of: fees, facilities, fines'),
+  body('frequency')
+    .optional()
+    .isIn(['monthly', 'yearly']).withMessage('Frequency must be monthly or yearly'),
 ];
 
 const updateRules = [
@@ -43,6 +46,9 @@ const updateRules = [
   body('category')
     .optional()
     .isIn(['fees', 'facilities', 'fines']).withMessage('Invalid category'),
+  body('frequency')
+    .optional()
+    .isIn(['monthly', 'yearly']).withMessage('Frequency must be monthly or yearly'),
   body('is_active')
     .optional()
     .isBoolean().withMessage('is_active must be a boolean'),

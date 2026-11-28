@@ -1,2 +1,10 @@
-// TODO: implement when exams and results modules are built
-module.exports = (_can, _cannot) => {};
+module.exports = (can, _cannot) => {
+  // Runs the examinations of the campus: exams, date sheets, roll numbers, every award list
+  // (enter, unlock), results (publish), papers (approve, share model papers), reports.
+  can('manage', ['Exam', 'ExamMarks', 'ExamResults', 'ExamPaperFile']);
+  // Course articulation, question bank, question papers (approve); entry tests and applicants
+  // (register, marks, result) but not the admission itself (Campus Admin decides).
+  can('manage', ['ExamContent', 'EntryTest']);
+  can(['read', 'create', 'update', 'collectFee'], 'EntryTestApplicant');
+  can('read', 'Enrollment');
+};

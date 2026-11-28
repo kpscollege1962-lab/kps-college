@@ -44,6 +44,36 @@ module.exports = (sequelize) => {
       type: DataTypes.TEXT,
       allowNull: true,
     },
+    account_id: {
+      type: DataTypes.INTEGER.UNSIGNED,
+      allowNull: true,
+      references: { model: 'finance_accounts', key: 'id' },
+      onDelete: 'SET NULL',
+      onUpdate: 'CASCADE',
+      comment: 'Cash / bank account the money went into (a ledger row is written too)',
+    },
+    receipt_no: {
+      type: DataTypes.STRING(30),
+      allowNull: true,
+      unique: 'uq_fee_payment_receipt_no',
+      comment: 'Printed receipt number, RC-000123 (set right after the row is created)',
+    },
+    voided_at: {
+      type: DataTypes.DATE,
+      allowNull: true,
+      comment: 'Set when the payment is cancelled (mistake); voided payments never count and are kept for the record',
+    },
+    voided_by: {
+      type: DataTypes.INTEGER.UNSIGNED,
+      allowNull: true,
+      references: { model: 'users', key: 'id' },
+      onDelete: 'SET NULL',
+      onUpdate: 'CASCADE',
+    },
+    void_reason: {
+      type: DataTypes.STRING(255),
+      allowNull: true,
+    },
   }, {
     tableName: 'fee_payments',
     timestamps: true,

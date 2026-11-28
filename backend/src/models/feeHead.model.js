@@ -26,6 +26,12 @@ module.exports = (sequelize) => {
       defaultValue: 'fees',
       comment: 'Groups fee heads for the class fee-assignment UI',
     },
+    frequency: {
+      type: DataTypes.ENUM('monthly', 'yearly'),
+      allowNull: false,
+      defaultValue: 'monthly',
+      comment: 'monthly = on every monthly challan; yearly = once per session (first challan of the session), e.g. Admission, Annual',
+    },
     is_active: {
       type: DataTypes.BOOLEAN,
       allowNull: false,

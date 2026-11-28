@@ -1,0 +1,68 @@
+const { body, param, query } = require('express-validator');
+
+const id = (name) => param(name).isInt({ min: 1 }).toInt();
+const qid = (name) => query(name).isInt({ min: 1 }).toInt();
+const optQid = (name) => query(name).optional({ values: 'falsy' }).isInt({ min: 1 }).toInt();
+const bid = (name) => body(name).isInt({ min: 1 }).toInt();
+const date = (name) => body(name).optional({ values: 'null' }).custom((v) => v === '' || /^\d{4}-\d{2}-\d{2}$/.test(String(v))).withMessage(`${name} must be a date`);
+const text = (name, max) => body(name).optional({ nullable: true }).isString().trim().isLength({ max });
+const examId = id('examId');
+
+const examFields = (create) => [
+  ...(create ? [bid('sessionId'), body('name').isString().trim().notEmpty().withMessage('Name the exam').isLength({ max: 120 })]
+    : [body('name').optional().isString().trim().notEmpty().withMessage('Name the exam').isLength({ max: 120 })]),
+  body('kind').optional().isIn(['test', 'mid_term', 'final', 'other']),
+  date('startDate'), date('endDate'),
+  body('passPercent').optional().isFloat({ min: 1, max: 100 }).withMessage('Pass percentage: 1 to 100').toFloat(),
+  body('gradeScale').optional().isArray({ min: 1, max: 15 }),
+  body('gradeScale.*.grade').optional().isString().trim().isLength({ min: 1, max: 5 }),
+  body('gradeScale.*.min').optional().isFloat({ min: 0, max: 100 }).toFloat(),
+  body('gradeScale.*.remark').optional({ nullable: true }).isString().trim().isLength({ max: 40 }),
+  text('instructions', 2000), text('rollPrefix', 10),
+];
+
+module.exports = {
+  list: [optQid('sessionId')],
+  examId: [examId],
+  create: examFields(true),
+  update: [examId, ...examFields(false)],
+  status: [examId, body('status').isIn(['draft', 'scheduled', 'marking', 'published']), body('force').optional().isBoolean().toBoolean()],
+  classPapers: [
+    examId, id('classGroupId'),
+    body('papers').isArray({ max: 30 }),
+    body('papers.*.subjectId').isInt({ min: 1 }).toInt(),
+    body('papers.*.date').optional({ values: 'falsy' }).matches(/^\d{4}-\d{2}-\d{2}$/),
+    body('papers.*.startTime').optional({ values: 'falsy' }).matches(/^\d{2}:\d{2}$/).withMessage('Time as HH:MM'),
+    body('papers.*.durationMinutes').optional({ values: 'falsy' }).isInt({ min: 5, max: 600 }).toInt(),
+    body('papers.*.totalMarks').isFloat({ min: 1, max: 1000 }).toFloat(),
+    body('papers.*.passMarks').optional({ values: 'falsy' }).isFloat({ min: 0, max: 1000 }).toFloat(),
+    body('papers.*.note').optional({ nullable: true }).isString().trim().isLength({ max: 255 }),
+  ],
+  copyPapers: [examId, bid('fromClassGroupId'), body('toClassGroupIds').isArray({ min: 1, max: 50 }), body('toClassGroupIds.*').isInt({ min: 1 }).toInt()],
+  candidates: [examId, optQid('classGroupId'), optQid('sectionId')],
+  rollNumbers: [examId, body('overwrite').optional().isBoolean().toBoolean(), body('start').optional().isInt({ min: 1, max: 99999999 }).toInt()],
+  setRoll: [examId, id('enrollmentId'), body('rollNo').optional({ nullable: true }).isString().trim().isLength({ max: 20 })],
+  awardList: [examId, id('paperId'), qid('sectionId')],
+  saveAwardList: [
+    examId, id('paperId'), bid('sectionId'),
+    body('submit').optional().isBoolean().toBoolean(),
+    body('records').isArray({ max: 200 }),
+    body('records.*.enrollmentId').isInt({ min: 1 }).toInt(),
+    body('records.*.attendance').optional({ nullable: true }).isIn(['present', 'absent', 'exempt']),
+    body('records.*.marks').optional({ nullable: true }),
+    body('records.*.remarks').optional({ nullable: true }).isString().trim().isLength({ max: 255 }),
+  ],
+  unlock: [examId, id('paperId'), bid('sectionId'), text('reason', 255)],
+  results: [examId, qid('classGroupId'), optQid('sectionId')],
+  remarks: [
+    examId, bid('classGroupId'), bid('sectionId'),
+    body('entries').isArray({ max: 200 }),
+    body('entries.*.enrollmentId').isInt({ min: 1 }).toInt(),
+    body('entries.*.remarks').optional({ nullable: true }).isString().trim().isLength({ max: 500 }),
+  ],
+  analysis: [examId, optQid('classGroupId')],
+  files: [examId, query('kind').optional({ values: 'falsy' }).isIn(['question', 'answer_key', 'model'])],
+  upload: [examId, id('paperId'), body('kind').isIn(['question', 'answer_key', 'model']).withMessage('Choose question paper, answer key or model paper'), text('note', 255)],
+  updateFile: [examId, id('fileId'), body('approve').optional().isBoolean().toBoolean(), body('sharedWithStudents').optional().isBoolean().toBoolean()],
+  fileId: [examId, id('fileId')],
+};

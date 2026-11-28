@@ -1,0 +1,303 @@
+import { useMemo, useState } from 'react'
+import { useOutletContext, useSearchParams } from 'react-router'
+import { toast } from 'sonner'
+import { Copy, Plus, Printer, Trash2 } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Skeleton } from '@/components/ui/skeleton'
+import { DatePicker } from '@/components/ui/date-picker'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import RichText from '@/modules/homework/components/RichText'
+import { classNameText } from '@/modules/homework/utils/labels'
+import { saveClassPapersService, copyPapersService } from '../services/exams.service'
+import { duration, shortDate, timeRange } from '../utils/examFormat'
+import { Empty } from '../components/Bits'
+import { DateSheetPrint } from '../components/PrintSheets'
+
+const blankRow = (subjectId, last) => ({
+  key: `${subjectId}-${Math.random()}`,
+  subjectId: subjectId ? String(subjectId) : '',
+  date: '',
+  startTime: last?.startTime ?? '08:30',
+  durationMinutes: last?.durationMinutes ?? '180',
+  totalMarks: last?.totalMarks ?? '100',
+  passMarks: '',
+  note: '',
+})
+
+// Examination → Date sheet: the papers of each class (subject, date, time, marks). The office
+// edits (one class at a time, copy to other classes); everyone else reads. Prints the whole
+// date sheet (dates × classes) or one class on the campus letterhead.
+export default function DateSheetPage() {
+  const { campusId, exam, examLoading, canManage, reloadExam, reloadAll, printer, branding } = useOutletContext()
+  const [params, setParams] = useSearchParams()
+  const classes = exam?.classes ?? []
+  const withPapers = classes.filter((c) => c.papers.length)
+  const wanted = Number(params.get('class')) || null
+  const selected = classes.find((c) => c.id === wanted) ?? withPapers[0] ?? classes[0] ?? null
+  const editable = canManage && exam?.status !== 'published'
+
+  if (examLoading && !exam) return <Skeleton className="h-64 w-full rounded-2xl" />
+  if (!exam) return null
+  if (!classes.length) return <Empty>No classes in this session. Add classes first.</Empty>
+
+  const pick = (id) => {
+    const next = new URLSearchParams(params)
+    next.set('class', String(id))
+    setParams(next, { replace: true })
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap gap-1">
+          {classes.map((c) => (
+            <button key={c.id} type="button" onClick={() => pick(c.id)}
+              className={cn('rounded-lg border px-2.5 py-1 text-sm',
+                selected?.id === c.id ? 'border-primary bg-primary text-primary-foreground' : 'border-border hover:bg-muted',
+                !c.papers.length && selected?.id !== c.id && 'text-muted-foreground')}>
+              <RichText text={classNameText(c.name)} ordinal />
+              {c.papers.length > 0 && <span className="ml-1 text-xs opacity-70">({c.papers.length})</span>}
+            </button>
+          ))}
+        </div>
+        <Button type="button" size="sm" variant="outline" className="ml-auto" disabled={!withPapers.length}
+          onClick={() => printer.print(<DateSheetPrint exam={exam} classes={withPapers} titleUrl={branding.titleUrl} />, 'landscape')}>
+          <Printer className="mr-1 size-3.5" />Print date sheet
+        </Button>
+      </div>
+
+      {selected && (
+        editable
+          ? <ClassEditor key={`${selected.id}-${exam.id}`} campusId={campusId} exam={exam} cls={selected} classes={classes}
+              onSaved={reloadExam} onCopied={reloadAll} printer={printer} branding={branding} />
+          : <ClassView exam={exam} cls={selected} printer={printer} branding={branding} />
+      )}
+    </div>
+  )
+}
+
+function ClassView({ exam, cls, printer, branding }) {
+  if (!cls.papers.length) return <Empty>No papers for this class.</Empty>
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between">
+        <p className="font-semibold"><RichText text={classNameText(cls.name)} ordinal /> class</p>
+        <Button type="button" size="xs" variant="ghost" onClick={() => printer.print(<DateSheetPrint exam={exam} classes={[cls]} titleUrl={branding.titleUrl} />, 'portrait')}>
+          <Printer className="mr-1 size-3.5" />Print this class
+        </Button>
+      </div>
+      <div className="overflow-x-auto rounded-2xl border border-border bg-card">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="border-b border-border text-left text-xs text-muted-foreground">
+              {['Date', 'Subject', 'Time', 'Duration', 'Total', 'Pass', 'Note'].map((h) => <th key={h} className="px-3 py-2 font-medium">{h}</th>)}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border">
+            {cls.papers.map((p) => (
+              <tr key={p.id}>
+                <td className="whitespace-nowrap px-3 py-2">{shortDate(p.date)}</td>
+                <td className="px-3 py-2 font-medium">{p.subject}</td>
+                <td className="whitespace-nowrap px-3 py-2">{timeRange(p.startTime, p.durationMinutes) || '—'}</td>
+                <td className="px-3 py-2">{duration(p.durationMinutes) || '—'}</td>
+                <td className="px-3 py-2">{p.totalMarks}</td>
+                <td className="px-3 py-2">{p.effectivePassMarks}</td>
+                <td className="px-3 py-2 text-xs text-muted-foreground">{p.note}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  )
+}
+
+function ClassEditor({ campusId, exam, cls, classes, onSaved, onCopied, printer, branding }) {
+  const [rows, setRows] = useState(() => cls.papers.map((p) => ({
+    key: `p${p.id}`,
+    subjectId: String(p.subjectId),
+    date: p.date ?? '',
+    startTime: p.startTime ?? '',
+    durationMinutes: p.durationMinutes ? String(p.durationMinutes) : '',
+    totalMarks: String(p.totalMarks),
+    passMarks: p.passMarks !== null && p.passMarks !== undefined ? String(p.passMarks) : '',
+    note: p.note ?? '',
+  })))
+  const [saving, setSaving] = useState(false)
+  const [copyOpen, setCopyOpen] = useState(false)
+  const subjects = useMemo(() => {
+    const map = new Map(cls.timetableSubjects.map((s) => [s.id, s.name]))
+    for (const p of cls.papers) map.set(p.subjectId, p.subject)
+    return [...map].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name))
+  }, [cls])
+  const used = new Set(rows.map((r) => r.subjectId))
+  const missing = subjects.filter((s) => !used.has(String(s.id)))
+  const dirty = JSON.stringify(rows.map((r) => { const { key, ...rest } = r; void key; return rest })) !== JSON.stringify(cls.papers.map((p) => ({
+    subjectId: String(p.subjectId), date: p.date ?? '', startTime: p.startTime ?? '', durationMinutes: p.durationMinutes ? String(p.durationMinutes) : '',
+    totalMarks: String(p.totalMarks), passMarks: p.passMarks !== null && p.passMarks !== undefined ? String(p.passMarks) : '', note: p.note ?? '',
+  })))
+
+  const setRow = (key, patch) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)))
+  const problems = rows.map((r) => {
+    if (!r.subjectId) return 'Choose the subject'
+    if (!(Number(r.totalMarks) > 0)) return 'Total marks?'
+    if (r.passMarks !== '' && (Number(r.passMarks) < 0 || Number(r.passMarks) > Number(r.totalMarks))) return 'Pass marks more than total'
+    if (r.date && exam.startDate && r.date < exam.startDate) return 'Before the exam starts'
+    if (r.date && exam.endDate && r.date > exam.endDate) return 'After the exam ends'
+    return null
+  })
+  const clashes = new Set()
+  rows.forEach((r, i) => rows.forEach((o, j) => {
+    if (i < j && r.date && r.date === o.date && r.startTime && r.startTime === o.startTime) { clashes.add(r.key); clashes.add(o.key) }
+  }))
+
+  const save = async () => {
+    setSaving(true)
+    const result = await saveClassPapersService(campusId, exam.id, cls.id, rows.map((r) => ({
+      subjectId: Number(r.subjectId),
+      date: r.date || null,
+      startTime: r.startTime || null,
+      durationMinutes: r.durationMinutes ? Number(r.durationMinutes) : null,
+      totalMarks: Number(r.totalMarks),
+      passMarks: r.passMarks === '' ? null : Number(r.passMarks),
+      note: r.note.trim() || null,
+    })))
+    setSaving(false)
+    if (!result.success) { toast.error(result.message); return }
+    toast.success('Date sheet saved')
+    onSaved()
+  }
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="font-semibold"><RichText text={classNameText(cls.name)} ordinal /> class</p>
+        <span className="text-xs text-muted-foreground">Sections: {cls.sections.map((s) => s.name).join(', ') || '—'}</span>
+        <div className="ml-auto flex flex-wrap gap-1">
+          {missing.length > 0 && (
+            <Button type="button" size="sm" variant="outline"
+              onClick={() => setRows((rs) => [...rs, ...missing.map((s) => blankRow(s.id, rs[rs.length - 1]))])}>
+              Add all timetable subjects ({missing.length})
+            </Button>
+          )}
+          <Button type="button" size="sm" variant="outline" disabled={!cls.papers.length || dirty} onClick={() => setCopyOpen(true)}
+            title={dirty ? 'Save first' : 'Copy these papers to other classes'}>
+            <Copy className="mr-1 size-3.5" />Copy to classes
+          </Button>
+          <Button type="button" size="sm" variant="ghost" disabled={!cls.papers.length}
+            onClick={() => printer.print(<DateSheetPrint exam={exam} classes={[cls]} titleUrl={branding.titleUrl} />, 'portrait')}>
+            <Printer className="mr-1 size-3.5" />Print
+          </Button>
+        </div>
+      </div>
+
+      {rows.length === 0 ? (
+        <Empty>
+          No papers yet for this class.
+          {subjects.length === 0 && <span className="block text-xs">This class has no subjects in the timetable.</span>}
+        </Empty>
+      ) : (
+        <div className="overflow-x-auto rounded-2xl border border-border bg-card">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-border text-left text-xs text-muted-foreground">
+                {['Subject', 'Date', 'Starts', 'Minutes', 'Total', 'Pass marks', 'Note', ''].map((h, i) => <th key={i} className="px-2 py-2 font-medium">{h}</th>)}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {rows.map((r, i) => (
+                <tr key={r.key} className="align-top">
+                  <td className="px-2 py-1.5">
+                    <Select value={r.subjectId} onValueChange={(v) => setRow(r.key, { subjectId: v })}>
+                      <SelectTrigger className="h-8 w-40"><SelectValue>{(v) => subjects.find((s) => String(s.id) === v)?.name ?? 'Subject'}</SelectValue></SelectTrigger>
+                      <SelectContent>
+                        {subjects.filter((s) => String(s.id) === r.subjectId || !used.has(String(s.id))).map((s) => (
+                          <SelectItem key={s.id} value={String(s.id)}>{s.name}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    {problems[i] && <p className="mt-0.5 text-[11px] text-destructive">{problems[i]}</p>}
+                    {clashes.has(r.key) && <p className="mt-0.5 text-[11px] text-amber-700 dark:text-amber-400">Same date and time as another paper</p>}
+                  </td>
+                  <td className="px-2 py-1.5"><DatePicker value={r.date} onChange={(v) => setRow(r.key, { date: v ?? '' })} className="w-36" /></td>
+                  <td className="px-2 py-1.5"><Input type="time" className="h-8 w-28" value={r.startTime} onChange={(e) => setRow(r.key, { startTime: e.target.value })} /></td>
+                  <td className="px-2 py-1.5"><Input type="number" min="5" max="600" className="h-8 w-20" value={r.durationMinutes} onChange={(e) => setRow(r.key, { durationMinutes: e.target.value })} /></td>
+                  <td className="px-2 py-1.5"><Input type="number" min="1" max="1000" step="any" className="h-8 w-20" value={r.totalMarks} onChange={(e) => setRow(r.key, { totalMarks: e.target.value })} /></td>
+                  <td className="px-2 py-1.5">
+                    <Input type="number" min="0" step="any" className="h-8 w-24" value={r.passMarks}
+                      placeholder={Number(r.totalMarks) > 0 ? String(Math.ceil(Math.round(Number(r.totalMarks) * exam.passPercent) / 100)) : ''}
+                      onChange={(e) => setRow(r.key, { passMarks: e.target.value })} />
+                  </td>
+                  <td className="px-2 py-1.5"><Input className="h-8 w-40" maxLength={255} value={r.note} placeholder="e.g. Bring geometry box" onChange={(e) => setRow(r.key, { note: e.target.value })} /></td>
+                  <td className="px-2 py-1.5">
+                    <Button type="button" size="icon-sm" variant="ghost" title="Remove" onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}>
+                      <Trash2 className="size-3.5" />
+                    </Button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="button" size="sm" variant="outline" disabled={!missing.length}
+          onClick={() => setRows((rs) => [...rs, blankRow(missing[0]?.id, rs[rs.length - 1])])}>
+          <Plus className="mr-1 size-3.5" />Add paper
+        </Button>
+        <p className="text-xs text-muted-foreground">Empty pass marks = {exam.passPercent}% of the total.</p>
+        <Button type="button" size="sm" className="ml-auto" disabled={saving || !dirty || problems.some(Boolean)} onClick={save}>
+          {saving ? 'Saving…' : 'Save date sheet'}
+        </Button>
+      </div>
+
+      <CopyDialog open={copyOpen} onClose={() => setCopyOpen(false)} campusId={campusId} exam={exam} from={cls} classes={classes} onCopied={onCopied} />
+    </div>
+  )
+}
+
+function CopyDialog({ open, onClose, campusId, exam, from, classes, onCopied }) {
+  const targets = classes.filter((c) => c.id !== from.id && !c.papers.length)
+  const [picked, setPicked] = useState([])
+  const [saving, setSaving] = useState(false)
+  const toggle = (id) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]))
+  const run = async () => {
+    setSaving(true)
+    const result = await copyPapersService(campusId, exam.id, { fromClassGroupId: from.id, toClassGroupIds: picked })
+    setSaving(false)
+    if (!result.success) { toast.error(result.message); return }
+    toast.success(`Copied to ${result.data.copied} class(es). Check the subjects of each class.`)
+    setPicked([])
+    onClose()
+    onCopied()
+  }
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && !saving && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Copy papers to other classes</DialogTitle>
+          <DialogDescription>The same subjects, dates, times and marks. Only classes with no papers yet are listed.</DialogDescription>
+        </DialogHeader>
+        {targets.length === 0 ? <p className="text-sm text-muted-foreground">Every other class already has papers.</p> : (
+          <div className="grid grid-cols-2 gap-2">
+            {targets.map((c) => (
+              <label key={c.id} className="flex items-center gap-2 text-sm">
+                <Checkbox checked={picked.includes(c.id)} onCheckedChange={() => toggle(c.id)} />
+                <RichText text={classNameText(c.name)} ordinal />
+              </label>
+            ))}
+          </div>
+        )}
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={onClose} disabled={saving}>Cancel</Button>
+          <Button type="button" disabled={saving || !picked.length} onClick={run}>{saving ? 'Copying…' : `Copy to ${picked.length || ''} class(es)`}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
