@@ -184,14 +184,32 @@ const listChallans = async ({
   };
 
   const settings = await getFeeSettings(campusId);
-  const { count, rows } = await FeeChallan.findAndCountAll({
+  // Two steps: the page of challan ids (only one-to-one joins, so LIMIT and the class order work),
+  // then those challans with their items and payments. One query with LIMIT plus the one-to-many
+  // joins makes Sequelize sort outside its sub-query, where enrollment.class_no does not exist.
+  const enr = includes[0];
+  const { count, rows: page1 } = await FeeChallan.findAndCountAll({
     where,
-    include: includes,
+    attributes: ['id'],
+    include: [{
+      model: enr.model, as: enr.as, where: enr.where, required: true, attributes: [],
+      include: enr.include.map((i) => ({ ...i, attributes: [] })),
+    }],
     distinct: true,
-    order: [['year', 'DESC'], ['month', 'DESC'], [{ model: Enrollment, as: 'enrollment' }, 'class_no', 'ASC']],
+    order: [
+      ['year', 'DESC'], ['month', 'DESC'],
+      [{ model: Enrollment, as: 'enrollment' }, { model: ClassGroup, as: 'classGroup' }, 'level', 'ASC'],
+      [{ model: Enrollment, as: 'enrollment' }, { model: Section, as: 'section' }, 'name', 'ASC'],
+      [{ model: Enrollment, as: 'enrollment' }, 'class_no', 'ASC'],
+      ['id', 'ASC'],
+    ],
     limit,
     offset: (page - 1) * limit,
   });
+  const ids = page1.map((r) => r.id);
+  const found = ids.length ? await FeeChallan.findAll({ where: { id: ids }, include: detailIncludes() }) : [];
+  const byId = new Map(found.map((r) => [r.id, r]));
+  const rows = ids.map((id) => byId.get(id)).filter(Boolean);
   return { data: rows.map((r) => sortItems(challanDto(r, settings, today))), total: count, page, limit };
 };
 
