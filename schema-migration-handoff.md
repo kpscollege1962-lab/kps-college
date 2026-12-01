@@ -4,6 +4,9 @@ Database changes that must be run by hand, in order. `npm run db:sync` only crea
 tables; it never adds columns. Every script below does a dry run by default and changes data
 only with `--apply`.
 
+**All steps at once:** from `backend/`, `npm run db:migrate` (dry run) then `npm run db:migrate:apply`
+(`src/scripts/migrateAll.js`, steps 1 to 9 in order; done steps are skipped). Client instructions: `DATABASE-UPDATE.md`.
+
 ## 1. Homework soft delete + audit columns (`homeworks`)
 
 **Why:** admins (and teachers) now soft-delete assignments, admins can restore them from

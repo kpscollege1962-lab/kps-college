@@ -1,0 +1,48 @@
+/**
+ * Runs every database update step (1 to 9 in schema-migration-handoff.md) in order.
+ *
+ *   npm run db:migrate          -> DRY RUN of every step (changes nothing)
+ *   npm run db:migrate:apply    -> applies every step (each step backs the database up first)
+ *
+ * (Same as: node src/scripts/migrateAll.js [--apply])
+ *
+ * Every step is safe to re-run: what is already done is skipped. It stops at the first step that
+ * fails; fix the problem and run it again. Stop the backend before running it with --apply.
+ */
+const path = require('path');
+const { spawnSync } = require('child_process');
+
+const APPLY = process.argv.includes('--apply');
+const STEPS = [
+  ['1', 'Homework soft delete', 'addHomeworkSoftDelete.js'],
+  ['2', 'Gender on every person', 'addPersonGender.js'],
+  ['3', 'Father name for staff', 'addStaffFatherName.js'],
+  ['4', 'Timetable clean-up', 'fixTimetableSlots.js'],
+  ['5', 'Rota tables', 'createRotaTables.js'],
+  ['6', 'Fees phase 1', 'addFeesPhase1.js'],
+  ['7', 'Finance (accounts, expenses, payroll)', 'addFinance.js'],
+  ['8', 'Examination', 'addExams.js'],
+  ['9', 'Examination part 2 and entry tests', 'addExamContent.js'],
+];
+
+const backendDir = path.resolve(__dirname, '..', '..');
+console.log(APPLY
+  ? 'APPLYING all database updates (each step takes a backup into backend/backups/ first).\n'
+  : 'DRY RUN of all database updates: nothing is changed.\n');
+
+for (const [no, title, file] of STEPS) {
+  console.log(`\n========== Step ${no}: ${title} (${file}) ==========`);
+  const run = spawnSync(process.execPath, [path.join(__dirname, file), ...(APPLY ? ['--apply'] : [])], {
+    cwd: backendDir,
+    stdio: 'inherit',
+  });
+  if (run.status !== 0) {
+    console.error(`\nStep ${no} failed. Steps after it were NOT run. Fix the problem above and run this again`
+      + ' (finished steps are skipped).');
+    process.exit(1);
+  }
+}
+
+console.log(APPLY
+  ? '\nAll steps finished. Start the backend now.'
+  : '\nDry run finished. If everything above looks right, run:  npm run db:migrate:apply');
