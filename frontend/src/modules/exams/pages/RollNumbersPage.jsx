@@ -9,7 +9,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import RichText from '@/modules/homework/components/RichText'
-import { classLabelText } from '@/modules/homework/utils/labels'
+import { classLabelText, classNameText } from '@/modules/homework/utils/labels'
 import { useFeeQuery } from '@/modules/fees/hooks/useFeeQuery'
 import { candidatesService, rollNumbersService, setRollNumberService } from '../services/exams.service'
 import { Empty } from '../components/Bits'
@@ -103,7 +103,8 @@ export default function RollNumbersPage() {
         </div>
       )}
 
-      <GenerateDialog open={genOpen} onClose={() => setGenOpen(false)} campusId={campusId} exam={exam} without={without} total={all.length} onDone={list.reload} />
+      <GenerateDialog open={genOpen} onClose={() => setGenOpen(false)} campusId={campusId} exam={exam} without={without} total={all.length}
+        classes={[...new Map(all.map((c) => [c.classGroupId, { id: c.classGroupId, name: c.className }])).values()]} onDone={list.reload} />
     </div>
   )
 }
@@ -127,38 +128,72 @@ function RollInput({ campusId, examId, c, onSaved }) {
   )
 }
 
-function GenerateDialog({ open, onClose, campusId, exam, without, total, onDone }) {
+const MODES = [
+  { value: 'classwise', label: 'Class-wise', hint: 'Each class numbered on its own, the class number in front: class 3 → 301, 302 …' },
+  { value: 'running', label: 'One running number', hint: 'All the classes one after another from the first number.' },
+  { value: 'grno', label: 'GR No. as roll number', hint: "Each student's GR number becomes the roll number." },
+]
+
+function GenerateDialog({ open, onClose, campusId, exam, without, total, classes, onDone }) {
+  const [mode, setMode] = useState('classwise')
+  const [scope, setScope] = useState('all')
   const [start, setStart] = useState('1001')
   const [saving, setSaving] = useState(false)
+  const inScope = scope === 'all' ? null : classes.find((c) => String(c.id) === scope)
   const run = async (overwrite) => {
     setSaving(true)
-    const result = await rollNumbersService(campusId, exam.id, { overwrite, start: Number(start) || 1001 })
+    const result = await rollNumbersService(campusId, exam.id, {
+      overwrite, mode, ...(mode === 'running' ? { start: Number(start) || 1001 } : {}),
+      ...(scope !== 'all' ? { classGroupId: Number(scope) } : {}),
+    })
     setSaving(false)
     if (!result.success) { toast.error(result.message); return }
+    const clashes = result.data.clashes ?? []
     toast.success(`${result.data.made} roll number(s) given`)
+    if (clashes.length) toast.warning(`Already used by another student, left empty: ${clashes.slice(0, 5).join(', ')}${clashes.length > 5 ? ' …' : ''}`)
     onClose()
     onDone()
   }
+  const sample = mode === 'grno' ? 'their GR No.' : mode === 'classwise' ? `${exam.rollPrefix ?? ''}${/^\d+$/.test(inScope?.name ?? classes[0]?.name ?? '') ? (inScope?.name ?? classes[0]?.name) : '3'}01` : `${exam.rollPrefix ?? ''}${start || 1001}`
   return (
     <Dialog open={open} onOpenChange={(o) => !o && !saving && onClose()}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Give roll numbers</DialogTitle>
-          <DialogDescription>
-            In class order (class, section, class number){exam.rollPrefix ? `, starting with “${exam.rollPrefix}”` : ''}.
-          </DialogDescription>
+          <DialogDescription>{exam.rollPrefix ? `Numbers start with “${exam.rollPrefix}”. ` : ''}e.g. {sample}</DialogDescription>
         </DialogHeader>
-        <div className="flex items-center gap-2 text-sm">
-          <span>First number</span>
-          <Input className="w-28" type="number" min="1" value={start} onChange={(e) => setStart(e.target.value)} />
-          <span className="text-muted-foreground">e.g. {exam.rollPrefix ?? ''}{start || 1001}</span>
+        <div className="space-y-3">
+          <div className="space-y-1.5">
+            {MODES.map((m) => (
+              <label key={m.value} className={`flex cursor-pointer gap-2 rounded-lg border px-3 py-2 text-sm ${mode === m.value ? 'border-primary bg-primary/5' : 'border-border'}`}>
+                <input type="radio" name="roll-mode" className="mt-1" checked={mode === m.value} onChange={() => setMode(m.value)} />
+                <span><b>{m.label}</b><span className="block text-xs text-muted-foreground">{m.hint}</span></span>
+              </label>
+            ))}
+          </div>
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <span>For</span>
+            <Select value={scope} onValueChange={setScope}>
+              <SelectTrigger className="h-8 w-44"><SelectValue>{(v) => (v === 'all' ? 'All classes' : <RichText text={classNameText(classes.find((c) => String(c.id) === v)?.name)} ordinal />)}</SelectValue></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All classes</SelectItem>
+                {classes.map((c) => <SelectItem key={c.id} value={String(c.id)}><RichText text={classNameText(c.name)} ordinal /></SelectItem>)}
+              </SelectContent>
+            </Select>
+            {mode === 'running' && (
+              <>
+                <span>first number</span>
+                <Input className="h-8 w-24" type="number" min="1" value={start} onChange={(e) => setStart(e.target.value)} />
+              </>
+            )}
+          </div>
         </div>
         <DialogFooter className="gap-2">
-          <Button type="button" variant="outline" disabled={saving || total === 0} onClick={() => run(true)} title="Numbers everyone again from the start">
-            Renumber all ({total})
+          <Button type="button" variant="outline" disabled={saving || total === 0} onClick={() => run(true)} title="Gives everyone (in the chosen classes) a new number">
+            Renumber {scope === 'all' ? `all (${total})` : 'the class'}
           </Button>
-          <Button type="button" disabled={saving || without === 0} onClick={() => run(false)}>
-            Only students without one ({without})
+          <Button type="button" disabled={saving || (scope === 'all' && without === 0)} onClick={() => run(false)}>
+            Only students without one{scope === 'all' ? ` (${without})` : ''}
           </Button>
         </DialogFooter>
       </DialogContent>

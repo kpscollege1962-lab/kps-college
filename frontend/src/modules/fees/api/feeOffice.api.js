@@ -29,3 +29,8 @@ export const voidPaymentApi        = (campusId, id, paymentId, data) =>
 export const feeDefaultersApi   = (campusId, params) => api.get(`${c(campusId)}/fee-reports/defaulters`, { params })
 export const feeCollectionApi   = (campusId, params) => api.get(`${c(campusId)}/fee-reports/collection`, { params })
 export const feeMonthSummaryApi = (campusId, params) => api.get(`${c(campusId)}/fee-reports/month`, { params })
+
+// Siblings: family challans
+export const setFamilyChallansApi = (campusId, data)        => api.post(`${c(campusId)}/fee-challans/families`, data)
+export const getFamilyApi          = (campusId, familyNo, params) => api.get(`${c(campusId)}/fee-challans/families/${familyNo}`, { params })
+export const payFamilyApi          = (campusId, familyNo, data) => api.post(`${c(campusId)}/fee-challans/families/${familyNo}/payments`, data)

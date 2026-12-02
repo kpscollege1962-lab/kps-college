@@ -48,6 +48,11 @@ router.post('/:examId/papers/:paperId/award-list/unlock', ...guard('unlock', 'Ex
 router.get('/:examId/results', ...any(v.results), c.results);
 router.put('/:examId/remarks', ...any(v.remarks), c.remarks);
 router.get('/:examId/analysis', ...guard('read', 'ExamResults', v.analysis), c.analysis);
+router.get('/:examId/gazette', ...guard('read', 'ExamResults', v.examId), c.gazette);
+// Checked answer sheets in the award list (the subject teacher or the exam office)
+router.post('/:examId/papers/:paperId/answer-sheets/:enrollmentId', authenticate, loadAbility, requirePermission('enter', 'ExamMarks'),
+  upload.single('file'), ...v.answerSheet, validate, c.uploadAnswerSheet);
+router.delete('/:examId/papers/:paperId/answer-sheets/:enrollmentId', ...guard('enter', 'ExamMarks', v.answerSheet), c.removeAnswerSheet);
 router.get('/:examId/absentees', ...guard('read', 'ExamResults', v.examId), c.absentees);
 
 // Papers (files)

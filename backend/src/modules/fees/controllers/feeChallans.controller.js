@@ -1,10 +1,11 @@
 const { matchedData } = require('express-validator');
 const ApiResponse = require('../../../utils/ApiResponse');
 const { listChallans, getChallanById, generateChallans, cancelChallan } = require('../services/feeChallans.service');
+const { setFamilyChallans, familyAccount, payFamily } = require('../services/families.service');
 
 const generateCtrl = async (req, res) => {
   const campusId = parseInt(req.params.campusId);
-  const { sessionId, month, year, classGroupId, sectionId, enrollmentId } = matchedData(req, { locations: ['body'] });
+  const { sessionId, month, year, classGroupId, sectionId, enrollmentId, siblings } = matchedData(req, { locations: ['body'] });
   const result = await generateChallans({
     campusId,
     sessionId: parseInt(sessionId),
@@ -14,13 +15,18 @@ const generateCtrl = async (req, res) => {
     sectionId: sectionId ? parseInt(sectionId) : undefined,
     enrollmentId: enrollmentId ? parseInt(enrollmentId) : undefined,
   });
+  // Siblings on one family challan, or separate ones (the whole month of the campus).
+  if (siblings) {
+    result.siblings = await setFamilyChallans({ campusId, sessionId: parseInt(sessionId), month: parseInt(month), year: parseInt(year), mode: siblings });
+  }
   res.status(201).json(ApiResponse.success('Fee challans generated', result));
 };
 
 const listCtrl = async (req, res) => {
   const campusId = parseInt(req.params.campusId);
-  const { sessionId, classGroupId, sectionId, enrollmentId, status, month, year, search, page, limit } = matchedData(req, { locations: ['query'] });
+  const { sessionId, classGroupId, sectionId, enrollmentId, status, month, year, search, familyNo, page, limit } = matchedData(req, { locations: ['query'] });
   const result = await listChallans({
+    familyNo,
     campusId,
     sessionId: parseInt(sessionId),
     classGroupId: classGroupId ? parseInt(classGroupId) : undefined,
@@ -49,4 +55,20 @@ const cancelCtrl = async (req, res) => {
   res.json(ApiResponse.success('Fee challan cancelled', { challan }));
 };
 
-module.exports = { generate: generateCtrl, list: listCtrl, getOne: getOneCtrl, cancel: cancelCtrl };
+const familyModeCtrl = async (req, res) => {
+  const d = matchedData(req, { locations: ['body'] });
+  const result = await setFamilyChallans({ campusId: parseInt(req.params.campusId), ...d });
+  res.json(ApiResponse.success(d.mode === 'family' ? 'Siblings put on family challans' : 'Separate challans', result));
+};
+const familyCtrl = async (req, res) => {
+  const d = matchedData(req);
+  res.json(ApiResponse.success('Family challan', await familyAccount({ campusId: parseInt(req.params.campusId), sessionId: d.sessionId, familyNo: d.familyNo })));
+};
+const familyPayCtrl = async (req, res) => {
+  const d = matchedData(req);
+  const result = await payFamily({ campusId: parseInt(req.params.campusId), ...d, receivedBy: req.user.id });
+  res.status(201).json(ApiResponse.success('Family payment received', result));
+};
+
+module.exports = {
+  familyMode: familyModeCtrl, family: familyCtrl, familyPay: familyPayCtrl, generate: generateCtrl, list: listCtrl, getOne: getOneCtrl, cancel: cancelCtrl };

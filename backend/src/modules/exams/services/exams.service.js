@@ -5,7 +5,7 @@ const {
 } = require('../../../models');
 const ApiError = require('../../../utils/ApiError');
 const {
-  DEFAULT_GRADE_SCALE, STATUSES, num, scaleOf, passMarksOf, subjectTeachers, findExam,
+  DEFAULT_GRADE_SCALE, STATUSES, isExamSubject, num, scaleOf, passMarksOf, subjectTeachers, findExam,
 } = require('../utils/examRules');
 
 const day = (d) => (d ? String(d).slice(0, 10) : null);
@@ -89,7 +89,7 @@ const getExam = async (campusId, examId) => {
       const timetableSubjects = new Map();
       for (const key of teachers.keys()) {
         const [cg, , subj] = key.split('-').map(Number);
-        if (cg === c.id && subjectName.has(subj)) timetableSubjects.set(subj, subjectName.get(subj));
+        if (cg === c.id && subjectName.has(subj) && isExamSubject(subjectName.get(subj))) timetableSubjects.set(subj, subjectName.get(subj));
       }
       return {
         id: c.id,
@@ -233,8 +233,10 @@ const saveClassPapers = async (campusId, examId, classGroupId, papers) => {
     if (exam.start_date && p.date && p.date < day(exam.start_date)) throw new ApiError(422, `A paper date (${p.date}) is before the exam starts`);
     if (exam.end_date && p.date && p.date > day(exam.end_date)) throw new ApiError(422, `A paper date (${p.date}) is after the exam ends`);
   }
-  const found = await Subject.count({ where: { id: subjectIds } });
-  if (found !== new Set(subjectIds).size) throw new ApiError(422, 'Unknown subject');
+  const found = await Subject.findAll({ where: { id: subjectIds }, attributes: ['id', 'name'] });
+  if (found.length !== new Set(subjectIds).size) throw new ApiError(422, 'Unknown subject');
+  const notExam = found.find((x) => !isExamSubject(x.name));
+  if (notExam) throw new ApiError(422, `${notExam.name} is not an exam subject`);
 
   await sequelize.transaction(async (transaction) => {
     const existing = await ExamPaper.findAll({ where: { exam_id: exam.id, class_group_id: classGroupId }, transaction });
@@ -306,7 +308,7 @@ const listCandidates = async (campusId, examId, { classGroupId, sectionId } = {}
   const enrollments = await Enrollment.findAll({
     where,
     include: [
-      { model: Student, as: 'student', attributes: ['id', 'full_name', 'father_name', 'gr_no', 'gender', 'date_of_birth'] },
+      { model: Student, as: 'student', attributes: ['id', 'full_name', 'father_name', 'gr_no', 'gender', 'date_of_birth', 'address'] },
       { model: ClassGroup, as: 'classGroup', attributes: ['id', 'name', 'level'] },
       { model: Section, as: 'section', attributes: ['id', 'name'] },
     ],
@@ -325,36 +327,67 @@ const listCandidates = async (campusId, examId, { classGroupId, sectionId } = {}
       sectionName: e.section?.name,
       student: {
         id: e.student?.id, fullName: e.student?.full_name, fatherName: e.student?.father_name,
-        grNo: e.student?.gr_no, dateOfBirth: day(e.student?.date_of_birth),
+        grNo: e.student?.gr_no, dateOfBirth: day(e.student?.date_of_birth), address: e.student?.address ?? null,
       },
       rollNo: byEnrollment.get(e.id)?.roll_no ?? null,
     })),
   };
 };
 
-// Roll numbers: prefix + a running number from `start`, in class order (level, section, class
-// number). Students who already have one keep it unless `overwrite`.
-const generateRollNumbers = async (campusId, examId, { overwrite = false, start = 1001 } = {}) => {
+// Roll numbers, for all classes or one class (classGroupId):
+//   running   prefix + one running number from `start`, in class order (class, section, class no.)
+//   classwise each class numbered on its own: the class number in front (class 3: 301, 302 ...;
+//             class 10: 1001 ...), so numbers never clash between classes
+//   grno      the student's GR number
+// Students who already have one keep it unless `overwrite`.
+const generateRollNumbers = async (campusId, examId, { overwrite = false, start = 1001, mode = 'running', classGroupId = null } = {}) => {
   const exam = await findExam(campusId, examId);
-  const { candidates } = await listCandidates(campusId, examId);
-  if (!candidates.length) throw new ApiError(422, 'No students in the exam\'s classes (add the date sheet first)');
+  const { candidates: all } = await listCandidates(campusId, examId);
+  if (!all.length) throw new ApiError(422, 'No students in the exam\'s classes (add the date sheet first)');
+  const scope = classGroupId ? all.filter((c) => c.classGroupId === classGroupId) : all;
+  if (!scope.length) throw new ApiError(422, 'No students in that class');
   const prefix = exam.roll_prefix ?? '';
+  const inScope = new Set(scope.map((c) => c.enrollmentId));
+  // numbers used outside the scope (and inside it when they are kept)
+  const taken = new Set(all.filter((c) => c.rollNo && (!inScope.has(c.enrollmentId) || !overwrite)).map((c) => c.rollNo));
+  // The class's own number (class "3" -> 3...), else its level for named classes (Nursery, Prep).
+  const levelOf = new Map((await ClassGroup.findAll({ where: { id: [...new Set(scope.map((c) => c.classGroupId))] }, attributes: ['id', 'name', 'level'] }))
+    .map((c) => [c.id, /^\s*\d+\s*$/.test(c.name) ? Number(c.name) : c.level]));
+  const biggestClass = Math.max(...[...new Set(scope.map((c) => c.classGroupId))].map((id) => scope.filter((c) => c.classGroupId === id).length));
+  const width = Math.max(2, String(biggestClass).length);
+  const counters = new Map();
+  let n = Number(start) || 1001;
+  const next = (c) => {
+    if (mode === 'grno') return String(c.student.grNo ?? '').trim() || null;
+    if (mode === 'classwise') {
+      const k = c.classGroupId;
+      const i = (counters.get(k) ?? 0) + 1;
+      counters.set(k, i);
+      return `${prefix}${levelOf.get(k) ?? ''}${String(i).padStart(width, '0')}`;
+    }
+    const r = `${prefix}${n}`;
+    n += 1;
+    return r;
+  };
   let made = 0;
+  const clashes = [];
   await sequelize.transaction(async (transaction) => {
-    if (overwrite) await ExamCandidate.update({ roll_no: null }, { where: { exam_id: exam.id }, transaction });
-    const taken = new Set(overwrite ? [] : candidates.map((c) => c.rollNo).filter(Boolean));
-    let n = Number(start) || 1001;
-    for (const c of candidates) {
+    if (overwrite) await ExamCandidate.update({ roll_no: null }, { where: { exam_id: exam.id, enrollment_id: [...inScope] }, transaction });
+    for (const c of scope) {
       if (c.rollNo && !overwrite) continue;
-      let roll;
-      do { roll = `${prefix}${n}`; n += 1; } while (taken.has(roll));
+      let roll = next(c);
+      if (!roll) continue;
+      if (taken.has(roll)) {
+        if (mode !== 'running') { clashes.push(`${c.student.fullName} (${roll})`); continue; }
+        while (taken.has(roll)) roll = next(c);
+      }
       taken.add(roll);
       const [row] = await ExamCandidate.findOrCreate({ where: { exam_id: exam.id, enrollment_id: c.enrollmentId }, defaults: { roll_no: roll }, transaction });
       if (row.roll_no !== roll) await row.update({ roll_no: roll }, { transaction });
       made += 1;
     }
   });
-  return { made };
+  return { made, clashes };
 };
 
 const setRollNumber = async (campusId, examId, enrollmentId, rollNo) => {

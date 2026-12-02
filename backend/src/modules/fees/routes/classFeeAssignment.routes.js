@@ -3,7 +3,7 @@ const authenticate      = require('../../../middlewares/authenticate');
 const loadAbility       = require('../../../middlewares/loadAbility');
 const requirePermission = require('../../../middlewares/requirePermission');
 const validate          = require('../../../middlewares/validate');
-const { getSetupRules, assignRules } = require('../validators/classFeeAssignment.validator');
+const { getSetupRules, assignRules, bulkAssignRules } = require('../validators/classFeeAssignment.validator');
 const ctrl = require('../controllers/classFeeAssignment.controller');
 
 // Mounted at /campuses/:campusId/fee-class-setup/:classGroupId
@@ -14,6 +14,13 @@ router.get('/:classGroupId',
   getSetupRules, validate,
   requirePermission('manage', 'FeeStructure'),
   ctrl.getSetup);
+
+// Many classes at once: { classGroupIds, sessionId, dueDay?, items }
+router.post('/',
+  authenticate, loadAbility,
+  bulkAssignRules, validate,
+  requirePermission('manage', 'FeeStructure'),
+  ctrl.assign);
 
 router.post('/:classGroupId',
   authenticate, loadAbility,

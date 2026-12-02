@@ -1,9 +1,9 @@
+import { useFinanceAbility } from '../hooks/useFinanceAbility'
+import CampusTag from '../components/CampusTag'
 import { useState } from 'react'
 import { useOutletContext, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
-import { useAbility } from '@casl/react'
 import { Check, FileText, Plus, Printer, Tags } from 'lucide-react'
-import { AbilityContext } from '@/casl/AbilityProvider'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -32,7 +32,7 @@ const STATUS_FILTERS = [
 // An approver may approve while entering. Rejected / cancelled ones stay on record.
 export default function ExpensesPage() {
   const { campusId } = useOutletContext()
-  const ability = useAbility(AbilityContext)
+  const ability = useFinanceAbility()
   const [params, setParams] = useSearchParams()
   const month = monthBounds(0)
   const from = isDay(params.get('from')) ? params.get('from') : month.from
@@ -80,7 +80,7 @@ export default function ExpensesPage() {
               <td className={cn(cell, 'whitespace-nowrap')}>{longDate(e.date)}</td>
               <td className={cell}>{e.categoryName}{e.isShared && <span className="ml-1 text-[11px] text-muted-foreground">(shared school cost)</span>}</td>
               <td className={cell}>
-                <p className="font-medium">{e.paidTo}</p>
+                <p className="font-medium">{e.paidTo}<CampusTag row={e} /></p>
                 <p className="text-xs text-muted-foreground">{e.description}{e.referenceNo ? ` · Ref ${e.referenceNo}` : ''}</p>
                 {!forPrint && <p className="text-[11px] text-muted-foreground">Entered by {e.createdByName}{e.approvedByName ? ` · approved by ${e.approvedByName}` : ''}{e.closedReason ? ` · ${e.status}: ${e.closedReason}` : ''}</p>}
               </td>

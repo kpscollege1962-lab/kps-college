@@ -11,12 +11,27 @@ const generateRules = [
   body('classGroupId').optional().isInt({ min: 1 }).withMessage('classGroupId must be a positive integer'),
   body('sectionId').optional().isInt({ min: 1 }).withMessage('sectionId must be a positive integer'),
   body('enrollmentId').optional().isInt({ min: 1 }).withMessage('enrollmentId must be a positive integer'),
+  // siblings: 'family' = one family challan for brothers / sisters, 'separate' = one each
+  body('siblings').optional().isIn(['family', 'separate']),
+];
+
+const familyModeRules = [
+  body('sessionId').isInt({ min: 1 }).toInt(),
+  body('month').isInt({ min: 1, max: 12 }).toInt(),
+  body('year').isInt({ min: 2000, max: 2100 }).toInt(),
+  body('mode').isIn(['family', 'separate']).withMessage('Family or separate'),
+];
+const familyNoRules = [
+  param('familyNo').matches(/^FM-\d{1,10}$/).withMessage('Invalid family number'),
+  query('sessionId').optional().isInt({ min: 1 }).toInt(),
+  body('sessionId').optional().isInt({ min: 1 }).toInt(),
 ];
 
 const listRules = [
   query('sessionId').isInt({ min: 1 }).withMessage('sessionId is required and must be a positive integer'),
   query('classGroupId').optional().isInt({ min: 1 }),
   query('sectionId').optional().isInt({ min: 1 }),
+  query('familyNo').optional({ values: 'falsy' }).matches(/^FM-\d{1,10}$/),
   query('status').optional().isIn(['unpaid', 'partial', 'paid', 'overdue', 'cancelled', 'carried', 'open']).withMessage('Invalid status filter'),
   query('month').optional().isInt({ min: 1, max: 12 }),
   query('year').optional().isInt({ min: 2000, max: 2100 }),
@@ -26,4 +41,4 @@ const listRules = [
   query('enrollmentId').optional().isInt({ min: 1 }).withMessage('enrollmentId must be a positive integer'),
 ];
 
-module.exports = { challanIdParamRules, generateRules, listRules };
+module.exports = { challanIdParamRules, generateRules, listRules, familyModeRules, familyNoRules };

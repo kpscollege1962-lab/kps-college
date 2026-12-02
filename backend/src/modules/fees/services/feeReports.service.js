@@ -12,15 +12,19 @@ const classOf = (e) => ({
 
 // ── Defaulters ───────────────────────────────────────────────────────────────────
 // Students with an open challan past its due date: what they owe, since when, and the parents' numbers.
-const defaulters = async ({ campusId, sessionId, classGroupId, sectionId }) => {
+// Ranges: due date from / to, amount owed min / max, at least N months pending.
+const defaulters = async ({ campusId, sessionId, classGroupId, sectionId, dueFrom, dueTo, minBalance, maxBalance, minMonths }) => {
   const today = localToday();
+  const due = { [Op.lt]: today };
+  if (dueFrom) due[Op.gte] = String(dueFrom).slice(0, 10);
+  if (dueTo && String(dueTo).slice(0, 10) < today) due[Op.lte] = String(dueTo).slice(0, 10);
   const settings = await getFeeSettings(campusId);
   const enrollmentWhere = {};
   if (classGroupId) enrollmentWhere.class_group_id = classGroupId;
   if (sectionId) enrollmentWhere.section_id = sectionId;
 
   const challans = await FeeChallan.findAll({
-    where: { campus_id: campusId, session_id: sessionId, status: { [Op.in]: OPEN }, due_date: { [Op.lt]: today } },
+    where: { campus_id: campusId, session_id: sessionId, status: { [Op.in]: OPEN }, due_date: due },
     include: [
       {
         model: Enrollment, as: 'enrollment', required: true, where: enrollmentWhere,
@@ -59,7 +63,10 @@ const defaulters = async ({ campusId, sessionId, classGroupId, sectionId }) => {
       },
       class: classOf(c.enrollment),
     };
-  }).filter((r) => r.balance > 0)
+  }).filter((r) => r.balance > 0
+      && (minBalance == null || r.balance >= minBalance)
+      && (maxBalance == null || r.balance <= maxBalance)
+      && (minMonths == null || r.monthsPending >= minMonths))
     .sort((a, b) => b.balance - a.balance);
 
   return {

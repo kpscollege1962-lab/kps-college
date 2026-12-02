@@ -58,6 +58,12 @@ module.exports = (sequelize) => {
       allowNull: false,
       defaultValue: 0,
     },
+    // Siblings put on one family challan for the month share this number (FM-000123); NULL =
+    // a separate challan. Added by scripts/addSiblingsAndAnswerSheets.js.
+    family_no: {
+      type: DataTypes.STRING(20),
+      allowNull: true,
+    },
     status: {
       type: DataTypes.ENUM('unpaid', 'partial', 'paid', 'overdue', 'cancelled', 'carried'),
       allowNull: false,

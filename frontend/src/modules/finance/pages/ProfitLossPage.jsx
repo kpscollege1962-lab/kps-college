@@ -6,9 +6,7 @@ import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import ROLES from '@/constants/roles'
 import { toLocalDateString } from '@/lib/dateUtils'
-import { useRoleContext } from '@/modules/auth/hooks/useRoleContext'
 import { useFeeQuery } from '@/modules/fees/hooks/useFeeQuery'
 import { usePrintJob } from '@/modules/fees/components/FeePrint'
 import { profitLossService } from '../services/finance.service'
@@ -20,13 +18,11 @@ import { Field } from '../components/Bits'
 // Super Admin / School Admin can see all campuses together (with a column per campus).
 export default function ProfitLossPage() {
   const { campusId } = useOutletContext()
-  const { activeRole } = useRoleContext()
-  const global = [ROLES.SUPER_ADMIN, ROLES.SCHOOL_ADMIN].includes(activeRole?.roleName)
   const [params, setParams] = useSearchParams()
   const month = monthBounds(0)
   const from = isDay(params.get('from')) ? params.get('from') : month.from
   const to = isDay(params.get('to')) ? params.get('to') : month.to
-  const scope = global && params.get('scope') === 'all' ? 'all' : campusId
+  const scope = campusId // a campus, or 'all' (picked at the top of Accounts & finance)
   const set = (changes) => {
     const next = new URLSearchParams(params)
     for (const [k, v] of Object.entries(changes)) { if (v == null) next.delete(k); else next.set(k, v) }
@@ -68,14 +64,6 @@ export default function ProfitLossPage() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end gap-2">
-        {global && (
-          <Field label="Show">
-            <Select value={scope === 'all' ? 'all' : 'campus'} onValueChange={(v) => set({ scope: v === 'all' ? 'all' : null })}>
-              <SelectTrigger className="h-8 w-44"><SelectValue>{(v) => (v === 'all' ? 'All campuses' : 'This campus')}</SelectValue></SelectTrigger>
-              <SelectContent><SelectItem value="campus">This campus</SelectItem><SelectItem value="all">All campuses</SelectItem></SelectContent>
-            </Select>
-          </Field>
-        )}
         <Field label="From"><Input type="date" value={from} onChange={(e) => e.target.value && set({ from: e.target.value, ...(to < e.target.value ? { to: e.target.value } : {}) })} className="h-8 w-40" /></Field>
         <Field label="To"><Input type="date" value={to} min={from} onChange={(e) => e.target.value && set({ to: e.target.value })} className="h-8 w-40" /></Field>
         {presets.map(([label, r]) => <Button key={label} type="button" size="sm" variant="ghost" onClick={() => set(r)}>{label}</Button>)}

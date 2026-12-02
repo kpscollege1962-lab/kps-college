@@ -164,6 +164,7 @@ export const MASTER_NAV = [
           { id: 'dmcs', title: 'DMCs and roll Nos.',
             pages: examPages('/portal/exams/results', [...EXAM_VIEW, TEACHER], { [STUDENT]: '/portal/my-exams' }),
             noHighlight: [STUDENT] },
+          { id: 'gazette', title: 'Gazette', pages: examPages('/portal/exams/gazette', EXAM_VIEW) },
           { id: 'evaluation-reports', title: 'Evaluation reports', pages: examPages('/portal/exams/reports', EXAM_VIEW) },
           { id: 'exam-attendance', title: 'Attendance', pages: examPages('/portal/exams/attendance', EXAM_VIEW) },
         ],

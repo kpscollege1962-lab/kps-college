@@ -10,7 +10,6 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import RichText from '@/modules/homework/components/RichText'
 import { classNameText } from '@/modules/homework/utils/labels'
 import { useFeeQuery } from '@/modules/fees/hooks/useFeeQuery'
@@ -52,8 +51,16 @@ export default function SyllabusPage() {
   }
   const printClass = (g) => printer.print(<SyllabusPrint exam={exam} classes={[g]} titleUrl={branding.titleUrl} />, 'portrait')
 
+  const writing = canWriteContent
   return (
-    <div className="space-y-3">
+    <div className={cn('grid items-start gap-4', writing && 'lg:grid-cols-[24rem_minmax(0,1fr)]')}>
+      {writing && (
+        <div className="lg:sticky lg:top-4">
+          <SyllabusEditor target={editing} papers={papers} onPick={setEditing} campusId={campusId} examId={exam.id} canManage={canManage}
+            onSaved={() => { setEditing(null); q.reload() }} />
+        </div>
+      )}
+    <div className="min-w-0 space-y-3">
       <div className="flex flex-wrap items-center gap-2">
         <div className="grid grid-cols-3 gap-2 sm:w-[26rem]">
           <Stat label="Papers" value={counts.total} />
@@ -120,13 +127,15 @@ export default function SyllabusPage() {
         </div>
       ))}
 
-      <SyllabusDialog target={editing} campusId={campusId} examId={exam?.id} canManage={canManage} onClose={() => setEditing(null)} onSaved={q.reload} />
+    </div>
       <ReturnDialog target={returning} onClose={() => setReturning(null)} onReturn={(note) => review(returning, false, note)} />
     </div>
   )
 }
 
-function SyllabusDialog({ target, campusId, examId, canManage, onClose, onSaved }) {
+// The writing panel (left): pick a paper, tick its chapters, add topics / pages; save or submit.
+function SyllabusEditor({ target, papers, onPick, campusId, examId, canManage, onSaved }) {
+  const onClose = () => onPick(null)
   const level = target?.level
   const chaptersQ = useFeeQuery(target ? `${campusId}|chapters|${target.subjectId}-${level}` : null,
     () => chaptersService(campusId, { subjectId: target.subjectId, level }))
@@ -143,7 +152,24 @@ function SyllabusDialog({ target, campusId, examId, canManage, onClose, onSaved 
     setNewChapter('')
   }
   if (!target && openFor !== null) setOpenFor(null)
-  if (!target) return null
+  if (!target) {
+    const open = papers.filter((p) => canManage || p.syllabus?.status !== 'approved')
+    return (
+      <div className="space-y-2 rounded-2xl border border-border bg-card p-4">
+        <p className="font-semibold">Write the course articulation</p>
+        <p className="text-sm text-muted-foreground">Choose a paper to write what it covers.</p>
+        <div className="max-h-[60vh] divide-y divide-border overflow-y-auto rounded-lg border border-border">
+          {open.map((p) => (
+            <button key={p.paperId} type="button" onClick={() => onPick(p)} className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-muted">
+              <span><RichText text={classNameText(p.className)} ordinal /> · {p.subject}</span>
+              <span className="text-[11px] text-muted-foreground">{p.syllabus ? REVIEW_STATUS[p.syllabus.status]?.label : 'Not written'}</span>
+            </button>
+          ))}
+          {!open.length && <p className="px-3 py-4 text-center text-sm text-muted-foreground">Nothing left to write.</p>}
+        </div>
+      </div>
+    )
+  }
 
   const toggle = (id) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]))
   const addChapter = async () => {
@@ -161,17 +187,15 @@ function SyllabusDialog({ target, campusId, examId, canManage, onClose, onSaved 
     setSaving(false)
     if (!result.success) { toast.error(result.message); return }
     toast.success(submit ? (canManage ? 'Saved and approved' : 'Sent to the exam office') : 'Saved')
-    onClose()
     onSaved()
   }
 
   return (
-    <Dialog open onOpenChange={(o) => !o && !saving && onClose()}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
-        <DialogHeader>
-          <DialogTitle>Syllabus · {target.subject} · <RichText text={classNameText(target.className)} ordinal /></DialogTitle>
-          <DialogDescription>Tick the chapters this paper covers and add topics or page numbers if needed.</DialogDescription>
-        </DialogHeader>
+    <div className="space-y-3 rounded-2xl border-2 border-primary/40 bg-card p-4">
+        <div>
+          <p className="font-semibold">{target.subject} · <RichText text={classNameText(target.className)} ordinal /></p>
+          <p className="text-xs text-muted-foreground">Tick the chapters this paper covers and add topics or page numbers if needed.</p>
+        </div>
         <div className="space-y-3">
           <div className="space-y-1.5">
             <Label>Chapters</Label>
@@ -196,14 +220,13 @@ function SyllabusDialog({ target, campusId, examId, canManage, onClose, onSaved 
             <Textarea id="syl-details" rows={4} dir="auto" value={details} maxLength={4000} onChange={(e) => setDetails(e.target.value)} placeholder="e.g. Exercise 2.1 to 2.4, pages 15-48, poem 'My School'" />
           </div>
         </div>
-        <DialogFooter className="gap-2">
-          <Button type="button" variant="outline" onClick={onClose} disabled={saving}>Cancel</Button>
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button type="button" variant="ghost" onClick={onClose} disabled={saving}>Back</Button>
           <Button type="button" variant="outline" disabled={saving} onClick={() => save(false)}>Save draft</Button>
           <Button type="button" disabled={saving || (!picked.length && !details.trim())} onClick={() => save(true)}>
             {canManage ? 'Save & approve' : 'Submit to exam office'}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </div>
+    </div>
   )
 }

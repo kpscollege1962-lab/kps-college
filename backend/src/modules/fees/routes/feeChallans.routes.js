@@ -3,7 +3,8 @@ const authenticate      = require('../../../middlewares/authenticate');
 const loadAbility       = require('../../../middlewares/loadAbility');
 const requirePermission = require('../../../middlewares/requirePermission');
 const validate          = require('../../../middlewares/validate');
-const { challanIdParamRules, generateRules, listRules } = require('../validators/feeChallans.validator');
+const { challanIdParamRules, generateRules, listRules, familyModeRules, familyNoRules } = require('../validators/feeChallans.validator');
+const { createPaymentRules } = require('../validators/feePayments.validator');
 const ctrl = require('../controllers/feeChallans.controller');
 const office = require('../controllers/feeOffice.controller');
 
@@ -24,6 +25,25 @@ router.post('/generate',
   generateRules, validate,
   requirePermission('create', 'FeeChallan'),
   ctrl.generate);
+
+// ── Siblings: family challans (before /:challanId) ─────────────────────────────
+router.post('/families',
+  authenticate, loadAbility,
+  familyModeRules, validate,
+  requirePermission('create', 'FeeChallan'),
+  ctrl.familyMode);
+
+router.get('/families/:familyNo',
+  authenticate, loadAbility,
+  familyNoRules, validate,
+  requirePermission('read', 'FeeChallan'),
+  ctrl.family);
+
+router.post('/families/:familyNo/payments',
+  authenticate, loadAbility,
+  familyNoRules, createPaymentRules, validate,
+  requirePermission('create', 'FeePayment'),
+  ctrl.familyPay);
 
 router.get('/:challanId',
   authenticate, loadAbility,

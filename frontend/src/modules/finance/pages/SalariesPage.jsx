@@ -1,9 +1,9 @@
+import { useFinanceAbility } from '../hooks/useFinanceAbility'
+import CampusTag from '../components/CampusTag'
 import { useState } from 'react'
 import { useOutletContext } from 'react-router'
 import { toast } from 'sonner'
-import { useAbility } from '@casl/react'
 import { History, Plus, Trash2 } from 'lucide-react'
-import { AbilityContext } from '@/casl/AbilityProvider'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -30,7 +30,7 @@ const ADVANCE_STATUS = {
 // from a date: a raise is a new entry, history kept) and advances / loans recovered from payroll.
 export default function SalariesPage() {
   const { campusId } = useOutletContext()
-  const ability = useAbility(AbilityContext)
+  const ability = useFinanceAbility()
   const staff = useFeeQuery(`${campusId}|staff-pay`, () => staffPayService(campusId))
   const advances = useFeeQuery(`${campusId}|advances`, () => listAdvancesService(campusId))
   const accounts = useFeeQuery(`${campusId}|accounts`, () => listAccountsService(campusId))
@@ -70,7 +70,7 @@ export default function SalariesPage() {
               <tbody className="divide-y divide-border">
                 {rows.map((s) => (
                   <tr key={s.staffId}>
-                    <td className="px-3 py-2"><p className="font-medium">{s.fullName}</p>{s.employeeNo && <p className="font-mono text-[11px] text-muted-foreground">{s.employeeNo}</p>}</td>
+                    <td className="px-3 py-2"><p className="font-medium">{s.fullName}<CampusTag row={s} /></p>{s.employeeNo && <p className="font-mono text-[11px] text-muted-foreground">{s.employeeNo}</p>}</td>
                     {s.salary ? (
                       <>
                         <td className="px-3 py-2 text-right tabular-nums">{rupees(s.salary.basic)}</td>
@@ -114,7 +114,7 @@ export default function SalariesPage() {
               <tbody className="divide-y divide-border">
                 {advances.data.advances.map((a) => (
                   <tr key={a.id}>
-                    <td className="px-3 py-2"><p className="font-medium">{a.staffName}</p>{a.note && <p className="text-[11px] text-muted-foreground">{a.note}</p>}</td>
+                    <td className="px-3 py-2"><p className="font-medium">{a.staffName}<CampusTag row={a} /></p>{a.note && <p className="text-[11px] text-muted-foreground">{a.note}</p>}</td>
                     <td className="px-3 py-2 text-xs">{longDate(a.givenDate)} · {a.accountName}</td>
                     <td className="px-3 py-2 text-right tabular-nums">{rupees(a.amount)}</td>
                     <td className="px-3 py-2 text-right tabular-nums">{rupees(a.installment)}</td>

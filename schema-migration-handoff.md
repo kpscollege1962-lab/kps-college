@@ -5,7 +5,7 @@ tables; it never adds columns. Every script below does a dry run by default and 
 only with `--apply`.
 
 **All steps at once:** from `backend/`, `npm run db:migrate` (dry run) then `npm run db:migrate:apply`
-(`src/scripts/migrateAll.js`, steps 1 to 9 in order; done steps are skipped). Client instructions: `DATABASE-UPDATE.md`.
+(`src/scripts/migrateAll.js`, steps 1 to 10 in order; done steps are skipped). Client instructions: `DATABASE-UPDATE.md`.
 
 ## 1. Homework soft delete + audit columns (`homeworks`)
 
@@ -198,3 +198,19 @@ node src/scripts/addExamContent.js            # dry run, changes nothing
 node src/scripts/addExamContent.js --apply    # full backup into backend/backups/, then the tables
 ```
 Safe to re-run.
+
+## 10. Family challans (siblings) and checked answer sheets
+
+**Why:** siblings can get one family challan; teachers attach each student's checked answer sheet
+to the award list.
+
+**Script:** `backend/src/scripts/addSiblingsAndAnswerSheets.js` (after steps 6 and 8)
+
+Adds `fee_challans.family_no` (+ index `idx_fee_challan_family_no`) and `exam_marks.answer_sheet_url`,
+`answer_sheet_public_id`, `answer_sheet_name`. No data is changed.
+
+```
+node src/scripts/addSiblingsAndAnswerSheets.js            # dry run
+node src/scripts/addSiblingsAndAnswerSheets.js --apply    # backup, then the columns
+```
+(or everything at once: `npm run db:migrate`, then `npm run db:migrate:apply`). Safe to re-run.

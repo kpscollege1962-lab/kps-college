@@ -5,6 +5,7 @@ import DateSheetPage from '../pages/DateSheetPage'
 import RollNumbersPage from '../pages/RollNumbersPage'
 import AwardListsPage from '../pages/AwardListsPage'
 import ResultsPage from '../pages/ResultsPage'
+import GazettePage from '../pages/GazettePage'
 import EvaluationPage from '../pages/EvaluationPage'
 import ExamAttendancePage from '../pages/ExamAttendancePage'
 import PapersPage from '../pages/PapersPage'
@@ -22,6 +23,7 @@ export const examRoutes = [
       { path: 'roll-numbers', element: <RollNumbersPage /> },
       { path: 'award-lists', element: <AwardListsPage /> },
       { path: 'results', element: <ResultsPage /> },
+      { path: 'gazette', element: <GazettePage /> },
       { path: 'reports', element: <EvaluationPage /> },
       { path: 'attendance', element: <ExamAttendancePage /> },
       { path: 'papers/:kind?', element: <PapersPage /> },

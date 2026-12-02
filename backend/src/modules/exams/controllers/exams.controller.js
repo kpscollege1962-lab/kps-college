@@ -84,6 +84,15 @@ module.exports = {
     const d = data(req);
     ok(res, 'Analysis', await results.analysis(campus(req), d.examId, d));
   },
+  gazette: async (req, res) => ok(res, 'Gazette', await results.gazette(campus(req), data(req).examId)),
+  uploadAnswerSheet: async (req, res) => {
+    const d = data(req);
+    ok(res, 'Answer sheet attached', await lists.uploadAnswerSheet(campus(req), d.examId, d.paperId, d.enrollmentId, await actorOf(req), req.file));
+  },
+  removeAnswerSheet: async (req, res) => {
+    const d = data(req);
+    ok(res, 'Answer sheet removed', await lists.removeAnswerSheet(campus(req), d.examId, d.paperId, d.enrollmentId, await actorOf(req)));
+  },
   absentees: async (req, res) => ok(res, 'Absentees', await results.absentees(campus(req), data(req).examId)),
 
   // papers (files)

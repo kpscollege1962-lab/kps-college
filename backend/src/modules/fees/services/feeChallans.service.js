@@ -68,6 +68,7 @@ const challanDto = (challan, settings, today = localToday()) => {
     pendingFine: settings ? fineDueOn(c, items, settings, today) : 0,
     fineWaived: Boolean(c.fine_waived),
     carriedToChallanNo: c.carriedTo?.challan_no ?? null,
+    familyNo: c.family_no ?? null,
     createdAt: c.createdAt,
     items,
     payments,
@@ -144,7 +145,7 @@ const getChallanDetail = async (challanId, campusId) => {
 // ── List ─────────────────────────────────────────────────────────────────────────
 // status 'overdue' = open (unpaid / partial) and past its due date.
 const listChallans = async ({
-  campusId, sessionId, classGroupId, sectionId, enrollmentId, status, month, year, search, page = 1, limit = 20,
+  campusId, sessionId, classGroupId, sectionId, enrollmentId, status, month, year, search, familyNo, page = 1, limit = 20,
 }) => {
   const today = localToday();
   const where = { campus_id: campusId, session_id: sessionId };
@@ -159,6 +160,7 @@ const listChallans = async ({
   if (month) where.month = month;
   if (year) where.year = year;
   if (enrollmentId) where.enrollment_id = enrollmentId;
+  if (familyNo) where.family_no = familyNo;
 
   const enrollmentWhere = {};
   if (classGroupId) enrollmentWhere.class_group_id = classGroupId;

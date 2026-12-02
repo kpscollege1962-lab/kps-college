@@ -7,22 +7,36 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { toLocalDateString } from '@/lib/dateUtils'
-import { receivePaymentService } from '../services/feeOffice.service'
+import { useAbility } from '@casl/react'
+import { AbilityContext } from '@/casl/AbilityProvider'
+import { listAccountsService } from '@/modules/finance/services/finance.service'
+import { useFeeQuery } from '../hooks/useFeeQuery'
+import { receivePaymentService, payFamilyService } from '../services/feeOffice.service'
 import { METHODS, methodLabel, rupees } from '../utils/feeFormat'
 
-// Receive a payment on an open challan. The amount starts at what is owed now (including a late
-// fine the server will add first). On success: onDone(result, { printReceipt }).
-export default function PaymentDialog({ open, onOpenChange, campusId, challan, onDone }) {
-  const owed = challan ? challan.balance + (challan.pendingFine || 0) : 0
+// Receive a payment on an open challan, or (with `family`) one payment for a family challan that
+// is shared over the children's challans. The amount starts at what is owed now (including a late
+// fine the server adds first). The money goes into the chosen cash / bank account.
+// On success: onDone(result, { printReceipt }).
+export default function PaymentDialog({ open, onOpenChange, campusId, challan, family = null, sessionId, onDone }) {
+  const ability = useAbility(AbilityContext)
+  const canSeeAccounts = ability.can('read', 'FinanceAccount')
+  const accountsQ = useFeeQuery(open && canSeeAccounts ? `${campusId}|fin-accounts` : null, () => listAccountsService(campusId))
+  const accounts = (accountsQ.data?.accounts ?? []).filter((a) => a.isActive)
+  const owed = family ? family.balance : challan ? challan.balance + (challan.pendingFine || 0) : 0
   const [form, setForm] = useState(null)
   const [formFor, setFormFor] = useState(null)
-  const key = open && challan ? `${challan.id}|${challan.balance}|${challan.pendingFine}` : null
+  const key = open && (challan || family) ? (family ? `f${family.familyNo}|${family.balance}` : `${challan.id}|${challan.balance}|${challan.pendingFine}`) : null
   if (key && formFor !== key) {
     setFormFor(key)
-    setForm({ amount: String(owed), method: 'cash', referenceNo: '', paymentDate: toLocalDateString(), notes: '', printReceipt: true })
+    setForm({ amount: String(owed), method: 'cash', accountId: 'auto', referenceNo: '', paymentDate: toLocalDateString(), notes: '', printReceipt: true })
   }
   const [saving, setSaving] = useState(false)
-  if (!challan || !form) return null
+  if ((!challan && !family) || !form) return null
+  // "auto" = the campus's default cash account for cash, its default bank account otherwise
+  const wantType = form.method === 'cash' ? 'cash' : 'bank'
+  const autoAccount = accounts.find((a) => a.type === wantType && a.isDefault)
+    ?? accounts.find((a) => a.type === wantType) ?? accounts.find((a) => a.type === 'cash')
 
   const set = (patch) => setForm((f) => ({ ...f, ...patch }))
   const amount = Number(form.amount)
@@ -32,13 +46,17 @@ export default function PaymentDialog({ open, onOpenChange, campusId, challan, o
     e.preventDefault()
     if (invalid) return
     setSaving(true)
-    const result = await receivePaymentService(campusId, challan.id, {
+    const body = {
       amount,
       method: form.method,
       referenceNo: form.referenceNo.trim() || undefined,
       paymentDate: form.paymentDate,
       notes: form.notes.trim() || undefined,
-    })
+      ...(form.accountId !== 'auto' ? { accountId: Number(form.accountId) } : {}),
+    }
+    const result = family
+      ? await payFamilyService(campusId, family.familyNo, { ...body, sessionId })
+      : await receivePaymentService(campusId, challan.id, body)
     setSaving(false)
     if (!result.success) { toast.error(result.message); return }
     toast.success(`${rupees(amount)} received`)
@@ -51,10 +69,12 @@ export default function PaymentDialog({ open, onOpenChange, campusId, challan, o
       <DialogContent className="sm:max-w-md">
         <form onSubmit={submit} className="space-y-4">
           <DialogHeader>
-            <DialogTitle>Receive payment</DialogTitle>
+            <DialogTitle>{family ? `Family payment · ${family.familyNo}` : 'Receive payment'}</DialogTitle>
             <DialogDescription>
-              {challan.challanNo} · {challan.period} · owed now <b>{rupees(owed)}</b>
-              {challan.pendingFine > 0 && <> (includes the late fine of {rupees(challan.pendingFine)})</>}
+              {family
+                ? <>{family.challans.length} children · owed now <b>{rupees(owed)}</b>. Shared over the children&apos;s challans, the earliest due first; a receipt for each child.</>
+                : <>{challan.challanNo} · {challan.period} · owed now <b>{rupees(owed)}</b>
+                  {challan.pendingFine > 0 && <> (includes the late fine of {rupees(challan.pendingFine)})</>}</>}
             </DialogDescription>
           </DialogHeader>
 
@@ -80,6 +100,28 @@ export default function PaymentDialog({ open, onOpenChange, campusId, challan, o
               <Label htmlFor="pay-date">Date</Label>
               <Input id="pay-date" type="date" max={toLocalDateString()} value={form.paymentDate} onChange={(e) => set({ paymentDate: e.target.value })} />
             </div>
+            {canSeeAccounts && accounts.length > 0 && (
+              <div className="space-y-1.5 sm:col-span-2">
+                <Label>Into account</Label>
+                <Select value={form.accountId} onValueChange={(v) => set({ accountId: v })}>
+                  <SelectTrigger className="w-full">
+                    <SelectValue>{(v) => {
+                      if (v === 'auto') return `Default ${wantType}: ${autoAccount?.name ?? '—'}`
+                      const acc = accounts.find((x) => String(x.id) === v)
+                      return acc ? `${acc.name}${acc.bankName ? ` · ${acc.bankName}` : ''}` : 'Account'
+                    }}</SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="auto">Default {wantType}: {autoAccount?.name ?? '—'}</SelectItem>
+                    {accounts.map((acc) => (
+                      <SelectItem key={acc.id} value={String(acc.id)}>
+                        {acc.name}{acc.bankName ? ` · ${acc.bankName}` : ''}{acc.accountNo ? ` · ${acc.accountNo}` : ''} ({acc.type})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
             {form.method !== 'cash' && (
               <div className="space-y-1.5 sm:col-span-2">
                 <Label htmlFor="pay-ref">Reference / slip no</Label>

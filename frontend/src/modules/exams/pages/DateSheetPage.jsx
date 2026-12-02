@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useOutletContext, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
-import { Copy, Plus, Printer, Trash2 } from 'lucide-react'
+import { Copy, Printer, Trash2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -17,16 +17,6 @@ import { duration, shortDate, timeRange } from '../utils/examFormat'
 import { Empty } from '../components/Bits'
 import { DateSheetPrint } from '../components/PrintSheets'
 
-const blankRow = (subjectId, last) => ({
-  key: `${subjectId}-${Math.random()}`,
-  subjectId: subjectId ? String(subjectId) : '',
-  date: '',
-  startTime: last?.startTime ?? '08:30',
-  durationMinutes: last?.durationMinutes ?? '180',
-  totalMarks: last?.totalMarks ?? '100',
-  passMarks: '',
-  note: '',
-})
 
 // Examination → Date sheet: the papers of each class (subject, date, time, marks). The office
 // edits (one class at a time, copy to other classes); everyone else reads. Prints the whole
@@ -116,36 +106,68 @@ function ClassView({ exam, cls, printer, branding }) {
   )
 }
 
+// "08:30" + 180 -> "11:30"; "08:30" -> "11:30" = 180
+const addMinutes = (t, m) => {
+  if (!t || !m) return ''
+  const [h, mm] = t.split(':').map(Number)
+  const x = h * 60 + mm + Number(m)
+  return `${String(Math.floor(x / 60) % 24).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}`
+}
+const minutesBetween = (a, b) => {
+  if (!a || !b) return null
+  const [h1, m1] = a.split(':').map(Number)
+  const [h2, m2] = b.split(':').map(Number)
+  const d = h2 * 60 + m2 - (h1 * 60 + m1)
+  return d > 0 ? d : null
+}
+const toRow = (p) => ({
+  key: `p${p.id}`,
+  subjectId: String(p.subjectId),
+  date: p.date ?? '',
+  startTime: p.startTime ?? '',
+  endTime: p.startTime && p.durationMinutes ? addMinutes(p.startTime, p.durationMinutes) : '',
+  totalMarks: String(p.totalMarks),
+  passMarks: p.passMarks !== null && p.passMarks !== undefined ? String(p.passMarks) : '',
+  note: p.note ?? '',
+})
+const strip = (r) => ({ subjectId: r.subjectId, date: r.date, startTime: r.startTime, endTime: r.endTime, totalMarks: r.totalMarks, passMarks: r.passMarks, note: r.note })
+
+// One class's date sheet. At the top, once for the class: which papers, start and end time, total
+// and pass marks ("Apply to all papers"). Each row can still be changed by hand for its own day.
 function ClassEditor({ campusId, exam, cls, classes, onSaved, onCopied, printer, branding }) {
-  const [rows, setRows] = useState(() => cls.papers.map((p) => ({
-    key: `p${p.id}`,
-    subjectId: String(p.subjectId),
-    date: p.date ?? '',
-    startTime: p.startTime ?? '',
-    durationMinutes: p.durationMinutes ? String(p.durationMinutes) : '',
-    totalMarks: String(p.totalMarks),
-    passMarks: p.passMarks !== null && p.passMarks !== undefined ? String(p.passMarks) : '',
-    note: p.note ?? '',
-  })))
+  const [rows, setRows] = useState(() => cls.papers.map(toRow))
+  const first = cls.papers[0]
+  const [top, setTop] = useState(() => ({
+    startTime: first?.startTime ?? '08:30',
+    endTime: first?.startTime && first?.durationMinutes ? addMinutes(first.startTime, first.durationMinutes) : '11:30',
+    totalMarks: first ? String(first.totalMarks) : '100',
+    passMarks: first?.passMarks != null ? String(first.passMarks) : '',
+  }))
   const [saving, setSaving] = useState(false)
   const [copyOpen, setCopyOpen] = useState(false)
   const subjects = useMemo(() => {
-    const map = new Map(cls.timetableSubjects.map((s) => [s.id, s.name]))
+    const map = new Map(cls.timetableSubjects.map((x) => [x.id, x.name]))
     for (const p of cls.papers) map.set(p.subjectId, p.subject)
     return [...map].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name))
   }, [cls])
   const used = new Set(rows.map((r) => r.subjectId))
-  const missing = subjects.filter((s) => !used.has(String(s.id)))
-  const dirty = JSON.stringify(rows.map((r) => { const { key, ...rest } = r; void key; return rest })) !== JSON.stringify(cls.papers.map((p) => ({
-    subjectId: String(p.subjectId), date: p.date ?? '', startTime: p.startTime ?? '', durationMinutes: p.durationMinutes ? String(p.durationMinutes) : '',
-    totalMarks: String(p.totalMarks), passMarks: p.passMarks !== null && p.passMarks !== undefined ? String(p.passMarks) : '', note: p.note ?? '',
-  })))
-
+  const dirty = JSON.stringify(rows.map(strip)) !== JSON.stringify(cls.papers.map(toRow).map(strip))
   const setRow = (key, patch) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)))
+  const fromTop = (subjectId) => ({
+    key: `n${subjectId}`, subjectId: String(subjectId), date: '',
+    startTime: top.startTime, endTime: top.endTime, totalMarks: top.totalMarks, passMarks: top.passMarks, note: '',
+  })
+  const toggleSubject = (id) => setRows((rs) => (rs.some((r) => r.subjectId === String(id))
+    ? rs.filter((r) => r.subjectId !== String(id))
+    : [...rs, fromTop(id)]))
+  const applyTop = () => setRows((rs) => rs.map((r) => ({ ...r, startTime: top.startTime, endTime: top.endTime, totalMarks: top.totalMarks, passMarks: top.passMarks })))
+  const topMinutes = minutesBetween(top.startTime, top.endTime)
+
   const problems = rows.map((r) => {
     if (!r.subjectId) return 'Choose the subject'
     if (!(Number(r.totalMarks) > 0)) return 'Total marks?'
     if (r.passMarks !== '' && (Number(r.passMarks) < 0 || Number(r.passMarks) > Number(r.totalMarks))) return 'Pass marks more than total'
+    if (r.startTime && r.endTime && !minutesBetween(r.startTime, r.endTime)) return 'Ends before it starts'
     if (r.date && exam.startDate && r.date < exam.startDate) return 'Before the exam starts'
     if (r.date && exam.endDate && r.date > exam.endDate) return 'After the exam ends'
     return null
@@ -154,6 +176,7 @@ function ClassEditor({ campusId, exam, cls, classes, onSaved, onCopied, printer,
   rows.forEach((r, i) => rows.forEach((o, j) => {
     if (i < j && r.date && r.date === o.date && r.startTime && r.startTime === o.startTime) { clashes.add(r.key); clashes.add(o.key) }
   }))
+  const custom = (r) => r.startTime !== top.startTime || r.endTime !== top.endTime
 
   const save = async () => {
     setSaving(true)
@@ -161,7 +184,7 @@ function ClassEditor({ campusId, exam, cls, classes, onSaved, onCopied, printer,
       subjectId: Number(r.subjectId),
       date: r.date || null,
       startTime: r.startTime || null,
-      durationMinutes: r.durationMinutes ? Number(r.durationMinutes) : null,
+      durationMinutes: minutesBetween(r.startTime, r.endTime),
       totalMarks: Number(r.totalMarks),
       passMarks: r.passMarks === '' ? null : Number(r.passMarks),
       note: r.note.trim() || null,
@@ -176,14 +199,8 @@ function ClassEditor({ campusId, exam, cls, classes, onSaved, onCopied, printer,
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
         <p className="font-semibold"><RichText text={classNameText(cls.name)} ordinal /> class</p>
-        <span className="text-xs text-muted-foreground">Sections: {cls.sections.map((s) => s.name).join(', ') || '—'}</span>
+        <span className="text-xs text-muted-foreground">Sections: {cls.sections.map((x) => x.name).join(', ') || '—'}</span>
         <div className="ml-auto flex flex-wrap gap-1">
-          {missing.length > 0 && (
-            <Button type="button" size="sm" variant="outline"
-              onClick={() => setRows((rs) => [...rs, ...missing.map((s) => blankRow(s.id, rs[rs.length - 1]))])}>
-              Add all timetable subjects ({missing.length})
-            </Button>
-          )}
           <Button type="button" size="sm" variant="outline" disabled={!cls.papers.length || dirty} onClick={() => setCopyOpen(true)}
             title={dirty ? 'Save first' : 'Copy these papers to other classes'}>
             <Copy className="mr-1 size-3.5" />Copy to classes
@@ -195,40 +212,66 @@ function ClassEditor({ campusId, exam, cls, classes, onSaved, onCopied, printer,
         </div>
       </div>
 
+      {/* Once for the class: the papers and their usual timing / marks */}
+      <div className="space-y-3 rounded-2xl border border-border bg-card p-3">
+        <div className="space-y-1.5">
+          <p className="text-xs font-semibold text-muted-foreground">Papers</p>
+          {subjects.length === 0 ? <p className="text-sm text-muted-foreground">This class has no subjects in the timetable.</p> : (
+            <div className="flex flex-wrap gap-1.5">
+              {subjects.map((x) => {
+                const on = used.has(String(x.id))
+                return (
+                  <button key={x.id} type="button" onClick={() => toggleSubject(x.id)}
+                    className={cn('rounded-full border px-2.5 py-0.5 text-sm', on ? 'border-primary bg-primary text-primary-foreground' : 'border-border text-muted-foreground hover:bg-muted')}>
+                    {x.name}
+                  </button>
+                )
+              })}
+            </div>
+          )}
+        </div>
+        <div className="flex flex-wrap items-end gap-2">
+          <div className="space-y-1"><p className="text-[11px] text-muted-foreground">Starts</p><Input type="time" className="h-8 w-28" value={top.startTime} onChange={(e) => setTop((t) => ({ ...t, startTime: e.target.value }))} /></div>
+          <div className="space-y-1"><p className="text-[11px] text-muted-foreground">Ends</p><Input type="time" className="h-8 w-28" value={top.endTime} onChange={(e) => setTop((t) => ({ ...t, endTime: e.target.value }))} /></div>
+          <div className="space-y-1"><p className="text-[11px] text-muted-foreground">Total marks</p><Input type="number" min="1" className="h-8 w-24" value={top.totalMarks} onChange={(e) => setTop((t) => ({ ...t, totalMarks: e.target.value }))} /></div>
+          <div className="space-y-1">
+            <p className="text-[11px] text-muted-foreground">Pass marks</p>
+            <Input type="number" min="0" className="h-8 w-24" value={top.passMarks}
+              placeholder={Number(top.totalMarks) > 0 ? String(Math.ceil(Math.round(Number(top.totalMarks) * exam.passPercent) / 100)) : ''}
+              onChange={(e) => setTop((t) => ({ ...t, passMarks: e.target.value }))} />
+          </div>
+          <Button type="button" size="sm" variant="outline" disabled={!rows.length || !topMinutes} onClick={applyTop}>Apply to all papers</Button>
+          {topMinutes ? <span className="text-xs text-muted-foreground">{duration(topMinutes)}</span> : <span className="text-xs text-destructive">Ends before it starts</span>}
+        </div>
+      </div>
+
       {rows.length === 0 ? (
-        <Empty>
-          No papers yet for this class.
-          {subjects.length === 0 && <span className="block text-xs">This class has no subjects in the timetable.</span>}
-        </Empty>
+        <Empty>Tick the papers above.</Empty>
       ) : (
         <div className="overflow-x-auto rounded-2xl border border-border bg-card">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border text-left text-xs text-muted-foreground">
-                {['Subject', 'Date', 'Starts', 'Minutes', 'Total', 'Pass marks', 'Note', ''].map((h, i) => <th key={i} className="px-2 py-2 font-medium">{h}</th>)}
+                {['Paper', 'Date', 'Starts', 'Ends', 'Total', 'Pass', 'Note', ''].map((h, i) => <th key={i} className="px-2 py-2 font-medium">{h}</th>)}
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
               {rows.map((r, i) => (
                 <tr key={r.key} className="align-top">
                   <td className="px-2 py-1.5">
-                    <Select value={r.subjectId} onValueChange={(v) => setRow(r.key, { subjectId: v })}>
-                      <SelectTrigger className="h-8 w-40"><SelectValue>{(v) => subjects.find((s) => String(s.id) === v)?.name ?? 'Subject'}</SelectValue></SelectTrigger>
-                      <SelectContent>
-                        {subjects.filter((s) => String(s.id) === r.subjectId || !used.has(String(s.id))).map((s) => (
-                          <SelectItem key={s.id} value={String(s.id)}>{s.name}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                    <p className="pt-1.5 font-medium">{subjects.find((x) => String(x.id) === r.subjectId)?.name ?? '—'}</p>
                     {problems[i] && <p className="mt-0.5 text-[11px] text-destructive">{problems[i]}</p>}
                     {clashes.has(r.key) && <p className="mt-0.5 text-[11px] text-amber-700 dark:text-amber-400">Same date and time as another paper</p>}
                   </td>
                   <td className="px-2 py-1.5"><DatePicker value={r.date} onChange={(v) => setRow(r.key, { date: v ?? '' })} className="w-36" /></td>
-                  <td className="px-2 py-1.5"><Input type="time" className="h-8 w-28" value={r.startTime} onChange={(e) => setRow(r.key, { startTime: e.target.value })} /></td>
-                  <td className="px-2 py-1.5"><Input type="number" min="5" max="600" className="h-8 w-20" value={r.durationMinutes} onChange={(e) => setRow(r.key, { durationMinutes: e.target.value })} /></td>
+                  <td className="px-2 py-1.5"><Input type="time" className={cn('h-8 w-28', custom(r) && 'border-amber-400')} value={r.startTime} onChange={(e) => setRow(r.key, { startTime: e.target.value })} /></td>
+                  <td className="px-2 py-1.5">
+                    <Input type="time" className={cn('h-8 w-28', custom(r) && 'border-amber-400')} value={r.endTime} onChange={(e) => setRow(r.key, { endTime: e.target.value })} />
+                    {custom(r) && <p className="mt-0.5 text-[10px] text-amber-700 dark:text-amber-400">own time</p>}
+                  </td>
                   <td className="px-2 py-1.5"><Input type="number" min="1" max="1000" step="any" className="h-8 w-20" value={r.totalMarks} onChange={(e) => setRow(r.key, { totalMarks: e.target.value })} /></td>
                   <td className="px-2 py-1.5">
-                    <Input type="number" min="0" step="any" className="h-8 w-24" value={r.passMarks}
+                    <Input type="number" min="0" step="any" className="h-8 w-20" value={r.passMarks}
                       placeholder={Number(r.totalMarks) > 0 ? String(Math.ceil(Math.round(Number(r.totalMarks) * exam.passPercent) / 100)) : ''}
                       onChange={(e) => setRow(r.key, { passMarks: e.target.value })} />
                   </td>
@@ -246,11 +289,7 @@ function ClassEditor({ campusId, exam, cls, classes, onSaved, onCopied, printer,
       )}
 
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" size="sm" variant="outline" disabled={!missing.length}
-          onClick={() => setRows((rs) => [...rs, blankRow(missing[0]?.id, rs[rs.length - 1])])}>
-          <Plus className="mr-1 size-3.5" />Add paper
-        </Button>
-        <p className="text-xs text-muted-foreground">Empty pass marks = {exam.passPercent}% of the total.</p>
+        <p className="text-xs text-muted-foreground">Empty pass marks = {exam.passPercent}% of the total. A row with its own time keeps it until you “Apply to all papers”.</p>
         <Button type="button" size="sm" className="ml-auto" disabled={saving || !dirty || problems.some(Boolean)} onClick={save}>
           {saving ? 'Saving…' : 'Save date sheet'}
         </Button>

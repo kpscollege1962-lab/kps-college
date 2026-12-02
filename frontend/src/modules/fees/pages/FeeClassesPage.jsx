@@ -165,10 +165,13 @@ export default function FeeClassesPage() {
           <h2 className="text-lg font-semibold">Fee amounts per class</h2>
           <p className="text-sm text-muted-foreground mt-0.5">Set each class's fee heads and amounts, or open a class to see its students</p>
         </div>
-        <Button size="sm" variant="outline" className="shrink-0" onClick={() => navigate(`/portal/fees/fee-heads${campusQuery}`)}>
-          <Settings className="size-3.5 mr-1.5" />
-          Fee Heads
-        </Button>
+        <div className="flex shrink-0 gap-2">
+          <Button size="sm" disabled={!classes.length} onClick={() => setFeeModalClass({ many: true })}>Set fees for classes</Button>
+          <Button size="sm" variant="outline" onClick={() => navigate(`/portal/fees/fee-heads${campusQuery}`)}>
+            <Settings className="size-3.5 mr-1.5" />
+            Fee Heads
+          </Button>
+        </div>
       </div>
 
       {classesLoading && (
@@ -209,8 +212,9 @@ export default function FeeClassesPage() {
         onOpenChange={(open) => !open && setFeeModalClass(null)}
         campusId={campusId}
         sessionId={sessionId}
-        classGroup={feeModalClass}
-        onAssigned={() => {}}
+        classGroup={feeModalClass?.many ? null : feeModalClass}
+        classes={classes}
+        onAssigned={() => fetchClasses()}
       />
     </div>
   )

@@ -1,3 +1,4 @@
+const all = require('../services/allCampuses.service');
 const { matchedData } = require('express-validator');
 const ApiResponse = require('../../../utils/ApiResponse');
 const { Campus } = require('../../../models');
@@ -65,6 +66,13 @@ module.exports = {
     const msg = { approve: 'Payroll approved', reopen: 'Payroll back to draft', cancel: 'Payroll cancelled', pay: 'Salaries paid' }[action];
     ok(res, msg, { run });
   },
+  // whole school (every campus), read only
+  allAccounts: async (req, res) => ok(res, 'Accounts', { accounts: await all.allAccounts() }),
+  allDayBook: async (req, res) => ok(res, 'Day book', await all.allDayBook(q(req))),
+  allExpenses: async (req, res) => ok(res, 'Expenses', await all.allExpenses(q(req))),
+  allStaffPay: async (req, res) => ok(res, 'Staff pay', { staff: await all.allStaffPay() }),
+  allAdvances: async (req, res) => ok(res, 'Advances', { advances: await all.allAdvances(q(req)) }),
+  allRuns: async (req, res) => ok(res, 'Payrolls', { runs: await all.allRuns() }),
   myPayslips: async (req, res) => ok(res, 'My payslips', await payroll.myPayslips(req.user.id)),
 
   // ── reports

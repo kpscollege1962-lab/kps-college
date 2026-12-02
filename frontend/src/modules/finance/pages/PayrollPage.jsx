@@ -1,9 +1,9 @@
+import { useFinanceAbility } from '../hooks/useFinanceAbility'
+import CampusTag from '../components/CampusTag'
 import { useState } from 'react'
 import { useOutletContext, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
-import { useAbility } from '@casl/react'
 import { ArrowLeft, Banknote, Check, FilePlus2, Printer, RotateCcw, Ban } from 'lucide-react'
-import { AbilityContext } from '@/casl/AbilityProvider'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -31,12 +31,14 @@ import PayslipSheet from '../components/PayslipSheet'
 // marked recovered). The open payroll is in the URL (?run=).
 export default function PayrollPage() {
   const { campusId } = useOutletContext()
-  const ability = useAbility(AbilityContext)
+  const ability = useFinanceAbility()
   const [params, setParams] = useSearchParams()
   const runId = Number(params.get('run')) || null
-  const openRun = (id) => {
+  // With "All campuses", a payroll opens on its own campus (it is changed there).
+  const openRun = (id, runCampusId) => {
     const next = new URLSearchParams(params)
     if (id) next.set('run', String(id)); else next.delete('run')
+    if (id && campusId === 'all' && runCampusId) next.set('campus', String(runCampusId))
     setParams(next)
   }
   const runs = useFeeQuery(`${campusId}|runs`, () => listRunsService(campusId))
@@ -65,8 +67,8 @@ export default function PayrollPage() {
             </thead>
             <tbody className="divide-y divide-border">
               {list.map((r) => (
-                <tr key={r.id} className="cursor-pointer hover:bg-accent/30" onClick={() => openRun(r.id)}>
-                  <td className="px-3 py-2 font-medium">{r.period}</td>
+                <tr key={r.id} className="cursor-pointer hover:bg-accent/30" onClick={() => openRun(r.id, r.campusId)}>
+                  <td className="px-3 py-2 font-medium">{r.period}<CampusTag row={r} /></td>
                   <td className="px-3 py-2 text-right tabular-nums">{r.totals?.staff}</td>
                   <td className="px-3 py-2 text-right tabular-nums">{rupees(r.totals?.gross)}</td>
                   <td className="px-3 py-2 text-right font-semibold tabular-nums">{rupees(r.totals?.net)}</td>
@@ -120,7 +122,7 @@ function MakeDialog({ campusId, onClose, onMade }) {
 }
 
 function RunView({ campusId, runId, onBack }) {
-  const ability = useAbility(AbilityContext)
+  const ability = useFinanceAbility()
   const q = useFeeQuery(`${campusId}|run|${runId}`, () => getRunService(campusId, runId))
   const accounts = useFeeQuery(`${campusId}|accounts`, () => listAccountsService(campusId))
   const branding = useCampusPrintBranding(campusId)

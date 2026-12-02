@@ -12,16 +12,15 @@ const getSetupCtrl = async (req, res) => {
 
 const assignCtrl = async (req, res) => {
   const campusId = parseInt(req.params.campusId);
-  const classGroupId = parseInt(req.params.classGroupId);
-  const { sessionId, dueDay, items } = matchedData(req, { locations: ['body'] });
+  const { sessionId, dueDay, items, classGroupIds } = matchedData(req, { locations: ['body'] });
   const result = await assignClassFees({
     campusId,
     sessionId: parseInt(sessionId),
-    classGroupId,
-    dueDay: parseInt(dueDay),
-    items,
+    classGroupIds: classGroupIds ?? [parseInt(req.params.classGroupId)],
+    dueDay: dueDay ?? null,
+    items: items ?? [],
   });
-  res.status(201).json(ApiResponse.success('Fees assigned and challans generated', result));
+  res.json(ApiResponse.success('Fees saved', result));
 };
 
 module.exports = { getSetup: getSetupCtrl, assign: assignCtrl };

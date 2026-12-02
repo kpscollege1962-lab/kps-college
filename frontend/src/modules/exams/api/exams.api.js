@@ -41,3 +41,10 @@ export const deletePaperFileApi = (campusId, examId, fileId) => api.delete(`${ba
 
 export const myExamsApi = () => api.get('/me/exams')
 export const myResultApi = (examId) => api.get(`/me/exams/${examId}/result`)
+
+// Checked answer sheets (award list) and the gazette
+export const uploadAnswerSheetApi = (campusId, examId, paperId, enrollmentId, formData) =>
+  api.post(`${base(campusId)}/${examId}/papers/${paperId}/answer-sheets/${enrollmentId}`, formData, { headers: { 'Content-Type': 'multipart/form-data' } })
+export const removeAnswerSheetApi = (campusId, examId, paperId, enrollmentId) =>
+  api.delete(`${base(campusId)}/${examId}/papers/${paperId}/answer-sheets/${enrollmentId}`)
+export const gazetteApi = (campusId, examId) => api.get(`${base(campusId)}/${examId}/gazette`)

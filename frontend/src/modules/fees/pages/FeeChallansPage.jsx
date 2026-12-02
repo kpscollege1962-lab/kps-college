@@ -20,6 +20,7 @@ import {
   feeMonthSummaryService, listFeeChallansService, generateFeeChallansService, getFeeSettingsService,
 } from '../services/feeOffice.service'
 import { MONTH_NAMES, rupees } from '../utils/feeFormat'
+import FamilyChallanSheet from '../components/FamilyChallanSheet'
 import ChallanSheet from '../components/ChallanSheet'
 import { usePrintJob } from '../components/FeePrint'
 import { StatusBadge } from './FeeCollectPage'
@@ -74,12 +75,24 @@ export default function FeeChallansPage() {
   const rows = list.data?.data ?? []
   const years = [year - 1, year, year + 1]
 
-  const printAll = () => print(
-    <>{rows.filter((c) => c.status !== 'cancelled').map((c) => (
-      <ChallanSheet key={c.id} challan={c} settings={settings.data?.settings} titleUrl={branding.titleUrl} />
-    ))}</>,
-    'landscape',
-  )
+  // Brothers / sisters on a family challan print together on one sheet; the rest one each.
+  const printAll = () => {
+    const live = rows.filter((c) => c.status !== 'cancelled')
+    const families = new Map()
+    for (const c of live) if (c.familyNo) families.set(c.familyNo, [...(families.get(c.familyNo) ?? []), c])
+    const done = new Set()
+    const sheets = []
+    for (const c of live) {
+      if (c.familyNo && families.get(c.familyNo).length > 1) {
+        if (done.has(c.familyNo)) continue
+        done.add(c.familyNo)
+        sheets.push(<FamilyChallanSheet key={c.familyNo} challans={families.get(c.familyNo)} settings={settings.data?.settings} titleUrl={branding.titleUrl} />)
+      } else {
+        sheets.push(<ChallanSheet key={c.id} challan={c} settings={settings.data?.settings} titleUrl={branding.titleUrl} />)
+      }
+    }
+    print(<>{sheets}</>, 'landscape')
+  }
 
   return (
     <div className="space-y-4">
@@ -252,12 +265,12 @@ function Stat({ label, value, sub, tone }) {
 function GenerateDialog({ open, onOpenChange, campusId, sessionId, month: initialMonth, year: initialYear, onDone }) {
   const { classes, fetchClasses } = useClasses(campusId, sessionId)
   useEffect(() => { if (open && campusId && sessionId) fetchClasses() }, [open, campusId, sessionId]) // eslint-disable-line react-hooks/exhaustive-deps
-  const [form, setForm] = useState({ month: initialMonth, year: initialYear, classGroupId: 'all' })
+  const [form, setForm] = useState({ month: initialMonth, year: initialYear, classGroupId: 'all', siblings: 'separate' })
   const [formFor, setFormFor] = useState(null)
   const openKey = open ? `${initialMonth}-${initialYear}` : null
   if (openKey && formFor !== openKey) {
     setFormFor(openKey)
-    setForm({ month: initialMonth, year: initialYear, classGroupId: 'all' })
+    setForm({ month: initialMonth, year: initialYear, classGroupId: 'all', siblings: 'separate' })
   }
   const [saving, setSaving] = useState(false)
 
@@ -266,6 +279,7 @@ function GenerateDialog({ open, onOpenChange, campusId, sessionId, month: initia
     const result = await generateFeeChallansService(campusId, {
       sessionId, month: form.month, year: form.year,
       ...(form.classGroupId !== 'all' ? { classGroupId: Number(form.classGroupId) } : {}),
+      siblings: form.siblings,
     })
     setSaving(false)
     if (!result.success) { toast.error(result.message); return }
@@ -273,7 +287,8 @@ function GenerateDialog({ open, onOpenChange, campusId, sessionId, month: initia
     toast.success(`${r.created} challan(s) made`
       + (r.skippedExisting ? ` · ${r.skippedExisting} already had one` : '')
       + (r.skippedNoStructure ? ` · ${r.skippedNoStructure} skipped (no fee set for their class)` : '')
-      + (r.carried ? ` · ${r.carried} earlier unpaid challan(s) carried in as arrears` : ''))
+      + (r.carried ? ` · ${r.carried} earlier unpaid challan(s) carried in as arrears` : '')
+      + (r.siblings?.families ? ` · ${r.siblings.families} family challan(s)` : ''))
     onOpenChange(false)
     onDone?.()
   }
@@ -312,6 +327,17 @@ function GenerateDialog({ open, onOpenChange, campusId, sessionId, month: initia
                 <SelectContent>
                   <SelectItem value="all">Whole campus</SelectItem>
                   {classes.map((c) => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </Field>
+          </div>
+          <div className="sm:col-span-2">
+            <Field label="Brothers / sisters">
+              <Select value={form.siblings} onValueChange={(v) => setForm((f) => ({ ...f, siblings: v }))}>
+                <SelectTrigger className="w-full"><SelectValue>{(v) => (v === 'family' ? 'One family challan' : 'A separate challan each')}</SelectValue></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="separate">A separate challan each</SelectItem>
+                  <SelectItem value="family">One family challan</SelectItem>
                 </SelectContent>
               </Select>
             </Field>

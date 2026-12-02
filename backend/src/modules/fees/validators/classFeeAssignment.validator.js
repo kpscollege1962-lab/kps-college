@@ -9,13 +9,20 @@ const getSetupRules = [
   query('sessionId').isInt({ min: 1 }).withMessage('sessionId is required and must be a positive integer'),
 ];
 
-const assignRules = [
-  ...classGroupIdParamRules,
+const itemRules = [
   body('sessionId').isInt({ min: 1 }).withMessage('sessionId is required and must be a positive integer'),
-  body('dueDay').isInt({ min: 1, max: 31 }).withMessage('dueDay is required and must be between 1 and 31'),
-  body('items').isArray({ min: 1 }).withMessage('At least one fee item is required'),
-  body('items.*.feeHeadId').isInt({ min: 1 }).withMessage('Invalid feeHeadId in items'),
-  body('items.*.amount').isFloat({ min: 0.01 }).withMessage('Each item amount must be greater than 0'),
+  body('dueDay').optional({ values: 'null' }).isInt({ min: 1, max: 31 }).withMessage('Due day must be between 1 and 31').toInt(),
+  body('items').optional().isArray({ max: 100 }),
+  body('items.*.feeHeadId').isInt({ min: 1 }).withMessage('Invalid feeHeadId in items').toInt(),
+  body('items.*.amount').isFloat({ min: 0, max: 10000000 }).withMessage('Amounts cannot be negative').toFloat(),
 ];
 
-module.exports = { classGroupIdParamRules, getSetupRules, assignRules };
+// one class (URL) or many classes (body.classGroupIds on the collection route)
+const assignRules = [...classGroupIdParamRules, ...itemRules];
+const bulkAssignRules = [
+  body('classGroupIds').isArray({ min: 1, max: 100 }).withMessage('Choose at least one class'),
+  body('classGroupIds.*').isInt({ min: 1 }).toInt(),
+  ...itemRules,
+];
+
+module.exports = { classGroupIdParamRules, getSetupRules, assignRules, bulkAssignRules };

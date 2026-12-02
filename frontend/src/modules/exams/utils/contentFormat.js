@@ -2,8 +2,9 @@ export const QUESTION_TYPES = [
   { value: 'mcq', label: 'MCQ', long: 'Multiple choice', defaultMarks: 1 },
   { value: 'true_false', label: 'True / False', long: 'True or false', defaultMarks: 1 },
   { value: 'fill_blank', label: 'Fill in the blank', long: 'Fill in the blank', defaultMarks: 1 },
-  { value: 'short', label: 'Short', long: 'Short question', defaultMarks: 2 },
-  { value: 'long', label: 'Long', long: 'Long question', defaultMarks: 5 },
+  // short / long have no fixed answer: the school calls them SLO based questions
+  { value: 'short', label: 'SLO based (short)', long: 'SLO based question (short answer)', defaultMarks: 2 },
+  { value: 'long', label: 'SLO based (long)', long: 'SLO based question (long answer)', defaultMarks: 5 },
 ]
 export const typeLabel = (v) => QUESTION_TYPES.find((t) => t.value === v)?.label ?? v
 

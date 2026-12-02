@@ -47,6 +47,11 @@ const defaultersRules = [
   sessionQuery,
   query('classGroupId').optional().isInt({ min: 1 }).toInt(),
   query('sectionId').optional().isInt({ min: 1 }).toInt(),
+  query('dueFrom').optional({ values: 'falsy' }).isISO8601(),
+  query('dueTo').optional({ values: 'falsy' }).isISO8601(),
+  query('minBalance').optional({ values: 'falsy' }).isFloat({ min: 0 }).toFloat(),
+  query('maxBalance').optional({ values: 'falsy' }).isFloat({ min: 0 }).toFloat(),
+  query('minMonths').optional({ values: 'falsy' }).isInt({ min: 1, max: 24 }).toInt(),
 ];
 const collectionRules = [
   query('from').isISO8601().withMessage('from date is required'),

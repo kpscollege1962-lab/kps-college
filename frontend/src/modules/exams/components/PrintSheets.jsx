@@ -112,13 +112,15 @@ function AdmitCard({ exam, c, papers, titleUrl }) {
           <span>Father&apos;s name</span><span>{c.student.fatherName ?? ''}</span>
           <span>Class</span><span><RichText text={classLabelText(c.className, c.sectionName)} ordinal /></span>
           <span>GR No.</span><span>{c.student.grNo}</span>
+          <span>Date of birth</span><span>{c.student.dateOfBirth ? new Date(`${c.student.dateOfBirth}T00:00`).toLocaleDateString('en-GB') : '—'}</span>
+          <span>Address</span><span className="leading-tight">{c.student.address ?? '—'}</span>
         </div>
         <div className="flex h-[30mm] w-[25mm] items-center justify-center border border-black text-[10px] text-gray-500">Photo</div>
       </div>
       <table className="mt-2 w-full border-collapse text-[11px]">
         <thead><tr>{['Date', 'Subject', 'Time'].map((h) => <th key={h} className={`${cellB} py-0.5 text-left`}>{h}</th>)}</tr></thead>
         <tbody>
-          {papers.slice(0, 12).map((p) => (
+          {papers.slice(0, 10).map((p) => (
             <tr key={p.id}>
               <td className={`${cellB} py-0.5`}>{shortDate(p.date)}</td>
               <td className={`${cellB} py-0.5`}>{p.subject}</td>
@@ -278,6 +280,118 @@ export function DmcPrint({ exam, rows, classInfo, titleUrl, watermarkUrl, sizesO
         </div>
         )
       })}
+    </>
+  )
+}
+
+// ── Answer sheet cover pages: one per student (two per A4 page) ─────────────
+// Stapled on the answer sheet: who wrote it, and a box for the examiner's marks.
+export function AnswerSheetCoversPrint({ list, titleUrl }) {
+  const pages = []
+  for (let i = 0; i < list.students.length; i += 2) pages.push(list.students.slice(i, i + 2))
+  return (
+    <>
+      {pages.map((pair, i) => (
+        <div key={i} className="fee-page flex flex-col gap-[6mm] bg-white text-black" style={PORTRAIT}>
+          {pair.map((s) => (
+            <div key={s.enrollmentId} className="flex flex-col border-2 border-black p-[5mm]" style={{ height: '136mm' }}>
+              {titleUrl ? <img src={titleUrl} alt="" className="mb-1 w-full object-contain" style={{ maxHeight: '20mm' }} /> : null}
+              <p className="text-center text-base font-bold uppercase">Answer sheet · {list.exam.name}</p>
+              <div className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
+                <span>Roll No.</span><b className="text-lg">{s.rollNo ?? '—'}</b>
+                <span>Name</span><b>{s.student.fullName}</b>
+                <span>Father&apos;s name</span><span>{s.student.fatherName ?? ''}</span>
+                <span>Class</span><span><RichText text={classLabelText(list.paper.className, list.section.name)} ordinal /></span>
+                <span>Subject</span><b>{list.paper.subject}</b>
+                <span>Date</span><span>{list.paper.date ? longDate(list.paper.date) : '—'}</span>
+              </div>
+              <table className="mt-4 w-2/3 border-collapse self-center text-sm">
+                <thead><tr>{['Total marks', 'Pass marks', 'Marks obtained'].map((h) => <th key={h} className={`${cellB} text-center`}>{h}</th>)}</tr></thead>
+                <tbody><tr><td className={`${cellB} h-12 text-center text-lg font-bold`}>{list.paper.totalMarks}</td><td className={`${cellB} text-center`}>{list.paper.passMarks}</td><td className={cellB} /></tr></tbody>
+              </table>
+              <p className="mt-3 text-xs">Write your answers on the sheets attached. Do not write your name inside.</p>
+              <div className="mt-auto flex justify-between text-xs">
+                <span className="w-40 border-t border-black pt-1 text-center">Invigilator</span>
+                <span className="w-40 border-t border-black pt-1 text-center">Examiner</span>
+              </div>
+            </div>
+          ))}
+        </div>
+      ))}
+    </>
+  )
+}
+
+// ── Result gazette: a summary page, then each class's merit list ────────────
+export function GazettePrint({ data, titleUrl }) {
+  const { exam, totals, classes } = data
+  const res = (r) => (r.result === 'pass' ? 'Pass' : r.result === 'fail' ? 'Fail' : 'Pending')
+  return (
+    <>
+      <div className="fee-page bg-white text-black" style={LANDSCAPE}>
+        <Letterhead titleUrl={titleUrl} />
+        <h1 className="text-center text-xl font-bold uppercase">Result Gazette · {exam.name}</h1>
+        <p className="mb-3 text-center text-sm">
+          {totals.classes} classes · {totals.students} students · passed {totals.passed} · failed {totals.failed}
+          {totals.pending ? ` · pending ${totals.pending}` : ''} · pass {totals.passPercent ?? '—'}%
+        </p>
+        <table className="w-full border-collapse text-xs">
+          <thead><tr>{['Class', 'Students', 'Passed', 'Failed', 'Pass %', 'Average %', '1st', '2nd', '3rd'].map((h) => <th key={h} className={`${cellB} text-left`}>{h}</th>)}</tr></thead>
+          <tbody>
+            {classes.map((k) => (
+              <tr key={k.classInfo.id}>
+                <td className={`${cellB} font-semibold`}><RichText text={classNameText(k.classInfo.name)} ordinal /></td>
+                <td className={cellB}>{k.summary.students}</td>
+                <td className={cellB}>{k.summary.passed}</td>
+                <td className={cellB}>{k.summary.failed}</td>
+                <td className={cellB}>{k.summary.passPercent ?? '—'}</td>
+                <td className={cellB}>{k.summary.average ?? '—'}</td>
+                {[1, 2, 3].map((pos) => {
+                  const t = k.summary.top.filter((x) => x.position === pos)
+                  return <td key={pos} className={cellB}>{t.map((x) => `${x.name} (${x.percent}%)`).join(', ')}</td>
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <div className="mt-10 flex justify-between text-xs">
+          <span className="w-40 border-t border-black pt-1 text-center">Controller of Examinations</span>
+          <span className="w-40 border-t border-black pt-1 text-center">Principal</span>
+        </div>
+      </div>
+      {classes.map((k) => (
+        <div key={k.classInfo.id} className="fee-page bg-white text-black" style={LANDSCAPE}>
+          <h2 className="text-center text-base font-bold uppercase">{exam.name} · <RichText text={classNameText(k.classInfo.name)} ordinal /> class</h2>
+          <p className="mb-2 text-center text-xs">
+            Students {k.summary.students} · passed {k.summary.passed} · failed {k.summary.failed} · pass {k.summary.passPercent ?? '—'}% · average {k.summary.average ?? '—'}%
+          </p>
+          <table className="w-full border-collapse text-[11px]">
+            <thead>
+              <tr>
+                {['Pos.', 'Roll', 'Name', "Father's name", 'Sec.'].map((h) => <th key={h} className={`${cellB} text-left`}>{h}</th>)}
+                {k.papers.map((p) => <th key={p.id} className={cellB}>{p.subject}<br /><span className="font-normal">({p.totalMarks})</span></th>)}
+                {['Total', '%', 'Grade', 'Result'].map((h) => <th key={h} className={cellB}>{h}</th>)}
+              </tr>
+            </thead>
+            <tbody>
+              {k.rows.map((r) => (
+                <tr key={r.enrollmentId}>
+                  <td className={`${cellB} text-center font-semibold`}>{r.classPosition ? ordinal(r.classPosition) : ''}</td>
+                  <td className={cellB}>{r.rollNo ?? ''}</td>
+                  <td className={cellB}>{r.student.fullName}</td>
+                  <td className={cellB}>{r.student.fatherName ?? ''}</td>
+                  <td className={cellB}>{r.sectionName ?? ''}</td>
+                  {r.subjects.map((x) => <td key={x.paperId} className={`${cellB} text-center ${x.passed === false ? 'font-bold underline' : ''}`}>{cellText(x)}</td>)}
+                  <td className={`${cellB} text-center`}>{marksText(r.obtained)}/{r.max}</td>
+                  <td className={`${cellB} text-center`}>{r.result === 'pending' ? '' : r.percent}</td>
+                  <td className={`${cellB} text-center`}>{r.grade ?? ''}</td>
+                  <td className={`${cellB} text-center font-semibold`}>{res(r)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ))}
     </>
   )
 }

@@ -506,8 +506,8 @@ const createQuestionPaper = async (campusId, examId, paperId, actor, { setLabel 
     exam_paper_id: paper.id, set_label: label.slice(0, 20), instructions: DEFAULT_INSTRUCTIONS,
     sections: [
       { key: 's1', title: 'Section A: Objective', instructions: 'Encircle the correct answer.', type: 'mcq', attempt: null, questions: [] },
-      { key: 's2', title: 'Section B: Short questions', instructions: 'Answer the following questions briefly.', type: 'short', attempt: null, questions: [] },
-      { key: 's3', title: 'Section C: Long questions', instructions: 'Answer the following questions in detail.', type: 'long', attempt: null, questions: [] },
+      { key: 's2', title: 'Section B: SLO based questions (short)', instructions: 'Answer the following questions briefly.', type: 'short', attempt: null, questions: [] },
+      { key: 's3', title: 'Section C: SLO based questions (long)', instructions: 'Answer the following questions in detail.', type: 'long', attempt: null, questions: [] },
     ],
     created_by: actor.userId, updated_by: actor.userId,
   });

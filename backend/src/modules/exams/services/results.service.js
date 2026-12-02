@@ -67,7 +67,10 @@ const classResults = async (exam, classGroupId) => {
       const m = markOf.get(`${p.id}-${e.id}`);
       const attendance = m?.attendance ?? null;
       const value = m ? num(m.marks) : null;
-      const out = { paperId: p.id, subjectId: p.subjectId, subject: p.subject, totalMarks: p.totalMarks, passMarks: p.passMarks, attendance, marks: value, grade: null, passed: null };
+      const out = {
+        paperId: p.id, subjectId: p.subjectId, subject: p.subject, totalMarks: p.totalMarks, passMarks: p.passMarks, attendance, marks: value, grade: null, passed: null,
+        answerSheetUrl: m?.answer_sheet_url ?? null,
+      };
       if (attendance === 'exempt') return out;
       max += p.totalMarks;
       if (attendance === 'absent') {
@@ -287,4 +290,44 @@ const absentees = async (campusId, examId) => {
   return { exam: examDto(exam), rows };
 };
 
-module.exports = { classResults, getResults, saveRemarks, analysis, absentees, summarise };
+// The result gazette: every class of the exam (lowest class first) with its summary, toppers and
+// each student's total, %, grade, positions and result (in merit order).
+const gazette = async (campusId, examId) => {
+  const exam = await findExam(campusId, examId);
+  const classIds = (await ExamPaper.findAll({ where: { exam_id: exam.id }, attributes: ['class_group_id'], group: ['class_group_id'], raw: true }))
+    .map((r) => r.class_group_id);
+  const classes = [];
+  for (const cg of classIds) {
+    const data = await classResults(exam, cg);
+    const rank = (r) => (r.result === 'pass' ? 0 : r.result === 'fail' ? 1 : 2);
+    classes.push({
+      classInfo: data.classInfo,
+      papers: data.papers.map((p) => ({ id: p.id, subject: p.subject, totalMarks: p.totalMarks })),
+      summary: summarise(data.rows),
+      rows: [...data.rows].sort((a, b) => rank(a) - rank(b) || (a.classPosition ?? 1e9) - (b.classPosition ?? 1e9) || b.percent - a.percent)
+        .map((r) => ({
+          enrollmentId: r.enrollmentId, rollNo: r.rollNo, sectionName: r.sectionName, student: r.student,
+          obtained: r.obtained, max: r.max, percent: r.percent, grade: r.grade, result: r.result,
+          sectionPosition: r.sectionPosition, classPosition: r.classPosition, failedSubjects: r.failedSubjects,
+          subjects: r.subjects.map((x) => ({ paperId: x.paperId, attendance: x.attendance, marks: x.marks, passed: x.passed })),
+        })),
+    });
+  }
+  classes.sort((a, b) => (a.classInfo.level ?? 0) - (b.classInfo.level ?? 0));
+  const all = classes.flatMap((c) => c.rows);
+  const done = all.filter((r) => r.result !== 'pending');
+  return {
+    exam: examDto(exam),
+    totals: {
+      classes: classes.length,
+      students: all.length,
+      passed: done.filter((r) => r.result === 'pass').length,
+      failed: done.filter((r) => r.result === 'fail').length,
+      pending: all.length - done.length,
+      passPercent: done.length ? round2((done.filter((r) => r.result === 'pass').length / done.length) * 100) : null,
+    },
+    classes,
+  };
+};
+
+module.exports = { classResults, getResults, saveRemarks, analysis, absentees, summarise, gazette };

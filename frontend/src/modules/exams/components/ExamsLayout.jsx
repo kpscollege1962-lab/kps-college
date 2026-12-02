@@ -26,6 +26,7 @@ const TABS = [
   { path: 'roll-numbers', label: 'Roll numbers & admit cards', show: (can) => can('read', 'ExamResults'), needsExam: true },
   { path: 'award-lists', label: 'Award lists', show: (can) => can('read', 'ExamMarks') || can('enter', 'ExamMarks'), needsExam: true },
   { path: 'results', label: 'Results & DMCs', show: (can) => can('read', 'ExamResults') || can('enter', 'ExamMarks'), needsExam: true },
+  { path: 'gazette', label: 'Gazette', show: (can) => can('read', 'ExamResults'), needsExam: true },
   { path: 'reports', label: 'Evaluation', show: (can) => can('read', 'ExamResults'), needsExam: true },
   { path: 'attendance', label: 'Exam attendance', show: (can) => can('read', 'ExamResults'), needsExam: true },
   { path: 'papers', label: 'Papers', show: (can) => can('read', 'ExamPaperFile') || can('upload', 'ExamPaperFile'), needsExam: true },

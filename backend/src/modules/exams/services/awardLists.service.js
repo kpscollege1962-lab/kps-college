@@ -3,6 +3,7 @@ const {
   ClassGroup, Section, Subject, Enrollment, Student, User, AcademicSession,
 } = require('../../../models');
 const ApiError = require('../../../utils/ApiError');
+const { uploadBufferToCloudinary, deleteFromCloudinary } = require('../../../utils/cloudinaryUpload');
 const { num, passMarksOf, subjectTeachers, teaches, findExam } = require('../utils/examRules');
 const { examDto } = require('./exams.service');
 
@@ -66,6 +67,7 @@ const rowsFor = async (exam, paper, sectionId) => {
       attendance: m?.attendance ?? null, // null = nothing entered yet
       marks: m ? num(m.marks) : null,
       remarks: m?.remarks ?? null,
+      answerSheet: m?.answer_sheet_url ? { url: m.answer_sheet_url, name: m.answer_sheet_name } : null,
     };
   });
 };
@@ -147,7 +149,7 @@ const saveAwardList = async (campusId, examId, paperId, sectionId, actor, { reco
         entered_by: actor.userId,
       };
       const row = byEnrollment.get(r.enrollmentId);
-      if (!r.attendance && !hasMarks && !values.remarks) {
+      if (!r.attendance && !hasMarks && !values.remarks && !row?.answer_sheet_url) {
         if (row) await row.destroy({ transaction }); // cleared
         byEnrollment.delete(r.enrollmentId);
         continue;
@@ -256,4 +258,48 @@ const myAwardLists = async (campusId, actor) => {
   return { exams: out };
 };
 
-module.exports = { getAwardList, saveAwardList, unlockAwardList, awardListProgress, myAwardLists };
+// ── Checked answer sheets ────────────────────────────────────────────────────
+// The teacher of the subject (or the exam office) attaches a student's checked answer sheet
+// (photo / PDF) to the award list; replaced or removed until the result is published. Students
+// see theirs with the result.
+const findMarkRow = async (campusId, examId, paperId, enrollmentId, actor) => {
+  const exam = await findExam(campusId, examId);
+  if (exam.status === 'published') throw new ApiError(409, 'Results are published: unpublish them first');
+  const paper = await paperOf(exam, paperId);
+  const enrollment = await Enrollment.findOne({
+    where: { id: enrollmentId, campus_id: campusId, session_id: exam.session_id, class_group_id: paper.class_group_id },
+  });
+  if (!enrollment) throw new ApiError(404, 'Student not found in this class');
+  await assertMayOpen(exam, paper, enrollment.section_id, actor, { write: true });
+  const [row] = await ExamMark.findOrCreate({
+    where: { exam_paper_id: paper.id, enrollment_id: enrollment.id },
+    defaults: { attendance: 'present', marks: null, entered_by: actor.userId },
+  });
+  return row;
+};
+
+const uploadAnswerSheet = async (campusId, examId, paperId, enrollmentId, actor, file) => {
+  if (!file) throw new ApiError(422, 'Choose the answer sheet (photo or PDF)');
+  const row = await findMarkRow(campusId, examId, paperId, enrollmentId, actor);
+  let up;
+  try {
+    up = await uploadBufferToCloudinary(file.buffer, 'exams/answer-sheets');
+  } catch (err) {
+    console.error('[exams] answer sheet upload failed:', err?.message ?? err);
+    throw new ApiError(502, 'The file could not be uploaded right now. Please try again.');
+  }
+  const old = row.answer_sheet_public_id;
+  await row.update({ answer_sheet_url: up.secure_url, answer_sheet_public_id: up.public_id, answer_sheet_name: file.originalname });
+  if (old) await deleteFromCloudinary(old);
+  return { enrollmentId, answerSheet: { url: row.answer_sheet_url, name: row.answer_sheet_name } };
+};
+
+const removeAnswerSheet = async (campusId, examId, paperId, enrollmentId, actor) => {
+  const row = await findMarkRow(campusId, examId, paperId, enrollmentId, actor);
+  const old = row.answer_sheet_public_id;
+  await row.update({ answer_sheet_url: null, answer_sheet_public_id: null, answer_sheet_name: null });
+  if (old) await deleteFromCloudinary(old);
+  return { enrollmentId, answerSheet: null };
+};
+
+module.exports = { getAwardList, saveAwardList, unlockAwardList, awardListProgress, myAwardLists, uploadAnswerSheet, removeAnswerSheet };

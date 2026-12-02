@@ -7,3 +7,5 @@ export const getClassFeeSetupApi = (campusId, classGroupId, params) =>
 
 export const assignClassFeesApi = (campusId, classGroupId, data) =>
   api.post(`${base(campusId)}/${classGroupId}`, data)
+// Many classes at once: { classGroupIds, sessionId, dueDay?, items: [{ feeHeadId, amount }] }
+export const assignFeesToClassesApi = (campusId, data) => api.post(base(campusId), data)

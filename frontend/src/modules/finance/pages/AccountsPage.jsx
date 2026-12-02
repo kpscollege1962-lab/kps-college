@@ -1,9 +1,9 @@
+import { useFinanceAbility } from '../hooks/useFinanceAbility'
+import CampusTag from '../components/CampusTag'
 import { useState } from 'react'
 import { useOutletContext, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
-import { useAbility } from '@casl/react'
 import { ArrowLeftRight, Landmark, Pencil, Plus, Printer, Wallet } from 'lucide-react'
-import { AbilityContext } from '@/casl/AbilityProvider'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -26,7 +26,7 @@ import ReasonDialog from '../components/ReasonDialog'
 // and the day book (opening balance, every entry with a running balance, closing balance).
 export default function AccountsPage() {
   const { campusId } = useOutletContext()
-  const ability = useAbility(AbilityContext)
+  const ability = useFinanceAbility()
   const [params, setParams] = useSearchParams()
   const month = monthBounds(0)
   const from = isDay(params.get('from')) ? params.get('from') : month.from
@@ -70,7 +70,7 @@ export default function AccountsPage() {
           {b.entries.map((e) => (
             <tr key={e.id} className={cn(e.voided && 'text-muted-foreground')}>
               <td className={cn(cell, 'whitespace-nowrap')}>{longDate(e.date)}</td>
-              <td className={cell}>{e.accountName}</td>
+              <td className={cell}>{e.accountName}<CampusTag row={e} /></td>
               <td className={cell}>{e.sourceLabel}{e.category && e.sourceType === 'other_income' ? `: ${e.category}` : ''}</td>
               <td className={cell}>
                 <span className={cn(e.voided && 'line-through')}>{e.description}</span>
@@ -125,7 +125,7 @@ export default function AccountsPage() {
             <div className="flex items-start justify-between gap-2">
               <div className="flex items-center gap-2">
                 {a.type === 'cash' ? <Wallet className="size-4 text-muted-foreground" /> : <Landmark className="size-4 text-muted-foreground" />}
-                <span className="font-medium">{a.name}</span>
+                <span className="font-medium">{a.name}<CampusTag row={a} /></span>
               </div>
               {ability.can('update', 'FinanceAccount') && (
                 <Button type="button" size="icon-sm" variant="ghost" onClick={() => setDialog({ kind: 'account', account: a })} aria-label="Edit account"><Pencil className="size-3.5" /></Button>

@@ -3,7 +3,7 @@ import { useAbility } from '@casl/react'
 import { AbilityContext } from '@/casl/AbilityProvider'
 import { cn } from '@/lib/utils'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { useFeeCampus } from '@/modules/fees/hooks/useFeeCampus'
+import { useFinanceCampus } from '../hooks/useFinanceCampus'
 
 const TABS = [
   { path: 'accounts', label: 'Cash & bank', can: ['read', 'FinanceAccount'] },
@@ -13,11 +13,12 @@ const TABS = [
   { path: 'reports', label: 'Profit & loss', can: ['read', 'FinanceReports'] },
 ]
 
-// Accounts / finance (besides Fees): tabs over one campus. The campus picker shows for School Admin
-// and Super Admin without a Working campus. Children get { campusId, campusQuery, canPick }.
+// Accounts / finance (besides Fees): tabs over one campus, or (Super Admin / School Admin) all
+// campuses together. Children get { campusId (a number or 'all'), allCampuses, campusQuery, canPick }:
+// with 'all' they show every campus's rows (with the campus) and hide adding / approving.
 export default function FinanceLayout() {
   const ability = useAbility(AbilityContext)
-  const { campusId, canPick, campuses, pickCampus } = useFeeCampus()
+  const { campusId, canPick, campuses, pickCampus } = useFinanceCampus()
   const campusQuery = canPick && campusId ? `?campus=${campusId}` : ''
   const tabs = TABS.filter((t) => ability.can(...t.can))
 
@@ -31,13 +32,16 @@ export default function FinanceLayout() {
         {canPick && campuses.length > 0 && (
           <Select value={campusId ? String(campusId) : ''} onValueChange={(v) => pickCampus(v)}>
             <SelectTrigger className="h-8 w-48">
-              <SelectValue>{(v) => campuses.find((c) => String(c.id) === v)?.name ?? 'Campus'}</SelectValue>
+              <SelectValue>{(v) => (v === 'all' ? 'All campuses' : campuses.find((c) => String(c.id) === v)?.name ?? 'Campus')}</SelectValue>
             </SelectTrigger>
-            <SelectContent>{campuses.map((c) => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}</SelectContent>
+            <SelectContent>
+              <SelectItem value="all">All campuses</SelectItem>
+              {campuses.map((c) => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}
+            </SelectContent>
           </Select>
         )}
       </div>
-      <nav className="flex gap-1 overflow-x-auto border-b border-border">
+      <nav className="flex gap-1 overflow-x-auto overflow-y-hidden border-b border-border">
         {tabs.map((t) => (
           <NavLink
             key={t.path}
@@ -53,7 +57,16 @@ export default function FinanceLayout() {
       </nav>
       {!campusId
         ? <p className="text-sm text-muted-foreground">Choose a campus.</p>
-        : <Outlet context={{ campusId, campusQuery, canPick }} />}
+        : (
+          <>
+            {campusId === 'all' && (
+              <p className="rounded-lg bg-muted px-3 py-1.5 text-xs text-muted-foreground">
+                All campuses together (each row shows its campus). Choose one campus to add or change anything.
+              </p>
+            )}
+            <Outlet context={{ campusId, allCampuses: campusId === 'all', campusQuery, canPick }} />
+          </>
+        )}
     </div>
   )
 }

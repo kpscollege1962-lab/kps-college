@@ -32,3 +32,8 @@ export const voidPaymentService         = (campusId, id, paymentId, data) => cal
 export const feeDefaultersService   = (campusId, params) => call(() => a.feeDefaultersApi(campusId, params), 'Failed to load defaulters')
 export const feeCollectionService   = (campusId, params) => call(() => a.feeCollectionApi(campusId, params), 'Failed to load the collection report')
 export const feeMonthSummaryService = (campusId, params) => call(() => a.feeMonthSummaryApi(campusId, params), 'Failed to load the month summary')
+
+// Siblings: family challans
+export const setFamilyChallansService = (campusId, data) => call(() => a.setFamilyChallansApi(campusId, data), 'Could not change the family challans')
+export const getFamilyService = (campusId, familyNo, params) => call(() => a.getFamilyApi(campusId, familyNo, params), 'Could not load the family challan')
+export const payFamilyService = (campusId, familyNo, data) => call(() => a.payFamilyApi(campusId, familyNo, data), 'Could not receive the family payment')

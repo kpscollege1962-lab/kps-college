@@ -19,9 +19,11 @@ import { useCampusPrintBranding } from '@/modules/timetable/hooks/useCampusPrint
 import { useFeeQuery } from '../hooks/useFeeQuery'
 import {
   studentFeeAccountService, getFeeSettingsService, waiveFeeFineService, cancelFeeChallanService, generateFeeChallansService,
+  getFamilyService,
 } from '../services/feeOffice.service'
 import { CHALLAN_STATUS, concessionText, kindLabel, longDate, methodLabel, rupees } from '../utils/feeFormat'
 import StudentSearch from '../components/StudentSearch'
+import UnpaidList from '../components/UnpaidList'
 import PaymentDialog from '../components/PaymentDialog'
 import VoidPaymentDialog from '../components/VoidPaymentDialog'
 import ChallanSheet from '../components/ChallanSheet'
@@ -46,6 +48,7 @@ export default function FeeCollectPage() {
   const { print, portal } = usePrintJob()
 
   const [paying, setPaying] = useState(null)
+  const [payingFamily, setPayingFamily] = useState(null)
   const [voiding, setVoiding] = useState(null)
   const [confirm, setConfirm] = useState(null) // { kind: 'waive' | 'cancel', challan }
   const [busy, setBusy] = useState(false)
@@ -105,6 +108,19 @@ export default function FeeCollectPage() {
     account.reload()
   }
 
+  // A family challan: load the family (all the children's challans) and take one payment.
+  const openFamily = async (familyNo) => {
+    setBusy(true)
+    const result = await getFamilyService(campusId, familyNo, { sessionId })
+    setBusy(false)
+    if (!result.success) { toast.error(result.message); return }
+    setPayingFamily(result.data)
+  }
+  const afterFamilyPayment = (result) => {
+    account.reload()
+    toast.success(`Receipts: ${(result?.receipts ?? []).map((r) => r.receiptNo).filter(Boolean).join(', ')}`)
+  }
+
   const toggleHistory = (id) => setOpenHistory((s) => {
     const next = new Set(s)
     if (next.has(id)) next.delete(id)
@@ -116,13 +132,14 @@ export default function FeeCollectPage() {
     <div className="grid gap-4 lg:grid-cols-[20rem_minmax(0,1fr)]">
       <div className="space-y-2">
         <StudentSearch campusId={campusId} sessionId={sessionId} onPick={pick} selectedId={enrollmentId} autoFocus={!enrollmentId} />
+        <UnpaidList campusId={campusId} sessionId={sessionId} onPick={pick} selectedId={enrollmentId} />
       </div>
 
       <div className="min-w-0 space-y-4">
         {!enrollmentId && (
           <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-border py-16 text-center text-sm text-muted-foreground">
             <Wallet className="size-8" />
-            Search a student to see their fee and receive a payment.
+            Search a student, or pick one from the list, to see their fee and receive a payment.
           </div>
         )}
         {account.loading && <Skeleton className="h-64 w-full rounded-2xl" />}
@@ -179,6 +196,14 @@ export default function FeeCollectPage() {
                   <StatusBadge status={ch.status} />
                 </div>
                 <ChallanLines challan={ch} />
+                {ch.familyNo && (
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-sky-50 px-3 py-2 text-xs text-sky-900 dark:bg-sky-950/40 dark:text-sky-200">
+                    <span>Family challan <b>{ch.familyNo}</b>: brothers / sisters pay together.</span>
+                    {ability.can('create', 'FeePayment') && (
+                      <Button type="button" size="xs" variant="outline" disabled={busy} onClick={() => openFamily(ch.familyNo)}>Receive family payment</Button>
+                    )}
+                  </div>
+                )}
                 {ch.pendingFine > 0 && (
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
                     <span>Late fine of {rupees(ch.pendingFine)} is added when this is paid.</span>
@@ -268,6 +293,8 @@ export default function FeeCollectPage() {
       </div>
 
       <PaymentDialog open={Boolean(paying)} onOpenChange={(o) => !o && setPaying(null)} campusId={campusId} challan={paying} onDone={afterPayment} />
+      <PaymentDialog open={Boolean(payingFamily)} onOpenChange={(o) => !o && setPayingFamily(null)} campusId={campusId} sessionId={sessionId}
+        family={payingFamily} onDone={afterFamilyPayment} />
       <VoidPaymentDialog target={voiding} onClose={() => setVoiding(null)} campusId={campusId} onDone={() => account.reload()} />
       <AlertDialog open={Boolean(confirm)} onOpenChange={(o) => !o && !busy && setConfirm(null)}>
         <AlertDialogContent>

@@ -40,7 +40,8 @@ module.exports = {
   ],
   copyPapers: [examId, bid('fromClassGroupId'), body('toClassGroupIds').isArray({ min: 1, max: 50 }), body('toClassGroupIds.*').isInt({ min: 1 }).toInt()],
   candidates: [examId, optQid('classGroupId'), optQid('sectionId')],
-  rollNumbers: [examId, body('overwrite').optional().isBoolean().toBoolean(), body('start').optional().isInt({ min: 1, max: 99999999 }).toInt()],
+  rollNumbers: [examId, body('overwrite').optional().isBoolean().toBoolean(), body('start').optional().isInt({ min: 1, max: 99999999 }).toInt(),
+    body('mode').optional().isIn(['running', 'classwise', 'grno']), body('classGroupId').optional({ values: 'null' }).isInt({ min: 1 }).toInt()],
   setRoll: [examId, id('enrollmentId'), body('rollNo').optional({ nullable: true }).isString().trim().isLength({ max: 20 })],
   awardList: [examId, id('paperId'), qid('sectionId')],
   saveAwardList: [
@@ -65,4 +66,5 @@ module.exports = {
   upload: [examId, id('paperId'), body('kind').isIn(['question', 'answer_key', 'model']).withMessage('Choose question paper, answer key or model paper'), text('note', 255)],
   updateFile: [examId, id('fileId'), body('approve').optional().isBoolean().toBoolean(), body('sharedWithStudents').optional().isBoolean().toBoolean()],
   fileId: [examId, id('fileId')],
+  answerSheet: [examId, id('paperId'), id('enrollmentId')],
 };

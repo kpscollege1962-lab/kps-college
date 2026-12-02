@@ -16,6 +16,10 @@ const DEFAULT_GRADE_SCALE = [
 const KINDS = { test: 'Test', mid_term: 'Mid term', final: 'Final term', other: 'Other' };
 const STATUSES = ['draft', 'scheduled', 'marking', 'published'];
 
+// Timetable "subjects" that are never examined.
+const NON_EXAM_SUBJECT = /^\s*(drill|break|recess|assembly|lunch)\s*$/i;
+const isExamSubject = (name) => !NON_EXAM_SUBJECT.test(String(name ?? ''));
+
 const num = (v) => (v === null || v === undefined || v === '' ? null : Number(v));
 const round2 = (n) => Math.round(n * 100) / 100;
 
@@ -101,6 +105,6 @@ const actorOf = async (req) => {
 };
 
 module.exports = {
-  DEFAULT_GRADE_SCALE, KINDS, STATUSES, num, round2, scaleOf, gradeFor, passMarksOf,
+  DEFAULT_GRADE_SCALE, KINDS, STATUSES, isExamSubject, num, round2, scaleOf, gradeFor, passMarksOf,
   subjectTeachers, teaches, findExam, actorOf,
 };

@@ -9,6 +9,11 @@ module.exports = (sequelize) => sequelize.define('ExamMark', {
   attendance: { type: DataTypes.ENUM('present', 'absent', 'exempt'), allowNull: false, defaultValue: 'present' },
   marks: { type: DataTypes.DECIMAL(6, 2), allowNull: true },
   remarks: { type: DataTypes.STRING(255), allowNull: true },
+  // The student's checked answer sheet (photo / PDF on Cloudinary). Added by
+  // scripts/addSiblingsAndAnswerSheets.js.
+  answer_sheet_url: { type: DataTypes.STRING(500), allowNull: true },
+  answer_sheet_public_id: { type: DataTypes.STRING(255), allowNull: true },
+  answer_sheet_name: { type: DataTypes.STRING(255), allowNull: true },
   entered_by: { type: DataTypes.INTEGER.UNSIGNED, allowNull: true, references: { model: 'users', key: 'id' }, onDelete: 'SET NULL', onUpdate: 'CASCADE' },
 }, {
   tableName: 'exam_marks',

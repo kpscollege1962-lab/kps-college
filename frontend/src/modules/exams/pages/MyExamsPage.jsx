@@ -160,7 +160,10 @@ function MyResult({ examId, printer, branding }) {
                   {s.attendance === 'absent' ? 'Absent' : s.attendance === 'exempt' ? 'Exempt' : marksText(s.marks) || '—'}
                 </td>
                 <td className="px-2 py-1.5">{s.grade ?? ''}</td>
-                <td className="px-2 py-1.5 text-xs">{s.passed === false ? 'Fail' : ''}</td>
+                <td className="px-2 py-1.5 text-xs">
+                  {s.passed === false ? 'Fail' : ''}
+                  {s.answerSheetUrl && <a href={s.answerSheetUrl} target="_blank" rel="noreferrer" className="ml-2 text-primary hover:underline">Answer sheet</a>}
+                </td>
               </tr>
             ))}
           </tbody>
