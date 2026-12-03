@@ -19,6 +19,7 @@ module.exports = (sequelize) => sequelize.define('Exam', {
   // [{ grade: 'A1', min: 80, remark: 'Outstanding' }, ...] highest first; the last has min 0.
   grade_scale: { type: DataTypes.JSON, allowNull: true },
   instructions: { type: DataTypes.TEXT, allowNull: true, comment: 'Printed on admit cards' },
+  datesheet_rules: { type: DataTypes.TEXT, allowNull: true, comment: 'Rules and regulations printed with the date sheet (addStep11.js)' },
   roll_prefix: { type: DataTypes.STRING(10), allowNull: true },
   results_published_at: { type: DataTypes.DATE, allowNull: true },
   results_published_by: userRef,

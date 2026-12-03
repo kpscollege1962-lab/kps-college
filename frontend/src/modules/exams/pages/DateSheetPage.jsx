@@ -5,6 +5,7 @@ import { Copy, Printer, Trash2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Skeleton } from '@/components/ui/skeleton'
 import { DatePicker } from '@/components/ui/date-picker'
@@ -12,7 +13,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import RichText from '@/modules/homework/components/RichText'
 import { classNameText } from '@/modules/homework/utils/labels'
-import { saveClassPapersService, copyPapersService } from '../services/exams.service'
+import { saveClassPapersService, copyPapersService, updateExamService } from '../services/exams.service'
 import { duration, shortDate, timeRange } from '../utils/examFormat'
 import { Empty } from '../components/Bits'
 import { DateSheetPrint } from '../components/PrintSheets'
@@ -59,6 +60,8 @@ export default function DateSheetPage() {
           <Printer className="mr-1 size-3.5" />Print date sheet
         </Button>
       </div>
+
+      <RulesBox key={`${exam.id}-${exam.datesheetRules ?? ''}`} campusId={campusId} exam={exam} canEdit={canManage} onSaved={reloadExam} />
 
       {selected && (
         editable
@@ -338,5 +341,43 @@ function CopyDialog({ open, onClose, campusId, exam, from, classes, onCopied }) 
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  )
+}
+
+// Rules and regulations of the date sheet, written by the exam office; printed with it.
+function RulesBox({ campusId, exam, canEdit, onSaved }) {
+  const [text, setText] = useState(exam.datesheetRules ?? '')
+  const [open, setOpen] = useState(false)
+  const [saving, setSaving] = useState(false)
+  if (!canEdit && !exam.datesheetRules) return null
+  const save = async () => {
+    setSaving(true)
+    const result = await updateExamService(campusId, exam.id, { datesheetRules: text.trim() || null })
+    setSaving(false)
+    if (!result.success) { toast.error(result.message); return }
+    toast.success('Rules saved')
+    setOpen(false)
+    onSaved()
+  }
+  return (
+    <div className="rounded-2xl border border-border bg-card px-4 py-3">
+      <div className="flex items-center gap-2">
+        <p className="text-sm font-semibold">Rules &amp; regulations</p>
+        <span className="text-xs text-muted-foreground">printed with the date sheet</span>
+        {canEdit && !open && <Button type="button" size="xs" variant="outline" className="ml-auto" onClick={() => setOpen(true)}>{exam.datesheetRules ? 'Edit' : 'Add rules'}</Button>}
+      </div>
+      {open ? (
+        <div className="mt-2 space-y-2">
+          <Textarea rows={6} dir="auto" value={text} maxLength={5000} onChange={(e) => setText(e.target.value)}
+            placeholder={'One rule per line, e.g.\nReach the school 15 minutes before the paper.\nMobile phones are not allowed.\nNo student may leave before half the time.'} />
+          <div className="flex justify-end gap-2">
+            <Button type="button" size="sm" variant="ghost" disabled={saving} onClick={() => { setText(exam.datesheetRules ?? ''); setOpen(false) }}>Cancel</Button>
+            <Button type="button" size="sm" disabled={saving} onClick={save}>{saving ? 'Saving…' : 'Save rules'}</Button>
+          </div>
+        </div>
+      ) : exam.datesheetRules ? (
+        <ol className="mt-1 list-decimal pl-5 text-sm">{exam.datesheetRules.split('\n').filter((l) => l.trim()).map((l, i) => <li key={i} dir="auto">{l}</li>)}</ol>
+      ) : <p className="mt-1 text-xs text-muted-foreground">No rules yet.</p>}
+    </div>
   )
 }

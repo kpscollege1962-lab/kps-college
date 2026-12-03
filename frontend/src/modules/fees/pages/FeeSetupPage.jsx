@@ -11,7 +11,7 @@ import { useFeeQuery } from '../hooks/useFeeQuery'
 import { getFeeSettingsService, saveFeeSettingsService } from '../services/feeOffice.service'
 import FeeClassesPage from './FeeClassesPage'
 
-// Fees → Fee setup: the campus's fee settings (late fine, bank details printed on challans) and
+// Fees → Fee setup: the campus's fee settings (late fine, challan note) and
 // the fee amounts per class (with Fee heads).
 export default function FeeSetupPage() {
   return (
@@ -22,7 +22,8 @@ export default function FeeSetupPage() {
   )
 }
 
-const FIELDS = ['lateFineAmount', 'fineGraceDays', 'bankName', 'bankAccountTitle', 'bankAccountNo', 'challanNote']
+// The bank printed on challans comes from Accounts → Cash & bank (the default bank account).
+const FIELDS = ['lateFineAmount', 'fineGraceDays', 'challanNote']
 
 function FeeSettingsCard() {
   const { campusId } = useOutletContext()
@@ -58,7 +59,7 @@ function FeeSettingsCard() {
     <form onSubmit={save} className="space-y-4 rounded-2xl border border-border bg-card p-4">
       <div>
         <h2 className="text-lg font-semibold">Fee settings{loaded.campus ? ` · ${loaded.campus.name}` : ''}</h2>
-        <p className="text-sm text-muted-foreground">The late fine, and the bank details and note printed on every challan.</p>
+        <p className="text-sm text-muted-foreground">The late fine and the note printed on every challan. The bank on the challan is the default bank account in Cash &amp; bank.</p>
       </div>
       <fieldset disabled={!canEdit || saving} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <F id="fine" label="Late fine (Rs)" hint="Added once to a challan paid after its due date. 0 = no fine.">
@@ -66,15 +67,6 @@ function FeeSettingsCard() {
         </F>
         <F id="grace" label="Grace days after the due date" hint="The fine starts this many days after the due date.">
           <Input id="grace" type="number" min="0" max="60" value={form.fineGraceDays} onChange={(e) => set({ fineGraceDays: e.target.value })} />
-        </F>
-        <F id="bank" label="Bank name">
-          <Input id="bank" maxLength={120} value={form.bankName} onChange={(e) => set({ bankName: e.target.value })} placeholder="e.g. Meezan Bank, Saddar branch" />
-        </F>
-        <F id="title" label="Account title">
-          <Input id="title" maxLength={150} value={form.bankAccountTitle} onChange={(e) => set({ bankAccountTitle: e.target.value })} />
-        </F>
-        <F id="acc" label="Account number">
-          <Input id="acc" maxLength={60} value={form.bankAccountNo} onChange={(e) => set({ bankAccountNo: e.target.value })} />
         </F>
         <F id="note" label="Note on the challan">
           <Input id="note" maxLength={500} value={form.challanNote} onChange={(e) => set({ challanNote: e.target.value })} placeholder="e.g. Fee once paid is not refundable" />

@@ -93,7 +93,7 @@ module.exports = {
     const d = data(req);
     ok(res, 'Answer sheet removed', await lists.removeAnswerSheet(campus(req), d.examId, d.paperId, d.enrollmentId, await actorOf(req)));
   },
-  absentees: async (req, res) => ok(res, 'Absentees', await results.absentees(campus(req), data(req).examId)),
+  absentees: async (req, res) => ok(res, 'Absentees', await results.absentees(campus(req), data(req).examId, data(req))),
 
   // papers (files)
   files: async (req, res) => {

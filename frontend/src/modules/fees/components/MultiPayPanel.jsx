@@ -1,0 +1,136 @@
+import { useState } from 'react'
+import { toast } from 'sonner'
+import { useAbility } from '@casl/react'
+import { AbilityContext } from '@/casl/AbilityProvider'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { toLocalDateString } from '@/lib/dateUtils'
+import { listAccountsService } from '@/modules/finance/services/finance.service'
+import { useFeeQuery } from '../hooks/useFeeQuery'
+import { receivePaymentService } from '../services/feeOffice.service'
+import { METHODS, methodLabel, rupees } from '../utils/feeFormat'
+
+const r2 = (n) => Math.round(n * 100) / 100
+
+// Collect fee: every open challan of the student in one table — owed, the amount paid now, and
+// the balance left (worked out). One "Receive" takes them all (a receipt for each challan).
+export default function MultiPayPanel({ campusId, challans, onDone }) {
+  const ability = useAbility(AbilityContext)
+  const canSeeAccounts = ability.can('read', 'FinanceAccount')
+  const accountsQ = useFeeQuery(canSeeAccounts ? `${campusId}|fin-accounts` : null, () => listAccountsService(campusId))
+  const accounts = (accountsQ.data?.accounts ?? []).filter((a) => a.isActive)
+  const owedOf = (c) => r2(c.balance + (c.pendingFine || 0))
+  const [paid, setPaid] = useState({})
+  const [form, setForm] = useState({ method: 'cash', accountId: 'auto', paymentDate: toLocalDateString(), referenceNo: '', printReceipt: true })
+  const [saving, setSaving] = useState(false)
+
+  const amountOf = (c) => (paid[c.id] === undefined || paid[c.id] === '' ? 0 : Number(paid[c.id]))
+  const bad = challans.filter((c) => !(amountOf(c) >= 0) || amountOf(c) > owedOf(c) + 0.001)
+  const total = r2(challans.reduce((s, c) => s + (amountOf(c) || 0), 0))
+  const owedAll = r2(challans.reduce((s, c) => s + owedOf(c), 0))
+  // Spread one amount over the challans, the earliest due first.
+  const spread = (value) => {
+    let left = Number(value) || 0
+    const next = {}
+    for (const c of [...challans].sort((a, b) => String(a.dueDate).localeCompare(String(b.dueDate)))) {
+      const take = r2(Math.min(left, owedOf(c)))
+      next[c.id] = take > 0 ? String(take) : ''
+      left = r2(left - take)
+    }
+    setPaid(next)
+  }
+
+  const receive = async () => {
+    setSaving(true)
+    const results = []
+    for (const c of challans) {
+      const amount = amountOf(c)
+      if (!(amount > 0)) continue
+      const r = await receivePaymentService(campusId, c.id, {
+        amount, method: form.method, paymentDate: form.paymentDate,
+        referenceNo: form.referenceNo.trim() || undefined,
+        ...(form.accountId !== 'auto' ? { accountId: Number(form.accountId) } : {}),
+      })
+      if (!r.success) { toast.error(`${c.challanNo}: ${r.message}`); break }
+      results.push(r.data)
+    }
+    setSaving(false)
+    if (results.length) {
+      toast.success(`${rupees(total)} received on ${results.length} challan(s)`)
+      setPaid({})
+      onDone?.(results, { printReceipt: form.printReceipt })
+    }
+  }
+
+  const set = (p) => setForm((f) => ({ ...f, ...p }))
+  return (
+    <div className="space-y-3 rounded-2xl border-2 border-primary/30 bg-card p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="font-semibold">Receive payment</p>
+        <div className="flex items-center gap-2 text-sm">
+          <span className="text-muted-foreground">Amount received</span>
+          <Input type="number" min="0" className="h-8 w-32" placeholder={String(owedAll)} onChange={(e) => spread(e.target.value)} />
+          <Button type="button" size="sm" variant="outline" onClick={() => spread(owedAll)}>Full</Button>
+        </div>
+      </div>
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="border-b border-border text-left text-xs text-muted-foreground">
+            <th className="py-1.5 font-medium">Challan</th>
+            <th className="py-1.5 text-right font-medium">Owed</th>
+            <th className="py-1.5 text-right font-medium">Paid amount</th>
+            <th className="py-1.5 text-right font-medium">Balance</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-border">
+          {challans.map((c) => {
+            const a = amountOf(c)
+            const over = a > owedOf(c) + 0.001
+            return (
+              <tr key={c.id}>
+                <td className="py-1.5">{c.period} <span className="font-mono text-xs text-muted-foreground">{c.challanNo}</span>{c.pendingFine > 0 && <span className="block text-[11px] text-amber-700 dark:text-amber-400">incl. late fine {rupees(c.pendingFine)}</span>}</td>
+                <td className="py-1.5 text-right tabular-nums">{rupees(owedOf(c))}</td>
+                <td className="py-1.5 text-right">
+                  <Input type="number" min="0" step="any" className={`ml-auto h-8 w-28 text-right ${over ? 'border-destructive' : ''}`}
+                    value={paid[c.id] ?? ''} onChange={(e) => setPaid((p) => ({ ...p, [c.id]: e.target.value }))} />
+                </td>
+                <td className={`py-1.5 text-right font-semibold tabular-nums ${over ? 'text-destructive' : owedOf(c) - a > 0 ? 'text-red-600 dark:text-red-400' : 'text-emerald-600'}`}>
+                  {over ? 'too much' : rupees(r2(owedOf(c) - (a || 0)))}
+                </td>
+              </tr>
+            )
+          })}
+          <tr className="font-semibold">
+            <td className="py-1.5">Total</td>
+            <td className="py-1.5 text-right tabular-nums">{rupees(owedAll)}</td>
+            <td className="py-1.5 text-right tabular-nums">{rupees(total)}</td>
+            <td className="py-1.5 text-right tabular-nums">{rupees(r2(owedAll - total))}</td>
+          </tr>
+        </tbody>
+      </table>
+      <div className="flex flex-wrap items-end gap-2">
+        <Select value={form.method} onValueChange={(v) => set({ method: v })}>
+          <SelectTrigger className="h-8 w-36"><SelectValue>{(v) => methodLabel(v)}</SelectValue></SelectTrigger>
+          <SelectContent>{METHODS.map((m) => <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>)}</SelectContent>
+        </Select>
+        {canSeeAccounts && accounts.length > 0 && (
+          <Select value={form.accountId} onValueChange={(v) => set({ accountId: v })}>
+            <SelectTrigger className="h-8 w-48"><SelectValue>{(v) => (v === 'auto' ? 'Default account' : accounts.find((x) => String(x.id) === v)?.name ?? 'Account')}</SelectValue></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="auto">Default account</SelectItem>
+              {accounts.map((x) => <SelectItem key={x.id} value={String(x.id)}>{x.name}{x.bankName ? ` · ${x.bankName}` : ''} ({x.type})</SelectItem>)}
+            </SelectContent>
+          </Select>
+        )}
+        <Input type="date" className="h-8 w-40" max={toLocalDateString()} value={form.paymentDate} onChange={(e) => set({ paymentDate: e.target.value })} />
+        {form.method !== 'cash' && <Input className="h-8 w-40" placeholder="Slip / cheque no" value={form.referenceNo} onChange={(e) => set({ referenceNo: e.target.value })} />}
+        <label className="flex items-center gap-1.5 text-xs"><Checkbox checked={form.printReceipt} onCheckedChange={(v) => set({ printReceipt: Boolean(v) })} />Print receipts</label>
+        <Button type="button" className="ml-auto" disabled={saving || !(total > 0) || bad.length > 0} onClick={receive}>
+          {saving ? 'Saving…' : `Receive ${total > 0 ? rupees(total) : ''}`}
+        </Button>
+      </div>
+    </div>
+  )
+}

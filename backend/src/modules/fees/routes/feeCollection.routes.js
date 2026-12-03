@@ -12,5 +12,9 @@ const guard = (action, subject, rules = []) => [authenticate, loadAbility, ...ru
 // Mounted at /campuses/:campusId/fee-collection: the counter (find a student, their fee account).
 router.get('/students', ...guard('read', 'FeeChallan', v.searchStudentsRules), ctrl.searchStudents);
 router.get('/students/:enrollmentId', ...guard('read', 'FeeChallan', v.studentAccountRules), ctrl.studentAccount);
+// Brothers / sisters (for family challans); the office (Campus Admin, Super Admin) can join or
+// separate them by hand.
+router.get('/students/:enrollmentId/siblings', ...guard('read', 'FeeChallan', v.studentAccountRules), ctrl.siblings);
+router.put('/students/:enrollmentId/family', ...guard('cancel', 'FeeChallan', v.familyCodeRules), ctrl.setFamily);
 
 module.exports = router;

@@ -4,7 +4,6 @@ import { Printer } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { DatePicker } from '@/components/ui/date-picker'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -23,11 +22,8 @@ export default function FeeDefaultersPage() {
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const classKey = params.get('class') || 'all'
-  // Ranges (URL): due date from / to, amount owed min / max, at least N months pending.
-  const range = {
-    dueFrom: params.get('from') || '', dueTo: params.get('to') || '',
-    minBalance: params.get('min') || '', maxBalance: params.get('max') || '', minMonths: params.get('months') || '',
-  }
+  // Filters (URL): fee pending at least (Rs), at least N months pending.
+  const range = { minBalance: params.get('min') || '', minMonths: params.get('months') || '' }
   const rangeParams = Object.fromEntries(Object.entries(range).filter(([, v]) => v !== ''))
   const { data, error, loading } = useFeeQuery(`${campusId}|${sessionId}|defaulters|${JSON.stringify(rangeParams)}`,
     () => feeDefaultersService(campusId, { sessionId, ...rangeParams }))
@@ -37,7 +33,7 @@ export default function FeeDefaultersPage() {
   if (draftFor !== rangeKey) { setDraftFor(rangeKey); setDraft(range) }
   const applyRange = (next = draft) => {
     const p = new URLSearchParams(params)
-    const map = { dueFrom: 'from', dueTo: 'to', minBalance: 'min', maxBalance: 'max', minMonths: 'months' }
+    const map = { minBalance: 'min', minMonths: 'months' }
     for (const [k, q] of Object.entries(map)) { if (next[k]) p.set(q, next[k]); else p.delete(q) }
     setParams(p, { replace: true })
   }
@@ -138,20 +134,8 @@ export default function FeeDefaultersPage() {
         <form className="flex flex-wrap items-end gap-2 rounded-xl border border-border bg-card px-3 py-2"
           onSubmit={(e) => { e.preventDefault(); applyRange() }}>
           <div className="space-y-1">
-            <p className="text-[11px] text-muted-foreground">Due from</p>
-            <DatePicker value={draft.dueFrom} onChange={(v) => setDraft((d) => ({ ...d, dueFrom: v ?? '' }))} className="w-36" />
-          </div>
-          <div className="space-y-1">
-            <p className="text-[11px] text-muted-foreground">Due to</p>
-            <DatePicker value={draft.dueTo} onChange={(v) => setDraft((d) => ({ ...d, dueTo: v ?? '' }))} className="w-36" />
-          </div>
-          <div className="space-y-1">
-            <p className="text-[11px] text-muted-foreground">Owed from (Rs)</p>
-            <Input type="number" min="0" className="h-8 w-28" value={draft.minBalance} onChange={(e) => setDraft((d) => ({ ...d, minBalance: e.target.value }))} />
-          </div>
-          <div className="space-y-1">
-            <p className="text-[11px] text-muted-foreground">Owed up to (Rs)</p>
-            <Input type="number" min="0" className="h-8 w-28" value={draft.maxBalance} onChange={(e) => setDraft((d) => ({ ...d, maxBalance: e.target.value }))} />
+            <p className="text-[11px] text-muted-foreground">Fee pending (at least Rs)</p>
+            <Input type="number" min="0" className="h-8 w-36" value={draft.minBalance} onChange={(e) => setDraft((d) => ({ ...d, minBalance: e.target.value }))} />
           </div>
           <div className="space-y-1">
             <p className="text-[11px] text-muted-foreground">Months pending (at least)</p>
@@ -160,7 +144,7 @@ export default function FeeDefaultersPage() {
           <Button type="submit" size="sm">Apply</Button>
           {anyRange && (
             <Button type="button" size="sm" variant="ghost"
-              onClick={() => applyRange({ dueFrom: '', dueTo: '', minBalance: '', maxBalance: '', minMonths: '' })}>Clear</Button>
+              onClick={() => applyRange({ minBalance: '', minMonths: '' })}>Clear</Button>
           )}
         </form>
       )}
@@ -169,7 +153,7 @@ export default function FeeDefaultersPage() {
       {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
       {data && rows.length === 0 && (
         <div className="rounded-2xl border border-dashed border-border py-12 text-center text-sm text-muted-foreground">
-          {anyRange ? 'Nobody owes in this range.' : 'No defaulters: every challan past its due date is paid.'}
+          {anyRange ? 'Nobody matches these filters.' : 'No defaulters: every challan past its due date is paid.'}
         </div>
       )}
       {rows.length > 0 && <div className="overflow-x-auto rounded-2xl border border-border bg-card">{table(false)}</div>}

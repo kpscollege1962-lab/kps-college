@@ -7,11 +7,11 @@ import RichText from '@/modules/homework/components/RichText'
 import { classLabelText } from '@/modules/homework/utils/labels'
 import { useFeeQuery } from '@/modules/fees/hooks/useFeeQuery'
 import { absenteesService } from '../services/exams.service'
-import { shortDate } from '../utils/examFormat'
+import { longDate, shortDate } from '../utils/examFormat'
 import { Empty } from '../components/Bits'
 
-// Examination → Exam attendance: every student marked Absent in a paper (from the award lists),
-// by date, with a parent's phone. Printable.
+// Examination → Exam attendance: TODAY's papers only: every student marked Absent (from the award
+// lists), with a parent's phone. Printable.
 export default function ExamAttendancePage() {
   const { campusId, exam, printer, branding } = useOutletContext()
   const q = useFeeQuery(exam ? `${campusId}|abs|${exam.id}` : null, () => absenteesService(campusId, exam.id))
@@ -52,12 +52,15 @@ export default function ExamAttendancePage() {
   return (
     <div className="space-y-3">
       <div className="flex items-center gap-2">
-        <p className="text-sm text-muted-foreground">{rows.length} absence(s) marked in the award lists.</p>
+        <p className="text-sm text-muted-foreground">
+          Today{q.data?.date ? ` · ${longDate(q.data.date)}` : ''}: {rows.length} student(s) absent in today&apos;s papers (from the award lists).
+        </p>
         <Button type="button" size="sm" variant="outline" className="ml-auto" disabled={!rows.length}
           onClick={() => printer.print(
             <div className="fee-page bg-white text-black" style={{ width: '194mm' }}>
               {branding.titleUrl && <img src={branding.titleUrl} alt="" className="mb-2 w-full object-contain" style={{ maxHeight: '26mm' }} />}
               <h1 className="mb-2 text-center text-lg font-bold uppercase">Absent Students · {exam.name}</h1>
+              <p className="mb-2 text-center text-sm">{q.data?.date ? longDate(q.data.date) : ''}</p>
               {table(true)}
             </div>, 'portrait')}>
           <Printer className="mr-1 size-3.5" />Print
@@ -65,7 +68,7 @@ export default function ExamAttendancePage() {
       </div>
       {q.loading && <Skeleton className="h-48 w-full rounded-2xl" />}
       {q.error && <Alert variant="destructive"><AlertDescription>{q.error}</AlertDescription></Alert>}
-      {q.data && !rows.length && <Empty>No student is marked absent in any paper.</Empty>}
+      {q.data && !rows.length && <Empty>No student is marked absent in today&apos;s papers (or there is no paper today).</Empty>}
       {rows.length > 0 && <div className="overflow-x-auto rounded-2xl border border-border bg-card">{table(false)}</div>}
     </div>
   )

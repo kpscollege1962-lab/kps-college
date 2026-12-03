@@ -1,6 +1,6 @@
 const { Op } = require('sequelize');
 const {
-  sequelize, FeeChallan, Enrollment, Student, StudentContact,
+  sequelize, FeeChallan, Enrollment, Student, StudentContact, GuardianStudent, ClassGroup, Section,
 } = require('../../../models');
 const ApiError = require('../../../utils/ApiError');
 const { money, OPEN, getFeeSettings, fineDueOn, localToday } = require('../utils/feeMath');
@@ -8,22 +8,42 @@ const { recordPayment } = require('./feePayments.service');
 const { listChallans } = require('./feeChallans.service');
 
 // Siblings (kin) and family challans.
-// Two students are siblings when they have the same father CNIC; when a CNIC is missing, the same
-// father name AND the same parent phone number. On a family challan the month's challans of the
-// siblings share a family number (FM-000123): printed together with a family total, and a family
-// payment pays every child's challan.
+// Siblings = children of the same GUARDIAN: linked to the same guardian (guardians table), or
+// sharing a parent / guardian phone number, or the same father CNIC. The office can also decide by
+// hand (students.fee_family_code): the same code = one family whatever the data says; '-' = this
+// child is never put in a family. On a family challan the month's challans of the siblings share a
+// family number (FM-000123): printed together with a family total, and a family payment pays
+// every child's challan.
 
 const digits = (v) => String(v ?? '').replace(/\D/g, '');
-const plainName = (v) => String(v ?? '').toLowerCase().replace(/^(mr|mrs|ms|miss)\.?\s+/, '').replace(/[^a-z؀-ۿ]/g, '');
 
-// Keys a student can be matched on (CNIC first; name + each parent phone otherwise).
+// Keys a student can be matched on.
 const familyKeysOf = (student) => {
+  const code = student.fee_family_code ?? null;
+  if (code === '-') return [];
+  if (code) return [`M:${code}`];
+  const keys = [];
+  for (const g of student.guardianLinks ?? []) keys.push(`G:${g.guardian_id}`);
   const cnic = digits(student.father_cnic);
-  if (cnic.length >= 13) return [`C:${cnic}`];
-  const name = plainName(student.getDataValue ? student.getDataValue('father_name') : student.father_name);
-  if (!name) return [];
-  const phones = [...new Set((student.contacts ?? []).map((c) => digits(c.phone).slice(-10)).filter((p) => p.length >= 10))];
-  return phones.map((p) => `N:${name}|${p}`);
+  if (cnic.length >= 13) keys.push(`C:${cnic}`);
+  for (const c of student.contacts ?? []) {
+    const p = digits(c.phone).slice(-10);
+    if (p.length >= 10) keys.push(`P:${p}`);
+  }
+  return [...new Set(keys)];
+};
+
+const STUDENT_FAMILY_INCLUDE = {
+  model: Student, as: 'student', attributes: ['id', 'full_name', 'father_name', 'father_cnic', 'gr_no', 'gender', 'fee_family_code'],
+  include: [{ model: StudentContact, as: 'contacts', attributes: ['id', 'phone'] }],
+};
+
+// Attach guardian links (student -> [{ guardian_id }]) to the loaded students.
+const withGuardianLinks = async (students) => {
+  const ids = students.map((s) => s.id);
+  const links = ids.length ? await GuardianStudent.findAll({ where: { student_id: ids }, attributes: ['student_id', 'guardian_id'], raw: true }) : [];
+  for (const s of students) s.guardianLinks = links.filter((l) => l.student_id === s.id);
+  return students;
 };
 
 // Union-find over the keys, so A~B (same phone) and B~C (same CNIC) end up in one family.
@@ -53,12 +73,10 @@ const setFamilyChallans = async ({ campusId, sessionId, month, year, mode }) => 
     where: { campus_id: campusId, session_id: sessionId, month, year, status: { [Op.in]: OPEN } },
     include: [{
       model: Enrollment, as: 'enrollment', required: true, attributes: ['id', 'student_id'],
-      include: [{
-        model: Student, as: 'student', attributes: ['id', 'father_name', 'father_cnic', 'gender'],
-        include: [{ model: StudentContact, as: 'contacts', attributes: ['id', 'phone'] }],
-      }],
+      include: [STUDENT_FAMILY_INCLUDE],
     }],
   });
+  await withGuardianLinks([...new Map(challans.map((c) => [c.enrollment.student.id, c.enrollment.student])).values()]);
   if (mode === 'separate') {
     const ids = challans.filter((c) => c.family_no).map((c) => c.id);
     if (ids.length) await FeeChallan.update({ family_no: null }, { where: { id: ids } });
@@ -131,4 +149,42 @@ const payFamily = async ({ campusId, sessionId, familyNo, amount, paymentDate, m
   return { receipts, account: await familyAccount({ campusId, sessionId, familyNo }) };
 };
 
-module.exports = { familyKeysOf, groupStudents, setFamilyChallans, familyAccount, payFamily };
+// The brothers / sisters of one student (active this session, same campus), as matched now.
+const siblingsOf = async ({ campusId, sessionId, enrollmentId }) => {
+  if (!sessionId) throw new ApiError(422, 'sessionId is required');
+  const enrollments = await Enrollment.findAll({
+    where: { campus_id: campusId, session_id: sessionId, status: 'active' },
+    attributes: ['id', 'student_id', 'class_group_id', 'section_id'],
+    include: [STUDENT_FAMILY_INCLUDE, { model: ClassGroup, as: 'classGroup', attributes: ['id', 'name'] }, { model: Section, as: 'section', attributes: ['id', 'name'] }],
+  });
+  const me = enrollments.find((e) => e.id === enrollmentId);
+  if (!me) throw new ApiError(404, 'Student not found in this session');
+  await withGuardianLinks(enrollments.map((e) => e.student));
+  const group = groupStudents(enrollments.map((e) => e.student)).find((g) => g.includes(me.student.id)) ?? [me.student.id];
+  return {
+    familyCode: me.student.fee_family_code ?? null,
+    siblings: enrollments.filter((e) => group.includes(e.student.id) && e.id !== me.id).map((e) => ({
+      enrollmentId: e.id, studentId: e.student.id, fullName: e.student.full_name, grNo: e.student.gr_no,
+      className: e.classGroup?.name, sectionName: e.section?.name, familyCode: e.student.fee_family_code ?? null,
+    })),
+  };
+};
+
+// The office decides by hand: join `studentId` to `withStudentId`'s family, or 'separate' (never
+// in a family), or 'auto' (back to automatic matching).
+const setFamilyCode = async ({ studentId, mode, withStudentId }) => {
+  const student = await Student.findByPk(studentId);
+  if (!student) throw new ApiError(404, 'Student not found');
+  if (mode === 'auto') { await student.update({ fee_family_code: null }); return { familyCode: null }; }
+  if (mode === 'separate') { await student.update({ fee_family_code: '-' }); return { familyCode: '-' }; }
+  const other = await Student.findByPk(withStudentId);
+  if (!other || other.id === student.id) throw new ApiError(422, 'Choose another student to join');
+  const code = other.fee_family_code && other.fee_family_code !== '-' ? other.fee_family_code : `F${other.id}`;
+  await sequelize.transaction(async (transaction) => {
+    if (other.fee_family_code !== code) await other.update({ fee_family_code: code }, { transaction });
+    await student.update({ fee_family_code: code }, { transaction });
+  });
+  return { familyCode: code };
+};
+
+module.exports = { familyKeysOf, groupStudents, setFamilyChallans, familyAccount, payFamily, siblingsOf, setFamilyCode };

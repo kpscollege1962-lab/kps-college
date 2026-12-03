@@ -1,5 +1,5 @@
 /**
- * Runs every database update step (1 to 10 in schema-migration-handoff.md) in order.
+ * Runs every database update step (1 to 11 in schema-migration-handoff.md) in order.
  *
  *   npm run db:migrate          -> DRY RUN of every step (changes nothing)
  *   npm run db:migrate:apply    -> applies every step (each step backs the database up first)
@@ -24,6 +24,7 @@ const STEPS = [
   ['8', 'Examination', 'addExams.js'],
   ['9', 'Examination part 2 and entry tests', 'addExamContent.js'],
   ['10', 'Family challans and answer sheets', 'addSiblingsAndAnswerSheets.js'],
+  ['11', 'Sibling codes, date sheet rules, answer sheet no, matching questions', 'addStep11.js'],
 ];
 
 const backendDir = path.resolve(__dirname, '..', '..');

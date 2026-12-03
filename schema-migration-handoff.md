@@ -5,7 +5,7 @@ tables; it never adds columns. Every script below does a dry run by default and 
 only with `--apply`.
 
 **All steps at once:** from `backend/`, `npm run db:migrate` (dry run) then `npm run db:migrate:apply`
-(`src/scripts/migrateAll.js`, steps 1 to 10 in order; done steps are skipped). Client instructions: `DATABASE-UPDATE.md`.
+(`src/scripts/migrateAll.js`, steps 1 to 11 in order; done steps are skipped). Client instructions: `DATABASE-UPDATE.md`.
 
 ## 1. Homework soft delete + audit columns (`homeworks`)
 
@@ -212,5 +212,18 @@ Adds `fee_challans.family_no` (+ index `idx_fee_challan_family_no`) and `exam_ma
 ```
 node src/scripts/addSiblingsAndAnswerSheets.js            # dry run
 node src/scripts/addSiblingsAndAnswerSheets.js --apply    # backup, then the columns
+```
+(or everything at once: `npm run db:migrate`, then `npm run db:migrate:apply`). Safe to re-run.
+
+## 11. Sibling codes, date sheet rules, answer sheet numbers, matching questions
+
+**Script:** `backend/src/scripts/addStep11.js` (after steps 8 and 9)
+
+Adds `students.fee_family_code` (siblings joined / separated by hand), `exams.datesheet_rules`,
+`exam_marks.answer_sheet_no`, and the question type `matching` to `question_bank.type`. No data changed.
+
+```
+node src/scripts/addStep11.js            # dry run
+node src/scripts/addStep11.js --apply    # backup, then the changes
 ```
 (or everything at once: `npm run db:migrate`, then `npm run db:migrate:apply`). Safe to re-run.

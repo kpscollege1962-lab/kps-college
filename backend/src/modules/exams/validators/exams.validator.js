@@ -18,7 +18,7 @@ const examFields = (create) => [
   body('gradeScale.*.grade').optional().isString().trim().isLength({ min: 1, max: 5 }),
   body('gradeScale.*.min').optional().isFloat({ min: 0, max: 100 }).toFloat(),
   body('gradeScale.*.remark').optional({ nullable: true }).isString().trim().isLength({ max: 40 }),
-  text('instructions', 2000), text('rollPrefix', 10),
+  text('instructions', 2000), text('rollPrefix', 10), text('datesheetRules', 5000),
 ];
 
 module.exports = {
@@ -52,6 +52,7 @@ module.exports = {
     body('records.*.attendance').optional({ nullable: true }).isIn(['present', 'absent', 'exempt']),
     body('records.*.marks').optional({ nullable: true }),
     body('records.*.remarks').optional({ nullable: true }).isString().trim().isLength({ max: 255 }),
+    body('records.*.answerSheetNo').optional({ nullable: true }).isString().trim().isLength({ max: 30 }),
   ],
   unlock: [examId, id('paperId'), bid('sectionId'), text('reason', 255)],
   results: [examId, qid('classGroupId'), optQid('sectionId')],
@@ -62,6 +63,7 @@ module.exports = {
     body('entries.*.remarks').optional({ nullable: true }).isString().trim().isLength({ max: 500 }),
   ],
   analysis: [examId, optQid('classGroupId')],
+  absentees: [examId, query('date').optional({ values: 'falsy' }).isISO8601()],
   files: [examId, query('kind').optional({ values: 'falsy' }).isIn(['question', 'answer_key', 'model'])],
   upload: [examId, id('paperId'), body('kind').isIn(['question', 'answer_key', 'model']).withMessage('Choose question paper, answer key or model paper'), text('note', 255)],
   updateFile: [examId, id('fileId'), body('approve').optional().isBoolean().toBoolean(), body('sharedWithStudents').optional().isBoolean().toBoolean()],

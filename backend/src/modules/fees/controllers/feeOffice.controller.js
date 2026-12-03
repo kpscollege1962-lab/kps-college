@@ -9,7 +9,27 @@ const { voidPayment } = require('../services/feePayments.service');
 
 const campusOf = (req) => parseInt(req.params.campusId);
 
+const { siblingsOf, setFamilyCode } = require('../services/families.service');
+const { Enrollment } = require('../../../models');
+const ApiError = require('../../../utils/ApiError');
+
 module.exports = {
+  siblings: async (req, res) => {
+    const q = matchedData(req);
+    res.json(ApiResponse.success('Siblings', await siblingsOf({ campusId: campusOf(req), sessionId: q.sessionId, enrollmentId: q.enrollmentId })));
+  },
+  setFamily: async (req, res) => {
+    const d = matchedData(req);
+    const me = await Enrollment.findOne({ where: { id: d.enrollmentId, campus_id: campusOf(req) } });
+    if (!me) throw new ApiError(404, 'Student not found');
+    let withStudentId = null;
+    if (d.mode === 'join') {
+      const other = d.withEnrollmentId && await Enrollment.findOne({ where: { id: d.withEnrollmentId, campus_id: campusOf(req) } });
+      if (!other) throw new ApiError(422, 'Choose the brother / sister to join');
+      withStudentId = other.student_id;
+    }
+    res.json(ApiResponse.success('Family saved', await setFamilyCode({ studentId: me.student_id, mode: d.mode, withStudentId })));
+  },
   getSettings: async (req, res) => {
     res.json(ApiResponse.success('Fee settings', { settings: await readFeeSettings(campusOf(req)) }));
   },

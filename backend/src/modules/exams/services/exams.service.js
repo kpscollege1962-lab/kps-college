@@ -23,6 +23,7 @@ const examDto = (exam, extra = {}) => ({
   passPercent: num(exam.pass_percent),
   gradeScale: scaleOf(exam),
   instructions: exam.instructions,
+  datesheetRules: exam.datesheet_rules ?? null,
   rollPrefix: exam.roll_prefix,
   resultsPublishedAt: exam.results_published_at,
   ...extra,
@@ -124,6 +125,7 @@ const fields = (data) => {
   if (data.passPercent !== undefined) out.pass_percent = data.passPercent;
   if (data.gradeScale !== undefined) out.grade_scale = cleanScale(data.gradeScale);
   if (data.instructions !== undefined) out.instructions = data.instructions?.trim() || null;
+  if (data.datesheetRules !== undefined) out.datesheet_rules = data.datesheetRules?.trim() || null;
   if (data.rollPrefix !== undefined) out.roll_prefix = data.rollPrefix?.trim() || null;
   if (out.start_date && out.end_date && out.end_date < out.start_date) throw new ApiError(422, 'The end date cannot be before the start date');
   return out;

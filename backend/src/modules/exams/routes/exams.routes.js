@@ -53,7 +53,7 @@ router.get('/:examId/gazette', ...guard('read', 'ExamResults', v.examId), c.gaze
 router.post('/:examId/papers/:paperId/answer-sheets/:enrollmentId', authenticate, loadAbility, requirePermission('enter', 'ExamMarks'),
   upload.single('file'), ...v.answerSheet, validate, c.uploadAnswerSheet);
 router.delete('/:examId/papers/:paperId/answer-sheets/:enrollmentId', ...guard('enter', 'ExamMarks', v.answerSheet), c.removeAnswerSheet);
-router.get('/:examId/absentees', ...guard('read', 'ExamResults', v.examId), c.absentees);
+router.get('/:examId/absentees', ...guard('read', 'ExamResults', v.absentees), c.absentees);
 
 // Papers (files)
 router.get('/:examId/files', ...either([['read', 'ExamPaperFile'], ['upload', 'ExamPaperFile']], v.files), c.files);

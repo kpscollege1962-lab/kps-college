@@ -18,4 +18,5 @@ router.use('/subjects',    require('../modules/subjects/routes/subjects.routes')
 router.use('/me',          require('../modules/me/routes'));
 router.use('/finance',     require('../modules/finance/routes/schoolFinance.routes'));
 router.use('/teacher', require('../modules/teacher/routes'));
+router.use('/users',       require('../modules/users/routes/accountProfiles.routes'));
 module.exports = router;

@@ -67,6 +67,7 @@ const rowsFor = async (exam, paper, sectionId) => {
       attendance: m?.attendance ?? null, // null = nothing entered yet
       marks: m ? num(m.marks) : null,
       remarks: m?.remarks ?? null,
+      answerSheetNo: m?.answer_sheet_no ?? null,
       answerSheet: m?.answer_sheet_url ? { url: m.answer_sheet_url, name: m.answer_sheet_name } : null,
     };
   });
@@ -146,10 +147,11 @@ const saveAwardList = async (campusId, examId, paperId, sectionId, actor, { reco
         attendance,
         marks: hasMarks ? Number(r.marks) : null,
         remarks: r.remarks?.trim() || null,
+        answer_sheet_no: r.answerSheetNo?.trim() || null,
         entered_by: actor.userId,
       };
       const row = byEnrollment.get(r.enrollmentId);
-      if (!r.attendance && !hasMarks && !values.remarks && !row?.answer_sheet_url) {
+      if (!r.attendance && !hasMarks && !values.remarks && !values.answer_sheet_no && !row?.answer_sheet_url) {
         if (row) await row.destroy({ transaction }); // cleared
         byEnrollment.delete(r.enrollmentId);
         continue;

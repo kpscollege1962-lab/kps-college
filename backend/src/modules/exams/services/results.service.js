@@ -9,6 +9,8 @@ const {
 const { examDto } = require('./exams.service');
 const { isMyFormMasterClass } = require('../../teacher/utils/formMaster');
 
+const { localToday } = require('../../rota/utils/localDate');
+
 const day = (d) => (d ? String(d).slice(0, 10) : null);
 
 // Competition ranking (1, 1, 3) of the PASSED students by percentage, then marks obtained.
@@ -241,13 +243,15 @@ const analysis = async (campusId, examId, { classGroupId }) => {
 };
 
 // Exam attendance: every student marked Absent in a paper, with a parent phone.
-const absentees = async (campusId, examId) => {
+// Exam attendance of ONE day (default today): only the papers written that day.
+const absentees = async (campusId, examId, { date } = {}) => {
   const exam = await findExam(campusId, examId);
+  const onDay = date ? String(date).slice(0, 10) : localToday();
   const marks = await ExamMark.findAll({
     where: { attendance: 'absent' },
     include: [
       {
-        model: ExamPaper, as: 'paper', required: true, where: { exam_id: exam.id },
+        model: ExamPaper, as: 'paper', required: true, where: { exam_id: exam.id, paper_date: onDay },
         include: [
           { model: Subject, as: 'subject', attributes: ['id', 'name'] },
           { model: ClassGroup, as: 'classGroup', attributes: ['id', 'name', 'level'] },
@@ -287,7 +291,7 @@ const absentees = async (campusId, examId) => {
     remarks: m.remarks,
   })).sort((a, b) => (a.date ?? '').localeCompare(b.date ?? '') || (a.level ?? 0) - (b.level ?? 0)
     || (a.sectionName ?? '').localeCompare(b.sectionName ?? '') || (a.student.fullName ?? '').localeCompare(b.student.fullName ?? ''));
-  return { exam: examDto(exam), rows };
+  return { exam: examDto(exam), date: onDay, rows };
 };
 
 // The result gazette: every class of the exam (lowest class first) with its summary, toppers and

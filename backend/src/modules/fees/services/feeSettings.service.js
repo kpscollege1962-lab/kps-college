@@ -1,4 +1,4 @@
-const { CampusFeeSettings, Campus } = require('../../../models');
+const { CampusFeeSettings, Campus, FinanceAccount } = require('../../../models');
 const { getFeeSettings, money } = require('../utils/feeMath');
 
 const settingsDto = (s) => ({
@@ -10,14 +10,23 @@ const settingsDto = (s) => ({
   challanNote: s.challan_note ?? '',
 });
 
-// Settings plus the campus's name / address / phone (printed on challans and receipts).
+// Settings plus the campus's name / address / phone (printed on challans and receipts). The bank
+// printed on challans is the campus's default bank account in Cash & bank (the old fee-settings
+// bank fields only when there is no bank account yet).
 const readFeeSettings = async (campusId) => {
-  const [settings, campus] = await Promise.all([
+  const [settings, campus, bank] = await Promise.all([
     getFeeSettings(campusId),
     Campus.findByPk(campusId, { attributes: ['id', 'name', 'address', 'phone'] }),
+    FinanceAccount.findOne({ where: { campus_id: campusId, type: 'bank', is_active: true }, order: [['is_default', 'DESC'], ['id', 'ASC']] }),
   ]);
+  const dto = settingsDto(settings);
+  if (bank) {
+    dto.bankName = bank.bank_name || bank.name || '';
+    dto.bankAccountTitle = bank.bank_name ? bank.name : '';
+    dto.bankAccountNo = bank.account_no ?? '';
+  }
   return {
-    ...settingsDto(settings),
+    ...dto,
     campus: campus ? { id: campus.id, name: campus.name, address: campus.address ?? '', phone: campus.phone ?? '' } : null,
   };
 };
@@ -26,9 +35,10 @@ const saveFeeSettings = async (campusId, data) => {
   const values = {
     late_fine_amount: money(data.lateFineAmount),
     fine_grace_days: Number(data.fineGraceDays ?? 0),
-    bank_name: data.bankName?.trim() || null,
-    bank_account_title: data.bankAccountTitle?.trim() || null,
-    bank_account_no: data.bankAccountNo?.trim() || null,
+    // bank fields are kept only when sent (the bank is now set in Cash & bank)
+    ...(data.bankName !== undefined ? { bank_name: data.bankName?.trim() || null } : {}),
+    ...(data.bankAccountTitle !== undefined ? { bank_account_title: data.bankAccountTitle?.trim() || null } : {}),
+    ...(data.bankAccountNo !== undefined ? { bank_account_no: data.bankAccountNo?.trim() || null } : {}),
     challan_note: data.challanNote?.trim() || null,
   };
   const [row] = await CampusFeeSettings.findOrCreate({ where: { campus_id: campusId }, defaults: values });

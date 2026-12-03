@@ -37,3 +37,5 @@ export const feeMonthSummaryService = (campusId, params) => call(() => a.feeMont
 export const setFamilyChallansService = (campusId, data) => call(() => a.setFamilyChallansApi(campusId, data), 'Could not change the family challans')
 export const getFamilyService = (campusId, familyNo, params) => call(() => a.getFamilyApi(campusId, familyNo, params), 'Could not load the family challan')
 export const payFamilyService = (campusId, familyNo, data) => call(() => a.payFamilyApi(campusId, familyNo, data), 'Could not receive the family payment')
+export const siblingsService = (campusId, enrollmentId, params) => call(() => a.siblingsApi(campusId, enrollmentId, params), 'Could not load the brothers / sisters')
+export const setFamilyService = (campusId, enrollmentId, data) => call(() => a.setFamilyApi(campusId, enrollmentId, data), 'Could not change the family')

@@ -1,6 +1,6 @@
 import RichText from '@/modules/homework/components/RichText'
 import { classNameText } from '@/modules/homework/utils/labels'
-import { OPTION_LETTERS, sectionTotal } from '../utils/contentFormat'
+import { OPTION_LETTERS, sectionTotal, shuffledRight } from '../utils/contentFormat'
 import { duration, longDate, shortDate } from '../utils/examFormat'
 
 // Printed course articulation, question paper and answer key (campus letterhead). `.fee-page` =
@@ -79,30 +79,58 @@ function PaperHeader({ data, titleUrl, answerKey }) {
   )
 }
 
+// The heading printed for each kind of question (instead of "Section A / B / C").
+const TYPE_INSTRUCTION = {
+  mcq: 'Choose the correct answer.',
+  true_false: 'Write True or False.',
+  fill_blank: 'Fill in the blanks.',
+  matching: 'Match the columns.',
+  short: 'Answer the following short questions.',
+  long: 'Answer the following questions in detail.',
+}
+// Old default section texts are covered by the headings above, so they are not printed twice.
+const DEFAULT_TEXTS = ['Answer the following questions briefly.', 'Answer the following questions in detail.', 'Encircle the correct answer.', 'Encircle the correct option.']
+const ROMAN = ['i', 'ii', 'iii', 'iv', 'v', 'vi', 'vii', 'viii', 'ix', 'x', 'xi', 'xii', 'xiii', 'xiv', 'xv', 'xvi', 'xvii', 'xviii', 'xix', 'xx']
+
+// The paper as questions Q.1, Q.2 …: each section is split by question kind (in the order they
+// appear), and each part is headed by its instruction ("Fill in the blanks.", "Answer the
+// following short questions." …) with its marks; the questions under it are (i), (ii) ….
+const paperBlocks = (sections) => {
+  const blocks = []
+  for (const s of sections) {
+    const kinds = []
+    for (const q of s.questions) if (!kinds.includes(q.type)) kinds.push(q.type)
+    for (const kind of kinds) {
+      const questions = s.questions.filter((q) => q.type === kind)
+      const own = s.instructions && !DEFAULT_TEXTS.includes(s.instructions.trim()) ? s.instructions.trim() : ''
+      const attempt = kinds.length === 1 && s.attempt && s.attempt < questions.length ? s.attempt : null
+      blocks.push({
+        key: `${s.key}-${kind}`,
+        instruction: TYPE_INSTRUCTION[kind] ?? s.title,
+        note: [attempt ? `Attempt any ${attempt} of the ${questions.length}.` : '', own].filter(Boolean).join(' '),
+        marks: kinds.length === 1 ? sectionTotal(s) : Math.round(questions.reduce((a, q) => a + (Number(q.marks) || 0), 0) * 100) / 100,
+        questions,
+      })
+    }
+  }
+  return blocks
+}
+
 export function QuestionPaperPrint({ data, titleUrl, answerKey = false }) {
-  const sections = data.questionPaper.sections
-  // running question numbers across sections
-  const firstNo = sections.reduce((acc, s, i) => [...acc, i === 0 ? 1 : acc[i - 1] + sections[i - 1].questions.length], [])
+  const blocks = paperBlocks(data.questionPaper.sections)
   return (
     <div className="fee-page bg-white text-[13px] text-black" style={PORTRAIT}>
       <PaperHeader data={data} titleUrl={titleUrl} answerKey={answerKey} />
-      {sections.map((s, si) => (
-        <div key={s.key} className="mt-3">
-          <div className="flex items-baseline justify-between border-b border-black">
-            <p className="font-bold">{s.title}</p>
-            <p className="text-[12px] font-semibold">({sectionTotal(s)} marks)</p>
+      {blocks.map((b, bi) => (
+        <div key={b.key} className="mt-3" style={{ breakInside: 'avoid-page' }}>
+          <div className="flex items-baseline justify-between gap-3">
+            <p className="font-bold">Q.{bi + 1} {b.instruction}{b.note ? <span className="font-normal italic"> {b.note}</span> : null}</p>
+            <p className="shrink-0 text-[12px] font-semibold">({b.marks} marks)</p>
           </div>
-          {(s.instructions || s.attempt) && (
-            <p className="mb-1 text-[12px] italic">
-              {s.attempt && s.attempt < s.questions.length ? `Attempt any ${s.attempt} of the ${s.questions.length} questions. ` : ''}{s.instructions}
-            </p>
-          )}
-          <ol className="space-y-1.5">
-            {s.questions.map((q, qi) => {
-              const n = firstNo[si] + qi
-              return (
-                <li key={`${s.key}-${q.questionId}`} className="flex gap-2" style={{ breakInside: 'avoid' }}>
-                  <span className="w-6 shrink-0 text-right font-semibold">{n}.</span>
+          <ol className="mt-1 space-y-1.5">
+            {b.questions.map((q, qi) => (
+              <li key={`${b.key}-${q.questionId}`} className="flex gap-2" style={{ breakInside: 'avoid' }}>
+                <span className="w-8 shrink-0 text-right">({ROMAN[qi] ?? qi + 1})</span>
                   <div className="min-w-0 flex-1">
                     <div className="flex gap-2">
                       <p dir="auto" className="flex-1 whitespace-pre-wrap"><RichText text={q.text} /></p>
@@ -112,22 +140,32 @@ export function QuestionPaperPrint({ data, titleUrl, answerKey = false }) {
                     {q.type === 'mcq' && q.options && (
                       <div className="grid grid-cols-4 gap-x-3">
                         {q.options.map((o, i) => (
-                          <span key={i} dir="auto" className={answerKey && q.correctOption === i ? 'font-bold underline' : ''}>
+                          <span key={i} dir="auto" className={answerKey && q.correctOption === i ? 'rounded-full border-2 border-black px-1 font-bold' : ''}>
                             ({OPTION_LETTERS[i]}) <RichText text={o.text} />
                           </span>
                         ))}
                       </div>
                     )}
                     {q.type === 'true_false' && (
-                      <p>{answerKey ? <b>{q.correctOption === 0 ? 'True' : 'False'}</b> : 'True / False'}</p>
+                      <p>
+                        <span className={answerKey && q.correctOption === 0 ? 'rounded-full border-2 border-black px-1.5 font-bold' : ''}>True</span>
+                        {' / '}
+                        <span className={answerKey && q.correctOption === 1 ? 'rounded-full border-2 border-black px-1.5 font-bold' : ''}>False</span>
+                      </p>
                     )}
-                    {answerKey && q.answer && q.type !== 'mcq' && q.type !== 'true_false' && (
+                    {q.type === 'matching' && q.options && (
+                      <div className="mt-1 grid grid-cols-2 gap-x-6">
+                        <div><p className="font-semibold">Column A</p>{q.options.map((o, i) => <p key={i} dir="auto">{i + 1}. <RichText text={o.left} /></p>)}</div>
+                        <div><p className="font-semibold">Column B</p>{shuffledRight(q).map((o, i) => <p key={i} dir="auto">({OPTION_LETTERS[i] ?? i + 1}) <RichText text={o.text} /></p>)}</div>
+                        {answerKey && <p className="col-span-2 font-bold">Answer: {q.options.map((_, i) => `${i + 1}–${OPTION_LETTERS[shuffledRight(q).findIndex((x) => x.from === i)]}`).join(', ')}</p>}
+                      </div>
+                    )}
+                    {answerKey && q.answer && !['mcq', 'true_false', 'matching'].includes(q.type) && (
                       <p dir="auto" className="whitespace-pre-wrap text-[12px]"><b>Answer: </b><RichText text={q.answer} /></p>
                     )}
                   </div>
-                </li>
-              )
-            })}
+              </li>
+            ))}
           </ol>
         </div>
       ))}

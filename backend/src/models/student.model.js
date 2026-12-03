@@ -64,6 +64,13 @@ module.exports = (sequelize) => {
       type: DataTypes.STRING(100),
       allowNull: false,
     },
+    // Siblings for fees, set by the office by hand: students with the same code are one family;
+    // '-' = never put in a family. NULL = found automatically (guardian / CNIC / parent phone).
+    // Added by scripts/addStep11.js.
+    fee_family_code: {
+      type: DataTypes.STRING(30),
+      allowNull: true,
+    },
     father_cnic: {
       type: DataTypes.STRING(15),
       allowNull: true,

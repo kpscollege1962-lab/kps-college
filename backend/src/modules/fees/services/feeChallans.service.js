@@ -264,12 +264,16 @@ const concessionLines = (feeLines, concessions, headById) => {
 // default), yearly heads only if not charged yet this session, their concessions, and the unpaid
 // balance of every earlier open challan as arrears (late fine added first if due). Safe to re-run:
 // students who already have a challan for that month are skipped; a cancelled one is rebuilt.
-const generateChallans = async ({ campusId, sessionId, classGroupId, sectionId, enrollmentId, month, year }) => {
+// classGroupIds: several classes at once; feeHeadIds: only these fee heads are charged this time
+// (the rest of the class's amounts stay set for later months).
+const generateChallans = async ({ campusId, sessionId, classGroupId, classGroupIds, sectionId, enrollmentId, month, year, feeHeadIds }) => {
   const today = localToday();
   const enrollmentWhere = { campus_id: campusId, session_id: sessionId, status: 'active' };
   if (classGroupId) enrollmentWhere.class_group_id = classGroupId;
+  if (classGroupIds?.length) enrollmentWhere.class_group_id = classGroupIds;
   if (sectionId) enrollmentWhere.section_id = sectionId;
   if (enrollmentId) enrollmentWhere.id = enrollmentId;
+  const onlyHeads = feeHeadIds?.length ? new Set(feeHeadIds.map(Number)) : null;
 
   const enrollments = await Enrollment.findAll({ where: enrollmentWhere });
   if (!enrollments.length) {
@@ -323,7 +327,8 @@ const generateChallans = async ({ campusId, sessionId, classGroupId, sectionId, 
         if (s.class_group_id === enrollment.class_group_id && s.section_id === enrollment.section_id) byHead.set(s.fee_head_id, s);
       }
       const applicable = [...byHead.values()].filter((s) =>
-        s.feeHead.frequency !== 'yearly' || !chargedYearly.has(`${enrollment.id}-${s.fee_head_id}`));
+        (!onlyHeads || onlyHeads.has(s.fee_head_id))
+        && (s.feeHead.frequency !== 'yearly' || !chargedYearly.has(`${enrollment.id}-${s.fee_head_id}`)));
 
       const feeLines = applicable.map((s) => ({ fee_head_id: s.fee_head_id, kind: 'fee', label: null, amount: money(s.amount) }));
       const discountLines = concessionLines(feeLines, concessions.filter((c) => c.enrollment_id === enrollment.id), headById);

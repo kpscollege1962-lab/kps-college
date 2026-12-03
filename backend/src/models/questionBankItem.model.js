@@ -8,7 +8,8 @@ module.exports = (sequelize) => sequelize.define('QuestionBankItem', {
   subject_id: { type: DataTypes.INTEGER.UNSIGNED, allowNull: false, references: { model: 'subjects', key: 'id' }, onDelete: 'RESTRICT', onUpdate: 'CASCADE' },
   class_level: { type: DataTypes.INTEGER.UNSIGNED, allowNull: false },
   chapter_id: { type: DataTypes.INTEGER.UNSIGNED, allowNull: true, references: { model: 'course_chapters', key: 'id' }, onDelete: 'SET NULL', onUpdate: 'CASCADE' },
-  type: { type: DataTypes.ENUM('mcq', 'true_false', 'fill_blank', 'short', 'long'), allowNull: false },
+  // matching: options = [{ left, right }] in the right order (printed with column B shuffled)
+  type: { type: DataTypes.ENUM('mcq', 'true_false', 'fill_blank', 'matching', 'short', 'long'), allowNull: false },
   text: { type: DataTypes.TEXT, allowNull: false },
   options: { type: DataTypes.JSON, allowNull: true },
   correct_option: { type: DataTypes.TINYINT.UNSIGNED, allowNull: true },

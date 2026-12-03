@@ -80,6 +80,12 @@ export function DateSheetPrint({ exam, classes, titleUrl }) {
           </tbody>
         </table>
       )}
+      {exam.datesheetRules && (
+        <div className="mt-3 text-xs">
+          <p className="font-bold uppercase">Rules &amp; regulations</p>
+          <ol className="list-decimal pl-5">{exam.datesheetRules.split('\n').filter((l) => l.trim()).map((l, i) => <li key={i} dir="auto">{l}</li>)}</ol>
+        </div>
+      )}
       <Signatures labels={['Controller of Examinations', 'Principal']} />
     </div>
   )
@@ -154,12 +160,13 @@ export function AwardListPrint({ list, titleUrl }) {
         <span>Status: <b>{list.status === 'submitted' ? 'Submitted' : 'Draft'}</b></span>
       </div>
       <table className="w-full border-collapse text-sm">
-        <thead><tr>{['#', 'Roll No.', 'Name', "Father's name", 'Marks', 'Attendance', 'Remarks'].map((h) => <th key={h} className={`${cellB} text-left`}>{h}</th>)}</tr></thead>
+        <thead><tr>{['#', 'Roll No.', 'Sheet no.', 'Name', "Father's name", 'Marks', 'Attendance', 'Remarks'].map((h) => <th key={h} className={`${cellB} text-left`}>{h}</th>)}</tr></thead>
         <tbody>
           {list.students.map((s) => (
             <tr key={s.enrollmentId}>
               <td className={cellB}>{s.classNo}</td>
               <td className={cellB}>{s.rollNo ?? ''}</td>
+              <td className={cellB}>{s.answerSheetNo ?? ''}</td>
               <td className={cellB}>{s.student.fullName}</td>
               <td className={cellB}>{s.student.fatherName ?? ''}</td>
               <td className={`${cellB} text-center font-semibold`}>{s.attendance === 'present' ? marksText(s.marks) : '—'}</td>
@@ -299,6 +306,7 @@ export function AnswerSheetCoversPrint({ list, titleUrl }) {
               <p className="text-center text-base font-bold uppercase">Answer sheet · {list.exam.name}</p>
               <div className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
                 <span>Roll No.</span><b className="text-lg">{s.rollNo ?? '—'}</b>
+                <span>Answer sheet no.</span><b>{s.answerSheetNo ?? '__________'}</b>
                 <span>Name</span><b>{s.student.fullName}</b>
                 <span>Father&apos;s name</span><span>{s.student.fatherName ?? ''}</span>
                 <span>Class</span><span><RichText text={classLabelText(list.paper.className, list.section.name)} ordinal /></span>

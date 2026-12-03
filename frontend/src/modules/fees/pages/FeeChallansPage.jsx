@@ -9,10 +9,12 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Label } from '@/components/ui/label'
+import { Input } from '@/components/ui/input'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import RichText from '@/modules/homework/components/RichText'
-import { classLabelText } from '@/modules/homework/utils/labels'
+import { classLabelText, classNameText } from '@/modules/homework/utils/labels'
 import { useClasses } from '@/modules/classes/hooks/useClasses'
 import { useCampusPrintBranding } from '@/modules/timetable/hooks/useCampusPrintBranding'
 import { useFeeQuery } from '../hooks/useFeeQuery'
@@ -20,6 +22,8 @@ import {
   feeMonthSummaryService, listFeeChallansService, generateFeeChallansService, getFeeSettingsService,
 } from '../services/feeOffice.service'
 import { MONTH_NAMES, rupees } from '../utils/feeFormat'
+import { listFeeHeadsService } from '../services/feeHeads.service'
+import { getClassFeeSetupService, assignFeesToClassesService } from '../services/classFeeAssignment.service'
 import FamilyChallanSheet from '../components/FamilyChallanSheet'
 import ChallanSheet from '../components/ChallanSheet'
 import { usePrintJob } from '../components/FeePrint'
@@ -260,25 +264,54 @@ function Stat({ label, value, sub, tone }) {
   )
 }
 
-// Generate one month's challans for the whole campus or one class (safe to run again: students who
-// already have that month's challan are skipped).
+// Generate one month's challans: the classes, and the FEE HEADS charged this time with their
+// amounts (set here; saved for those classes, so next month starts from them). Heads not ticked
+// are not on this month's challans. Safe to run again: students who already have that month's
+// challan are skipped.
 function GenerateDialog({ open, onOpenChange, campusId, sessionId, month: initialMonth, year: initialYear, onDone }) {
   const { classes, fetchClasses } = useClasses(campusId, sessionId)
   useEffect(() => { if (open && campusId && sessionId) fetchClasses() }, [open, campusId, sessionId]) // eslint-disable-line react-hooks/exhaustive-deps
-  const [form, setForm] = useState({ month: initialMonth, year: initialYear, classGroupId: 'all', siblings: 'separate' })
+  const headsQ = useFeeQuery(open ? `${campusId}|heads-active` : null, () => listFeeHeadsService(campusId, { isActive: true, limit: 100 }))
+  const heads = headsQ.data?.data ?? []
+  const [form, setForm] = useState(null)
   const [formFor, setFormFor] = useState(null)
   const openKey = open ? `${initialMonth}-${initialYear}` : null
   if (openKey && formFor !== openKey) {
     setFormFor(openKey)
-    setForm({ month: initialMonth, year: initialYear, classGroupId: 'all', siblings: 'separate' })
+    setForm({ month: initialMonth, year: initialYear, classIds: [], siblings: 'separate', heads: null, amounts: {}, touched: [] })
   }
+  if (!open && formFor !== null) setFormFor(null)
+  // ticked heads: monthly "fees" heads by default
+  if (form && !form.heads && heads.length) setForm((f) => ({ ...f, heads: heads.filter((h) => h.category === 'fees' && h.frequency !== 'yearly').map((h) => h.id) }))
+  // one class picked: show its amounts
+  const oneClass = form?.classIds.length === 1 ? form.classIds[0] : null
+  const setupQ = useFeeQuery(open && oneClass ? `${campusId}|${sessionId}|fee-setup|${oneClass}|gen` : null,
+    () => getClassFeeSetupService(campusId, oneClass, { sessionId }))
+  const setupAmount = new Map(['fees', 'facilities', 'fines'].flatMap((c) => (setupQ.data?.setup?.[c] ?? []).map((x) => [x.feeHeadId, x.amount])))
   const [saving, setSaving] = useState(false)
+  if (!form) return null
+
+  const set = (p) => setForm((f) => ({ ...f, ...p }))
+  const toggleClass = (id) => set({ classIds: form.classIds.includes(id) ? form.classIds.filter((x) => x !== id) : [...form.classIds, id] })
+  const toggleHead = (id) => set({ heads: (form.heads ?? []).includes(id) ? form.heads.filter((x) => x !== id) : [...(form.heads ?? []), id] })
+  const amountShown = (h) => (form.touched.includes(h.id) ? form.amounts[h.id] ?? '' : oneClass && setupAmount.get(h.id) != null ? String(setupAmount.get(h.id)) : '')
+  const setAmount = (h, v) => set({ amounts: { ...form.amounts, [h.id]: v }, touched: form.touched.includes(h.id) ? form.touched : [...form.touched, h.id], heads: (form.heads ?? []).includes(h.id) ? form.heads : [...(form.heads ?? []), h.id] })
+  const allClasses = form.classIds.length === 0 || form.classIds.length === classes.length
+  const picked = form.heads ?? []
 
   const submit = async () => {
     setSaving(true)
+    const ids = allClasses ? classes.map((c) => c.id) : form.classIds
+    // amounts typed here are saved for the chosen classes first
+    const items = form.touched.map((id) => ({ feeHeadId: id, amount: form.amounts[id] === '' ? 0 : Number(form.amounts[id]) }))
+    if (items.length) {
+      const saved = await assignFeesToClassesService(campusId, { sessionId, classGroupIds: ids, items })
+      if (!saved.success) { setSaving(false); toast.error(saved.message); return }
+    }
     const result = await generateFeeChallansService(campusId, {
       sessionId, month: form.month, year: form.year,
-      ...(form.classGroupId !== 'all' ? { classGroupId: Number(form.classGroupId) } : {}),
+      ...(allClasses ? {} : { classGroupIds: ids }),
+      feeHeadIds: picked,
       siblings: form.siblings,
     })
     setSaving(false)
@@ -286,7 +319,7 @@ function GenerateDialog({ open, onOpenChange, campusId, sessionId, month: initia
     const r = result.data
     toast.success(`${r.created} challan(s) made`
       + (r.skippedExisting ? ` · ${r.skippedExisting} already had one` : '')
-      + (r.skippedNoStructure ? ` · ${r.skippedNoStructure} skipped (no fee set for their class)` : '')
+      + (r.skippedNoStructure ? ` · ${r.skippedNoStructure} skipped (no amount for the chosen fee heads)` : '')
       + (r.carried ? ` · ${r.carried} earlier unpaid challan(s) carried in as arrears` : '')
       + (r.siblings?.families ? ` · ${r.siblings.families} family challan(s)` : ''))
     onOpenChange(false)
@@ -294,46 +327,48 @@ function GenerateDialog({ open, onOpenChange, campusId, sessionId, month: initia
   }
 
   const years = [initialYear - 1, initialYear, initialYear + 1]
+  const CAT = { fees: 'Fees', facilities: 'Facilities', fines: 'Fines' }
   return (
     <Dialog open={open} onOpenChange={(o) => !saving && onOpenChange(o)}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>Generate challans</DialogTitle>
           <DialogDescription>
-            One challan per active student, from the fee amounts in Fee setup, with their concessions.
-            Unpaid earlier challans are carried in as arrears (late fine first, if due). Students who
-            already have this month&apos;s challan are skipped.
+            Choose the classes and tick the fee heads to charge this month. Amounts typed here are saved for those classes.
+            Unpaid earlier challans are carried in as arrears; students who already have this month&apos;s challan are skipped.
           </DialogDescription>
         </DialogHeader>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Month">
-            <Select value={String(form.month)} onValueChange={(v) => setForm((f) => ({ ...f, month: Number(v) }))}>
-              <SelectTrigger className="w-full"><SelectValue>{(v) => MONTH_NAMES[Number(v) - 1]}</SelectValue></SelectTrigger>
-              <SelectContent>{MONTH_NAMES.map((m, i) => <SelectItem key={m} value={String(i + 1)}>{m}</SelectItem>)}</SelectContent>
-            </Select>
-          </Field>
-          <Field label="Year">
-            <Select value={String(form.year)} onValueChange={(v) => setForm((f) => ({ ...f, year: Number(v) }))}>
-              <SelectTrigger className="w-full"><SelectValue>{(v) => v}</SelectValue></SelectTrigger>
-              <SelectContent>{years.map((y) => <SelectItem key={y} value={String(y)}>{y}</SelectItem>)}</SelectContent>
-            </Select>
-          </Field>
-          <div className="sm:col-span-2">
-            <Field label="For">
-              <Select value={String(form.classGroupId)} onValueChange={(v) => setForm((f) => ({ ...f, classGroupId: v }))}>
-                <SelectTrigger className="w-full">
-                  <SelectValue>{(v) => (v === 'all' ? 'Whole campus' : classes.find((c) => String(c.id) === v)?.name ?? 'Class')}</SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Whole campus</SelectItem>
-                  {classes.map((c) => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}
-                </SelectContent>
-              </Select>
+        <div className="grid gap-4 sm:grid-cols-[13rem_1fr]">
+          <div className="space-y-3">
+            <div className="grid grid-cols-2 gap-2">
+              <Field label="Month">
+                <Select value={String(form.month)} onValueChange={(v) => set({ month: Number(v) })}>
+                  <SelectTrigger className="w-full"><SelectValue>{(v) => MONTH_NAMES[Number(v) - 1]}</SelectValue></SelectTrigger>
+                  <SelectContent>{MONTH_NAMES.map((m, i) => <SelectItem key={m} value={String(i + 1)}>{m}</SelectItem>)}</SelectContent>
+                </Select>
+              </Field>
+              <Field label="Year">
+                <Select value={String(form.year)} onValueChange={(v) => set({ year: Number(v) })}>
+                  <SelectTrigger className="w-full"><SelectValue>{(v) => v}</SelectValue></SelectTrigger>
+                  <SelectContent>{years.map((y) => <SelectItem key={y} value={String(y)}>{y}</SelectItem>)}</SelectContent>
+                </Select>
+              </Field>
+            </div>
+            <Field label="Classes">
+              <div className="max-h-56 space-y-1 overflow-y-auto rounded-lg border border-border p-2 text-sm">
+                <label className="flex items-center gap-2 font-medium">
+                  <Checkbox checked={allClasses} onCheckedChange={() => set({ classIds: [] })} />Whole campus
+                </label>
+                {classes.map((c) => (
+                  <label key={c.id} className="flex items-center gap-2">
+                    <Checkbox checked={!allClasses && form.classIds.includes(c.id)} onCheckedChange={() => toggleClass(c.id)} />
+                    <RichText text={classNameText(c.name)} ordinal />
+                  </label>
+                ))}
+              </div>
             </Field>
-          </div>
-          <div className="sm:col-span-2">
             <Field label="Brothers / sisters">
-              <Select value={form.siblings} onValueChange={(v) => setForm((f) => ({ ...f, siblings: v }))}>
+              <Select value={form.siblings} onValueChange={(v) => set({ siblings: v })}>
                 <SelectTrigger className="w-full"><SelectValue>{(v) => (v === 'family' ? 'One family challan' : 'A separate challan each')}</SelectValue></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="separate">A separate challan each</SelectItem>
@@ -342,10 +377,33 @@ function GenerateDialog({ open, onOpenChange, campusId, sessionId, month: initia
               </Select>
             </Field>
           </div>
+          <div className="space-y-1">
+            <p className="text-xs font-medium text-muted-foreground">
+              Fee heads to charge{oneClass ? ' (amounts of this class)' : form.classIds.length > 1 || allClasses ? ' (blank amount = each class keeps its own)' : ''}
+            </p>
+            {headsQ.loading && <Skeleton className="h-40 w-full" />}
+            <div className="divide-y divide-border rounded-lg border border-border">
+              {['fees', 'facilities', 'fines'].map((cat) => heads.filter((h) => h.category === cat).length > 0 && (
+                <div key={cat} className="px-3 py-2">
+                  <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{CAT[cat]}</p>
+                  {heads.filter((h) => h.category === cat).map((h) => (
+                    <div key={h.id} className="flex items-center gap-2 py-0.5 text-sm">
+                      <Checkbox checked={picked.includes(h.id)} onCheckedChange={() => toggleHead(h.id)} />
+                      <span className="flex-1">{h.name}{h.frequency === 'yearly' && <span className="ml-1 text-[11px] text-muted-foreground">(once a year)</span>}</span>
+                      <Input type="number" min="0" step="any" className="h-7 w-28 text-right" placeholder="Rs"
+                        value={amountShown(h)} onChange={(e) => setAmount(h, e.target.value)} />
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </div>
+          </div>
         </div>
         <DialogFooter>
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>Cancel</Button>
-          <Button type="button" onClick={submit} disabled={saving}>{saving ? 'Generating…' : `Generate ${MONTH_NAMES[form.month - 1]} ${form.year}`}</Button>
+          <Button type="button" onClick={submit} disabled={saving || !picked.length || (!allClasses && !form.classIds.length)}>
+            {saving ? 'Generating…' : `Generate ${MONTH_NAMES[form.month - 1]} ${form.year}`}
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

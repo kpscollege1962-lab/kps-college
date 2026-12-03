@@ -9,6 +9,8 @@ const generateRules = [
   body('month').isInt({ min: 1, max: 12 }).withMessage('month is required and must be between 1 and 12'),
   body('year').isInt({ min: 2000, max: 2100 }).withMessage('year is required and must be a valid year'),
   body('classGroupId').optional().isInt({ min: 1 }).withMessage('classGroupId must be a positive integer'),
+  body('classGroupIds').optional().isArray({ max: 100 }), body('classGroupIds.*').isInt({ min: 1 }).toInt(),
+  body('feeHeadIds').optional().isArray({ max: 100 }), body('feeHeadIds.*').isInt({ min: 1 }).toInt(),
   body('sectionId').optional().isInt({ min: 1 }).withMessage('sectionId must be a positive integer'),
   body('enrollmentId').optional().isInt({ min: 1 }).withMessage('enrollmentId must be a positive integer'),
   // siblings: 'family' = one family challan for brothers / sisters, 'separate' = one each

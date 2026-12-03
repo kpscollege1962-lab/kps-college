@@ -55,7 +55,6 @@ export const MASTER_NAV = [
            pages: { [SUPER_ADMIN]: '/portal/classes', [CAMPUS_ADMIN]: '/portal/classes', [TEACHER]: '/portal/my-classes' },
             items: [
           { id: 'class-teachers', title: 'Class teachers', page: '/portal/class-teacher-assignments', roles: [SUPER_ADMIN, CAMPUS_ADMIN] },
-          { id: 'enrollments', title: 'Enrollments', page: '/portal/enrollments', roles: [SUPER_ADMIN, SCHOOL_ADMIN] },
           { id: 'subjects', title: 'Subjects', page: '/portal/subjects', roles: [SUPER_ADMIN, SCHOOL_ADMIN] },
           // Teachers have their timetable inside Classes (Manage classes), so no entry for them.
           { id: 'timetable', title: 'Timetable',
@@ -149,6 +148,8 @@ export const MASTER_NAV = [
       {
         type: 'group', id: 'exam-enrollment-group', title: 'Enrollment',
         items: [
+          // Student enrollments (moved here from Academics at the client's request)
+          { id: 'enrollments', title: 'Enrollments', page: '/portal/enrollments', roles: [SUPER_ADMIN, SCHOOL_ADMIN] },
           { id: 'roll-numbers', title: 'Roll numbers & admit cards', pages: examPages('/portal/exams/roll-numbers', EXAM_VIEW) },
           { id: 'award-list', title: 'Award list and result entry', pages: examPages('/portal/exams/award-lists', [...EXAM_VIEW, TEACHER]) },
         ],
@@ -183,7 +184,7 @@ export const MASTER_NAV = [
       { id: 'staff-profile', title: "Staff's profile", page: '/portal/staff',
         live: [SUPER_ADMIN, CAMPUS_ADMIN],
         roles: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN, PRINCIPAL] },
-      { id: 'users-profile', title: "Users' profile", roles: [SUPER_ADMIN, SCHOOL_ADMIN] },
+      { id: 'users-profile', title: "Users' profile", page: '/portal/users', roles: [SUPER_ADMIN, SCHOOL_ADMIN] },
     ],
   },
 

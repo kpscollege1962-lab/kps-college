@@ -19,7 +19,7 @@ import {
   getQuestionPaperService, saveQuestionPaperService, submitQuestionPaperService, reviewQuestionPaperService,
   questionsService, chaptersService, suggestQuestionsService,
 } from '../services/examContent.service'
-import { DIFFICULTY, QUESTION_TYPES, REVIEW_STATUS, difficultyLabel, paperTotal, sectionTotal, typeLabel } from '../utils/contentFormat'
+import { DIFFICULTY, REVIEW_STATUS, SECTION_TYPES, difficultyLabel, fitsSection, paperTotal, sectionTotal, sectionTypeLabel, typeLabel } from '../utils/contentFormat'
 import QuestionView from './QuestionView'
 import QuestionDialog from './QuestionDialog'
 import ReturnDialog from './ReturnDialog'
@@ -91,10 +91,18 @@ export default function QuestionPaperBuilder({ qpId, onBack }) {
     ;[list[idx], list[j]] = [list[j], list[idx]]
     setSection(key, { questions: list })
   }
+  // Each question goes to the section of its kind (an MCQ / true-false / blank / matching to the
+  // Objective section, short to Short, long to Long); the clicked section when none fits.
   const addQuestions = (key, items) => {
-    const sec = draft.sections.find((s) => s.key === key)
     const fresh = items.filter((x) => !usedIds.has(x.id)).map(fromBank)
-    setSection(key, { questions: [...sec.questions, ...fresh] })
+    const clicked = draft.sections.find((x) => x.key === key)
+    const targetOf = (q) => (fitsSection(clicked?.type, q.type) ? clicked : draft.sections.find((x) => x.type && fitsSection(x.type, q.type)) ?? clicked)
+    const moved = fresh.filter((q) => targetOf(q)?.key !== key)
+    setDraft((d) => ({
+      ...d,
+      sections: d.sections.map((sec) => ({ ...sec, questions: [...sec.questions, ...fresh.filter((q) => targetOf(q)?.key === sec.key)] })),
+    }))
+    if (moved.length) toast.info(`${moved.length} question(s) put in the section of their kind`)
     if (fresh.length < items.length) toast.info('Questions already on the paper were left out')
   }
   const addSection = () => setDraft((d) => ({
@@ -180,10 +188,10 @@ export default function QuestionPaperBuilder({ qpId, onBack }) {
           <div className="flex flex-wrap items-center gap-2 border-b border-border bg-muted/40 px-3 py-2">
             <Input className="h-8 w-64 font-semibold" value={s.title} maxLength={150} disabled={!editable} onChange={(e) => setSection(s.key, { title: e.target.value })} />
             <Select value={s.type || 'any'} disabled={!editable} onValueChange={(v) => setSection(s.key, { type: v === 'any' ? '' : v })}>
-              <SelectTrigger className="h-8 w-40"><SelectValue>{(v) => (v === 'any' ? 'Any type' : typeLabel(v))}</SelectValue></SelectTrigger>
+              <SelectTrigger className="h-8 w-56"><SelectValue>{(v) => (v === 'any' ? 'Any type' : sectionTypeLabel(v))}</SelectValue></SelectTrigger>
               <SelectContent>
                 <SelectItem value="any">Any type</SelectItem>
-                {QUESTION_TYPES.map((t) => <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>)}
+                {SECTION_TYPES.map((t) => <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>)}
               </SelectContent>
             </Select>
             <span className="text-xs text-muted-foreground">Attempt any</span>
@@ -250,7 +258,7 @@ export default function QuestionPaperBuilder({ qpId, onBack }) {
           onClose={() => setPicker(null)} onAdd={(items) => { addQuestions(picker.sectionKey, items); setPicker(null) }} />
       )}
       <QuestionDialog target={newFor ? {} : null} campusId={campusId} subject={subject} chapters={chapters}
-        defaultType={draft.sections.find((s) => s.key === newFor)?.type || undefined}
+        defaultType={(() => { const t = draft.sections.find((s) => s.key === newFor)?.type; return t === 'objective' ? 'mcq' : t || undefined })()}
         onClose={() => setNewFor(null)} onSaved={(question) => { if (newFor && question) addQuestions(newFor, [question]) }} />
       <ReturnDialog target={returning ? qp : null} title="Send the paper back?" onClose={() => setReturning(false)} onReturn={(note) => review(false, note)} />
     </div>
@@ -293,10 +301,10 @@ function BankPicker({ campusId, qpId, subject, chapters, syllabusChapterIds, sec
         </DialogHeader>
         <div className="flex flex-wrap items-center gap-2">
           <Select value={type} onValueChange={setType}>
-            <SelectTrigger className="h-8 w-36"><SelectValue>{(v) => (v === 'all' ? 'Any type' : typeLabel(v))}</SelectValue></SelectTrigger>
+            <SelectTrigger className="h-8 w-56"><SelectValue>{(v) => (v === 'all' ? 'Any type' : sectionTypeLabel(v))}</SelectValue></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">Any type</SelectItem>
-              {QUESTION_TYPES.map((t) => <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>)}
+              {SECTION_TYPES.map((t) => <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>)}
             </SelectContent>
           </Select>
           <Select value={difficulty} onValueChange={setDifficulty}>

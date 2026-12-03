@@ -24,6 +24,8 @@ import {
 import { CHALLAN_STATUS, concessionText, kindLabel, longDate, methodLabel, rupees } from '../utils/feeFormat'
 import StudentSearch from '../components/StudentSearch'
 import UnpaidList from '../components/UnpaidList'
+import MultiPayPanel from '../components/MultiPayPanel'
+import SiblingsCard from '../components/SiblingsCard'
 import PaymentDialog from '../components/PaymentDialog'
 import VoidPaymentDialog from '../components/VoidPaymentDialog'
 import ChallanSheet from '../components/ChallanSheet'
@@ -78,6 +80,16 @@ export default function FeeCollectPage() {
         print(<ReceiptSheet challan={{ ...result.challan, student: acc.student, class: acc.class }} payment={payment} settings={feeSettings} titleUrl={branding.titleUrl} />)
       }
     }
+  }
+
+  const afterMultiPay = (results, { printReceipt: wants }) => {
+    account.reload()
+    if (!wants) return
+    const sheets = results.map((r) => {
+      const payment = r.challan.payments.find((p) => p.id === r.paymentId)
+      return payment && <ReceiptSheet key={r.paymentId} challan={{ ...r.challan, student: acc.student, class: acc.class }} payment={payment} settings={feeSettings} titleUrl={branding.titleUrl} />
+    }).filter(Boolean)
+    if (sheets.length) print(<>{sheets}</>)
   }
 
   const runConfirm = async () => {
@@ -173,6 +185,13 @@ export default function FeeCollectPage() {
                 <p className="text-[11px] text-muted-foreground">Paid this session {rupees(acc.totals.paid)}</p>
               </div>
             </div>
+
+            <SiblingsCard campusId={campusId} sessionId={sessionId} enrollmentId={enrollmentId} onOpen={(id) => pick({ enrollmentId: id })} />
+
+            {/* Several challans paid at once: owed, paid amount, balance */}
+            {acc.openChallans.length > 0 && ability.can('create', 'FeePayment') && (
+              <MultiPayPanel campusId={campusId} challans={acc.openChallans} onDone={afterMultiPay} />
+            )}
 
             {/* What is owed */}
             {acc.openChallans.length === 0 ? (

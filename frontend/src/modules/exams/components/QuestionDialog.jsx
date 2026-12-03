@@ -22,12 +22,14 @@ export default function QuestionDialog({ target, campusId, subject, chapters, de
   const fileRef = useRef(null)
   if (key !== null && formFor !== key) {
     setFormFor(key)
-    const type = target.type ?? defaultType ?? 'mcq'
+    // a section type such as 'objective' is not a question type: start an objective section with MCQ
+    const type = target.type ?? (QUESTION_TYPES.some((t) => t.value === defaultType) ? defaultType : 'mcq')
     setForm({
       type,
       chapterId: target.chapterId ? String(target.chapterId) : defaultChapterId ? String(defaultChapterId) : 'none',
       text: target.text ?? '',
-      options: target.options?.map((o) => o.text) ?? ['', '', '', ''],
+      options: type === 'matching' ? ['', '', '', ''] : target.options?.map((o) => o.text) ?? ['', '', '', ''],
+      pairs: type === 'matching' && target.options ? target.options.map((o) => ({ left: o.left ?? '', right: o.right ?? '' })) : [{ left: '', right: '' }, { left: '', right: '' }, { left: '', right: '' }],
       correctOption: target.correctOption ?? (type === 'true_false' ? 0 : 0),
       answer: target.answer ?? '',
       marks: String(target.marks ?? QUESTION_TYPES.find((t) => t.value === type)?.defaultMarks ?? 1),
@@ -51,7 +53,8 @@ export default function QuestionDialog({ target, campusId, subject, chapters, de
   const problem = !form.text.trim() ? 'Write the question'
     : form.type === 'mcq' && filled.length < 2 ? 'Give at least two options'
       : form.type === 'mcq' && !form.options[form.correctOption]?.trim() ? 'Tick the correct option'
-        : !(Number(form.marks) > 0) ? 'Marks?' : null
+        : form.type === 'matching' && form.pairs.filter((x) => x.left.trim() && x.right.trim()).length < 2 ? 'Give at least two pairs'
+          : !(Number(form.marks) > 0) ? 'Marks?' : null
 
   const submit = async (e) => {
     e.preventDefault()
@@ -69,6 +72,7 @@ export default function QuestionDialog({ target, campusId, subject, chapters, de
     fd.append('difficulty', form.difficulty)
     fd.append('answer', form.answer.trim())
     if (form.type === 'mcq') fd.append('options', JSON.stringify(kept.map((o) => ({ text: o.t }))))
+    if (form.type === 'matching') fd.append('options', JSON.stringify(form.pairs.map((x) => ({ left: x.left.trim(), right: x.right.trim() })).filter((x) => x.left && x.right)))
     if (form.type === 'mcq' || form.type === 'true_false') fd.append('correctOption', String(correct))
     if (form.image) fd.append('image', form.image)
     if (form.removeImage && !form.image) fd.append('removeImage', 'true')
@@ -130,7 +134,7 @@ export default function QuestionDialog({ target, campusId, subject, chapters, de
 
           {form.type === 'mcq' && (
             <div className="space-y-1.5">
-              <Label>Options (tick the correct one)</Label>
+              <Label>Options: click the letter of the correct one (it is circled on the answer key)</Label>
               {form.options.map((o, i) => (
                 <div key={i} className="flex items-center gap-2">
                   <button type="button" onClick={() => set({ correctOption: i })} title="Correct answer"
@@ -150,15 +154,30 @@ export default function QuestionDialog({ target, campusId, subject, chapters, de
               )}
             </div>
           )}
+          {form.type === 'matching' && (
+            <div className="space-y-1.5">
+              <Label>Pairs: column A and its match in column B (the paper shuffles column B)</Label>
+              {form.pairs.map((x, i) => (
+                <div key={i} className="flex items-center gap-2">
+                  <span className="w-5 text-right text-xs text-muted-foreground">{i + 1}.</span>
+                  <Input dir="auto" value={x.left} maxLength={300} placeholder="Column A" onChange={(e) => set({ pairs: form.pairs.map((p, j) => (j === i ? { ...p, left: e.target.value } : p)) })} />
+                  <span className="text-muted-foreground">↔</span>
+                  <Input dir="auto" value={x.right} maxLength={300} placeholder="Column B" onChange={(e) => set({ pairs: form.pairs.map((p, j) => (j === i ? { ...p, right: e.target.value } : p)) })} />
+                  <Button type="button" size="icon-sm" variant="ghost" disabled={form.pairs.length <= 2} onClick={() => set({ pairs: form.pairs.filter((_, j) => j !== i) })}><Trash2 className="size-3.5" /></Button>
+                </div>
+              ))}
+              {form.pairs.length < 12 && <Button type="button" size="xs" variant="ghost" onClick={() => set({ pairs: [...form.pairs, { left: '', right: '' }] })}><Plus className="mr-1 size-3.5" />Pair</Button>}
+            </div>
+          )}
           {form.type === 'true_false' && (
             <div className="flex items-center gap-2">
-              <Label>Answer</Label>
+              <Label>Correct answer</Label>
               {['True', 'False'].map((t, i) => (
                 <Button key={t} type="button" size="sm" variant={form.correctOption === i ? 'default' : 'outline'} onClick={() => set({ correctOption: i })}>{t}</Button>
               ))}
             </div>
           )}
-          {form.type !== 'mcq' && form.type !== 'true_false' && (
+          {!['mcq', 'true_false', 'matching'].includes(form.type) && (
             <div className="space-y-1.5">
               <Label htmlFor="q-answer">{form.type === 'fill_blank' ? 'Answer' : 'Answer key / model answer (optional)'}</Label>
               <Textarea id="q-answer" rows={form.type === 'long' ? 4 : 2} dir="auto" value={form.answer} maxLength={5000} onChange={(e) => set({ answer: e.target.value })} />

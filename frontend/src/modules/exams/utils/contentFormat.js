@@ -2,10 +2,30 @@ export const QUESTION_TYPES = [
   { value: 'mcq', label: 'MCQ', long: 'Multiple choice', defaultMarks: 1 },
   { value: 'true_false', label: 'True / False', long: 'True or false', defaultMarks: 1 },
   { value: 'fill_blank', label: 'Fill in the blank', long: 'Fill in the blank', defaultMarks: 1 },
-  // short / long have no fixed answer: the school calls them SLO based questions
-  { value: 'short', label: 'SLO based (short)', long: 'SLO based question (short answer)', defaultMarks: 2 },
-  { value: 'long', label: 'SLO based (long)', long: 'SLO based question (long answer)', defaultMarks: 5 },
+  { value: 'matching', label: 'Matching', long: 'Match the columns', defaultMarks: 5 },
+  { value: 'short', label: 'Short', long: 'Short question', defaultMarks: 2 },
+  { value: 'long', label: 'Long', long: 'Long question', defaultMarks: 5 },
 ]
+// Section A of a paper: the objective questions (no writing)
+export const OBJECTIVE = ['mcq', 'true_false', 'fill_blank', 'matching']
+export const SECTION_TYPES = [
+  { value: 'objective', label: 'Objective (MCQ, T/F, blanks, matching)' },
+  ...QUESTION_TYPES.map((t) => ({ value: t.value, label: t.label })),
+]
+export const sectionTypeLabel = (v) => SECTION_TYPES.find((t) => t.value === v)?.label ?? 'Any type'
+// The section a question of this type belongs in (objective types -> the objective section).
+export const fitsSection = (sectionType, questionType) =>
+  !sectionType || sectionType === questionType || (sectionType === 'objective' && OBJECTIVE.includes(questionType))
+
+// Column B of a matching question, shuffled the same way every time (by the question id).
+export const shuffledRight = (q) => {
+  const items = (q.options ?? []).map((o, i) => ({ text: o.right, from: i }))
+  let seed = Number(q.questionId ?? q.id ?? 1) || 1
+  const rnd = () => { seed = (seed * 9301 + 49297) % 233280; return seed / 233280 }
+  for (let i = items.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [items[i], items[j]] = [items[j], items[i]] }
+  return items
+}
+
 export const typeLabel = (v) => QUESTION_TYPES.find((t) => t.value === v)?.label ?? v
 
 export const DIFFICULTY = [

@@ -12,7 +12,11 @@ const { num, round2, subjectTeachers, findExam } = require('../utils/examRules')
 // (write ExamContent) only on the subjects + class levels they teach in the timetable.
 
 const IMAGE_FOLDER = 'exams/questions';
-const TYPES = ['mcq', 'true_false', 'fill_blank', 'short', 'long'];
+const TYPES = ['mcq', 'true_false', 'fill_blank', 'matching', 'short', 'long'];
+// Section A of a paper: the objective questions (answer marked / matched, no writing)
+const OBJECTIVE = ['mcq', 'true_false', 'fill_blank', 'matching'];
+const SECTION_TYPES = [...TYPES, 'objective'];
+const typeWhere = (type) => (type === 'objective' ? OBJECTIVE : type);
 const userName = (u) => (u ? [u.first_name, u.last_name].filter(Boolean).join(' ') : null);
 
 // ── Scope ────────────────────────────────────────────────────────────────────
@@ -283,6 +287,14 @@ const cleanQuestion = (d) => {
     out.options = options.map((t) => ({ text: t }));
     out.correct_option = correct;
   }
+  if (type === 'matching') {
+    // pairs in the right order: [{ left, right }]; the paper prints column B shuffled
+    const pairs = (Array.isArray(d.options) ? d.options : [])
+      .map((o) => ({ left: String(o?.left ?? '').trim(), right: String(o?.right ?? '').trim() }))
+      .filter((o) => o.left && o.right);
+    if (pairs.length < 2 || pairs.length > 12) throw new ApiError(422, 'Matching needs 2 to 12 pairs (column A and column B)');
+    out.options = pairs;
+  }
   if (type === 'true_false') {
     const correct = Number(d.correctOption);
     if (![0, 1].includes(correct)) throw new ApiError(422, 'Choose True or False as the answer');
@@ -302,7 +314,7 @@ const listQuestions = async (campusId, actor, { subjectId, level, chapterId, typ
   if (!includeInactive) where.is_active = true;
   if (chapterId === 'none') where.chapter_id = null;
   else if (chapterId) where.chapter_id = Array.isArray(chapterId) ? chapterId : Number(chapterId);
-  if (type) where.type = type;
+  if (type) where.type = typeWhere(type);
   if (difficulty) where.difficulty = difficulty;
   if (q) where.text = { [Op.like]: `%${q}%` };
   const { rows, count } = await QuestionBankItem.findAndCountAll({
@@ -505,9 +517,9 @@ const createQuestionPaper = async (campusId, examId, paperId, actor, { setLabel 
   const row = await ExamQuestionPaper.create({
     exam_paper_id: paper.id, set_label: label.slice(0, 20), instructions: DEFAULT_INSTRUCTIONS,
     sections: [
-      { key: 's1', title: 'Section A: Objective', instructions: 'Encircle the correct answer.', type: 'mcq', attempt: null, questions: [] },
-      { key: 's2', title: 'Section B: SLO based questions (short)', instructions: 'Answer the following questions briefly.', type: 'short', attempt: null, questions: [] },
-      { key: 's3', title: 'Section C: SLO based questions (long)', instructions: 'Answer the following questions in detail.', type: 'long', attempt: null, questions: [] },
+      { key: 's1', title: 'Section A: Objective', instructions: '', type: 'objective', attempt: null, questions: [] },
+      { key: 's2', title: 'Section B: Short questions', instructions: 'Answer the following questions briefly.', type: 'short', attempt: null, questions: [] },
+      { key: 's3', title: 'Section C: Long questions', instructions: 'Answer the following questions in detail.', type: 'long', attempt: null, questions: [] },
     ],
     created_by: actor.userId, updated_by: actor.userId,
   });
@@ -529,7 +541,7 @@ const saveQuestionPaper = async (campusId, actor, id, { setLabel, instructions, 
     key: String(s.key || `s${i + 1}`).slice(0, 20),
     title: String(s.title ?? '').trim().slice(0, 150) || `Section ${String.fromCharCode(65 + i)}`,
     instructions: String(s.instructions ?? '').trim().slice(0, 500) || null,
-    type: TYPES.includes(s.type) ? s.type : null,
+    type: SECTION_TYPES.includes(s.type) ? s.type : null,
     attempt: Number(s.attempt) > 0 ? Number(s.attempt) : null,
     questions: (s.questions ?? []).map((q) => {
       const b = byId.get(Number(q.questionId));
@@ -607,7 +619,7 @@ const suggestQuestions = async (campusId, actor, id, { type, count = 5, chapterI
   const { paper, exam } = await loadQuestionPaper(campusId, id);
   await paperScopeCheck(campusId, actor, exam, paper, true);
   const where = { subject_id: paper.subject_id, class_level: paper.classGroup.level, is_active: true };
-  if (type) where.type = type;
+  if (type) where.type = typeWhere(type);
   if (difficulty) where.difficulty = difficulty;
   if (chapterIds.length) where.chapter_id = chapterIds;
   if (excludeIds.length) where.id = { [Op.notIn]: excludeIds };

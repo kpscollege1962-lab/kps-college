@@ -26,6 +26,7 @@ const toDraft = (students) => Object.fromEntries(students.map((s) => [s.enrollme
   attendance: s.attendance,
   marks: s.marks === null || s.marks === undefined ? '' : String(s.marks),
   remarks: s.remarks ?? '',
+  answerSheetNo: s.answerSheetNo ?? '',
 }]))
 
 // The marks sheet of one paper for one section. Teachers (their subjects) and the exam office
@@ -101,6 +102,7 @@ export default function AwardListEditor({ paperId, sectionId, onBack }) {
         attendance: d.attendance ?? (hasMarks ? 'present' : null),
         marks: d.attendance === 'present' || (!d.attendance && hasMarks) ? (hasMarks ? Number(d.marks) : null) : null,
         remarks: d.remarks.trim() || null,
+        answerSheetNo: d.answerSheetNo.trim() || null,
       }
     })
     const result = await saveAwardListService(campusId, exam.id, paperId, { sectionId, records, submit })
@@ -204,7 +206,7 @@ export default function AwardListEditor({ paperId, sectionId, onBack }) {
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-border text-left text-xs text-muted-foreground">
-              {['#', 'Roll', 'Student', `Marks (/${total})`, 'Attendance', 'Remarks', 'Answer sheet'].map((h) => <th key={h} className="px-3 py-2 font-medium">{h}</th>)}
+              {['#', 'Roll', 'Sheet no.', 'Student', `Marks (/${total})`, 'Attendance', 'Remarks', 'Answer sheet'].map((h) => <th key={h} className="px-3 py-2 font-medium">{h}</th>)}
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
@@ -217,6 +219,11 @@ export default function AwardListEditor({ paperId, sectionId, onBack }) {
                 <tr key={s.enrollmentId} className={cn(d.attendance === 'absent' && 'bg-red-50/60 dark:bg-red-950/20')}>
                   <td className="px-3 py-1.5 text-muted-foreground">{s.classNo}</td>
                   <td className="px-3 py-1.5 font-mono text-xs">{s.rollNo ?? ''}</td>
+                  <td className="px-3 py-1.5">
+                    {editable
+                      ? <Input className="h-8 w-24 font-mono text-xs" maxLength={30} value={d.answerSheetNo} onChange={(e) => set(s.enrollmentId, { answerSheetNo: e.target.value })} />
+                      : <span className="font-mono text-xs">{d.answerSheetNo}</span>}
+                  </td>
                   <td className="px-3 py-1.5">
                     <p className="font-medium">{s.student.fullName}</p>
                     <p className="text-xs text-muted-foreground">{s.student.fatherName}</p>

@@ -11,6 +11,7 @@ module.exports = (sequelize) => sequelize.define('ExamMark', {
   remarks: { type: DataTypes.STRING(255), allowNull: true },
   // The student's checked answer sheet (photo / PDF on Cloudinary). Added by
   // scripts/addSiblingsAndAnswerSheets.js.
+  answer_sheet_no: { type: DataTypes.STRING(30), allowNull: true }, // written on the answer sheet (addStep11.js)
   answer_sheet_url: { type: DataTypes.STRING(500), allowNull: true },
   answer_sheet_public_id: { type: DataTypes.STRING(255), allowNull: true },
   answer_sheet_name: { type: DataTypes.STRING(255), allowNull: true },

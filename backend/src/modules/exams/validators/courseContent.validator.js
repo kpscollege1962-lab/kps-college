@@ -3,7 +3,8 @@ const { body, param, query } = require('express-validator');
 const id = (n) => param(n).isInt({ min: 1 }).toInt();
 const qint = (n) => query(n).isInt({ min: 1 }).toInt();
 const subjLevel = (where) => [where('subjectId').isInt({ min: 1 }).toInt(), where('level').isInt({ min: 0 }).toInt()];
-const TYPES = ['mcq', 'true_false', 'fill_blank', 'short', 'long'];
+const TYPES = ['mcq', 'true_false', 'fill_blank', 'matching', 'short', 'long'];
+const FILTER_TYPES = [...TYPES, 'objective'];
 
 module.exports = {
   chapters: [...subjLevel(query), query('includeInactive').optional().isBoolean().toBoolean()],
@@ -33,7 +34,7 @@ module.exports = {
   questions: [
     ...subjLevel(query),
     query('chapterId').optional({ values: 'falsy' }).custom((v) => v === 'none' || /^\d+$/.test(String(v))),
-    query('type').optional({ values: 'falsy' }).isIn(TYPES),
+    query('type').optional({ values: 'falsy' }).isIn(FILTER_TYPES),
     query('difficulty').optional({ values: 'falsy' }).isIn(['easy', 'medium', 'hard']),
     query('q').optional({ values: 'falsy' }).isString().isLength({ max: 100 }),
     query('includeInactive').optional().isBoolean().toBoolean(),
@@ -70,7 +71,7 @@ module.exports = {
   ],
   suggest: [
     id('qpId'),
-    body('type').optional({ values: 'falsy' }).isIn(TYPES),
+    body('type').optional({ values: 'falsy' }).isIn(FILTER_TYPES),
     body('count').optional().isInt({ min: 1, max: 50 }).toInt(),
     body('chapterIds').optional().isArray(), body('chapterIds.*').isInt({ min: 1 }).toInt(),
     body('difficulty').optional({ values: 'falsy' }).isIn(['easy', 'medium', 'hard']),

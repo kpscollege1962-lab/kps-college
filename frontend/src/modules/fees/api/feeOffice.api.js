@@ -34,3 +34,5 @@ export const feeMonthSummaryApi = (campusId, params) => api.get(`${c(campusId)}/
 export const setFamilyChallansApi = (campusId, data)        => api.post(`${c(campusId)}/fee-challans/families`, data)
 export const getFamilyApi          = (campusId, familyNo, params) => api.get(`${c(campusId)}/fee-challans/families/${familyNo}`, { params })
 export const payFamilyApi          = (campusId, familyNo, data) => api.post(`${c(campusId)}/fee-challans/families/${familyNo}/payments`, data)
+export const siblingsApi = (campusId, enrollmentId, params) => api.get(`${c(campusId)}/fee-collection/students/${enrollmentId}/siblings`, { params })
+export const setFamilyApi = (campusId, enrollmentId, data) => api.put(`${c(campusId)}/fee-collection/students/${enrollmentId}/family`, data)

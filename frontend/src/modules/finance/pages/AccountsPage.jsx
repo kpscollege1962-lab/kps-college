@@ -216,7 +216,8 @@ function AccountDialog({ campusId, account, onClose, onSaved }) {
   const set = (p) => setForm((f) => ({ ...f, ...p }))
   const submit = (e) => {
     e.preventDefault()
-    const body = { ...form, openingBalance: Number(form.openingBalance) || 0 }
+    // a bank account without a title is called by its bank name
+    const body = { ...form, name: form.name.trim() || form.bankName.trim(), openingBalance: Number(form.openingBalance) || 0 }
     run(() => (account ? updateAccountService(campusId, account.id, body) : createAccountService(campusId, body)), account ? 'Account saved' : 'Account added')
   }
   return (
@@ -228,17 +229,23 @@ function AccountDialog({ campusId, account, onClose, onSaved }) {
             <DialogDescription>Cash in hand or a bank account. The opening balance is what it held on the opening date.</DialogDescription>
           </DialogHeader>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Name" className="sm:col-span-2"><Input value={form.name} maxLength={120} onChange={(e) => set({ name: e.target.value })} placeholder="e.g. Meezan Bank (school)" autoFocus /></Field>
             {!account && (
-              <Field label="Type">
+              <Field label="Account type" className="sm:col-span-2">
                 <Select value={form.type} onValueChange={(v) => set({ type: v })}>
-                  <SelectTrigger className="w-full"><SelectValue>{(v) => (v === 'cash' ? 'Cash' : 'Bank')}</SelectValue></SelectTrigger>
-                  <SelectContent><SelectItem value="cash">Cash</SelectItem><SelectItem value="bank">Bank</SelectItem></SelectContent>
+                  <SelectTrigger className="w-full"><SelectValue>{(v) => (v === 'cash' ? 'Cash (money kept at school)' : 'Bank account')}</SelectValue></SelectTrigger>
+                  <SelectContent><SelectItem value="bank">Bank account</SelectItem><SelectItem value="cash">Cash (money kept at school)</SelectItem></SelectContent>
                 </Select>
               </Field>
             )}
-            {form.type === 'bank' && <Field label="Bank"><Input value={form.bankName} maxLength={120} onChange={(e) => set({ bankName: e.target.value })} /></Field>}
-            {form.type === 'bank' && <Field label="Account no"><Input value={form.accountNo} maxLength={60} onChange={(e) => set({ accountNo: e.target.value })} /></Field>}
+            {form.type === 'bank' ? (
+              <>
+                <Field label="Bank name"><Input value={form.bankName} maxLength={120} onChange={(e) => set({ bankName: e.target.value })} placeholder="e.g. Meezan Bank" autoFocus /></Field>
+                <Field label="Account number"><Input value={form.accountNo} maxLength={60} onChange={(e) => set({ accountNo: e.target.value })} placeholder="e.g. 0123-4567890" /></Field>
+                <Field label="Account title / branch" className="sm:col-span-2"><Input value={form.name} maxLength={120} onChange={(e) => set({ name: e.target.value })} placeholder="e.g. KPS College, Saddar branch" /></Field>
+              </>
+            ) : (
+              <Field label="Name" className="sm:col-span-2"><Input value={form.name} maxLength={120} onChange={(e) => set({ name: e.target.value })} placeholder="e.g. Cash in hand, Petty cash" autoFocus /></Field>
+            )}
             <Field label="Opening balance (Rs)"><Input type="number" step="any" value={form.openingBalance} onChange={(e) => set({ openingBalance: e.target.value })} /></Field>
             <Field label="Opening date"><Input type="date" value={form.openingDate} onChange={(e) => set({ openingDate: e.target.value })} /></Field>
             <label className="flex items-center gap-2 text-sm sm:col-span-2"><Switch checked={form.isDefault} onCheckedChange={(v) => set({ isDefault: v })} />Default {form.type} account (fee {form.type === 'cash' ? 'cash' : 'bank / online'} payments go here)</label>

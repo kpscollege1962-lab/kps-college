@@ -41,6 +41,11 @@ const updateConcessionRules = [
 // ── Collection counter ───────────────────────────────────────────────────────────
 const searchStudentsRules = [sessionQuery, query('q').optional().isString().trim().isLength({ max: 100 })];
 const studentAccountRules = [sessionQuery, param('enrollmentId').isInt({ min: 1 }).toInt()];
+const familyCodeRules = [
+  param('enrollmentId').isInt({ min: 1 }).toInt(),
+  body('mode').isIn(['join', 'separate', 'auto']).withMessage('join, separate or auto'),
+  body('withEnrollmentId').optional({ values: 'null' }).isInt({ min: 1 }).toInt(),
+];
 
 // ── Reports ──────────────────────────────────────────────────────────────────────
 const defaultersRules = [
@@ -75,5 +80,5 @@ const voidPaymentRules = [
 
 module.exports = {
   saveSettingsRules, listConcessionsRules, createConcessionRules, updateConcessionRules,
-  searchStudentsRules, studentAccountRules, defaultersRules, collectionRules, monthSummaryRules, voidPaymentRules,
+  searchStudentsRules, studentAccountRules, familyCodeRules, defaultersRules, collectionRules, monthSummaryRules, voidPaymentRules,
 };
