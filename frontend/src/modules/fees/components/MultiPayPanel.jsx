@@ -11,12 +11,15 @@ import { listAccountsService } from '@/modules/finance/services/finance.service'
 import { useFeeQuery } from '../hooks/useFeeQuery'
 import { receivePaymentService } from '../services/feeOffice.service'
 import { METHODS, methodLabel, rupees } from '../utils/feeFormat'
+import RichText from '@/modules/homework/components/RichText'
+import { classLabelText } from '@/modules/homework/utils/labels'
 
 const r2 = (n) => Math.round(n * 100) / 100
 
-// Collect fee: every open challan of the student in one table — owed, the amount paid now, and
-// the balance left (worked out). One "Receive" takes them all (a receipt for each challan).
-export default function MultiPayPanel({ campusId, challans, onDone }) {
+// Collect fee: open challans in one table — owed, the amount paid now, and the balance left
+// (worked out). One "Receive" takes them all (a receipt for each challan). `withStudent` = the
+// list of many students (Collect fee with nobody picked): a Student column, no spreading.
+export default function MultiPayPanel({ campusId, challans, onDone, withStudent = false, title = 'Receive payment', onOpenStudent }) {
   const ability = useAbility(AbilityContext)
   const canSeeAccounts = ability.can('read', 'FinanceAccount')
   const accountsQ = useFeeQuery(canSeeAccounts ? `${campusId}|fin-accounts` : null, () => listAccountsService(campusId))
@@ -54,7 +57,7 @@ export default function MultiPayPanel({ campusId, challans, onDone }) {
         ...(form.accountId !== 'auto' ? { accountId: Number(form.accountId) } : {}),
       })
       if (!r.success) { toast.error(`${c.challanNo}: ${r.message}`); break }
-      results.push(r.data)
+      results.push({ ...r.data, row: c })
     }
     setSaving(false)
     if (results.length) {
@@ -68,16 +71,17 @@ export default function MultiPayPanel({ campusId, challans, onDone }) {
   return (
     <div className="space-y-3 rounded-2xl border-2 border-primary/30 bg-card p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="font-semibold">Receive payment</p>
-        <div className="flex items-center gap-2 text-sm">
+        <p className="font-semibold">{title}</p>
+        {!withStudent && <div className="flex items-center gap-2 text-sm">
           <span className="text-muted-foreground">Amount received</span>
           <Input type="number" min="0" className="h-8 w-32" placeholder={String(owedAll)} onChange={(e) => spread(e.target.value)} />
           <Button type="button" size="sm" variant="outline" onClick={() => spread(owedAll)}>Full</Button>
-        </div>
+        </div>}
       </div>
       <table className="w-full text-sm">
         <thead>
           <tr className="border-b border-border text-left text-xs text-muted-foreground">
+            {withStudent && <th className="py-1.5 font-medium">Student</th>}
             <th className="py-1.5 font-medium">Challan</th>
             <th className="py-1.5 text-right font-medium">Owed</th>
             <th className="py-1.5 text-right font-medium">Paid amount</th>
@@ -90,8 +94,20 @@ export default function MultiPayPanel({ campusId, challans, onDone }) {
             const over = a > owedOf(c) + 0.001
             return (
               <tr key={c.id}>
+                {withStudent && (
+                  <td className="py-1.5 pr-2">
+                    {onOpenStudent
+                      ? <button type="button" className="text-left font-medium hover:text-primary hover:underline" onClick={() => onOpenStudent(c.enrollmentId)}>{c.student?.fullName}</button>
+                      : <p className="font-medium">{c.student?.fullName}</p>}
+                    <p className="text-[11px] text-muted-foreground"><RichText text={classLabelText(c.class?.className, c.class?.sectionName)} ordinal /></p>
+                  </td>
+                )}
                 <td className="py-1.5">{c.period} <span className="font-mono text-xs text-muted-foreground">{c.challanNo}</span>{c.pendingFine > 0 && <span className="block text-[11px] text-amber-700 dark:text-amber-400">incl. late fine {rupees(c.pendingFine)}</span>}</td>
-                <td className="py-1.5 text-right tabular-nums">{rupees(owedOf(c))}</td>
+                <td className="py-1.5 text-right tabular-nums">
+                  {withStudent
+                    ? <button type="button" title="Paid in full" className="underline decoration-dotted hover:text-primary" onClick={() => setPaid((p) => ({ ...p, [c.id]: String(owedOf(c)) }))}>{rupees(owedOf(c))}</button>
+                    : rupees(owedOf(c))}
+                </td>
                 <td className="py-1.5 text-right">
                   <Input type="number" min="0" step="any" className={`ml-auto h-8 w-28 text-right ${over ? 'border-destructive' : ''}`}
                     value={paid[c.id] ?? ''} onChange={(e) => setPaid((p) => ({ ...p, [c.id]: e.target.value }))} />
@@ -103,7 +119,7 @@ export default function MultiPayPanel({ campusId, challans, onDone }) {
             )
           })}
           <tr className="font-semibold">
-            <td className="py-1.5">Total</td>
+            <td className="py-1.5" colSpan={withStudent ? 2 : 1}>Total</td>
             <td className="py-1.5 text-right tabular-nums">{rupees(owedAll)}</td>
             <td className="py-1.5 text-right tabular-nums">{rupees(total)}</td>
             <td className="py-1.5 text-right tabular-nums">{rupees(r2(owedAll - total))}</td>

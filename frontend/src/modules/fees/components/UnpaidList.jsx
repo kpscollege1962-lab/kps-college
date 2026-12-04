@@ -20,7 +20,8 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 
 // Collect fee, under the search: the students who have not paid (by default), with filters for
 // class, month and status. Clicking one opens their account.
-export default function UnpaidList({ campusId, sessionId, onPick, selectedId }) {
+// onRows(rows) hands the shown challans to the page ("Receive from the list"); refresh reloads.
+export default function UnpaidList({ campusId, sessionId, onPick, selectedId, onRows, refresh = 0, hideRows = false }) {
   const { classes, fetchClasses } = useClasses(campusId, sessionId)
   useEffect(() => { if (campusId && sessionId) fetchClasses() }, [campusId, sessionId]) // eslint-disable-line react-hooks/exhaustive-deps
   const now = new Date()
@@ -42,13 +43,14 @@ export default function UnpaidList({ campusId, sessionId, onPick, selectedId }) 
     ...(classId !== 'all' ? { classGroupId: classId } : {}),
     ...(m ? { month: m, year: y } : {}),
   }
-  const q = useFeeQuery(`${campusId}|unpaid|${JSON.stringify(params)}`, () => listFeeChallansService(campusId, params))
+  const q = useFeeQuery(`${campusId}|unpaid|${JSON.stringify(params)}|${refresh}`, () => listFeeChallansService(campusId, params))
   const rows = q.data?.data ?? []
+  useEffect(() => { onRows?.(q.data ? q.data.data ?? [] : null) }, [q.data]) // eslint-disable-line react-hooks/exhaustive-deps
   const total = rows.reduce((s, c) => s + (c.balance ?? 0), 0)
 
   return (
-    <div className="space-y-2 rounded-xl border border-border p-2">
-      <div className="grid grid-cols-3 gap-1">
+    <div className={hideRows ? 'flex flex-wrap items-center gap-2' : 'space-y-2 rounded-xl border border-border p-2'}>
+      <div className={hideRows ? 'grid w-full grid-cols-3 gap-1 sm:w-[26rem]' : 'grid grid-cols-3 gap-1'}>
         <Select value={status} onValueChange={setStatus}>
           <SelectTrigger className="h-8 text-xs"><SelectValue>{(v) => STATUSES.find((s) => s.value === v)?.label}</SelectValue></SelectTrigger>
           <SelectContent>{STATUSES.map((s) => <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>)}</SelectContent>
@@ -68,11 +70,11 @@ export default function UnpaidList({ campusId, sessionId, onPick, selectedId }) 
           </SelectContent>
         </Select>
       </div>
-      <p className="px-1 text-[11px] text-muted-foreground">
+      <p className={hideRows ? 'px-1 text-sm text-muted-foreground' : 'px-1 text-[11px] text-muted-foreground'}>
         {q.data ? `${q.data.total} challan(s)${status !== 'paid' && total > 0 ? ` · ${rupees(total)} owed` : ''}${q.data.total > rows.length ? ` · first ${rows.length} shown` : ''}` : ''}
       </p>
-      {q.loading && <Skeleton className="h-40 w-full" />}
-      <div className="max-h-[55vh] overflow-y-auto">
+      {q.loading && !hideRows && <Skeleton className="h-40 w-full" />}
+      {!hideRows && <div className="max-h-[55vh] overflow-y-auto">
         {rows.map((c) => (
           <button key={c.id} type="button" onClick={() => onPick({ enrollmentId: c.enrollmentId })}
             className={cn('flex w-full items-center gap-2 border-b border-border px-2 py-1.5 text-left last:border-b-0 hover:bg-accent/40',
@@ -89,7 +91,7 @@ export default function UnpaidList({ campusId, sessionId, onPick, selectedId }) 
           </button>
         ))}
         {q.data && !rows.length && <p className="px-2 py-4 text-center text-xs text-muted-foreground">Nobody here.</p>}
-      </div>
+      </div>}
     </div>
   )
 }

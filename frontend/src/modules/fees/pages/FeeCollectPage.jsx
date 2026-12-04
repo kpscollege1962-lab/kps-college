@@ -92,6 +92,19 @@ export default function FeeCollectPage() {
     if (sheets.length) print(<>{sheets}</>)
   }
 
+  // the challans shown in the list on the left (nobody picked)
+  const [listRows, setListRows] = useState(null)
+  const [listStamp, setListStamp] = useState(0)
+  const afterListPay = (results, { printReceipt: wants }) => {
+    setListStamp((n) => n + 1)
+    if (!wants) return
+    const sheets = results.map((r) => {
+      const payment = r.challan.payments.find((p) => p.id === r.paymentId)
+      return payment && <ReceiptSheet key={r.paymentId} challan={{ ...r.challan, student: r.challan.student ?? r.row.student, class: r.challan.class ?? r.row.class }} payment={payment} settings={feeSettings} titleUrl={branding.titleUrl} />
+    }).filter(Boolean)
+    if (sheets.length) print(<>{sheets}</>)
+  }
+
   const runConfirm = async () => {
     setBusy(true)
     const { kind, challan } = confirm
@@ -140,15 +153,30 @@ export default function FeeCollectPage() {
     return next
   })
 
+  // Nobody picked and something to collect: one page = search + filters on top, the table below.
+  const tableMode = !enrollmentId && Boolean(listRows?.some((c) => c.balance > 0)) && ability.can('create', 'FeePayment')
   return (
-    <div className="grid gap-4 lg:grid-cols-[20rem_minmax(0,1fr)]">
-      <div className="space-y-2">
+    <div className={tableMode ? 'space-y-4' : 'grid gap-4 lg:grid-cols-[20rem_minmax(0,1fr)]'}>
+      <div className={tableMode ? 'flex flex-wrap items-start gap-2 [&>*:first-child]:w-full [&>*:first-child]:sm:w-80' : 'space-y-2'}>
         <StudentSearch campusId={campusId} sessionId={sessionId} onPick={pick} selectedId={enrollmentId} autoFocus={!enrollmentId} />
-        <UnpaidList campusId={campusId} sessionId={sessionId} onPick={pick} selectedId={enrollmentId} />
+        <UnpaidList campusId={campusId} sessionId={sessionId} onPick={pick} selectedId={enrollmentId} onRows={setListRows} refresh={listStamp}
+          hideRows={tableMode} />
       </div>
 
       <div className="min-w-0 space-y-4">
-        {!enrollmentId && (
+        {/* Nobody picked: receive from many students of the list at once (owed, paid amount, balance) */}
+        {tableMode && (
+          <MultiPayPanel
+            key={listRows.map((c) => c.id).join(',')}
+            campusId={campusId}
+            withStudent
+            title="Receive payments (type the amount paid by each student, or click a name to open the student)"
+            challans={listRows.filter((c) => c.balance > 0)}
+            onDone={afterListPay}
+            onOpenStudent={(id) => pick({ enrollmentId: id })}
+          />
+        )}
+        {!enrollmentId && !listRows?.some((c) => c.balance > 0) && (
           <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-border py-16 text-center text-sm text-muted-foreground">
             <Wallet className="size-8" />
             Search a student, or pick one from the list, to see their fee and receive a payment.
