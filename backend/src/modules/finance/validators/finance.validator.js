@@ -25,6 +25,7 @@ module.exports = {
     body('openingBalance').optional({ values: 'falsy' }).isFloat({ min: -99999999, max: 99999999 }).toFloat(),
     day('openingDate').optional(),
     body('isDefault').optional().isBoolean().toBoolean(),
+    body('onChallan').optional().isBoolean().toBoolean(),
   ],
   updateAccount: [
     id('accountId'),
@@ -33,6 +34,7 @@ module.exports = {
     body('openingBalance').optional().isFloat({ min: -99999999, max: 99999999 }).toFloat(),
     day('openingDate').optional(),
     body('isDefault').optional().isBoolean().toBoolean(),
+    body('onChallan').optional().isBoolean().toBoolean(),
     body('isActive').optional().isBoolean().toBoolean(),
   ],
   dayBook: [...range, query('accountId').optional({ values: 'falsy' }).isInt({ min: 1 }).toInt()],

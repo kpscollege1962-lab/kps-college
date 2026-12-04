@@ -1,6 +1,5 @@
-import { Users, Wallet, ChevronRight } from 'lucide-react'
+import { Users, ChevronRight } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
 
 const ACADEMIC_LEVEL_LABEL = {
   pre_primary: 'Pre-Primary',
@@ -10,7 +9,8 @@ const ACADEMIC_LEVEL_LABEL = {
   higher_secondary: 'Higher Secondary',
 }
 
-export default function FeeClassCard({ classGroup, onViewStudents, onAssignFees }) {
+// Fee amounts are set for one or many classes with "Set fees for classes" above the cards.
+export default function FeeClassCard({ classGroup, onViewStudents }) {
   const sectionCount = (classGroup.sections ?? []).length
 
   return (
@@ -29,21 +29,14 @@ export default function FeeClassCard({ classGroup, onViewStudents, onAssignFees 
       </div>
 
       {/* Footer actions — always visible, never overlapping */}
-      <div className="mt-auto grid grid-cols-2 border-t border-border">
+      <div className="mt-auto border-t border-border">
         <button
           onClick={onViewStudents}
-          className="flex items-center justify-center gap-1.5 py-2.5 text-xs font-medium text-foreground hover:bg-muted transition-colors border-r border-border"
+          className="flex items-center justify-center gap-1.5 py-2.5 text-xs font-medium text-foreground hover:bg-muted transition-colors"
         >
           <Users className="size-3.5" />
           Students
           <ChevronRight className="size-3 text-muted-foreground" />
-        </button>
-        <button
-          onClick={onAssignFees}
-          className="flex items-center justify-center gap-1.5 py-2.5 text-xs font-medium text-primary hover:bg-primary/5 transition-colors"
-        >
-          <Wallet className="size-3.5" />
-          Assign Fees
         </button>
       </div>
     </div>

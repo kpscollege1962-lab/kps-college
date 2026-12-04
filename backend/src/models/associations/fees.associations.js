@@ -74,4 +74,8 @@ module.exports = (db) => {
   StudentConcession.belongsTo(Enrollment, { foreignKey: 'enrollment_id', as: 'enrollment' });
   StudentConcession.belongsTo(FeeHead, { foreignKey: 'fee_head_id', as: 'feeHead' });
   StudentConcession.belongsTo(User, { foreignKey: 'approved_by_user_id', as: 'approvedBy' });
+
+  // Opening balances (old dues)
+  db.FeeOpeningBalance.belongsTo(db.Enrollment, { foreignKey: 'enrollment_id', as: 'enrollment' });
+  db.FeeOpeningBalance.belongsTo(db.FeeChallan, { foreignKey: 'carried_challan_id', as: 'carriedChallan' });
 };

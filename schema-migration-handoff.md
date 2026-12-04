@@ -5,7 +5,7 @@ tables; it never adds columns. Every script below does a dry run by default and 
 only with `--apply`.
 
 **All steps at once:** from `backend/`, `npm run db:migrate` (dry run) then `npm run db:migrate:apply`
-(`src/scripts/migrateAll.js`, steps 1 to 11 in order; done steps are skipped). Client instructions: `DATABASE-UPDATE.md`.
+(`src/scripts/migrateAll.js`, steps 1 to 13 in order; done steps are skipped). Client instructions: `DATABASE-UPDATE.md`.
 
 ## 1. Homework soft delete + audit columns (`homeworks`)
 
@@ -227,3 +227,30 @@ node src/scripts/addStep11.js            # dry run
 node src/scripts/addStep11.js --apply    # backup, then the changes
 ```
 (or everything at once: `npm run db:migrate`, then `npm run db:migrate:apply`). Safe to re-run.
+
+## 12. Opening balances, bank accounts on challans, paper layout
+
+**Script:** `backend/src/scripts/addStep12.js` (after steps 6, 7 and 9)
+
+- Creates `fee_opening_balances` (old unpaid fee per student and session; added once to the next challan as "Previous dues").
+- Adds `finance_accounts.on_challan` (bank accounts printed on fee challans); each campus's default bank account is marked.
+- Adds `exam_question_papers.layout` (`together` | `separate`: objective and subjective on separate pages).
+
+```
+node src/scripts/addStep12.js            # dry run
+node src/scripts/addStep12.js --apply    # backup, then the changes
+```
+
+## 13. Copy old Cloudinary files to this computer
+
+**Script:** `backend/src/scripts/moveFilesToLocal.js` (any time; needs internet while it runs)
+
+Uploads now go to `backend/src/public/uploads/` (served at `/uploads/...`). This copies files still on
+Cloudinary (profile photos, campus titles / watermark / logos, homework files and hand-ins, expense
+bills, exam papers, answer sheets, question pictures, applicant photos) and updates their URLs. A file
+that cannot be downloaded is left on Cloudinary and reported; run again to retry.
+
+```
+node src/scripts/moveFilesToLocal.js            # dry run (lists the files)
+node src/scripts/moveFilesToLocal.js --apply    # backup, then copy
+```

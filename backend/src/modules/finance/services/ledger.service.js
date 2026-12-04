@@ -44,6 +44,7 @@ const accountDto = (a, net = 0) => ({
   openingBalance: money(a.opening_balance),
   openingDate: a.opening_date,
   isDefault: Boolean(a.is_default),
+  onChallan: Boolean(a.on_challan),
   isActive: Boolean(a.is_active),
   balance: money(money(a.opening_balance) + net),
 });
@@ -78,12 +79,13 @@ const defaultAccount = async (campusId, type, transaction) => {
   }, { transaction });
 };
 
-const createAccount = async ({ campusId, name, type, bankName, accountNo, openingBalance, openingDate, isDefault }) =>
+const createAccount = async ({ campusId, name, type, bankName, accountNo, openingBalance, openingDate, isDefault, onChallan }) =>
   sequelize.transaction(async (transaction) => {
     if (isDefault) await FinanceAccount.update({ is_default: false }, { where: { campus_id: campusId, type }, transaction });
     const a = await FinanceAccount.create({
       campus_id: campusId, name: name.trim(), type, bank_name: bankName?.trim() || null, account_no: accountNo?.trim() || null,
       opening_balance: money(openingBalance), opening_date: openingDate || localToday(), is_default: Boolean(isDefault),
+      on_challan: type === 'bank' && Boolean(onChallan),
     }, { transaction });
     return accountDto(a);
   });
@@ -100,6 +102,7 @@ const updateAccount = async ({ campusId, accountId, data }) => sequelize.transac
     ...(data.openingDate !== undefined && { opening_date: data.openingDate }),
     ...(data.isDefault !== undefined && { is_default: Boolean(data.isDefault) }),
     ...(data.isActive !== undefined && { is_active: Boolean(data.isActive) }),
+    ...(data.onChallan !== undefined && { on_challan: a.type === 'bank' && Boolean(data.onChallan) }),
   }, { transaction });
   const net = await netByAccount([a.id], { transaction });
   return accountDto(a, net.get(a.id) ?? 0);

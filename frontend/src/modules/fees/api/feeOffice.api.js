@@ -36,3 +36,7 @@ export const getFamilyApi          = (campusId, familyNo, params) => api.get(`${
 export const payFamilyApi          = (campusId, familyNo, data) => api.post(`${c(campusId)}/fee-challans/families/${familyNo}/payments`, data)
 export const siblingsApi = (campusId, enrollmentId, params) => api.get(`${c(campusId)}/fee-collection/students/${enrollmentId}/siblings`, { params })
 export const setFamilyApi = (campusId, enrollmentId, data) => api.put(`${c(campusId)}/fee-collection/students/${enrollmentId}/family`, data)
+
+// Opening balance (old unpaid fee per student, added to the next challan as previous dues)
+export const listOpeningBalancesApi = (campusId, params) => api.get(`${c(campusId)}/fee-opening-balances`, { params })
+export const saveOpeningBalancesApi = (campusId, data)   => api.put(`${c(campusId)}/fee-opening-balances`, data)

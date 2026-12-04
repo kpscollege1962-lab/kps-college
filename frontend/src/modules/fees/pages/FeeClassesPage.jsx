@@ -12,6 +12,7 @@ import { useFeeClassStudents } from '../hooks/useFeeClassStudents'
 import { useFeeChallans } from '../hooks/useFeeChallans'
 import ClassFeeAssignmentModal from '../components/ClassFeeAssignmentModal'
 import FeeClassCard from '../components/FeeClassCard'
+import OpeningBalanceDialog from '../components/OpeningBalanceDialog'
 
 const STATUS_CONFIG = {
   paid:      { label: 'Paid',      className: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400 border-0' },
@@ -48,6 +49,7 @@ export default function FeeClassesPage() {
   const { challans, fetchChallans } = useFeeChallans(campusId)
 
   const [feeModalClass, setFeeModalClass] = useState(null)
+  const [openingOpen, setOpeningOpen] = useState(false)
 
   useEffect(() => {
     if (campusId && sessionId) fetchClasses()
@@ -167,6 +169,7 @@ export default function FeeClassesPage() {
         </div>
         <div className="flex shrink-0 gap-2">
           <Button size="sm" disabled={!classes.length} onClick={() => setFeeModalClass({ many: true })}>Set fees for classes</Button>
+          <Button size="sm" variant="outline" disabled={!classes.length} onClick={() => setOpeningOpen(true)}>Opening balance</Button>
           <Button size="sm" variant="outline" onClick={() => navigate(`/portal/fees/fee-heads${campusQuery}`)}>
             <Settings className="size-3.5 mr-1.5" />
             Fee Heads
@@ -201,7 +204,6 @@ export default function FeeClassesPage() {
               key={cls.id}
               classGroup={cls}
               onViewStudents={() => fetchStudentsForClass(cls)}
-              onAssignFees={() => setFeeModalClass(cls)}
             />
           ))}
         </div>
@@ -215,6 +217,14 @@ export default function FeeClassesPage() {
         classGroup={feeModalClass?.many ? null : feeModalClass}
         classes={classes}
         onAssigned={() => fetchClasses()}
+      />
+
+      <OpeningBalanceDialog
+        open={openingOpen}
+        onOpenChange={setOpeningOpen}
+        campusId={campusId}
+        sessionId={sessionId}
+        classes={classes}
       />
     </div>
   )

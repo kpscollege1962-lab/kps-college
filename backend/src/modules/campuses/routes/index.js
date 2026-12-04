@@ -66,6 +66,8 @@ router.use('/:campusId/fee-settings',    require('../../fees/routes/feeSettings.
 router.use('/:campusId/fee-concessions', require('../../fees/routes/feeConcessions.routes'));
 router.use('/:campusId/fee-collection',  require('../../fees/routes/feeCollection.routes'));
 router.use('/:campusId/fee-reports',     require('../../fees/routes/feeReports.routes'));
+router.use('/:campusId/users', require('../../users/routes/accountProfiles.routes').campusRouter);
+router.use('/:campusId/fee-opening-balances', require('../../fees/routes/openingBalances.routes'));
 router.use('/:campusId/finance',         require('../../finance/routes/finance.routes'));
 router.use('/:campusId/exams',           require('../../exams/routes/exams.routes'));
 router.use('/:campusId/exam-content',    require('../../exams/routes/courseContent.routes'));

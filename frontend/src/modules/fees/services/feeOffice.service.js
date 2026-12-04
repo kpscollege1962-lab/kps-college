@@ -39,3 +39,6 @@ export const getFamilyService = (campusId, familyNo, params) => call(() => a.get
 export const payFamilyService = (campusId, familyNo, data) => call(() => a.payFamilyApi(campusId, familyNo, data), 'Could not receive the family payment')
 export const siblingsService = (campusId, enrollmentId, params) => call(() => a.siblingsApi(campusId, enrollmentId, params), 'Could not load the brothers / sisters')
 export const setFamilyService = (campusId, enrollmentId, data) => call(() => a.setFamilyApi(campusId, enrollmentId, data), 'Could not change the family')
+
+export const listOpeningBalancesService = (campusId, params) => call(() => a.listOpeningBalancesApi(campusId, params), 'Failed to load opening balances')
+export const saveOpeningBalancesService = (campusId, data)   => call(() => a.saveOpeningBalancesApi(campusId, data), 'Failed to save opening balances')

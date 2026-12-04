@@ -9,6 +9,9 @@ module.exports = (sequelize) => sequelize.define('ExamQuestionPaper', {
   exam_paper_id: { type: DataTypes.INTEGER.UNSIGNED, allowNull: false, references: { model: 'exam_papers', key: 'id' }, onDelete: 'CASCADE', onUpdate: 'CASCADE' },
   set_label: { type: DataTypes.STRING(20), allowNull: false, defaultValue: 'A' },
   instructions: { type: DataTypes.TEXT, allowNull: true },
+  // together = one paper (no name / roll no lines); separate = objective and subjective on their
+  // own pages, each with name / roll no lines. Added by scripts/addStep12.js.
+  layout: { type: DataTypes.STRING(20), allowNull: false, defaultValue: 'together' },
   sections: { type: DataTypes.JSON, allowNull: true },
   total_marks: { type: DataTypes.DECIMAL(7, 2), allowNull: false, defaultValue: 0 },
   status: { type: DataTypes.ENUM('draft', 'submitted', 'approved'), allowNull: false, defaultValue: 'draft' },

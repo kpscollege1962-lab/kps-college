@@ -14,7 +14,8 @@ import RichText from '@/modules/homework/components/RichText'
 import { classLabelText } from '@/modules/homework/utils/labels'
 import { useFeeQuery } from '@/modules/fees/hooks/useFeeQuery'
 import { useCampusList } from '@/modules/assignments/hooks/useCampusList'
-import { listAccountsService, setAccountActiveService } from '../services/userAccounts.service'
+import { useRoleContext } from '@/modules/auth/hooks/useRoleContext'
+import { listAccountsService, listCampusAccountsService, setAccountActiveService } from '../services/userAccounts.service'
 
 const when = (d) => (d ? new Date(d).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'Never')
 
@@ -25,11 +26,15 @@ export default function UserAccountsPage() {
   const ability = useAbility(AbilityContext)
   const canChange = ability.can('manage', 'User')
   const [params, setParams] = useSearchParams()
+  // a campus account (Campus Admin) sees its own campus's accounts only
+  const { baseRole } = useRoleContext()
+  const ownCampus = baseRole?.layer === 'campus' ? baseRole.campusId : null
   const { campuses, fetchCampuses } = useCampusList()
-  useEffect(() => { fetchCampuses() }, [fetchCampuses])
+  useEffect(() => { if (!ownCampus) fetchCampuses() }, [fetchCampuses, ownCampus])
   const f = { search: params.get('q') || '', role: params.get('role') || '', campusId: params.get('campus') || '', status: params.get('status') || '' }
   const query = Object.fromEntries(Object.entries(f).filter(([, v]) => v))
-  const q = useFeeQuery(`users|${JSON.stringify(query)}`, () => listAccountsService(query))
+  const q = useFeeQuery(`users|${ownCampus ?? ''}|${JSON.stringify(query)}`,
+    () => (ownCampus ? listCampusAccountsService(ownCampus, query) : listAccountsService(query)))
   const [text, setText] = useState(f.search)
   const [busy, setBusy] = useState(null)
   const set = (patch) => {
@@ -63,10 +68,10 @@ export default function UserAccountsPage() {
           <SelectTrigger className="h-8 w-40"><SelectValue>{(v) => (v === 'all' ? 'Every role' : roles.find((r) => r.value === v)?.label ?? v)}</SelectValue></SelectTrigger>
           <SelectContent><SelectItem value="all">Every role</SelectItem>{roles.map((r) => <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>)}</SelectContent>
         </Select>
-        <Select value={f.campusId || 'all'} onValueChange={(v) => set({ campus: v === 'all' ? '' : v })}>
+        {!ownCampus && <Select value={f.campusId || 'all'} onValueChange={(v) => set({ campus: v === 'all' ? '' : v })}>
           <SelectTrigger className="h-8 w-40"><SelectValue>{(v) => (v === 'all' ? 'Both campuses' : campuses.find((c) => String(c.id) === v)?.name ?? 'Campus')}</SelectValue></SelectTrigger>
           <SelectContent><SelectItem value="all">Both campuses</SelectItem>{campuses.map((c) => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}</SelectContent>
-        </Select>
+        </Select>}
         <Select value={f.status || 'all'} onValueChange={(v) => set({ status: v === 'all' ? '' : v })}>
           <SelectTrigger className="h-8 w-36"><SelectValue>{(v) => ({ all: 'Active and off', active: 'Active', inactive: 'Switched off' }[v])}</SelectValue></SelectTrigger>
           <SelectContent><SelectItem value="all">Active and off</SelectItem><SelectItem value="active">Active</SelectItem><SelectItem value="inactive">Switched off</SelectItem></SelectContent>

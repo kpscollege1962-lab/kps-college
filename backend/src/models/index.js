@@ -61,6 +61,7 @@ const defineExamAwardList = require('./examAwardList.model');
 const defineExamMark = require('./examMark.model');
 const defineExamCandidate = require('./examCandidate.model');
 const defineExamPaperFile = require('./examPaperFile.model');
+const defineFeeOpeningBalance = require('./feeOpeningBalance.model');
 const defineCourseChapter = require('./courseChapter.model');
 const defineExamSyllabus = require('./examSyllabus.model');
 const defineQuestionBankItem = require('./questionBankItem.model');
@@ -126,6 +127,7 @@ const ExamAwardList = defineExamAwardList(sequelize);
 const ExamMark = defineExamMark(sequelize);
 const ExamCandidate = defineExamCandidate(sequelize);
 const ExamPaperFile = defineExamPaperFile(sequelize);
+const FeeOpeningBalance = defineFeeOpeningBalance(sequelize);
 const CourseChapter = defineCourseChapter(sequelize);
 const ExamSyllabus = defineExamSyllabus(sequelize);
 const QuestionBankItem = defineQuestionBankItem(sequelize);
@@ -193,6 +195,7 @@ const db = {
   ExamMark,
   ExamCandidate,
   ExamPaperFile,
+  FeeOpeningBalance,
   CourseChapter,
   ExamSyllabus,
   QuestionBankItem,

@@ -14,7 +14,8 @@ const ROLE_LABEL = {
   GUARDIAN: 'Guardian', STUDENT: 'Student',
 };
 
-const listAccounts = async ({ search, role, campusId, status } = {}) => {
+// campusOnly (Campus Admin): only accounts with a role at that campus, and only those roles shown.
+const listAccounts = async ({ search, role, campusId, status, campusOnly = false } = {}) => {
   const where = {};
   if (search) {
     where[Op.or] = [
@@ -68,11 +69,13 @@ const listAccounts = async ({ search, role, campusId, status } = {}) => {
     };
   });
   if (role) rows = rows.filter((r) => r.roles.some((x) => x.role === role));
-  if (campusId) rows = rows.filter((r) => r.roles.some((x) => x.campusId === campusId || x.campusId === null));
+  if (campusOnly) {
+    rows = rows.map((r) => ({ ...r, roles: r.roles.filter((x) => x.campusId === campusId) })).filter((r) => r.roles.length);
+  } else if (campusId) rows = rows.filter((r) => r.roles.some((x) => x.campusId === campusId || x.campusId === null));
   return {
     accounts: rows,
     totals: { all: rows.length, active: rows.filter((r) => r.isActive).length, inactive: rows.filter((r) => !r.isActive).length },
-    roles: Object.entries(ROLE_LABEL).map(([value, label]) => ({ value, label })),
+    roles: Object.entries(ROLE_LABEL).filter(([v]) => !campusOnly || !['SUPER_ADMIN', 'SCHOOL_ADMIN'].includes(v)).map(([value, label]) => ({ value, label })),
   };
 };
 

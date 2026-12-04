@@ -14,16 +14,23 @@ const settingsDto = (s) => ({
 // printed on challans is the campus's default bank account in Cash & bank (the old fee-settings
 // bank fields only when there is no bank account yet).
 const readFeeSettings = async (campusId) => {
-  const [settings, campus, bank] = await Promise.all([
+  const [settings, campus, accounts] = await Promise.all([
     getFeeSettings(campusId),
     Campus.findByPk(campusId, { attributes: ['id', 'name', 'address', 'phone'] }),
-    FinanceAccount.findOne({ where: { campus_id: campusId, type: 'bank', is_active: true }, order: [['is_default', 'DESC'], ['id', 'ASC']] }),
+    FinanceAccount.findAll({ where: { campus_id: campusId, type: 'bank', is_active: true }, order: [['is_default', 'DESC'], ['id', 'ASC']] }),
   ]);
   const dto = settingsDto(settings);
-  if (bank) {
-    dto.bankName = bank.bank_name || bank.name || '';
-    dto.bankAccountTitle = bank.bank_name ? bank.name : '';
-    dto.bankAccountNo = bank.account_no ?? '';
+  // Banks printed on challans: the accounts marked "print on fee challans" in Cash & bank (one or
+  // several); none marked = the default bank account.
+  const marked = accounts.filter((a) => a.on_challan);
+  const printed = marked.length ? marked : accounts.slice(0, 1);
+  dto.banks = printed.map((a) => ({ bankName: a.bank_name || a.name || '', accountTitle: a.bank_name ? a.name : '', accountNo: a.account_no ?? '' }));
+  if (dto.banks.length) {
+    dto.bankName = dto.banks[0].bankName;
+    dto.bankAccountTitle = dto.banks[0].accountTitle;
+    dto.bankAccountNo = dto.banks[0].accountNo;
+  } else if (dto.bankName) {
+    dto.banks = [{ bankName: dto.bankName, accountTitle: dto.bankAccountTitle, accountNo: dto.bankAccountNo }];
   }
   return {
     ...dto,

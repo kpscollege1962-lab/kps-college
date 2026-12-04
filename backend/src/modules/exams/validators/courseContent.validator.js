@@ -64,10 +64,11 @@ module.exports = {
     id('qpId'),
     body('setLabel').optional().isString().isLength({ max: 20 }),
     body('instructions').optional({ nullable: true }).isString().isLength({ max: 2000 }),
+    body('layout').optional().isIn(['together', 'separate']),
     body('sections').isArray({ max: 12 }),
     body('sections.*.questions').isArray({ max: 100 }),
     body('sections.*.questions.*.questionId').isInt({ min: 1 }),
-    body('sections.*.questions.*.marks').optional().isFloat({ min: 0.25, max: 100 }),
+    body('sections.*.questions.*.marks').optional({ values: 'falsy' }).isFloat({ min: 0.25, max: 100 }), // empty = the question's own marks
   ],
   suggest: [
     id('qpId'),

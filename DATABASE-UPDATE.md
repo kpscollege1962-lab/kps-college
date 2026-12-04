@@ -25,4 +25,8 @@ If a step fails, the steps after it are not run. Send the message shown on the s
 developer; once fixed, run `npm run db:migrate:apply` again (finished steps are skipped).
 
 The database name, user and password are read from `backend\.env`, nothing else is needed.
+
+**Uploaded files** (photos, logos, bills, papers, answer sheets) are now kept on this computer in
+`backend\src\public\uploads\`. Include that folder in your backups together with the database.
+Step 13 copies the files that were uploaded to Cloudinary before into that folder (it needs internet).
 Details of each step: `schema-migration-handoff.md`.

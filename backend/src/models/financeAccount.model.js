@@ -17,6 +17,8 @@ module.exports = (sequelize) => sequelize.define('FinanceAccount', {
   account_no: { type: DataTypes.STRING(60), allowNull: true },
   opening_balance: { type: DataTypes.DECIMAL(12, 2), allowNull: false, defaultValue: 0 },
   opening_date: { type: DataTypes.DATEONLY, allowNull: false },
+  // printed on fee challans (one or several bank accounts); added by scripts/addStep12.js
+  on_challan: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
   is_default: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false, comment: 'Default account of its type for the campus (fee cash goes to the default cash account)' },
   is_active: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
 }, {

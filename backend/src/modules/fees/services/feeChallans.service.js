@@ -1,7 +1,7 @@
 const { Op } = require('sequelize');
 const {
   Enrollment, FeeStructure, FeeChallan, FeeChallanItem, FeeHead, StudentConcession,
-  Student, StudentContact, ClassGroup, Section, FeePayment, User, sequelize,
+  Student, StudentContact, ClassGroup, Section, FeePayment, User, sequelize, FeeOpeningBalance,
 } = require('../../../models');
 const ApiError = require('../../../utils/ApiError');
 const {
@@ -350,9 +350,17 @@ const generateChallans = async ({ campusId, sessionId, classGroupId, classGroupI
         }
       }
 
-      if (!feeLines.length && !arrearsLines.length) { skippedNoStructure++; continue; }
+      // Old dues from before the software (Fee setup → Opening balance), once.
+      const opening = await FeeOpeningBalance.findOne({
+        where: { session_id: sessionId, enrollment_id: enrollment.id, carried_challan_id: null }, transaction,
+      });
+      const openingLine = opening && money(opening.amount) > 0
+        ? { fee_head_id: null, kind: 'arrears', label: opening.note ? `Previous dues (${opening.note})` : 'Previous dues', amount: money(opening.amount) }
+        : null;
 
-      const lines = [...feeLines, ...discountLines, ...arrearsLines.map((a) => a.line)];
+      if (!feeLines.length && !arrearsLines.length && !openingLine) { skippedNoStructure++; continue; }
+
+      const lines = [...feeLines, ...discountLines, ...(openingLine ? [openingLine] : []), ...arrearsLines.map((a) => a.line)];
       const total = money(lines.reduce((sum, l) => sum + l.amount, 0));
       const dueDay = applicable.length ? Math.min(...applicable.map((s) => s.due_day)) : 10;
 
@@ -378,6 +386,7 @@ const generateChallans = async ({ campusId, sessionId, classGroupId, classGroupI
         await challan.update({ challan_no: challanNoFor(challan.id) }, { transaction });
       }
       await FeeChallanItem.bulkCreate(lines.map((l) => ({ ...l, challan_id: challan.id })), { transaction });
+      if (openingLine) await opening.update({ carried_challan_id: challan.id }, { transaction });
       for (const { old } of arrearsLines) {
         await old.update({ status: 'carried', carried_to_challan_id: challan.id }, { transaction });
         carried++;
@@ -409,6 +418,8 @@ const cancelChallan = async (challanId, campusId) => sequelize.transaction(async
   for (const old of carriedIn) {
     await old.update({ status: statusFor(old.total_amount, old.paid_amount), carried_to_challan_id: null }, { transaction });
   }
+  // old dues it carried are free again (the next challan picks them up)
+  await FeeOpeningBalance.update({ carried_challan_id: null }, { where: { carried_challan_id: challan.id }, transaction });
   await challan.update({ status: 'cancelled' }, { transaction });
   return challan;
 });

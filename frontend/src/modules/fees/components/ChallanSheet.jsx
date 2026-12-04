@@ -1,3 +1,4 @@
+import ChallanBanks from './ChallanBanks'
 import { classLabelText } from '@/modules/homework/utils/labels'
 import { longDate, rupees } from '../utils/feeFormat'
 
@@ -29,12 +30,7 @@ function Copy({ copy, challan, settings, titleUrl }) {
         <span>FEE CHALLAN</span><span className="uppercase">{copy}</span>
       </div>
 
-      {(settings?.bankName || settings?.bankAccountNo) && (
-        <p className="mb-1">
-          <b>Bank:</b> {settings.bankName}{settings.bankAccountTitle ? `, ${settings.bankAccountTitle}` : ''}
-          {settings.bankAccountNo ? <> · <b>A/C</b> {settings.bankAccountNo}</> : null}
-        </p>
-      )}
+      <ChallanBanks settings={settings} />
 
       <table className="mb-1 w-full">
         <tbody>

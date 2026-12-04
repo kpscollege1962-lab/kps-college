@@ -1,3 +1,4 @@
+import ChallanBanks from './ChallanBanks'
 import RichText from '@/modules/homework/components/RichText'
 import { classLabelText } from '@/modules/homework/utils/labels'
 import { longDate, rupees } from '../utils/feeFormat'
@@ -30,9 +31,7 @@ function Copy({ copy, challans, settings, titleUrl }) {
       <div className="my-1 flex items-center justify-between border-y border-black py-0.5 font-semibold">
         <span>FAMILY FEE CHALLAN</span><span className="uppercase">{copy}</span>
       </div>
-      {(settings?.bankName || settings?.bankAccountNo) && (
-        <p className="mb-1"><b>Bank:</b> {settings.bankName}{settings.bankAccountTitle ? `, ${settings.bankAccountTitle}` : ''}{settings.bankAccountNo ? <> · <b>A/C</b> {settings.bankAccountNo}</> : null}</p>
-      )}
+      <ChallanBanks settings={settings} />
       <p><b>Family no:</b> {first.familyNo} · <b>Month:</b> {first.period}</p>
       <p className="mb-1"><b>Father:</b> {first.student?.fatherName ?? ''}</p>
 

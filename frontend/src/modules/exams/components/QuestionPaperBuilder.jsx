@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useOutletContext } from 'react-router'
 import { toast } from 'sonner'
 import { ArrowDown, ArrowLeft, ArrowUp, Check, FileKey, Library, Plus, Printer, Shuffle, Trash2, Undo2, Wand2 } from 'lucide-react'
@@ -27,6 +27,7 @@ import { QuestionPaperPrint } from './ContentPrint'
 
 const toDraft = (qp) => ({
   setLabel: qp.setLabel,
+  layout: qp.layout ?? 'together',
   instructions: qp.instructions ?? '',
   sections: qp.sections.map((s) => ({
     key: s.key, title: s.title, instructions: s.instructions ?? '', type: s.type ?? '', attempt: s.attempt ? String(s.attempt) : '',
@@ -35,6 +36,7 @@ const toDraft = (qp) => ({
 })
 const payload = (d) => ({
   setLabel: d.setLabel,
+  layout: d.layout,
   instructions: d.instructions,
   sections: d.sections.map((s) => ({
     key: s.key, title: s.title, instructions: s.instructions, type: s.type || null, attempt: s.attempt ? Number(s.attempt) : null,
@@ -66,6 +68,27 @@ export default function QuestionPaperBuilder({ qpId, onBack }) {
   const chapters = chaptersQ.data?.chapters ?? []
 
   const dirty = data && draft && JSON.stringify(payload(draft)) !== JSON.stringify(payload(toDraft(data.questionPaper)))
+  const [savedAt, setSavedAt] = useState(null)
+  // The draft saves itself 1.5 s after a change (while it can be edited and every mark is a number).
+  // The typed draft stays as it is; only the "saved" version underneath is replaced.
+  useEffect(() => {
+    if (!data || !draft || !data.questionPaper.canEdit) return undefined
+    const body = payload(draft)
+    if (JSON.stringify(body) === JSON.stringify(payload(toDraft(data.questionPaper)))) return undefined
+    if (body.sections.some((x) => x.questions.some((y) => !(y.marks > 0)))) return undefined
+    const id = setTimeout(async () => {
+      const r = await saveQuestionPaperService(campusId, qpId, body)
+      if (r.success) { setDraftFor(r.data); q.setData(r.data); setSavedAt(new Date()) }
+    }, 1500)
+    return () => clearTimeout(id)
+  }, [draft]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Warn before leaving the page with changes not saved yet.
+  useEffect(() => {
+    if (!dirty) return undefined
+    const warn = (e) => { e.preventDefault(); e.returnValue = '' }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [dirty])
   const total = draft ? paperTotal(draft.sections) : 0
   const usedIds = useMemo(() => new Set((draft?.sections ?? []).flatMap((s) => s.questions.map((x) => x.questionId))), [draft])
 
@@ -116,6 +139,7 @@ export default function QuestionPaperBuilder({ qpId, onBack }) {
     if (!result.success) { toast.error(result.message); return false }
     toast.success('Paper saved')
     q.setData(result.data)
+    setSavedAt(new Date())
     return true
   }
   const submit = async () => {
@@ -182,6 +206,11 @@ export default function QuestionPaperBuilder({ qpId, onBack }) {
           <Input dir="auto" value={draft.instructions} maxLength={2000} disabled={!editable} onChange={(e) => setDraft((d) => ({ ...d, instructions: e.target.value }))} />
         </div>
       </div>
+      <label className="flex items-center gap-2 text-sm">
+        <Switch checked={draft.layout === 'separate'} disabled={!editable} onCheckedChange={(v) => setDraft((d) => ({ ...d, layout: v ? 'separate' : 'together' }))} />
+        Objective and subjective on separate pages
+        <span className="text-xs text-muted-foreground">(each page then has Name and Roll No. lines; on one paper they are not needed)</span>
+      </label>
 
       {draft.sections.map((s, si) => (
         <div key={s.key} className="overflow-hidden rounded-2xl border border-border bg-card">
@@ -241,6 +270,11 @@ export default function QuestionPaperBuilder({ qpId, onBack }) {
         <div className="flex flex-wrap items-center gap-2">
           <Button type="button" size="sm" variant="outline" onClick={addSection}><Plus className="mr-1 size-3.5" />Section</Button>
           <div className="ml-auto flex gap-2">
+            <span className="self-center text-xs text-muted-foreground">
+              {dirty
+                ? (draft.sections.some((x) => x.questions.some((y) => !(Number(y.marks) > 0))) ? 'Fill in the marks of every question to save' : 'Saving…')
+                : savedAt ? `Saved ${savedAt.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}` : 'All changes saved'}
+            </span>
             <Button type="button" size="sm" variant="outline" disabled={busy || !dirty} onClick={save}>{busy ? 'Saving…' : 'Save'}</Button>
             {qp.status === 'draft' && (
               <Button type="button" size="sm" disabled={busy || total !== paper.totalMarks || !usedIds.size} onClick={submit}

@@ -184,7 +184,7 @@ export const MASTER_NAV = [
       { id: 'staff-profile', title: "Staff's profile", page: '/portal/staff',
         live: [SUPER_ADMIN, CAMPUS_ADMIN],
         roles: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN, PRINCIPAL] },
-      { id: 'users-profile', title: "Users' profile", page: '/portal/users', roles: [SUPER_ADMIN, SCHOOL_ADMIN] },
+      { id: 'users-profile', title: "Users' profile", page: '/portal/users', roles: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN] },
     ],
   },
 

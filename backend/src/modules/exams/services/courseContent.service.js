@@ -431,6 +431,7 @@ const qpDto = (p, paper, extra = {}) => ({
   paperId: p.exam_paper_id,
   setLabel: p.set_label,
   instructions: p.instructions,
+  layout: p.layout === 'separate' ? 'separate' : 'together',
   sections: (p.sections ?? []).map((s) => ({ ...s, total: sectionTotal(s) })),
   totalMarks: num(p.total_marks),
   paperTotal: paper ? num(paper.total_marks) : null,
@@ -528,7 +529,7 @@ const createQuestionPaper = async (campusId, examId, paperId, actor, { setLabel 
 
 // Saves the paper: sections with question ids + marks; the question content is copied from the
 // bank (only questions of this subject and class level).
-const saveQuestionPaper = async (campusId, actor, id, { setLabel, instructions, sections }) => {
+const saveQuestionPaper = async (campusId, actor, id, { setLabel, instructions, sections, layout }) => {
   const { qp, paper, exam } = await loadQuestionPaper(campusId, id);
   await paperScopeCheck(campusId, actor, exam, paper, true);
   if (qp.status === 'approved') throw new ApiError(409, 'This paper is approved: the exam office must send it back before it can change');
@@ -560,6 +561,7 @@ const saveQuestionPaper = async (campusId, actor, id, { setLabel, instructions, 
   await qp.update({
     ...(setLabel?.trim() ? { set_label: setLabel.trim().slice(0, 20) } : {}),
     instructions: instructions?.trim() || null,
+    ...(layout ? { layout: layout === 'separate' ? 'separate' : 'together' } : {}),
     sections: clean,
     total_marks: round2(clean.reduce((a, s) => a + sectionTotal(s), 0)),
     updated_by: actor.userId,

@@ -53,7 +53,7 @@ export function SyllabusPrint({ exam, classes, titleUrl }) {
 }
 
 // ── Question paper (and its answer key) ──────────────────────────────────────
-function PaperHeader({ data, titleUrl, answerKey }) {
+function PaperHeader({ data, titleUrl, answerKey, nameLines = false, part = null }) {
   const { exam, paper, questionPaper } = data
   return (
     <>
@@ -67,7 +67,8 @@ function PaperHeader({ data, titleUrl, answerKey }) {
         <span>Time allowed: <b>{duration(paper.durationMinutes) || '—'}</b></span>
         <span>Set: <b>{questionPaper.setLabel}</b></span>
       </div>
-      {!answerKey && (
+      {part && <p className="mb-1 text-center text-[12px] font-bold uppercase">{part}</p>}
+      {!answerKey && nameLines && (
         <div className="mb-2 flex gap-6 text-[12px]">
           <span>Name: ______________________________</span>
           <span>Roll No.: ____________</span>
@@ -116,15 +117,11 @@ const paperBlocks = (sections) => {
   return blocks
 }
 
-export function QuestionPaperPrint({ data, titleUrl, answerKey = false }) {
-  const blocks = paperBlocks(data.questionPaper.sections)
+function PaperBlock({ b, no, answerKey }) {
   return (
-    <div className="fee-page bg-white text-[13px] text-black" style={PORTRAIT}>
-      <PaperHeader data={data} titleUrl={titleUrl} answerKey={answerKey} />
-      {blocks.map((b, bi) => (
         <div key={b.key} className="mt-3" style={{ breakInside: 'avoid-page' }}>
           <div className="flex items-baseline justify-between gap-3">
-            <p className="font-bold">Q.{bi + 1} {b.instruction}{b.note ? <span className="font-normal italic"> {b.note}</span> : null}</p>
+            <p className="font-bold">Q.{no} {b.instruction}{b.note ? <span className="font-normal italic"> {b.note}</span> : null}</p>
             <p className="shrink-0 text-[12px] font-semibold">({b.marks} marks)</p>
           </div>
           <ol className="mt-1 space-y-1.5">
@@ -168,8 +165,32 @@ export function QuestionPaperPrint({ data, titleUrl, answerKey = false }) {
             ))}
           </ol>
         </div>
+  )
+}
+
+export function QuestionPaperPrint({ data, titleUrl, answerKey = false }) {
+  const blocks = paperBlocks(data.questionPaper.sections)
+  // "separate": the objective part (MCQ, T/F, blanks, matching) on its own page(s) and the
+  // subjective part on new page(s), each with Name / Roll No. lines (they are collected apart).
+  // "together": one paper, no name lines needed.
+  const separate = data.questionPaper.layout === 'separate' && !answerKey
+  const isObjective = (b) => b.questions.every((q) => ['mcq', 'true_false', 'fill_blank', 'matching'].includes(q.type))
+  const parts = separate
+    ? [{ key: 'obj', label: 'Objective part', blocks: blocks.filter(isObjective) }, { key: 'subj', label: 'Subjective part', blocks: blocks.filter((b) => !isObjective(b)) }].filter((p) => p.blocks.length)
+    : [{ key: 'all', label: null, blocks }]
+  let n = 0
+  return (
+    <>
+      {parts.map((p) => (
+        <div key={p.key} className="fee-page bg-white text-[13px] text-black" style={PORTRAIT}>
+          <PaperHeader data={data} titleUrl={titleUrl} answerKey={answerKey} nameLines={separate} part={separate ? p.label : null} />
+          {p.blocks.map((b) => {
+            n += 1
+            return <PaperBlock key={b.key} b={b} no={n} answerKey={answerKey} />
+          })}
+          <p className="mt-6 text-center text-[11px]">— End of {separate ? p.label.toLowerCase() : 'paper'} —</p>
+        </div>
       ))}
-      <p className="mt-6 text-center text-[11px]">— End of paper —</p>
-    </div>
+    </>
   )
 }

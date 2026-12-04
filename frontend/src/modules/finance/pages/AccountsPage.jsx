@@ -134,7 +134,7 @@ export default function AccountsPage() {
             <p className={cn('mt-2 text-2xl font-bold tabular-nums', a.balance < 0 && 'text-red-600 dark:text-red-400')}>{rupees(a.balance)}</p>
             <p className="text-[11px] text-muted-foreground">
               {a.type === 'bank' ? [a.bankName, a.accountNo].filter(Boolean).join(' · ') || 'Bank' : 'Cash'}
-              {a.isDefault && ' · default'}{!a.isActive && ' · switched off'}
+              {a.isDefault && ' · default'}{a.onChallan && ' · on challans'}{!a.isActive && ' · switched off'}
             </p>
           </div>
         ))}
@@ -210,7 +210,7 @@ function AccountDialog({ campusId, account, onClose, onSaved }) {
   const [form, setForm] = useState(() => ({
     name: account?.name ?? '', type: account?.type ?? 'bank', bankName: account?.bankName ?? '', accountNo: account?.accountNo ?? '',
     openingBalance: String(account?.openingBalance ?? 0), openingDate: account?.openingDate ?? toLocalDateString(),
-    isDefault: account?.isDefault ?? false, isActive: account?.isActive ?? true,
+    isDefault: account?.isDefault ?? false, isActive: account?.isActive ?? true, onChallan: account?.onChallan ?? false,
   }))
   const [saving, run] = useSave(onSaved, onClose)
   const set = (p) => setForm((f) => ({ ...f, ...p }))
@@ -249,6 +249,7 @@ function AccountDialog({ campusId, account, onClose, onSaved }) {
             <Field label="Opening balance (Rs)"><Input type="number" step="any" value={form.openingBalance} onChange={(e) => set({ openingBalance: e.target.value })} /></Field>
             <Field label="Opening date"><Input type="date" value={form.openingDate} onChange={(e) => set({ openingDate: e.target.value })} /></Field>
             <label className="flex items-center gap-2 text-sm sm:col-span-2"><Switch checked={form.isDefault} onCheckedChange={(v) => set({ isDefault: v })} />Default {form.type} account (fee {form.type === 'cash' ? 'cash' : 'bank / online'} payments go here)</label>
+            {form.type === 'bank' && <label className="flex items-center gap-2 text-sm sm:col-span-2"><Switch checked={form.onChallan} onCheckedChange={(v) => set({ onChallan: v })} />Print on fee challans (tick one or more bank accounts)</label>}
             {account && <label className="flex items-center gap-2 text-sm sm:col-span-2"><Switch checked={form.isActive} onCheckedChange={(v) => set({ isActive: v })} />In use</label>}
           </div>
           <DialogFooter>
