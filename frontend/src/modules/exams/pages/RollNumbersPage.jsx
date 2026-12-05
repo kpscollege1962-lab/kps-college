@@ -15,6 +15,12 @@ import { candidatesService, rollNumbersService, setRollNumberService } from '../
 import { Empty } from '../components/Bits'
 import { AdmitCardsPrint } from '../components/PrintSheets'
 
+const LEVELS = [
+  { value: 'pre_primary', label: 'Pre-Primary' }, { value: 'primary', label: 'Primary' }, { value: 'middle', label: 'Middle' },
+  { value: 'secondary', label: 'Secondary' }, { value: 'higher_secondary', label: 'Higher Secondary' },
+]
+const levelLabel = (v) => LEVELS.find((l) => l.value === v)?.label ?? v
+
 // Examination → Roll numbers & admit cards: every student of the exam's classes with a roll
 // number (generated in class order, editable), and admit cards printed two per page.
 export default function RollNumbersPage() {
@@ -32,8 +38,14 @@ export default function RollNumbersPage() {
     }
     return [...m.values()]
   }, [all])
-  const groupKey = params.get('section') && groups.some((g) => g.key === params.get('section')) ? params.get('section') : 'all'
-  const rows = groupKey === 'all' ? all : groups.find((g) => g.key === groupKey)?.rows ?? []
+  // level filter (Primary, Middle, ...) narrows the class list and the students
+  const levelOf = useMemo(() => new Map((exam?.classes ?? []).map((c) => [c.id, c.academicLevel])), [exam])
+  const levels = LEVELS.filter((l) => all.some((c) => levelOf.get(c.classGroupId) === l.value))
+  const level = levels.some((l) => l.value === params.get('level')) ? params.get('level') : 'all'
+  const inLevel = (c) => level === 'all' || levelOf.get(c.classGroupId) === level
+  const levelGroups = groups.filter((g) => inLevel(g.rows[0]))
+  const groupKey = params.get('section') && levelGroups.some((g) => g.key === params.get('section')) ? params.get('section') : 'all'
+  const rows = groupKey === 'all' ? all.filter(inLevel) : groups.find((g) => g.key === groupKey)?.rows ?? []
   const papersByClass = useMemo(() => new Map((exam?.classes ?? []).map((c) => [c.id, c.papers])), [exam])
   const without = all.filter((c) => !c.rollNo).length
 
@@ -51,13 +63,20 @@ export default function RollNumbersPage() {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
+        <Select value={level} onValueChange={(v) => { const next = new URLSearchParams(params); next.delete('section'); if (v === 'all') next.delete('level'); else next.set('level', v); setParams(next, { replace: true }) }}>
+          <SelectTrigger className="h-8 w-40"><SelectValue>{(v) => (v === 'all' ? 'All levels' : levelLabel(v))}</SelectValue></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All levels</SelectItem>
+            {levels.map((l) => <SelectItem key={l.value} value={l.value}>{l.label}</SelectItem>)}
+          </SelectContent>
+        </Select>
         <Select value={groupKey} onValueChange={setGroup}>
           <SelectTrigger className="h-8 w-48">
-            <SelectValue>{(v) => (v === 'all' ? 'All classes' : <RichText text={groups.find((g) => g.key === v)?.label} ordinal />)}</SelectValue>
+            <SelectValue>{(v) => (v === 'all' ? (level === 'all' ? 'All classes' : `All ${levelLabel(level)} classes`) : <RichText text={groups.find((g) => g.key === v)?.label} ordinal />)}</SelectValue>
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All classes</SelectItem>
-            {groups.map((g) => <SelectItem key={g.key} value={g.key}><RichText text={g.label} ordinal /> ({g.rows.length})</SelectItem>)}
+            {levelGroups.map((g) => <SelectItem key={g.key} value={g.key}><RichText text={g.label} ordinal /> ({g.rows.length})</SelectItem>)}
           </SelectContent>
         </Select>
         <p className="text-sm text-muted-foreground">{all.length} student(s){without ? ` · ${without} without a roll number` : ''}</p>
@@ -104,7 +123,8 @@ export default function RollNumbersPage() {
       )}
 
       <GenerateDialog open={genOpen} onClose={() => setGenOpen(false)} campusId={campusId} exam={exam} without={without} total={all.length}
-        classes={[...new Map(all.map((c) => [c.classGroupId, { id: c.classGroupId, name: c.className }])).values()]} onDone={list.reload} />
+        classes={[...new Map(all.map((c) => [c.classGroupId, { id: c.classGroupId, name: c.className, academicLevel: levelOf.get(c.classGroupId) }])).values()]}
+        levels={levels} counts={{ byLevel: (v) => all.filter((c) => levelOf.get(c.classGroupId) === v) }} onDone={list.reload} />
     </div>
   )
 }
@@ -134,17 +154,20 @@ const MODES = [
   { value: 'grno', label: 'GR No. as roll number', hint: "Each student's GR number becomes the roll number." },
 ]
 
-function GenerateDialog({ open, onClose, campusId, exam, without, total, classes, onDone }) {
+// scope: 'all' | 'level:<academic level>' | '<classGroupId>'
+function GenerateDialog({ open, onClose, campusId, exam, without, total, classes, levels = [], counts, onDone }) {
   const [mode, setMode] = useState('classwise')
   const [scope, setScope] = useState('all')
   const [start, setStart] = useState('1001')
   const [saving, setSaving] = useState(false)
-  const inScope = scope === 'all' ? null : classes.find((c) => String(c.id) === scope)
+  const scopeLevel = scope.startsWith('level:') ? scope.slice(6) : null
+  const inScope = scope === 'all' || scopeLevel ? null : classes.find((c) => String(c.id) === scope)
+  const levelRows = scopeLevel ? counts.byLevel(scopeLevel) : null
   const run = async (overwrite) => {
     setSaving(true)
     const result = await rollNumbersService(campusId, exam.id, {
       overwrite, mode, ...(mode === 'running' ? { start: Number(start) || 1001 } : {}),
-      ...(scope !== 'all' ? { classGroupId: Number(scope) } : {}),
+      ...(scopeLevel ? { academicLevel: scopeLevel } : scope !== 'all' ? { classGroupId: Number(scope) } : {}),
     })
     setSaving(false)
     if (!result.success) { toast.error(result.message); return }
@@ -174,9 +197,10 @@ function GenerateDialog({ open, onClose, campusId, exam, without, total, classes
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <span>For</span>
             <Select value={scope} onValueChange={setScope}>
-              <SelectTrigger className="h-8 w-44"><SelectValue>{(v) => (v === 'all' ? 'All classes' : <RichText text={classNameText(classes.find((c) => String(c.id) === v)?.name)} ordinal />)}</SelectValue></SelectTrigger>
+              <SelectTrigger className="h-8 w-52"><SelectValue>{(v) => (v === 'all' ? 'All classes' : v.startsWith('level:') ? `All ${levelLabel(v.slice(6))} classes` : <RichText text={classNameText(classes.find((c) => String(c.id) === v)?.name)} ordinal />)}</SelectValue></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All classes</SelectItem>
+                {levels.map((l) => <SelectItem key={l.value} value={`level:${l.value}`}>All {l.label} classes</SelectItem>)}
                 {classes.map((c) => <SelectItem key={c.id} value={String(c.id)}><RichText text={classNameText(c.name)} ordinal /></SelectItem>)}
               </SelectContent>
             </Select>
@@ -190,10 +214,10 @@ function GenerateDialog({ open, onClose, campusId, exam, without, total, classes
         </div>
         <DialogFooter className="gap-2">
           <Button type="button" variant="outline" disabled={saving || total === 0} onClick={() => run(true)} title="Gives everyone (in the chosen classes) a new number">
-            Renumber {scope === 'all' ? `all (${total})` : 'the class'}
+            Renumber {scope === 'all' ? `all (${total})` : levelRows ? `${levelLabel(scopeLevel)} (${levelRows.length})` : 'the class'}
           </Button>
-          <Button type="button" disabled={saving || (scope === 'all' && without === 0)} onClick={() => run(false)}>
-            Only students without one{scope === 'all' ? ` (${without})` : ''}
+          <Button type="button" disabled={saving || (scope === 'all' && without === 0) || (levelRows && !levelRows.some((c) => !c.rollNo))} onClick={() => run(false)}>
+            Only students without one{scope === 'all' ? ` (${without})` : levelRows ? ` (${levelRows.filter((c) => !c.rollNo).length})` : ''}
           </Button>
         </DialogFooter>
       </DialogContent>

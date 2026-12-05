@@ -84,8 +84,12 @@ const getExam = async (campusId, examId) => {
   for (const key of teachers.keys()) subjectIds.add(Number(key.split('-')[2]));
   const subjects = await Subject.findAll({ where: { id: [...subjectIds] }, attributes: ['id', 'name'] });
   const subjectName = new Map(subjects.map((s) => [s.id, s.name]));
+  // every exam subject of the school: the date sheet can add a paper outside the timetable
+  const allSubjects = (await Subject.findAll({ attributes: ['id', 'name'], order: [['name', 'ASC']] }))
+    .filter((s) => isExamSubject(s.name)).map((s) => ({ id: s.id, name: s.name }));
 
   return examDto(exam, {
+    allSubjects,
     classes: classes.map((c) => {
       const timetableSubjects = new Map();
       for (const key of teachers.keys()) {
@@ -96,6 +100,7 @@ const getExam = async (campusId, examId) => {
         id: c.id,
         name: c.name,
         level: c.level,
+        academicLevel: c.academic_level,
         sections: c.sections.map((s) => ({ id: s.id, name: s.name })),
         timetableSubjects: [...timetableSubjects].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name)),
         papers: papers.filter((p) => p.class_group_id === c.id).map((p) => paperDto(p, exam)),
@@ -342,12 +347,18 @@ const listCandidates = async (campusId, examId, { classGroupId, sectionId } = {}
 //             class 10: 1001 ...), so numbers never clash between classes
 //   grno      the student's GR number
 // Students who already have one keep it unless `overwrite`.
-const generateRollNumbers = async (campusId, examId, { overwrite = false, start = 1001, mode = 'running', classGroupId = null } = {}) => {
+// academicLevel (primary, middle, ...) = only the classes of that level.
+const generateRollNumbers = async (campusId, examId, { overwrite = false, start = 1001, mode = 'running', classGroupId = null, academicLevel = null } = {}) => {
   const exam = await findExam(campusId, examId);
   const { candidates: all } = await listCandidates(campusId, examId);
   if (!all.length) throw new ApiError(422, 'No students in the exam\'s classes (add the date sheet first)');
-  const scope = classGroupId ? all.filter((c) => c.classGroupId === classGroupId) : all;
-  if (!scope.length) throw new ApiError(422, 'No students in that class');
+  let levelIds = null;
+  if (academicLevel && !classGroupId) {
+    levelIds = new Set((await ClassGroup.findAll({ where: { campus_id: campusId, session_id: exam.session_id, academic_level: academicLevel }, attributes: ['id'] })).map((c) => c.id));
+  }
+  const scope = classGroupId ? all.filter((c) => c.classGroupId === classGroupId)
+    : levelIds ? all.filter((c) => levelIds.has(c.classGroupId)) : all;
+  if (!scope.length) throw new ApiError(422, levelIds ? 'No students in the classes of that level' : 'No students in that class');
   const prefix = exam.roll_prefix ?? '';
   const inScope = new Set(scope.map((c) => c.enrollmentId));
   // numbers used outside the scope (and inside it when they are kept)

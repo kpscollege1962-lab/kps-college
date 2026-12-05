@@ -269,3 +269,20 @@ node src/scripts/addStep14.js            # dry run
 node src/scripts/addStep14.js --apply    # backup, then the column
 ```
 (or everything at once: `npm run db:migrate`, then `npm run db:migrate:apply`). Safe to re-run.
+
+## 15. Lecture: course content, whiteboards, lecture log
+
+**Script:** `backend/src/scripts/addLectureModule.js` (after step 9)
+
+Creates `course_materials` (course PDFs per class + subject), `course_material_chapters` (page
+ranges), `lecture_boards` + `lecture_board_pages` (saved whiteboard writing) and `lecture_logs`
+(what was taught). No existing table changes. The PDFs are stored in
+`backend/src/public/uploads/course-content/` (keep it in your backups). The frontend needs
+`npm install` once (new package `pdfjs-dist`).
+
+```
+node src/scripts/addLectureModule.js            # dry run
+node src/scripts/addLectureModule.js --apply    # backup, then the tables
+```
+
+(or everything at once: `npm run db:migrate`, then `npm run db:migrate:apply`). Safe to re-run.

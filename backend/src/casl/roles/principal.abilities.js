@@ -13,4 +13,6 @@ module.exports = (can, _cannot) => {
   // Examinations: view everything (date sheets, award lists, results, reports, papers).
   can('read', ['Exam', 'ExamMarks', 'ExamResults', 'ExamPaperFile']);
   can('read', ['ExamContent', 'EntryTest', 'EntryTestApplicant']);
+  // Lecture: course content and the lecture log, class / subject / teacher-wise: view only.
+  can('read', 'CourseMaterial');
 };

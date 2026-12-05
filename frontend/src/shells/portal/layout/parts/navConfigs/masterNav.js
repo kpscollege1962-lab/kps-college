@@ -12,6 +12,8 @@ const {
 // viewers (Principal, School Admin), teachers (their award lists / papers / form master results).
 const EXAM_OFFICE = [SUPER_ADMIN, CAMPUS_ADMIN, EXAM_CONTROLLER]
 const EXAM_VIEW = [...EXAM_OFFICE, SCHOOL_ADMIN, PRINCIPAL]
+// Lecture (course content, whiteboard, lecture record): teachers + office manage, viewers read.
+const LECTURE_ROLES = [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN, PRINCIPAL, TEACHER, EXAM_CONTROLLER]
 const examPages = (path, roles, extra = {}) => ({ ...Object.fromEntries(roles.map((r) => [r, path])), ...extra })
 
 /*
@@ -83,8 +85,13 @@ export const MASTER_NAV = [
       {
         type: 'group', id: 'lecture-group', title: 'Lecture',
         items: [
-          { id: 'lecture-home', title: 'Home' },
-          { id: 'course-content', title: 'Course content' }, // planned: RAG/LLM attachment
+          // Home: start teaching (course file / chapter → whiteboard), blank whiteboards, the lecture
+          // record. Course content: the PDFs per class + subject (students: their own class's).
+          { id: 'lecture-home', title: 'Home',
+            pages: { ...examPages('/portal/lecture', LECTURE_ROLES), [STUDENT]: '/portal/my-course-content' },
+            noHighlight: [STUDENT] },
+          { id: 'course-content', title: 'Course content',
+            pages: { ...examPages('/portal/course-content', LECTURE_ROLES), [STUDENT]: '/portal/my-course-content' } },
           { id: 'syllabus', title: 'Syllabus' },
         ],
       },

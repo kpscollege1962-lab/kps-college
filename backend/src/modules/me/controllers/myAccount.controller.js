@@ -3,12 +3,16 @@ const ApiResponse = require('../../../utils/ApiResponse');
 const {
   getMyUser, getMyProfile, updateMyContact, updateMyPhoto, changeMyPassword,
 } = require('../services/myAccount.service');
+const { getUserRoleContexts } = require('../../users/services/users.service');
 
 // ── GET /me/account ─────────────────────────────────────────────────────────────
 // The signed-in account as it is NOW (name with its Mr./Miss title, photo, email...). The app
 // reads it on every load, so the top bar never shows an old copy saved at login.
+// Also the roles as they are NOW (`contexts`): a role given / removed in Users' profile shows
+// without signing out and in again.
 const accountCtrl = async (req, res) => {
-  res.json(ApiResponse.success('Account fetched', { user: await getMyUser(req.user.id) }));
+  const [user, contexts] = await Promise.all([getMyUser(req.user.id), getUserRoleContexts(req.user.id)]);
+  res.json(ApiResponse.success('Account fetched', { user, contexts }));
 };
 
 // ── GET /me/profile ─────────────────────────────────────────────────────────────

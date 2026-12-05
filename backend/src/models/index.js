@@ -62,6 +62,11 @@ const defineExamMark = require('./examMark.model');
 const defineExamCandidate = require('./examCandidate.model');
 const defineExamPaperFile = require('./examPaperFile.model');
 const defineFeeOpeningBalance = require('./feeOpeningBalance.model');
+const defineCourseMaterial = require('./courseMaterial.model');
+const defineCourseMaterialChapter = require('./courseMaterialChapter.model');
+const defineLectureBoard = require('./lectureBoard.model');
+const defineLectureBoardPage = require('./lectureBoardPage.model');
+const defineLectureLog = require('./lectureLog.model');
 const defineCourseChapter = require('./courseChapter.model');
 const defineExamSyllabus = require('./examSyllabus.model');
 const defineQuestionBankItem = require('./questionBankItem.model');
@@ -128,6 +133,11 @@ const ExamMark = defineExamMark(sequelize);
 const ExamCandidate = defineExamCandidate(sequelize);
 const ExamPaperFile = defineExamPaperFile(sequelize);
 const FeeOpeningBalance = defineFeeOpeningBalance(sequelize);
+const CourseMaterial = defineCourseMaterial(sequelize);
+const CourseMaterialChapter = defineCourseMaterialChapter(sequelize);
+const LectureBoard = defineLectureBoard(sequelize);
+const LectureBoardPage = defineLectureBoardPage(sequelize);
+const LectureLog = defineLectureLog(sequelize);
 const CourseChapter = defineCourseChapter(sequelize);
 const ExamSyllabus = defineExamSyllabus(sequelize);
 const QuestionBankItem = defineQuestionBankItem(sequelize);
@@ -196,6 +206,11 @@ const db = {
   ExamCandidate,
   ExamPaperFile,
   FeeOpeningBalance,
+  CourseMaterial,
+  CourseMaterialChapter,
+  LectureBoard,
+  LectureBoardPage,
+  LectureLog,
   CourseChapter,
   ExamSyllabus,
   QuestionBankItem,

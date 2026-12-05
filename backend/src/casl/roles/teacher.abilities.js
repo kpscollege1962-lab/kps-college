@@ -12,4 +12,7 @@ module.exports = (can, _cannot) => {
   can('upload', 'ExamPaperFile');
   // Chapters, syllabus, question bank and question papers of the subjects they teach.
   can('write', 'ExamContent'); // no 'read': read means every subject (office / principal)
+  // Lecture: upload course PDFs, split into chapters, whiteboard, lecture log, for the classes +
+  // subjects they teach in the timetable (narrowed in the service; no 'read' = every class).
+  can('teach', 'CourseMaterial');
 };

@@ -99,8 +99,11 @@ const setBrandingImage = async (id, field, file) => {
   try {
     result = await uploadImageBuffer(file.buffer, publicIdFor(id, field));
   } catch (err) {
-    console.error('Cloudinary upload failed:', err);
-    throw new ApiError(502, 'Image upload failed. Please try again.');
+    console.error('Branding picture could not be saved:', err);
+    const reason = err.code === 'EACCES' || err.code === 'EPERM' || err.code === 'EBUSY'
+      ? 'the server may not write to its uploads folder (backend/src/public/uploads); check that folder is not read-only or locked'
+      : err.code === 'ENOSPC' ? 'the server disk is full' : (err.code || err.message || 'unknown error');
+    throw new ApiError(500, `Image could not be saved: ${reason}.`);
   }
 
   await campus.update({ [col]: result.secure_url });

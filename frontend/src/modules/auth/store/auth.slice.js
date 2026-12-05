@@ -28,6 +28,10 @@ const authSlice = createSlice({
     updateUser(state, action) {
       if (state.user) state.user = { ...state.user, ...action.payload }
     },
+    // The roles as they are now (read on every app load).
+    updateContexts(state, action) {
+      if (Array.isArray(action.payload)) state.contexts = action.payload
+    },
     clearAuth(state) {
       state.user = null
       state.contexts = []
@@ -47,5 +51,5 @@ const authPersistConfig = {
 
 export const persistedAuthReducer = persistReducer(authPersistConfig, authSlice.reducer)
 
-export const { clearAuth, updateUser } = authSlice.actions
+export const { clearAuth, updateUser, updateContexts } = authSlice.actions
 export default authSlice.reducer

@@ -152,7 +152,13 @@ export default function AccountDialog({ account, onClose, onChanged, canChange }
               <Button size="sm" disabled={busy === 'add' || !campusId} onClick={add}>Give role</Button>
             </div>
           )}
-          {canChange && <p className="text-[11px] text-muted-foreground">With more than one role the person chooses the role after signing in.</p>}
+          {canChange && (
+            <p className="text-[11px] text-muted-foreground">
+              Each role is a workspace of the SAME account (same username and password). With more than one role the person picks one on
+              &ldquo;Select your workspace&rdquo; after signing in (e.g. &ldquo;Campus Admin · Male Campus&rdquo; opens the campus admin
+              screens), and can change it any time from the role box at the top of the sidebar (Switch workspace). A new role shows the next time the app is opened.
+            </p>
+          )}
         </section>
       </DialogContent>
     </Dialog>

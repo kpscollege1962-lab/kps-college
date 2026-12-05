@@ -27,6 +27,8 @@ const SLOTS = [
 // One upload slot — thumbnail if an image exists, otherwise an "Upload" button.
 const BrandingImageSlot = ({ label, imageUrl, uploading, onUpload, onClear, disabled }) => {
   const inputRef = useRef(null)
+  const [failedUrl, setFailedUrl] = useState(null) // the picture link that did not load
+  const broken = Boolean(imageUrl) && failedUrl === imageUrl
 
   const handleChange = (e) => {
     const file = e.target.files?.[0]
@@ -38,8 +40,12 @@ const BrandingImageSlot = ({ label, imageUrl, uploading, onUpload, onClear, disa
     <div className="space-y-1.5">
       <Label>{label}</Label>
       <div className="border border-border rounded-lg p-2 flex items-center gap-3">
-        {imageUrl ? (
-          <img src={imageUrl} alt={label} className="h-12 max-w-[140px] object-contain rounded" />
+        {broken ? (
+          <div className="h-12 w-[140px] flex items-center justify-center rounded bg-amber-50 px-1 text-center text-[10px] leading-tight text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+            Picture missing: upload it again
+          </div>
+        ) : imageUrl ? (
+          <img src={imageUrl} alt={label} onError={() => setFailedUrl(imageUrl)} className="h-12 max-w-[140px] object-contain rounded" />
         ) : (
           <div className="h-12 w-[140px] flex items-center justify-center text-[10px] text-muted-foreground bg-muted rounded">
             No image

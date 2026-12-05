@@ -15,13 +15,13 @@ export default defineConfig({
   server: {
     allowedHosts: true,
     proxy: {
-      '/uploads': 'http://localhost:5001',
+      '/uploads': 'http://127.0.0.1:5001',
     },
   },
   preview: {
     allowedHosts: true,
     proxy: {
-      '/uploads': 'http://localhost:5001',
+      '/uploads': 'http://127.0.0.1:5001',
     },
   },
 })

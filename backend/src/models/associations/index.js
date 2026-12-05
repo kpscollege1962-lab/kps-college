@@ -10,6 +10,7 @@ const homeworkAssociations = require('./homework.associations');
 const rotaAssociations     = require('./rota.associations');
 const financeAssociations  = require('./finance.associations');
 const examAssociations     = require('./exam.associations');
+const lectureAssociations  = require('./lecture.associations');
 
 module.exports = (db) => {
   authAssociations(db);
@@ -24,4 +25,5 @@ module.exports = (db) => {
   rotaAssociations(db);
   financeAssociations(db);
   examAssociations(db);
+  lectureAssociations(db);
 };

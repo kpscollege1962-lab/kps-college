@@ -7,4 +7,6 @@ module.exports = (can, _cannot) => {
   can('manage', ['ExamContent', 'EntryTest']);
   can(['read', 'create', 'update', 'collectFee'], 'EntryTestApplicant');
   can('read', 'Enrollment');
+  // Lecture: course content and the lecture log (to match papers with what was taught): view only.
+  can('read', 'CourseMaterial');
 };

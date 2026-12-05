@@ -26,22 +26,48 @@ const extOf = (buffer, originalName) => {
 
 const cleanFolder = (folder) => String(folder || 'misc').replace(/[^a-zA-Z0-9/_-]/g, '').replace(/\.\.+/g, '').replace(/^\/+|\/+$/g, '') || 'misc';
 
-// Save a buffer. `name` (optional) = a fixed file name without extension, so saving again
-// replaces it (campus logos); otherwise a new unique name.
+// Save a buffer. `name` (optional) = a fixed base name (campus titles / watermark): the new file
+// gets `<name>-<time>.<ext>` and older copies of that name are removed afterwards. A new name on
+// every save means a picture that Windows still has open (a browser download, antivirus scan) is
+// never overwritten, and a removal that fails is only skipped, never an error.
 const saveBuffer = (buffer, folder, { name, originalName } = {}) => {
+  if (!buffer || !buffer.length) throw new Error('The file is empty');
   const dir = cleanFolder(folder);
   const ext = extOf(buffer, originalName);
-  const base = name ? String(name).replace(/[^a-zA-Z0-9_-]/g, '_') : `${Date.now()}-${crypto.randomBytes(6).toString('hex')}`;
-  const file = `${base}.${ext}`;
-  const abs = path.join(ROOT, dir, file);
-  fs.mkdirSync(path.dirname(abs), { recursive: true });
-  // a fixed name may exist with another extension: remove those first
-  if (name) {
-    for (const f of fs.readdirSync(path.dirname(abs))) if (f.startsWith(`${base}.`) && f !== file) fs.rmSync(path.join(path.dirname(abs), f), { force: true });
-  }
+  const stamp = `${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
+  const base = name ? String(name).replace(/[^a-zA-Z0-9_]/g, '_') : null;
+  const file = base ? `${base}-${stamp}.${ext}` : `${stamp}.${ext}`;
+  const absDir = path.join(ROOT, dir);
+  const abs = path.join(absDir, file);
+  fs.mkdirSync(absDir, { recursive: true });
   fs.writeFileSync(abs, buffer);
+  if (base) removeNamed(dir, base, file);
   const rel = `${dir}/${file}`;
-  return { secure_url: `/uploads/${rel}?v=${Date.now().toString(36)}`, url: `/uploads/${rel}`, public_id: `local:${rel}`, bytes: buffer.length, format: ext };
+  return { secure_url: `/uploads/${rel}`, url: `/uploads/${rel}`, public_id: `local:${rel}`, bytes: buffer.length, format: ext };
+};
+
+// Remove every saved copy of a fixed name (`<base>.<ext>` from older versions, `<base>-<time>.<ext>`)
+// except `keep`. Best effort: a file that cannot be removed now is left behind.
+const removeNamed = (folder, base, keep = null) => {
+  const absDir = path.join(ROOT, cleanFolder(folder));
+  let files = [];
+  try { files = fs.readdirSync(absDir); } catch { return; }
+  for (const f of files) {
+    if (f === keep) continue;
+    if (!f.startsWith(`${base}.`) && !(f.startsWith(`${base}-`) && /^\d/.test(f.slice(base.length + 1)))) continue;
+    try { fs.rmSync(path.join(absDir, f), { force: true }); } catch (err) { console.warn(`Could not remove old file ${f}: ${err.code || err.message}`); }
+  }
+};
+
+// Does a stored '/uploads/...' link still have its file? (Other links: not checked → true.)
+const uploadExists = (url) => {
+  const m = /^\/uploads\/([^?#]+)/.exec(String(url ?? ''));
+  if (!m) return true;
+  let rel;
+  try { rel = decodeURIComponent(m[1]); } catch { return false; }
+  const abs = path.resolve(ROOT, rel);
+  if (!abs.startsWith(path.resolve(ROOT) + path.sep)) return false;
+  try { return fs.statSync(abs).isFile(); } catch { return false; }
 };
 
 // Delete a saved file (only our own 'local:' files, and only inside the uploads folder).
@@ -52,4 +78,4 @@ const removeFile = (publicId) => {
   try { fs.rmSync(abs, { force: true }); return true; } catch { return false; }
 };
 
-module.exports = { ROOT, saveBuffer, removeFile, extOf };
+module.exports = { ROOT, saveBuffer, removeFile, removeNamed, uploadExists, extOf };

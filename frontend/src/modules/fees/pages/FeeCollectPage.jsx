@@ -25,6 +25,7 @@ import { CHALLAN_STATUS, concessionText, kindLabel, longDate, methodLabel, rupee
 import StudentSearch from '../components/StudentSearch'
 import UnpaidList from '../components/UnpaidList'
 import MultiPayPanel from '../components/MultiPayPanel'
+import StudentsPayTable, { ClassWiseFeeSheet } from '../components/StudentsPayTable'
 import SiblingsCard from '../components/SiblingsCard'
 import PaymentDialog from '../components/PaymentDialog'
 import VoidPaymentDialog from '../components/VoidPaymentDialog'
@@ -94,6 +95,8 @@ export default function FeeCollectPage() {
 
   // the challans shown in the list on the left (nobody picked)
   const [listRows, setListRows] = useState(null)
+  const [listInfo, setListInfo] = useState(null)
+  const onListRows = (rows, info) => { setListRows(rows); setListInfo(info ?? null) }
   const [listStamp, setListStamp] = useState(0)
   const afterListPay = (results, { printReceipt: wants }) => {
     setListStamp((n) => n + 1)
@@ -159,21 +162,24 @@ export default function FeeCollectPage() {
     <div className={tableMode ? 'space-y-4' : 'grid gap-4 lg:grid-cols-[20rem_minmax(0,1fr)]'}>
       <div className={tableMode ? 'flex flex-wrap items-start gap-2 [&>*:first-child]:w-full [&>*:first-child]:sm:w-80' : 'space-y-2'}>
         <StudentSearch campusId={campusId} sessionId={sessionId} onPick={pick} selectedId={enrollmentId} autoFocus={!enrollmentId} />
-        <UnpaidList campusId={campusId} sessionId={sessionId} onPick={pick} selectedId={enrollmentId} onRows={setListRows} refresh={listStamp}
+        <UnpaidList campusId={campusId} sessionId={sessionId} onPick={pick} selectedId={enrollmentId} onRows={onListRows} refresh={listStamp}
           hideRows={tableMode} />
       </div>
 
       <div className="min-w-0 space-y-4">
         {/* Nobody picked: receive from many students of the list at once (owed, paid amount, balance) */}
         {tableMode && (
-          <MultiPayPanel
+          <StudentsPayTable
             key={listRows.map((c) => c.id).join(',')}
             campusId={campusId}
-            withStudent
-            title="Receive payments (type the amount paid by each student, or click a name to open the student)"
-            challans={listRows.filter((c) => c.balance > 0)}
+            challans={listRows}
+            showClass={listInfo?.classId === 'all' || !listInfo}
             onDone={afterListPay}
             onOpenStudent={(id) => pick({ enrollmentId: id })}
+            onPrint={(rows) => print(
+              <ClassWiseFeeSheet rows={rows} titleUrl={branding.titleUrl} campusName={feeSettings?.campus?.name}
+                caption={[listInfo?.className ? `Class ${listInfo.className}` : 'All classes', listInfo?.periodLabel ?? 'every month', 'not paid'].join(' · ')} />,
+            )}
           />
         )}
         {!enrollmentId && !listRows?.some((c) => c.balance > 0) && (

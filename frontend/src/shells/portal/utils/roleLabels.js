@@ -23,5 +23,5 @@ export const roleLabel = (roleName) =>
 
 export const contextLabels = (context) =>
   context.layer === 'campus'
-    ? { primary: context.campusName ?? `Campus #${context.campusId}`, secondary: roleLabel(context.roleName) }
+    ? { primary: roleLabel(context.roleName), secondary: context.campusName ?? `Campus #${context.campusId}` }
     : { primary: roleLabel(context.roleName), secondary: 'All campuses' }

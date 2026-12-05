@@ -16,6 +16,8 @@ module.exports = (can, _cannot) => {
   // Examinations of any campus: view (date sheets, award lists, results, reports, papers).
   can('read', ['Exam', 'ExamMarks', 'ExamResults', 'ExamPaperFile']);
   can('read', ['ExamContent', 'EntryTest', 'EntryTestApplicant']);
+  // Lecture: course content and the lecture log of any campus: view only.
+  can('read', 'CourseMaterial');
   // Profile → Users' profile: every login account, view only.
   can('read', 'User');
 };

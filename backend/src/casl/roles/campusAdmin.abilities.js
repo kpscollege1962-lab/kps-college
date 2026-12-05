@@ -23,4 +23,6 @@ module.exports = (can, _cannot) => {
   // Examinations of the campus: everything the Exam Controller does.
   can('manage', ['Exam', 'ExamMarks', 'ExamResults', 'ExamPaperFile']);
   can('manage', ['ExamContent', 'EntryTest', 'EntryTestApplicant']); // incl. admit applicants
+  // Lecture: every class's course content (upload, chapters, hide, delete / restore), lecture log.
+  can('manage', 'CourseMaterial');
 };

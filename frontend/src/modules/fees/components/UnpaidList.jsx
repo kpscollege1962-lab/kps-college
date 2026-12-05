@@ -38,14 +38,14 @@ export default function UnpaidList({ campusId, sessionId, onPick, selectedId, on
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const [m, y] = period === 'all' ? [null, null] : period.split('-').map(Number)
   const params = {
-    sessionId, limit: 100,
+    sessionId, limit: 500,
     ...(status !== 'all' ? { status } : {}),
     ...(classId !== 'all' ? { classGroupId: classId } : {}),
     ...(m ? { month: m, year: y } : {}),
   }
   const q = useFeeQuery(`${campusId}|unpaid|${JSON.stringify(params)}|${refresh}`, () => listFeeChallansService(campusId, params))
   const rows = q.data?.data ?? []
-  useEffect(() => { onRows?.(q.data ? q.data.data ?? [] : null) }, [q.data]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { onRows?.(q.data ? q.data.data ?? [] : null, { classId, period, status, periodLabel: periods.find((p) => p.value === period)?.label ?? null, className: classes.find((c) => c.id === classId)?.name ?? null }) }, [q.data]) // eslint-disable-line react-hooks/exhaustive-deps
   const total = rows.reduce((s, c) => s + (c.balance ?? 0), 0)
 
   return (

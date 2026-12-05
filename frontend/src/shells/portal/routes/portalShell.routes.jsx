@@ -31,6 +31,7 @@ import AccountSettingsPage from '@/modules/account/pages/AccountSettingsPage'
 import { myClassesRoutes } from '@/modules/my-classes/routes/myClasses.routes'
 import { assignmentRoutes } from '@/modules/assignments/routes/assignments.routes'
 import ComingSoonPage from '@/shells/portal/pages/ComingSoonPage'
+import { courseContentRoutes, lectureRoutes, myCourseContentRoutes } from '@/modules/lecture/routes/lecture.routes'
 export const portalShellRoutes = {
   path: '/portal',
   element: <AuthGuard />,         // layer 1: must be logged in
@@ -75,6 +76,9 @@ export const portalShellRoutes = {
             { path: 'account',              element: <AccountSettingsPage /> }, // sidebar → Settings
             { path: 'my-classes', children: myClassesRoutes },
             { path: 'assignments', children: assignmentRoutes },
+            { path: 'course-content', children: courseContentRoutes },      // Lecture → Course content
+            { path: 'lecture', children: lectureRoutes },                   // Lecture → Home, whiteboard
+            { path: 'my-course-content', children: myCourseContentRoutes }, // students
             { path: 'soon/:featureId', element: <ComingSoonPage /> },
 // Feature module routes will be added here as they are built
 

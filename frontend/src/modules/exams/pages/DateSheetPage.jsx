@@ -148,11 +148,21 @@ function ClassEditor({ campusId, exam, cls, classes, onSaved, onCopied, printer,
   }))
   const [saving, setSaving] = useState(false)
   const [copyOpen, setCopyOpen] = useState(false)
+  // extra subjects added by hand (not in this class's timetable)
+  const [extra, setExtra] = useState([])
   const subjects = useMemo(() => {
     const map = new Map(cls.timetableSubjects.map((x) => [x.id, x.name]))
     for (const p of cls.papers) map.set(p.subjectId, p.subject)
+    for (const x of extra) map.set(x.id, x.name)
     return [...map].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name))
-  }, [cls])
+  }, [cls, extra])
+  const addable = (exam.allSubjects ?? []).filter((x) => !subjects.some((s) => s.id === x.id))
+  const addExtra = (id) => {
+    const x = addable.find((s) => String(s.id) === id)
+    if (!x) return
+    setExtra((e) => [...e, x])
+    setRows((rs) => [...rs, fromTop(x.id)])
+  }
   const used = new Set(rows.map((r) => r.subjectId))
   const dirty = JSON.stringify(rows.map(strip)) !== JSON.stringify(cls.papers.map(toRow).map(strip))
   const setRow = (key, patch) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)))
@@ -219,7 +229,7 @@ function ClassEditor({ campusId, exam, cls, classes, onSaved, onCopied, printer,
       <div className="space-y-3 rounded-2xl border border-border bg-card p-3">
         <div className="space-y-1.5">
           <p className="text-xs font-semibold text-muted-foreground">Papers</p>
-          {subjects.length === 0 ? <p className="text-sm text-muted-foreground">This class has no subjects in the timetable.</p> : (
+          {subjects.length === 0 ? <p className="text-sm text-muted-foreground">This class has no subjects in the timetable: add one below.</p> : (
             <div className="flex flex-wrap gap-1.5">
               {subjects.map((x) => {
                 const on = used.has(String(x.id))
@@ -231,6 +241,12 @@ function ClassEditor({ campusId, exam, cls, classes, onSaved, onCopied, printer,
                 )
               })}
             </div>
+          )}
+          {addable.length > 0 && (
+            <Select value="" onValueChange={addExtra}>
+              <SelectTrigger className="h-8 w-56"><SelectValue>{() => '+ Add another subject'}</SelectValue></SelectTrigger>
+              <SelectContent>{addable.map((x) => <SelectItem key={x.id} value={String(x.id)}>{x.name}</SelectItem>)}</SelectContent>
+            </Select>
           )}
         </div>
         <div className="flex flex-wrap items-end gap-2">

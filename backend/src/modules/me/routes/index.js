@@ -12,6 +12,15 @@ router.use('/homework', require('./myHomework.routes'));
   router.get('/exams', authenticate, exams.myExams);
   router.get('/exams/:examId/result', authenticate, exams.myResult);
 }
+// Course content of the student's own class (visible PDFs, by subject and chapter).
+{
+  const authenticate = require('../../../middlewares/authenticate');
+  const validate = require('../../../middlewares/validate');
+  const lv = require('../../lecture/validators/lecture.validator');
+  const lc = require('../../lecture/controllers/lecture.controller');
+  router.get('/course-content', authenticate, ...lv.my, validate, lc.myMaterials);
+  router.get('/course-content/:materialId', authenticate, ...lv.materialId, validate, lc.myMaterial);
+}
 // Own payslips (staff): approved and paid payrolls only.
 router.get('/payslips', require('../../../middlewares/authenticate'), require('../../finance/controllers/finance.controller').myPayslips);
 router.use('/', require('./myAccount.routes')); // profile, contact, photo, password

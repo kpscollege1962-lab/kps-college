@@ -42,7 +42,7 @@ const listRules = [
   query('year').optional().isInt({ min: 2000, max: 2100 }),
   query('search').optional().trim(),
   query('page').optional().isInt({ min: 1 }),
-  query('limit').optional().isInt({ min: 1, max: 100 }),
+  query('limit').optional().isInt({ min: 1, max: 500 }),
   query('enrollmentId').optional().isInt({ min: 1 }).withMessage('enrollmentId must be a positive integer'),
 ];
 
