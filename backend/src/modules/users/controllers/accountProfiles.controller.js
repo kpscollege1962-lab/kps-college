@@ -8,6 +8,23 @@ module.exports = {
   listCampus: async (req, res) => res.json(ApiResponse.success('Accounts', await s.listAccounts({
     ...matchedData(req, { locations: ['query'] }), campusId: parseInt(req.params.campusId), campusOnly: true,
   }))),
+  setUsername: async (req, res) => {
+    const d = matchedData(req);
+    res.json(ApiResponse.success('Username changed', await s.setUsername({ userId: d.userId, username: d.username })));
+  },
+  resetPassword: async (req, res) => {
+    const d = matchedData(req);
+    res.json(ApiResponse.success('Password changed', await s.resetPassword({ userId: d.userId, mode: d.mode, password: d.password })));
+  },
+  roleOptions: async (_req, res) => res.json(ApiResponse.success('Role options', await s.roleOptions())),
+  addRole: async (req, res) => {
+    const d = matchedData(req);
+    res.json(ApiResponse.success('Role given', await s.addRole({ userId: d.userId, role: d.role, campusId: d.campusId })));
+  },
+  removeRole: async (req, res) => {
+    const d = matchedData(req);
+    res.json(ApiResponse.success('Role removed', await s.removeRole({ userId: d.userId, assignmentId: d.assignmentId })));
+  },
   setActive: async (req, res) => {
     const d = matchedData(req);
     res.json(ApiResponse.success(d.isActive ? 'Account switched on' : 'Account switched off', await s.setActive({ userId: d.userId, isActive: d.isActive, actorId: req.user.id })));

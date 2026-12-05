@@ -5,7 +5,7 @@ tables; it never adds columns. Every script below does a dry run by default and 
 only with `--apply`.
 
 **All steps at once:** from `backend/`, `npm run db:migrate` (dry run) then `npm run db:migrate:apply`
-(`src/scripts/migrateAll.js`, steps 1 to 13 in order; done steps are skipped). Client instructions: `DATABASE-UPDATE.md`.
+(`src/scripts/migrateAll.js`, steps 1 to 14 in order; done steps are skipped). Client instructions: `DATABASE-UPDATE.md`.
 
 ## 1. Homework soft delete + audit columns (`homeworks`)
 
@@ -249,8 +249,23 @@ Uploads now go to `backend/src/public/uploads/` (served at `/uploads/...`). This
 Cloudinary (profile photos, campus titles / watermark / logos, homework files and hand-ins, expense
 bills, exam papers, answer sheets, question pictures, applicant photos) and updates their URLs. A file
 that cannot be downloaded is left on Cloudinary and reported; run again to retry.
+A file Cloudinary answers **404** for was deleted there (its link was already broken): it can never be
+copied. `node src/scripts/moveFilesToLocal.js --apply --clear-missing` removes those dead links.
 
 ```
 node src/scripts/moveFilesToLocal.js            # dry run (lists the files)
 node src/scripts/moveFilesToLocal.js --apply    # backup, then copy
 ```
+
+## 14. Bank account stored on each fee challan
+
+**Script:** `backend/src/scripts/addStep14.js` (after step 6)
+
+Adds `fee_challans.bank_accounts` (TEXT, JSON copy of the bank account(s) printed on the challan,
+chosen in Generate challans). Older challans stay NULL and print the campus's current challan bank.
+
+```
+node src/scripts/addStep14.js            # dry run
+node src/scripts/addStep14.js --apply    # backup, then the column
+```
+(or everything at once: `npm run db:migrate`, then `npm run db:migrate:apply`). Safe to re-run.

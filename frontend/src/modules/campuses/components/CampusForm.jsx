@@ -7,6 +7,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { useCampusBranding } from '../hooks/useCampusBranding'
+import { assetUrl } from '@/lib/assetUrl'
 
 const TITLE_VARIANTS = [
   { value: 'none',     label: 'None' },
@@ -22,8 +23,6 @@ const SLOTS = [
   { key: 'watermark',      label: 'Watermark' },
 ]
 
-const assetUrl = (p) =>
-  !p ? null : /^https?:\/\//i.test(p) ? p : `${import.meta.env.VITE_API_ORIGIN ?? ''}${p}`
 
 // One upload slot — thumbnail if an image exists, otherwise an "Upload" button.
 const BrandingImageSlot = ({ label, imageUrl, uploading, onUpload, onClear, disabled }) => {

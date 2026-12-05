@@ -1,5 +1,5 @@
 /**
- * Runs every database update step (1 to 13 in schema-migration-handoff.md) in order.
+ * Runs every database update step (1 to 14 in schema-migration-handoff.md) in order.
  *
  *   npm run db:migrate          -> DRY RUN of every step (changes nothing)
  *   npm run db:migrate:apply    -> applies every step (each step backs the database up first)
@@ -27,6 +27,7 @@ const STEPS = [
   ['11', 'Sibling codes, date sheet rules, answer sheet no, matching questions', 'addStep11.js'],
   ['12', 'Opening balances, bank accounts on challans, paper layout', 'addStep12.js'],
   ['13', 'Copy old Cloudinary files to this computer', 'moveFilesToLocal.js'],
+  ['14', 'Bank account stored on each fee challan', 'addStep14.js'],
 ];
 
 const backendDir = path.resolve(__dirname, '..', '..');

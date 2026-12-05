@@ -1,7 +1,10 @@
-// Bank account(s) printed on a challan: the accounts ticked "Print on fee challans" in
-// Cash & bank (settings.banks), else the single legacy bank line.
-export default function ChallanBanks({ settings }) {
-  const banks = settings?.banks?.length
+// Bank account(s) printed on a challan: the copy stored on the challan when it was generated
+// (challan.bankAccounts; [] = none), else, for older challans, the campus's current challan bank
+// (settings.banks: accounts ticked "Print on fee challans" in Cash & bank), else the legacy line.
+export default function ChallanBanks({ settings, challan }) {
+  const banks = Array.isArray(challan?.bankAccounts)
+    ? challan.bankAccounts
+    : settings?.banks?.length
     ? settings.banks
     : (settings?.bankName || settings?.bankAccountNo)
       ? [{ bankName: settings.bankName, accountTitle: settings.bankAccountTitle, accountNo: settings.bankAccountNo }]

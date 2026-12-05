@@ -18,6 +18,13 @@ const listRules = [
   query('registerLevel')
     .optional()
     .isIn(REGISTER_LEVELS).withMessage('Invalid register level'),
+
+  query('view').optional().isIn(['current', 'register']),
+  query('academicLevel').optional().isIn(REGISTER_LEVELS).withMessage('Invalid level'),
+  query('sessionId').optional().isInt({ min: 1 }).toInt(),
+  query('campusId').optional().isInt({ min: 1 }).toInt(),
+  query('classGroupId').optional().isInt({ min: 1 }).toInt(),
+  query('sectionId').optional().isInt({ min: 1 }).toInt(),
 ];
 
 

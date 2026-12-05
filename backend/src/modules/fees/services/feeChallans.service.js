@@ -1,7 +1,7 @@
 const { Op } = require('sequelize');
 const {
   Enrollment, FeeStructure, FeeChallan, FeeChallanItem, FeeHead, StudentConcession,
-  Student, StudentContact, ClassGroup, Section, FeePayment, User, sequelize, FeeOpeningBalance,
+  Student, StudentContact, ClassGroup, Section, FeePayment, User, sequelize, FeeOpeningBalance, FinanceAccount,
 } = require('../../../models');
 const ApiError = require('../../../utils/ApiError');
 const {
@@ -69,6 +69,7 @@ const challanDto = (challan, settings, today = localToday()) => {
     fineWaived: Boolean(c.fine_waived),
     carriedToChallanNo: c.carriedTo?.challan_no ?? null,
     familyNo: c.family_no ?? null,
+    bankAccounts: c.bank_accounts ?? null,
     createdAt: c.createdAt,
     items,
     payments,
@@ -266,7 +267,31 @@ const concessionLines = (feeLines, concessions, headById) => {
 // students who already have a challan for that month are skipped; a cancelled one is rebuilt.
 // classGroupIds: several classes at once; feeHeadIds: only these fee heads are charged this time
 // (the rest of the class's amounts stay set for later months).
-const generateChallans = async ({ campusId, sessionId, classGroupId, classGroupIds, sectionId, enrollmentId, month, year, feeHeadIds }) => {
+// The bank account(s) to print on new challans: the ids chosen in Generate challans (must be active
+// bank accounts of the campus), or, when none were sent, the accounts ticked "Print on fee challans"
+// in Cash & bank (else the default bank). A copy (bank, title, number) is stored on each challan.
+const challanBankSnapshot = async (campusId, bankAccountIds) => {
+  const auto = !Array.isArray(bankAccountIds);
+  const where = { campus_id: campusId, type: 'bank', is_active: true };
+  if (!auto) {
+    if (!bankAccountIds.length) return [];
+    where.id = bankAccountIds;
+  }
+  let accounts = await FinanceAccount.findAll({ where, order: [['is_default', 'DESC'], ['id', 'ASC']] });
+  if (!auto && accounts.length !== new Set(bankAccountIds).size) {
+    throw new ApiError(422, 'A chosen bank account is not an active bank account of this campus');
+  }
+  if (auto) {
+    const marked = accounts.filter((a) => a.on_challan);
+    accounts = marked.length ? marked : accounts.slice(0, 1);
+  }
+  return accounts.map((a) => ({
+    accountId: a.id, bankName: a.bank_name || a.name || '', accountTitle: a.bank_name ? a.name : '', accountNo: a.account_no ?? '',
+  }));
+};
+
+const generateChallans = async ({ campusId, sessionId, classGroupId, classGroupIds, sectionId, enrollmentId, month, year, feeHeadIds, bankAccountIds }) => {
+  const banks = await challanBankSnapshot(campusId, bankAccountIds);
   const today = localToday();
   const enrollmentWhere = { campus_id: campusId, session_id: sessionId, status: 'active' };
   if (classGroupId) enrollmentWhere.class_group_id = classGroupId;
@@ -369,7 +394,7 @@ const generateChallans = async ({ campusId, sessionId, classGroupId, classGroupI
         await FeeChallanItem.destroy({ where: { challan_id: challan.id }, transaction });
         await challan.update({
           due_date: buildDueDate(year, month, dueDay), total_amount: total, paid_amount: 0,
-          status: statusFor(total, 0), fine_waived: false, carried_to_challan_id: null,
+          status: statusFor(total, 0), fine_waived: false, carried_to_challan_id: null, bank_accounts: banks,
         }, { transaction });
       } else {
         challan = await FeeChallan.create({
@@ -382,6 +407,7 @@ const generateChallans = async ({ campusId, sessionId, classGroupId, classGroupI
           total_amount: total,
           paid_amount: 0,
           status: statusFor(total, 0),
+          bank_accounts: banks,
         }, { transaction });
         await challan.update({ challan_no: challanNoFor(challan.id) }, { transaction });
       }

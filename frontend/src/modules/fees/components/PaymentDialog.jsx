@@ -33,9 +33,13 @@ export default function PaymentDialog({ open, onOpenChange, campusId, challan, f
   }
   const [saving, setSaving] = useState(false)
   if ((!challan && !family) || !form) return null
-  // "auto" = the campus's default cash account for cash, its default bank account otherwise
+  // "auto" = the campus's default cash account for cash; for bank / online the bank printed on the
+  // challan (if still active), else the default bank account (the server picks the same)
   const wantType = form.method === 'cash' ? 'cash' : 'bank'
-  const autoAccount = accounts.find((a) => a.type === wantType && a.isDefault)
+  const challanBank = wantType === 'bank' && !family
+    ? (challan.bankAccounts ?? []).map((b) => accounts.find((a) => a.id === b.accountId && a.type === 'bank')).find(Boolean)
+    : null
+  const autoAccount = challanBank ?? accounts.find((a) => a.type === wantType && a.isDefault)
     ?? accounts.find((a) => a.type === wantType) ?? accounts.find((a) => a.type === 'cash')
 
   const set = (patch) => setForm((f) => ({ ...f, ...patch }))

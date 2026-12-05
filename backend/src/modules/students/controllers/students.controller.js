@@ -5,11 +5,13 @@ const { listStudents, getStudentById, createStudent, updateStudent } = require('
 // ── GET /students ──────────────────────────────────────────────────────────────
 
 const listCtrl = async (req, res) => {
-  const { search, registerLevel, page, limit } = matchedData(req, { locations: ['query'] });
+  const { search, registerLevel, page, limit, view, academicLevel, sessionId, campusId, classGroupId, sectionId } = matchedData(req, { locations: ['query'] });
 
   const result = await listStudents({
+    view: view ?? 'register',
     search,
     registerLevel,
+    academicLevel, sessionId, campusId, classGroupId, sectionId,
     page:  page  ? parseInt(page)  : 1,
     limit: limit ? parseInt(limit) : 20,
   });

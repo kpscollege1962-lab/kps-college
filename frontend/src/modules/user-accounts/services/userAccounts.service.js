@@ -1,6 +1,18 @@
 import { handleApiCall } from '@/lib/apiUtils'
-import { listAccountsApi, listCampusAccountsApi, setAccountActiveApi } from '../api/userAccounts.api'
+import { listAccountsApi, listCampusAccountsApi, setAccountActiveApi, roleOptionsApi, setUsernameApi, resetPasswordApi, addRoleApi, removeRoleApi } from '../api/userAccounts.api'
 
 export const listAccountsService = (params) => handleApiCall(() => listAccountsApi(params), 'Could not load the accounts')
 export const listCampusAccountsService = (campusId, params) => handleApiCall(() => listCampusAccountsApi(campusId, params), 'Could not load the accounts')
 export const setAccountActiveService = (userId, isActive) => handleApiCall(() => setAccountActiveApi(userId, isActive), 'Could not change the account')
+
+// validator messages read better than the generic one
+const withFields = async (fn, fallback) => {
+  const r = await handleApiCall(fn, fallback)
+  const fe = r.data?.errors?.fieldErrors
+  return !r.success && fe && Object.keys(fe).length ? { ...r, message: Object.values(fe).join(' • ') } : r
+}
+export const roleOptionsService   = ()                      => handleApiCall(() => roleOptionsApi(), 'Could not load the roles')
+export const setUsernameService   = (userId, username)      => withFields(() => setUsernameApi(userId, username), 'Could not change the username')
+export const resetPasswordService = (userId, data)          => withFields(() => resetPasswordApi(userId, data), 'Could not change the password')
+export const addRoleService       = (userId, data)          => withFields(() => addRoleApi(userId, data), 'Could not give the role')
+export const removeRoleService    = (userId, assignmentId)  => handleApiCall(() => removeRoleApi(userId, assignmentId), 'Could not remove the role')

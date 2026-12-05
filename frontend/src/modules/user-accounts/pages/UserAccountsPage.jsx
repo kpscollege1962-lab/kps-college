@@ -15,6 +15,7 @@ import { classLabelText } from '@/modules/homework/utils/labels'
 import { useFeeQuery } from '@/modules/fees/hooks/useFeeQuery'
 import { useCampusList } from '@/modules/assignments/hooks/useCampusList'
 import { useRoleContext } from '@/modules/auth/hooks/useRoleContext'
+import AccountDialog from '../components/AccountDialog'
 import { listAccountsService, listCampusAccountsService, setAccountActiveService } from '../services/userAccounts.service'
 
 const when = (d) => (d ? new Date(d).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'Never')
@@ -37,6 +38,7 @@ export default function UserAccountsPage() {
     () => (ownCampus ? listCampusAccountsService(ownCampus, query) : listAccountsService(query)))
   const [text, setText] = useState(f.search)
   const [busy, setBusy] = useState(null)
+  const [openId, setOpenId] = useState(null)
   const set = (patch) => {
     const next = new URLSearchParams(params)
     for (const [k, v] of Object.entries(patch)) { if (v) next.set(k, v); else next.delete(k) }
@@ -91,7 +93,7 @@ export default function UserAccountsPage() {
             </thead>
             <tbody className="divide-y divide-border">
               {data.accounts.map((u) => (
-                <tr key={u.id} className={cn(!u.isActive && 'text-muted-foreground')}>
+                <tr key={u.id} onClick={() => setOpenId(u.id)} className={cn('cursor-pointer hover:bg-accent/30', !u.isActive && 'text-muted-foreground')}>
                   <td className="px-3 py-2">
                     {u.photo ? <img src={u.photo} alt="" className="size-8 rounded-full object-cover" />
                       : <span className="flex size-8 items-center justify-center rounded-full bg-muted text-xs font-semibold">{u.name.replace(/^(Mr\.|Miss)\s+/, '').slice(0, 1)}</span>}
@@ -119,7 +121,7 @@ export default function UserAccountsPage() {
                   </td>
                   <td className="px-3 py-2 text-right">
                     {canChange && (
-                      <Button type="button" size="xs" variant={u.isActive ? 'ghost' : 'outline'} disabled={busy === u.id} onClick={() => toggle(u)}>
+                      <Button type="button" size="xs" variant={u.isActive ? 'ghost' : 'outline'} disabled={busy === u.id} onClick={(e) => { e.stopPropagation(); toggle(u) }}>
                         {u.isActive ? 'Switch off' : 'Switch on'}
                       </Button>
                     )}
@@ -130,6 +132,12 @@ export default function UserAccountsPage() {
           </table>
         </div>
       )}
+      <AccountDialog
+        account={data?.accounts.find((a) => a.id === openId) ?? null}
+        canChange={canChange}
+        onClose={() => setOpenId(null)}
+        onChanged={() => q.reload()}
+      />
     </div>
   )
 }

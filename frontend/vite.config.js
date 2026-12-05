@@ -10,9 +10,17 @@ export default defineConfig({
       "@": path.resolve(__dirname, "./src"),
     },
   },
+  // Uploaded files (/uploads/...) live on the backend of THIS computer: the frontend forwards them,
+  // so pictures work from any computer of the network (npm run dev and npm run preview).
   server: {
     allowedHosts: true,
-     proxy: {
+    proxy: {
+      '/uploads': 'http://localhost:5001',
+    },
+  },
+  preview: {
+    allowedHosts: true,
+    proxy: {
       '/uploads': 'http://localhost:5001',
     },
   },

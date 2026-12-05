@@ -30,7 +30,7 @@ function Copy({ copy, challan, settings, titleUrl }) {
         <span>FEE CHALLAN</span><span className="uppercase">{copy}</span>
       </div>
 
-      <ChallanBanks settings={settings} />
+      <ChallanBanks settings={settings} challan={challan} />
 
       <table className="mb-1 w-full">
         <tbody>

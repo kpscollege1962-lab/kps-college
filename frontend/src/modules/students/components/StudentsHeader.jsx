@@ -3,13 +3,6 @@ import { Can } from '@/casl/AbilityProvider'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-} from '@/components/ui/select'
-import { REGISTER_LEVELS, REGISTER_LEVEL_LABELS } from '../constants/registerLevels'
 
 export default function StudentsHeader({
   total,
@@ -18,8 +11,7 @@ export default function StudentsHeader({
   onRefresh,
   search,
   onSearchChange,
-  registerLevelFilter,
-  onRegisterLevelFilterChange,
+  filters,
 }) {
   return (
     <div className="flex flex-wrap items-start justify-between gap-3">
@@ -41,19 +33,7 @@ export default function StudentsHeader({
           />
         </div>
 
-        <Select value={registerLevelFilter} onValueChange={onRegisterLevelFilterChange}>
-          <SelectTrigger className="h-7 text-sm w-55">
-            <span>
-              {registerLevelFilter ? REGISTER_LEVEL_LABELS[registerLevelFilter] : 'All Students'}
-            </span>
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="">All Students</SelectItem>
-            {REGISTER_LEVELS.map((level) => (
-              <SelectItem key={level} value={level}>{REGISTER_LEVEL_LABELS[level]}</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        {filters}
 
         <Tooltip>
           <TooltipTrigger>

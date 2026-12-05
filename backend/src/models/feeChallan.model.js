@@ -84,6 +84,19 @@ module.exports = (sequelize) => {
       defaultValue: false,
       comment: 'An admin waived the late fine: it is never added to this challan',
     },
+    // The bank account(s) printed on this challan (where parents deposit), copied when the
+    // challan was generated so a reprint always shows the same account. NULL = older challan
+    // (prints the campus's current challan bank). [] = no bank printed.
+    bank_accounts: {
+      type: DataTypes.TEXT,
+      allowNull: true,
+      get() {
+        const v = this.getDataValue('bank_accounts');
+        if (v == null || v === '') return null;
+        try { const a = JSON.parse(v); return Array.isArray(a) ? a : null; } catch { return null; }
+      },
+      set(v) { this.setDataValue('bank_accounts', v == null ? null : JSON.stringify(v)); },
+    },
   }, {
     tableName: 'fee_challans',
     timestamps: true,

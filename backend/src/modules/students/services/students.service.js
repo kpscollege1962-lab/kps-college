@@ -1,12 +1,19 @@
 const { Op } = require('sequelize');
-const { Student, StudentContact, StudentRegisterEntry, ClassGroup, sequelize } = require('../../../models');
+const { Student, StudentContact, StudentRegisterEntry, ClassGroup, Section, Enrollment, sequelize } = require('../../../models');
 const ApiError = require('../../../utils/ApiError');
 const { createEnrollment } = require('../../enrollments/services/enrollments.service');
 const { upsertRegisterEntry } = require('./registerEntries.service');
 
 // ── List ───────────────────────────────────────────────────────────────────────
 
-const listStudents = async ({ search, registerLevel, page = 1, limit = 20 }) => {
+// Students' profile list. view:
+//   'current'  (default) = students with an ACTIVE enrollment in the session (and campus), with
+//              their current class; filters academicLevel → classGroupId → sectionId. Ordered by
+//              class, section, class no.
+//   'register' = every student by the admission registers: registerLevel = only the students in
+//              that register (with its admission no / class of admission / entry date).
+const listStudents = async ({ view = 'register', search, registerLevel, sessionId, campusId, academicLevel, classGroupId, sectionId, page = 1, limit = 20 }) => {
+  if (view === 'current') return listCurrentStudents({ search, sessionId, campusId, academicLevel, classGroupId, sectionId, page, limit });
   const where = {};
 
   if (search) {
@@ -26,13 +33,12 @@ const listStudents = async ({ search, registerLevel, page = 1, limit = 20 }) => 
         as: 'contacts',
         required: false,
       },
-      ...(registerLevel ? [{
+      {
         model: StudentRegisterEntry,
         as: 'registerEntries',
-        attributes: [],
-        where: { register_level: registerLevel },
-        required: true,
-      }] : []),
+        attributes: ['id', 'register_level', 'admission_no', 'class_of_admission', 'entry_date'],
+        ...(registerLevel ? { where: { register_level: registerLevel }, required: true } : { required: false }),
+      },
     ],
     order: [
       ['admission_date', 'DESC'],
@@ -44,6 +50,52 @@ const listStudents = async ({ search, registerLevel, page = 1, limit = 20 }) => 
   });
 
   return { data: rows, total: count, page, limit };
+};
+
+const listCurrentStudents = async ({ search, sessionId, campusId, academicLevel, classGroupId, sectionId, page, limit }) => {
+  const where = { status: 'active' };
+  if (sessionId) where.session_id = sessionId;
+  if (campusId) where.campus_id = campusId;
+  if (classGroupId) where.class_group_id = classGroupId;
+  if (sectionId) where.section_id = sectionId;
+  const studentWhere = search
+    ? { [Op.or]: [{ full_name: { [Op.like]: `%${search}%` } }, { gr_no: { [Op.like]: `%${search}%` } }] }
+    : undefined;
+  // page of enrollments first (only belongs-to joins), then the students with their contacts
+  const { count, rows } = await Enrollment.findAndCountAll({
+    where,
+    attributes: ['id', 'student_id', 'class_no', 'class_group_id', 'section_id', 'campus_id'],
+    include: [
+      { model: ClassGroup, as: 'classGroup', attributes: ['id', 'name', 'level', 'academic_level'], required: true, ...(academicLevel ? { where: { academic_level: academicLevel } } : {}) },
+      { model: Section, as: 'section', attributes: ['id', 'name'], required: false },
+      { model: Student, as: 'student', attributes: ['id'], required: true, ...(studentWhere ? { where: studentWhere } : {}) },
+    ],
+    order: [[{ model: ClassGroup, as: 'classGroup' }, 'level', 'ASC'], [{ model: ClassGroup, as: 'classGroup' }, 'name', 'ASC'],
+      [{ model: Section, as: 'section' }, 'name', 'ASC'], ['class_no', 'ASC'], ['id', 'ASC']],
+    limit,
+    offset: (page - 1) * limit,
+  });
+  const students = rows.length ? await Student.findAll({
+    where: { id: rows.map((e) => e.student_id) },
+    include: [{ model: StudentContact, as: 'contacts', required: false }],
+  }) : [];
+  const byId = new Map(students.map((s) => [s.id, s]));
+  const data = rows.map((e) => {
+    const s = byId.get(e.student_id);
+    if (!s) return null;
+    return {
+      ...s.toJSON(),
+      current: {
+        enrollmentId: e.id,
+        classGroupId: e.class_group_id,
+        className: e.classGroup?.name ?? null,
+        academicLevel: e.classGroup?.academic_level ?? null,
+        sectionName: e.section?.name ?? null,
+        classNo: e.class_no,
+      },
+    };
+  }).filter(Boolean);
+  return { data, total: count, page, limit };
 };
 
 // ── Get one ────────────────────────────────────────────────────────────────────

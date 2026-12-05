@@ -146,7 +146,6 @@ function AdmitCard({ exam, c, papers, titleUrl }) {
 
 // ── Award list (one paper, one section) ──────────────────────────────────────
 export function AwardListPrint({ list, titleUrl }) {
-  const att = { present: 'P', absent: 'Absent', exempt: 'Exempt' }
   return (
     <div className="fee-page bg-white text-black" style={PORTRAIT}>
       <Letterhead titleUrl={titleUrl} />
@@ -160,7 +159,7 @@ export function AwardListPrint({ list, titleUrl }) {
         <span>Status: <b>{list.status === 'submitted' ? 'Submitted' : 'Draft'}</b></span>
       </div>
       <table className="w-full border-collapse text-sm">
-        <thead><tr>{['#', 'Roll No.', 'Sheet no.', 'Name', "Father's name", 'Marks', 'Attendance', 'Remarks'].map((h) => <th key={h} className={`${cellB} text-left`}>{h}</th>)}</tr></thead>
+        <thead><tr>{['#', 'Roll No.', 'Sheet no.', 'Name', "Father's name", 'Marks', "Student's signature", 'Remarks'].map((h) => <th key={h} className={`${cellB} text-left`}>{h}</th>)}</tr></thead>
         <tbody>
           {list.students.map((s) => (
             <tr key={s.enrollmentId}>
@@ -169,8 +168,8 @@ export function AwardListPrint({ list, titleUrl }) {
               <td className={cellB}>{s.answerSheetNo ?? ''}</td>
               <td className={cellB}>{s.student.fullName}</td>
               <td className={cellB}>{s.student.fatherName ?? ''}</td>
-              <td className={`${cellB} text-center font-semibold`}>{s.attendance === 'present' ? marksText(s.marks) : '—'}</td>
-              <td className={cellB}>{att[s.attendance] ?? ''}</td>
+              <td className={`${cellB} text-center font-semibold`}>{s.attendance === 'present' ? marksText(s.marks) || '' : s.attendance === 'absent' ? 'Absent' : s.attendance === 'exempt' ? 'Exempt' : ''}</td>
+              <td className={`${cellB} min-w-28`} />
               <td className={cellB}>{s.remarks ?? ''}</td>
             </tr>
           ))}

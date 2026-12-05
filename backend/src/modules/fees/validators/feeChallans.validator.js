@@ -15,6 +15,9 @@ const generateRules = [
   body('enrollmentId').optional().isInt({ min: 1 }).withMessage('enrollmentId must be a positive integer'),
   // siblings: 'family' = one family challan for brothers / sisters, 'separate' = one each
   body('siblings').optional().isIn(['family', 'separate']),
+  // bank account(s) printed on these challans; [] = none; missing = the Cash & bank choice
+  body('bankAccountIds').optional().isArray({ max: 5 }).withMessage('Choose at most 5 bank accounts'),
+  body('bankAccountIds.*').isInt({ min: 1 }).toInt(),
 ];
 
 const familyModeRules = [

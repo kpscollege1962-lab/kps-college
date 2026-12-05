@@ -133,9 +133,9 @@ export default function MultiPayPanel({ campusId, challans, onDone, withStudent 
         </Select>
         {canSeeAccounts && accounts.length > 0 && (
           <Select value={form.accountId} onValueChange={(v) => set({ accountId: v })}>
-            <SelectTrigger className="h-8 w-48"><SelectValue>{(v) => (v === 'auto' ? 'Default account' : accounts.find((x) => String(x.id) === v)?.name ?? 'Account')}</SelectValue></SelectTrigger>
+            <SelectTrigger className="h-8 w-48"><SelectValue>{(v) => (v === 'auto' ? (form.method === 'cash' ? 'Default cash account' : "Challan's bank account") : accounts.find((x) => String(x.id) === v)?.name ?? 'Account')}</SelectValue></SelectTrigger>
             <SelectContent>
-              <SelectItem value="auto">Default account</SelectItem>
+              <SelectItem value="auto">{form.method === 'cash' ? 'Default cash account' : "Challan's bank account (else default bank)"}</SelectItem>
               {accounts.map((x) => <SelectItem key={x.id} value={String(x.id)}>{x.name}{x.bankName ? ` · ${x.bankName}` : ''} ({x.type})</SelectItem>)}
             </SelectContent>
           </Select>

@@ -1,4 +1,4 @@
-const { FeeChallan, FeeChallanItem, FeePayment, sequelize } = require('../../../models');
+const { FeeChallan, FeeChallanItem, FeePayment, FinanceAccount, sequelize } = require('../../../models');
 const ApiError = require('../../../utils/ApiError');
 const { money, receiptNoFor, OPEN, statusFor, getFeeSettings, localToday } = require('../utils/feeMath');
 const { applyFineIfDue, getChallanDetail } = require('./feeChallans.service');
@@ -19,7 +19,8 @@ const lockOpenChallan = async (challanId, campusId, transaction) => {
 // ── Receive a payment (full or part) ─────────────────────────────────────────────
 // Only on an open challan. If it is overdue, the late fine is added first (unless waived).
 // Every payment gets a receipt number RC-000123 and a ledger row into the cash / bank account
-// (default: cash → the campus's default cash account; other methods → its default bank account, else cash).
+// (default: cash → the campus's default cash account; bank / online → the bank account printed on
+// the challan if it is still active, else the campus's default bank account, else cash).
 const recordPayment = async ({ challanId, campusId, amount, paymentDate, method, referenceNo, receivedBy, notes, accountId }) => {
   const settings = await getFeeSettings(campusId);
   const paymentId = await sequelize.transaction(async (transaction) => {
@@ -38,9 +39,15 @@ const recordPayment = async ({ challanId, campusId, amount, paymentDate, method,
     if (pay <= 0) throw new ApiError(422, 'Enter an amount');
     if (pay > balance) throw new ApiError(422, `The amount is more than the balance of Rs ${balance}`);
 
-    const account = accountId
-      ? await findAccount(campusId, accountId, transaction)
-      : (method && method !== 'cash' && await defaultAccount(campusId, 'bank', transaction)) || await defaultAccount(campusId, 'cash', transaction);
+    let account = accountId ? await findAccount(campusId, accountId, transaction) : null;
+    if (!account && method && method !== 'cash') {
+      for (const b of challan.bank_accounts ?? []) {
+        account = await FinanceAccount.findOne({ where: { id: b.accountId, campus_id: campusId, type: 'bank', is_active: true }, transaction });
+        if (account) break;
+      }
+      if (!account) account = await defaultAccount(campusId, 'bank', transaction);
+    }
+    if (!account) account = await defaultAccount(campusId, 'cash', transaction);
 
     const payment = await FeePayment.create({
       challan_id: challan.id,

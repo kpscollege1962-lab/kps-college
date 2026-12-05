@@ -16,6 +16,15 @@ router.get('/',
   query('campusId').optional({ values: 'falsy' }).isInt({ min: 1 }).toInt(),
   query('status').optional({ values: 'falsy' }).isIn(['active', 'inactive']),
   validate, requirePermission('read', 'User'), c.list);
+// Super Admin only (manage User): username, password reset, campus roles.
+const superOnly = (...rules) => [authenticate, loadAbility, ...rules, validate, requirePermission('manage', 'User')];
+const userParam = param('userId').isInt({ min: 1 }).toInt();
+router.get('/role-options', ...superOnly(), c.roleOptions);
+router.patch('/:userId/username', ...superOnly(userParam, body('username').isString().trim().isLength({ min: 3, max: 50 }).withMessage('Username: 3 to 50 characters')), c.setUsername);
+router.post('/:userId/password', ...superOnly(userParam, body('mode').isIn(['set', 'dob']),
+  body('password').optional({ values: 'falsy' }).isString().isLength({ min: 8, max: 100 }).withMessage('The password needs at least 8 characters')), c.resetPassword);
+router.post('/:userId/roles', ...superOnly(userParam, body('role').isString().isLength({ max: 30 }), body('campusId').isInt({ min: 1 }).toInt()), c.addRole);
+router.delete('/:userId/roles/:assignmentId', ...superOnly(userParam, param('assignmentId').isInt({ min: 1 }).toInt()), c.removeRole);
 router.patch('/:userId/active',
   authenticate, loadAbility,
   param('userId').isInt({ min: 1 }).toInt(), body('isActive').isBoolean().toBoolean(),

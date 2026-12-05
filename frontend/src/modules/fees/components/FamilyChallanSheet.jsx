@@ -31,7 +31,7 @@ function Copy({ copy, challans, settings, titleUrl }) {
       <div className="my-1 flex items-center justify-between border-y border-black py-0.5 font-semibold">
         <span>FAMILY FEE CHALLAN</span><span className="uppercase">{copy}</span>
       </div>
-      <ChallanBanks settings={settings} />
+      <ChallanBanks settings={settings} challan={first} />
       <p><b>Family no:</b> {first.familyNo} · <b>Month:</b> {first.period}</p>
       <p className="mb-1"><b>Father:</b> {first.student?.fatherName ?? ''}</p>
 

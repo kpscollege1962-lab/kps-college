@@ -6,6 +6,15 @@ import { DataTable } from '@/components/ui/data-table'
 import { getStudentColumns } from '../components/students.columns'
 import { Pagination } from '@/components/ui/pagination'
 import { Alert, AlertDescription } from '@/components/ui/alert'
+import { useRoleContext } from '@/modules/auth/hooks/useRoleContext'
+import { useSessionContext } from '@/shells/portal/hooks/useSessionContext'
+import { useClasses } from '@/modules/classes/hooks/useClasses'
+import StudentsFilters from '../components/StudentsFilters'
+
+// The filters as API params (every key present so an old value never sticks).
+const paramsOf = (f, sessionId, campusId) => (f.view === 'register'
+  ? { view: 'register', registerLevel: f.register || undefined, academicLevel: undefined, classGroupId: undefined, sectionId: undefined, sessionId: undefined, campusId: undefined }
+  : { view: 'current', registerLevel: undefined, academicLevel: f.level || undefined, classGroupId: f.classId || undefined, sectionId: f.sectionId || undefined, sessionId, campusId: campusId || undefined })
 
 export default function StudentsPage() {
   const {
@@ -25,13 +34,27 @@ export default function StudentsPage() {
   const [formFieldErrors, setFormFieldErrors] = useState({})
 
   const [search, setSearch]   = useState('')
-  const [registerLevel, setRegisterLevel] = useState('')
+  // Current students (this session, working campus) by default; or the admission registers.
+  const [filters, setFilters] = useState({ view: 'current', level: '', classId: '', sectionId: '', register: '' })
   const searchRef             = useRef('')
   const isFirstRender         = useRef(true)
+  const { activeRole } = useRoleContext()
+  const { activeSession } = useSessionContext()
+  const campusId = activeRole?.campusId ?? null
+  const sessionId = activeSession?.id ?? null
+  const { classes, fetchClasses } = useClasses(campusId, sessionId)
 
   useEffect(() => {
-    fetchStudents({})
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+    if (!sessionId) return
+    fetchStudents({ ...paramsOf(filters, sessionId, campusId), page: 1 })
+    if (campusId) fetchClasses()
+  }, [sessionId, campusId]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const changeFilters = (patch) => {
+    const next = { ...filters, ...patch }
+    setFilters(next)
+    fetchStudents({ ...paramsOf(next, sessionId, campusId), page: 1 })
+  }
 
   useEffect(() => {
     if (isFirstRender.current) {
@@ -49,11 +72,6 @@ export default function StudentsPage() {
 
   const handlePageChange  = (newPage)  => fetchStudents({ page: newPage })
   const handleLimitChange = (newLimit) => fetchStudents({ limit: newLimit, page: 1 })
-
-  const handleRegisterLevelChange = (value) => {
-    setRegisterLevel(value)
-    fetchStudents({ registerLevel: value || undefined, page: 1 })
-  }
 
   const openCreate = () => {
     setFormError(null)
@@ -80,7 +98,7 @@ export default function StudentsPage() {
     }
   }
 
-  const columns = getStudentColumns({ page, limit })
+  const columns = getStudentColumns({ page, limit, view: filters.view, register: filters.register })
 
   return (
     <div className="space-y-6">
@@ -89,11 +107,10 @@ export default function StudentsPage() {
         total={total}
         loading={loading}
         onAddClick={openCreate}
-        onRefresh={() => fetchStudents({ search: search || undefined, registerLevel: registerLevel || undefined, page: 1 })}
+        onRefresh={() => fetchStudents({ search: search || undefined, ...paramsOf(filters, sessionId, campusId), page: 1 })}
         search={search}
         onSearchChange={setSearch}
-        registerLevelFilter={registerLevel}
-        onRegisterLevelFilterChange={handleRegisterLevelChange}
+        filters={<StudentsFilters f={filters} onChange={changeFilters} classes={classes} classesAvailable={Boolean(campusId)} />}
       />
 
       <StudentDialog

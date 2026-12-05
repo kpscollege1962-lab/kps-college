@@ -24,6 +24,7 @@ import {
 import { MONTH_NAMES, rupees } from '../utils/feeFormat'
 import { listFeeHeadsService } from '../services/feeHeads.service'
 import { getClassFeeSetupService, assignFeesToClassesService } from '../services/classFeeAssignment.service'
+import { listAccountsService } from '@/modules/finance/services/finance.service'
 import FamilyChallanSheet from '../components/FamilyChallanSheet'
 import ChallanSheet from '../components/ChallanSheet'
 import { usePrintJob } from '../components/FeePrint'
@@ -276,6 +277,9 @@ function GenerateDialog({ open, onOpenChange, campusId, sessionId, month: initia
   useEffect(() => { if (open && campusId && sessionId) fetchClasses() }, [open, campusId, sessionId]) // eslint-disable-line react-hooks/exhaustive-deps
   const headsQ = useFeeQuery(open ? `${campusId}|heads-active` : null, () => listFeeHeadsService(campusId, { isActive: true, limit: 100 }))
   const heads = headsQ.data?.data ?? []
+  // bank accounts the parents deposit into (printed on these challans)
+  const banksQ = useFeeQuery(open ? `${campusId}|fin-accounts` : null, () => listAccountsService(campusId))
+  const bankAccounts = (banksQ.data?.accounts ?? []).filter((a) => a.type === 'bank' && a.isActive)
   const [form, setForm] = useState(null)
   const [formFor, setFormFor] = useState(null)
   const openKey = open ? `${initialMonth}-${initialYear}` : null
@@ -285,6 +289,11 @@ function GenerateDialog({ open, onOpenChange, campusId, sessionId, month: initia
   }
   if (!open && formFor !== null) setFormFor(null)
   // ticked heads: monthly "fees" heads by default
+  // banks ticked by default: those marked "Print on fee challans" in Cash & bank, else the default bank
+  if (form && form.banks === undefined && banksQ.data) {
+    const marked = bankAccounts.filter((a) => a.onChallan)
+    setForm((f) => ({ ...f, banks: (marked.length ? marked : bankAccounts.slice(0, 1)).map((a) => a.id) }))
+  }
   if (form && !form.heads && heads.length) setForm((f) => ({ ...f, heads: heads.filter((h) => h.category === 'fees' && h.frequency !== 'yearly').map((h) => h.id) }))
   // one class picked: show its amounts
   const oneClass = form?.classIds.length === 1 ? form.classIds[0] : null
@@ -320,6 +329,7 @@ function GenerateDialog({ open, onOpenChange, campusId, sessionId, month: initia
         ...(allClasses ? {} : { classGroupIds: ids }),
         feeHeadIds: picked,
         siblings: form.siblings,
+        ...(Array.isArray(form.banks) ? { bankAccountIds: form.banks } : {}),
       })
       if (!result.success) {
         setSaving(false)
@@ -384,6 +394,29 @@ function GenerateDialog({ open, onOpenChange, campusId, sessionId, month: initia
                   </label>
                 ))}
               </div>
+            </Field>
+            <Field label="Bank account on the challans (parents deposit here)">
+              {banksQ.loading && <Skeleton className="h-10 w-full" />}
+              {banksQ.data && !bankAccounts.length && (
+                <p className="rounded-lg border border-dashed border-border p-2 text-xs text-muted-foreground">
+                  No bank account yet: add one in Accounts / finance → Cash &amp; bank. These challans will show no bank.
+                </p>
+              )}
+              {bankAccounts.length > 0 && (
+                <div className="space-y-1 rounded-lg border border-border p-2 text-sm">
+                  {bankAccounts.map((a) => (
+                    <label key={a.id} className="flex items-start gap-2">
+                      <Checkbox className="mt-0.5" checked={(form.banks ?? []).includes(a.id)}
+                        onCheckedChange={() => set({ banks: (form.banks ?? []).includes(a.id) ? form.banks.filter((x) => x !== a.id) : [...(form.banks ?? []), a.id] })} />
+                      <span className="leading-tight">
+                        {a.bankName || a.name}{a.bankName && a.name && a.name !== a.bankName ? `, ${a.name}` : ''}
+                        <span className="block font-mono text-[11px] text-muted-foreground">A/C {a.accountNo || '—'}</span>
+                      </span>
+                    </label>
+                  ))}
+                  {Array.isArray(form.banks) && !form.banks.length && <p className="text-[11px] text-amber-700 dark:text-amber-400">No bank ticked: the challans will show no bank account.</p>}
+                </div>
+              )}
             </Field>
             <Field label="Brothers / sisters">
               <Select value={form.siblings} onValueChange={(v) => set({ siblings: v })}>
