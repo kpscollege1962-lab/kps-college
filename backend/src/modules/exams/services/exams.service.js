@@ -315,7 +315,7 @@ const listCandidates = async (campusId, examId, { classGroupId, sectionId } = {}
   const enrollments = await Enrollment.findAll({
     where,
     include: [
-      { model: Student, as: 'student', attributes: ['id', 'full_name', 'father_name', 'gr_no', 'gender', 'date_of_birth', 'address'] },
+      { model: Student, as: 'student', attributes: ['id', 'full_name', 'father_name', 'gr_no', 'gender', 'date_of_birth', 'address', 'photo_url'] },
       { model: ClassGroup, as: 'classGroup', attributes: ['id', 'name', 'level'] },
       { model: Section, as: 'section', attributes: ['id', 'name'] },
     ],
@@ -335,6 +335,7 @@ const listCandidates = async (campusId, examId, { classGroupId, sectionId } = {}
       student: {
         id: e.student?.id, fullName: e.student?.full_name, fatherName: e.student?.father_name,
         grNo: e.student?.gr_no, dateOfBirth: day(e.student?.date_of_birth), address: e.student?.address ?? null,
+        photoUrl: e.student?.photo_url ?? null,
       },
       rollNo: byEnrollment.get(e.id)?.roll_no ?? null,
     })),

@@ -47,6 +47,9 @@ module.exports = (sequelize) => {
       allowNull: false,
       comment: 'Pakistani national identity card number',
     },
+    // passport photo (white background), stored locally: /uploads/photos/<students|staff>/…
+    photo_url: { type: DataTypes.STRING(500), allowNull: true },
+    photo_public_id: { type: DataTypes.STRING(255), allowNull: true },
     gender: {
       type: DataTypes.ENUM('male', 'female'),
       allowNull: false,

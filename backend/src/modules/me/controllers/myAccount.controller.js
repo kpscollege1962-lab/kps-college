@@ -1,7 +1,7 @@
 const { matchedData } = require('express-validator');
 const ApiResponse = require('../../../utils/ApiResponse');
 const {
-  getMyUser, getMyProfile, updateMyContact, updateMyPhoto, changeMyPassword,
+  getMyUser, getMyProfile, updateMyContact, updateMyPhoto, changeMyPassword, updateMyAppearance,
 } = require('../services/myAccount.service');
 const { getUserRoleContexts } = require('../../users/services/users.service');
 
@@ -40,4 +40,10 @@ const passwordCtrl = async (req, res) => {
   res.json(ApiResponse.success('Password changed'));
 };
 
-module.exports = { account: accountCtrl, profile: profileCtrl, contact: contactCtrl, photo: photoCtrl, password: passwordCtrl };
+// ── PATCH /me/appearance ────────────────────────────────────────────────────────
+const appearanceCtrl = async (req, res) => {
+  const appearance = await updateMyAppearance(req.user.id, matchedData(req, { locations: ['body'] }));
+  res.json(ApiResponse.success('Appearance saved', { appearance }));
+};
+
+module.exports = { appearance: appearanceCtrl, account: accountCtrl, profile: profileCtrl, contact: contactCtrl, photo: photoCtrl, password: passwordCtrl };

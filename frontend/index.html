@@ -9,6 +9,23 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>KPS COLLEGE</title>
+    <script>
+      // apply the saved appearance (light / dark, style, colours) before the app loads: no flash
+      (function () {
+        var root = document.documentElement
+        var theme = 'light', style = 'glass', palette = 'kps'
+        try {
+          var ui = JSON.parse(localStorage.getItem('persist:ui') || '{}')
+          if (ui.theme) theme = JSON.parse(ui.theme)
+          if (ui.style) style = JSON.parse(ui.style)
+          if (ui.palette) palette = JSON.parse(ui.palette)
+          if (palette === 'classic') { style = 'classic'; palette = 'kps' }
+        } catch (e) { /* keep the default */ }
+        if (theme === 'dark') root.classList.add('dark')
+        root.setAttribute('data-style', style)
+        root.setAttribute('data-palette', palette)
+      })()
+    </script>
   </head>
   <body>
     <div id="root"></div>

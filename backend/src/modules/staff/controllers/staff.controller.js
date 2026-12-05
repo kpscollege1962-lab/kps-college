@@ -1,5 +1,8 @@
 const { matchedData } = require('express-validator');
 const ApiResponse = require('../../../utils/ApiResponse');
+const ApiError = require('../../../utils/ApiError');
+const { Staff } = require('../../../models');
+const { savePersonPhoto, removePersonPhoto } = require('../../../utils/personPhoto');
 const { listStaff, getStaffById, createStaff, updateStaff, searchEligibleStaff } = require('../services/staff.service');
 
 const listCtrl = async (req, res) => {
@@ -42,4 +45,29 @@ const searchEligibleCtrl = async (req, res) => {
   res.json(ApiResponse.success('Eligible staff fetched', { staff }));
 };
 
-module.exports = { list: listCtrl, getOne: getOneCtrl, create: createCtrl, update: updateCtrl, searchEligible: searchEligibleCtrl };
+// ── POST / DELETE /staff/:staffId/photo ─────────────────────────────────────────
+
+const photoRecord = async (staffId) => {
+  const staff = await Staff.findByPk(parseInt(staffId));
+  if (!staff) throw new ApiError(404, 'Staff member not found');
+  return staff;
+};
+
+const savePhotoCtrl = async (req, res) => {
+  const { staffId } = matchedData(req, { locations: ['params'] });
+  const staff = await photoRecord(staffId);
+  await savePersonPhoto(staff, req.file, 'staff');
+  res.json(ApiResponse.success('Photo saved', { photoUrl: staff.photo_url }));
+};
+
+const removePhotoCtrl = async (req, res) => {
+  const { staffId } = matchedData(req, { locations: ['params'] });
+  const staff = await photoRecord(staffId);
+  await removePersonPhoto(staff);
+  res.json(ApiResponse.success('Photo removed', { photoUrl: null }));
+};
+
+module.exports = {
+  list: listCtrl, getOne: getOneCtrl, create: createCtrl, update: updateCtrl, searchEligible: searchEligibleCtrl,
+  savePhoto: savePhotoCtrl, removePhoto: removePhotoCtrl,
+};

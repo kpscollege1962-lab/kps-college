@@ -3,6 +3,7 @@ const ApiResponse = require('../../../utils/ApiResponse');
 const { Staff } = require('../../../models');
 const { getMyActiveEnrollment } = require('../../me/services/myFees.service');
 const s = require('../services/lecture.service');
+const sy = require('../services/syllabus.service');
 
 const campus = (req) => Number(req.params.campusId);
 const ok = (res, message, payload, status = 200) => res.status(status).json(ApiResponse.success(message, payload));
@@ -23,6 +24,22 @@ const actorOf = async (req) => {
 };
 
 module.exports = {
+  // Lecture → Syllabus (yearly plan per class + subject)
+  syllabusList: async (req, res) => ok(res, 'Syllabus', await sy.listPlans(campus(req), await actorOf(req), d(req))),
+  syllabusGet: async (req, res) => ok(res, 'Syllabus', await sy.getPlan(campus(req), await actorOf(req), d(req).classGroupId, d(req).subjectId)),
+  syllabusClass: async (req, res) => ok(res, 'Syllabus', await sy.classPlans(campus(req), await actorOf(req), d(req).classGroupId)),
+  syllabusSave: async (req, res) => {
+    const { classGroupId, subjectId, items, submit, approve } = d(req);
+    const msg = approve ? 'Syllabus approved' : submit ? 'Syllabus submitted to the office' : 'Syllabus saved';
+    ok(res, msg, await sy.savePlan(campus(req), await actorOf(req), classGroupId, subjectId, { items, submit, approve }));
+  },
+  syllabusApprove: async (req, res) => ok(res, 'Syllabus approved', await sy.approvePlan(campus(req), await actorOf(req), d(req).planId)),
+  syllabusSendBack: async (req, res) => ok(res, 'Sent back to the teacher', await sy.sendBack(campus(req), await actorOf(req), d(req).planId, d(req).note)),
+  syllabusDone: async (req, res) => ok(res, 'Saved', await sy.markDone(campus(req), await actorOf(req), d(req).itemId, d(req))),
+  mySyllabus: async (req, res) => {
+    const { enrollment, activeSession } = await getMyActiveEnrollment(req.user.id);
+    ok(res, 'Syllabus', await sy.studentPlans(enrollment, activeSession.id));
+  },
   options: async (req, res) => ok(res, 'Lecture options', await s.options(campus(req), await actorOf(req))),
   coverage: async (req, res) => ok(res, 'Course content coverage', await s.coverage(campus(req), await actorOf(req))),
 

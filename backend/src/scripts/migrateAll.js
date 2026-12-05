@@ -29,6 +29,8 @@ const STEPS = [
   ['13', 'Copy old Cloudinary files to this computer', 'moveFilesToLocal.js'],
   ['14', 'Bank account stored on each fee challan', 'addStep14.js'],
   ['15', 'Lecture: course content, whiteboards, lecture log', 'addLectureModule.js'],
+  ['16', 'Photos of students and staff; Lecture → Syllabus', 'addStep16.js'],
+  ['17', 'Appearance saved per person (Settings → Appearance)', 'addStep17.js'],
 ];
 
 const backendDir = path.resolve(__dirname, '..', '..');

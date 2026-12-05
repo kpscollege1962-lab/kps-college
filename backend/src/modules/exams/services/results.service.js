@@ -40,7 +40,7 @@ const classResults = async (exam, classGroupId) => {
   const enrollments = await Enrollment.findAll({
     where: { campus_id: exam.campus_id, session_id: exam.session_id, class_group_id: classGroupId, status: 'active' },
     include: [
-      { model: Student, as: 'student', attributes: ['id', 'full_name', 'father_name', 'gr_no', 'gender', 'date_of_birth'] },
+      { model: Student, as: 'student', attributes: ['id', 'full_name', 'father_name', 'gr_no', 'gender', 'date_of_birth', 'photo_url'] },
       { model: Section, as: 'section', attributes: ['id', 'name'] },
     ],
     order: [[{ model: Section, as: 'section' }, 'name', 'ASC'], ['class_no', 'ASC']],
@@ -100,7 +100,7 @@ const classResults = async (exam, classGroupId) => {
       remarks: candOf.get(e.id)?.remarks ?? null,
       student: {
         id: e.student?.id, fullName: e.student?.full_name, fatherName: e.student?.father_name,
-        grNo: e.student?.gr_no, dateOfBirth: day(e.student?.date_of_birth),
+        grNo: e.student?.gr_no, dateOfBirth: day(e.student?.date_of_birth), photoUrl: e.student?.photo_url ?? null,
       },
       subjects,
       obtained: round2(obtained),

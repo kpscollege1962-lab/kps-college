@@ -4,6 +4,8 @@ import {
   getStudentApi,
   createStudentApi,
   updateStudentApi,
+  saveStudentPhotoApi,
+  removeStudentPhotoApi,
 } from '../api/students.api'
 
 export const listStudentsService  = (params)         =>
@@ -17,3 +19,12 @@ export const createStudentService = (data)            =>
 
 export const updateStudentService = (studentId, data) =>
   handleApiCall(() => updateStudentApi(studentId, data),    'Failed to update student')
+
+// passport photo (the dialog sends a JPG with the background already made white)
+export const saveStudentPhotoService = (studentId, file) => {
+  const fd = new FormData()
+  fd.append('photo', file)
+  return handleApiCall(() => saveStudentPhotoApi(studentId, fd), 'Could not save the photo')
+}
+export const removeStudentPhotoService = (studentId) =>
+  handleApiCall(() => removeStudentPhotoApi(studentId), 'Could not remove the photo')

@@ -3,6 +3,10 @@ import { useParams, Link, Outlet, NavLink } from 'react-router'
 import { ArrowLeft } from 'lucide-react'
 import { useRoleContext } from '@/modules/auth/hooks/useRoleContext'
 import { useStaffMember } from '../hooks/useStaffMember'
+import { saveStaffPhotoService, removeStaffPhotoService } from '../services/staff.service'
+import ProfilePhoto from '@/components/photo/ProfilePhoto'
+import { useAbility } from '@casl/react'
+import { AbilityContext } from '@/casl/AbilityProvider'
 import { Button } from '@/components/ui/button'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
@@ -15,6 +19,7 @@ export default function StaffLayout() {
   const parsedStaffId  = parseInt(staffId)
 
   const { staff, loading, error, fetchStaff } = useStaffMember(activeRole.campusId, parsedStaffId)
+  const ability = useAbility(AbilityContext)
 
   useEffect(() => {
     fetchStaff()
@@ -83,6 +88,14 @@ export default function StaffLayout() {
             <ArrowLeft className="h-4 w-4" />
           </Button>
         </Link>
+        <ProfilePhoto
+          url={staff.photo_url}
+          name={staff.full_name}
+          canEdit={ability.can('update', 'Staff')}
+          onSave={(file) => saveStaffPhotoService(activeRole.campusId, staff.id, file)}
+          onRemove={() => removeStaffPhotoService(activeRole.campusId, staff.id)}
+          onChanged={fetchStaff}
+        />
         <div>
           <h1 className="text-xl font-bold">
             {staff.full_name /* already titled by the server */}

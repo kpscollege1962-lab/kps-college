@@ -2,7 +2,7 @@
 module.exports = (db) => {
   const {
     CourseMaterial, CourseMaterialChapter, LectureBoard, LectureBoardPage, LectureLog,
-    ClassGroup, Section, Subject, Staff, User, CourseChapter,
+    ClassGroup, Section, Subject, Staff, User, CourseChapter, SyllabusPlan, SyllabusPlanItem,
   } = db;
   CourseMaterial.belongsTo(ClassGroup, { foreignKey: 'class_group_id', as: 'classGroup' });
   CourseMaterial.belongsTo(Subject, { foreignKey: 'subject_id', as: 'subject' });
@@ -23,4 +23,10 @@ module.exports = (db) => {
   LectureLog.belongsTo(Staff, { foreignKey: 'staff_id', as: 'staff' });
   LectureLog.belongsTo(CourseMaterial, { foreignKey: 'material_id', as: 'material' });
   LectureLog.belongsTo(CourseMaterialChapter, { foreignKey: 'chapter_id', as: 'chapter' });
+
+  SyllabusPlan.belongsTo(ClassGroup, { foreignKey: 'class_group_id', as: 'classGroup' });
+  SyllabusPlan.belongsTo(Subject, { foreignKey: 'subject_id', as: 'subject' });
+  SyllabusPlan.hasMany(SyllabusPlanItem, { foreignKey: 'plan_id', as: 'items' });
+  SyllabusPlanItem.belongsTo(SyllabusPlan, { foreignKey: 'plan_id', as: 'plan' });
+  SyllabusPlanItem.belongsTo(CourseChapter, { foreignKey: 'course_chapter_id', as: 'bookChapter' });
 };

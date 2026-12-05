@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { useDispatch } from 'react-redux'
 import { toast } from 'sonner'
 import { Camera, KeyRound, Mail, UserRound } from 'lucide-react'
@@ -14,6 +14,8 @@ import {
   updateMyContactService, updateMyPhotoService, changeMyPasswordService,
 } from '../services/account.service'
 import PersonAvatar from '../components/PersonAvatar'
+import PhotoUploadDialog from '@/components/photo/PhotoUploadDialog'
+import AppearanceCard from '../components/AppearanceCard'
 
 // Sidebar → Settings: the signed-in person's own account.
 //   Name: shown only; it is on official records, so the school office changes it.
@@ -37,7 +39,7 @@ export default function AccountSettingsPage() {
     <div className="max-w-3xl space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Settings</h1>
-        <p className="mt-0.5 text-sm text-muted-foreground">Your photo, contact details and password.</p>
+        <p className="mt-0.5 text-sm text-muted-foreground">Your photo, contact details, password and how the app looks.</p>
       </div>
 
       <Card>
@@ -54,49 +56,44 @@ export default function AccountSettingsPage() {
       <PhotoCard user={user} onSaved={reload} />
       <ContactCard user={user} onSaved={reload} />
       <PasswordCard />
+      <AppearanceCard />
     </div>
   )
 }
 
 function PhotoCard({ user, onSaved }) {
   const dispatch = useDispatch()
-  const inputRef = useRef(null)
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState(null)
+  const [open, setOpen] = useState(false)
 
-  const handleFile = async (e) => {
-    const file = e.target.files?.[0]
-    e.target.value = ''
-    if (!file) return
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-      setError('Choose a JPG, PNG or WebP image.')
-      return
-    }
-    setSaving(true)
-    setError(null)
+  const save = async (file) => {
     const formData = new FormData()
     formData.append('photo', file)
     const result = await updateMyPhotoService(formData)
-    setSaving(false)
-    if (!result.success) return setError(result.message)
-    dispatch(updateUser({ profile_photo: result.data.user.profile_photo }))
-    toast.success('Photo saved')
-    onSaved()
+    if (result.success) {
+      dispatch(updateUser({ profile_photo: result.data.user.profile_photo }))
+      onSaved()
+    }
+    return result
   }
 
   return (
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base"><Camera className="size-4" />Profile photo</CardTitle>
-        <CardDescription>Shown next to your name at the top of the page.</CardDescription>
+        <CardDescription>Shown next to your name at the top of the page, and on your school cards.</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-wrap items-center gap-4">
         <PersonAvatar user={user} className="size-16 text-lg" />
-        <input ref={inputRef} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={handleFile} />
-        <Button type="button" variant="outline" onClick={() => inputRef.current?.click()} disabled={saving}>
-          {saving ? 'Uploading…' : user.profile_photo ? 'Change photo' : 'Upload photo'}
+        <Button type="button" variant="outline" onClick={() => setOpen(true)}>
+          {user.profile_photo ? 'Change photo' : 'Upload photo'}
         </Button>
-        {error && <p className="w-full text-sm text-destructive">{error}</p>}
+        <PhotoUploadDialog
+          open={open}
+          onOpenChange={setOpen}
+          title="Profile photo"
+          currentUrl={user.profile_photo}
+          onSave={save}
+        />
       </CardContent>
     </Card>
   )

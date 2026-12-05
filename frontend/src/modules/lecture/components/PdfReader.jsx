@@ -21,7 +21,8 @@ function ReaderPage({ doc, pageNo, width, near, fallbackAspect, setRef }) {
 
 // Reading a course PDF: pages one under the other (drawn only when near the screen), chapter list
 // on the side, page numbers, zoom. `onPage(page)` tells the parent which page is on screen.
-export default function PdfReader({ doc, chapters = [], startPage = 1, onPage, className }) {
+// `compact` (narrow places such as the whiteboard's side panel): chapters in a dropdown, no column.
+export default function PdfReader({ doc, chapters = [], startPage = 1, onPage, className, compact = false }) {
   const scrollRef = useRef(null)
   const pageRefs = useRef(new Map())
   const [width, setWidth] = useState(0)
@@ -88,7 +89,7 @@ export default function PdfReader({ doc, chapters = [], startPage = 1, onPage, c
 
   return (
     <div className={cn('flex min-h-0 overflow-hidden rounded-2xl border border-border bg-card', className)}>
-      {chapters.length > 0 && (
+      {chapters.length > 0 && !compact && (
         <aside className="hidden w-60 shrink-0 overflow-y-auto border-r border-border p-2 md:block">
           <p className="px-2 pb-1 text-xs font-semibold text-muted-foreground">Chapters</p>
           {chapters.map((c) => (
@@ -121,7 +122,7 @@ export default function PdfReader({ doc, chapters = [], startPage = 1, onPage, c
             / {total || '…'}
           </span>
           <Button size="icon-sm" variant="ghost" disabled={current >= total} onClick={() => go(current + 1)} title="Next page"><ChevronRight className="size-4" /></Button>
-          {chapter && <span className="hidden truncate text-xs text-muted-foreground sm:inline">Chapter {chapter.number}: {chapter.title}</span>}
+          {chapter && !compact && <span className="hidden truncate text-xs text-muted-foreground sm:inline">Chapter {chapter.number}: {chapter.title}</span>}
           <span className="ml-auto flex items-center gap-1">
             <Button size="icon-sm" variant="ghost" title="Zoom out" disabled={zoom <= ZOOMS[0]} onClick={() => setZoom((z) => [...ZOOMS].reverse().find((v) => v < z) ?? z)}><Minus className="size-4" /></Button>
             <span className="w-12 text-center text-xs tabular-nums">{Math.round(zoom * 100)}%</span>
@@ -130,7 +131,7 @@ export default function PdfReader({ doc, chapters = [], startPage = 1, onPage, c
           </span>
         </div>
         {chapters.length > 0 && (
-          <div className="border-b border-border px-3 py-1.5 md:hidden">
+          <div className={cn('border-b border-border px-3 py-1.5', !compact && 'md:hidden')}>
             <select
               className="h-8 w-full rounded-md border border-border bg-background px-2 text-sm"
               value={chapter ? String(chapter.id ?? chapter.number) : ''}

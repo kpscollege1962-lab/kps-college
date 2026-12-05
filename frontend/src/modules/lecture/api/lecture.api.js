@@ -31,3 +31,13 @@ export const deleteLogApi = (campusId, id) => api.delete(`${base(campusId)}/logs
 
 export const myMaterialsApi = (params) => api.get('/me/course-content', { params })
 export const myMaterialApi = (id) => api.get(`/me/course-content/${id}`)
+
+// Lecture → Syllabus (yearly plan per class + subject)
+export const syllabusListApi = (campusId, params) => api.get(`${base(campusId)}/syllabus`, { params })
+export const syllabusApi = (campusId, cg, subj) => api.get(`${base(campusId)}/syllabus/${cg}/${subj}`)
+export const syllabusClassApi = (campusId, cg) => api.get(`${base(campusId)}/syllabus/class/${cg}`)
+export const saveSyllabusApi = (campusId, cg, subj, body) => api.put(`${base(campusId)}/syllabus/${cg}/${subj}`, body)
+export const approveSyllabusApi = (campusId, planId) => api.post(`${base(campusId)}/syllabus/plans/${planId}/approve`)
+export const sendBackSyllabusApi = (campusId, planId, note) => api.post(`${base(campusId)}/syllabus/plans/${planId}/send-back`, { note })
+export const syllabusDoneApi = (campusId, itemId, body) => api.patch(`${base(campusId)}/syllabus/items/${itemId}/done`, body)
+export const mySyllabusApi = () => api.get('/me/syllabus')

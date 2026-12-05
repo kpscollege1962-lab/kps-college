@@ -4,7 +4,7 @@ import Topbar from './parts/Topbar'
 
 export default function PortalLayout() {
   return (
-    <div className="flex h-dvh overflow-hidden bg-background">
+    <div className="app-backdrop flex h-dvh overflow-hidden bg-background">
       <Sidebar />
 
       {/* Main column */}

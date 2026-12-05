@@ -7,8 +7,10 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useFeeQuery } from '@/modules/fees/hooks/useFeeQuery'
+import ProfilePhoto from '@/components/photo/ProfilePhoto'
 import {
   roleOptionsService, setUsernameService, resetPasswordService, addRoleService, removeRoleService,
+  saveAccountPhotoService, removeAccountPhotoService,
 } from '../services/userAccounts.service'
 
 const NOT_REMOVABLE = ['STUDENT', 'GUARDIAN', 'SUPER_ADMIN', 'SCHOOL_ADMIN']
@@ -54,14 +56,26 @@ export default function AccountDialog({ account, onClose, onChanged, canChange }
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>{u.name || u.username}</DialogTitle>
-          <DialogDescription>
-            {u.person?.kind === 'staff' && 'Staff account'}
-            {u.person?.kind === 'student' && `Student account · GR ${u.person.grNo}`}
-            {!u.person && 'Office account'}
-            {' · '}{u.isActive ? 'active' : 'switched off'}
-          </DialogDescription>
+        <DialogHeader className="flex-row items-center gap-3 space-y-0 text-left">
+          <ProfilePhoto
+            url={u.photo}
+            name={u.name || u.username}
+            canEdit={canChange}
+            onSave={(file) => saveAccountPhotoService(u.id, file)}
+            onRemove={() => removeAccountPhotoService(u.id)}
+            onChanged={onChanged}
+            className="h-14 w-11"
+          />
+          <div className="min-w-0 space-y-1">
+            <DialogTitle>{u.name || u.username}</DialogTitle>
+            <DialogDescription>
+              {u.person?.kind === 'staff' && 'Staff account'}
+              {u.person?.kind === 'student' && `Student account · GR ${u.person.grNo}`}
+              {!u.person && 'Office account'}
+              {' · '}{u.isActive ? 'active' : 'switched off'}
+              {canChange && <span className="block text-xs">Click the photo to add or change it.</span>}
+            </DialogDescription>
+          </div>
         </DialogHeader>
 
         {/* Login */}

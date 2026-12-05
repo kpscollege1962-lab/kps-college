@@ -67,6 +67,8 @@ const defineCourseMaterialChapter = require('./courseMaterialChapter.model');
 const defineLectureBoard = require('./lectureBoard.model');
 const defineLectureBoardPage = require('./lectureBoardPage.model');
 const defineLectureLog = require('./lectureLog.model');
+const defineSyllabusPlan = require('./syllabusPlan.model');
+const defineSyllabusPlanItem = require('./syllabusPlanItem.model');
 const defineCourseChapter = require('./courseChapter.model');
 const defineExamSyllabus = require('./examSyllabus.model');
 const defineQuestionBankItem = require('./questionBankItem.model');
@@ -138,6 +140,8 @@ const CourseMaterialChapter = defineCourseMaterialChapter(sequelize);
 const LectureBoard = defineLectureBoard(sequelize);
 const LectureBoardPage = defineLectureBoardPage(sequelize);
 const LectureLog = defineLectureLog(sequelize);
+const SyllabusPlan = defineSyllabusPlan(sequelize);
+const SyllabusPlanItem = defineSyllabusPlanItem(sequelize);
 const CourseChapter = defineCourseChapter(sequelize);
 const ExamSyllabus = defineExamSyllabus(sequelize);
 const QuestionBankItem = defineQuestionBankItem(sequelize);
@@ -211,6 +215,8 @@ const db = {
   LectureBoard,
   LectureBoardPage,
   LectureLog,
+  SyllabusPlan,
+  SyllabusPlanItem,
   CourseChapter,
   ExamSyllabus,
   QuestionBankItem,

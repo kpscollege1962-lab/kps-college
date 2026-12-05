@@ -1,0 +1,390 @@
+/* ── Appearance (Settings → Appearance, saved per person) ──────────────────────────────────────
+   <html data-style="glass|neu|classic" data-palette="kps|aurora|emerald|frosted" [class="dark"]>
+   set by ThemeProvider (ui/appearance.js) and early by the script in index.html.
+     glass   = see-through frosted panels on a soft colour backdrop
+     neu     = "Soft": neumorphism, one base colour, raised / pressed shapes by light and shadow
+     classic = the old plain look (index.css only; nothing here applies)
+   SCREEN ONLY: printing keeps the plain white variables of index.css.
+   Glass blur is used only where real content sits behind (dialogs, menus, dropdowns) and on the
+   shell; in-page cards are just see-through over the fixed backdrop, which keeps older school
+   computers fast. */
+
+@media screen {
+  /* ── Colours (inputs for both styles) ───────────────────────────────────────────────────── */
+  /* KPS Blue: the letterhead (indigo motto band, sky-to-royal blue lettering, green trees) */
+  html[data-palette="kps"] {
+    --g-h: 276;
+    --n-c: 0.022;
+    --g-primary: oklch(0.418 0.143 276.3);
+    --g-primary-dark: oklch(0.80 0.11 237);
+    --g-ring: oklch(0.685 0.148 237.3);
+    --g-bg-1: oklch(0.955 0.025 236.8);
+    --g-bg-2: oklch(0.935 0.035 272.8);
+    --g-blob-1: oklch(0.80 0.12 237 / 0.70);
+    --g-blob-2: oklch(0.72 0.13 276 / 0.55);
+    --g-blob-3: oklch(0.90 0.08 150 / 0.40);
+  }
+  html[data-palette="kps"].dark {
+    --g-bg-1: oklch(0.191 0.064 272.2);
+    --g-bg-2: oklch(0.235 0.085 271.3);
+    --g-blob-1: oklch(0.45 0.13 237 / 0.40);
+    --g-blob-2: oklch(0.38 0.15 276 / 0.45);
+    --g-blob-3: oklch(0.40 0.09 160 / 0.22);
+  }
+
+  /* Aurora: violet + teal */
+  html[data-palette="aurora"] {
+    --g-h: 293;
+    --n-c: 0.022;
+    --g-primary: oklch(0.50 0.21 293);
+    --g-primary-dark: oklch(0.80 0.12 293);
+    --g-ring: oklch(0.65 0.11 185);
+    --g-bg-1: oklch(0.955 0.03 300);
+    --g-bg-2: oklch(0.955 0.03 190);
+    --g-blob-1: oklch(0.80 0.12 300 / 0.55);
+    --g-blob-2: oklch(0.82 0.10 185 / 0.50);
+    --g-blob-3: oklch(0.86 0.09 350 / 0.40);
+  }
+  html[data-palette="aurora"].dark {
+    --g-bg-1: oklch(0.19 0.06 293);
+    --g-bg-2: oklch(0.22 0.06 200);
+    --g-blob-1: oklch(0.40 0.17 300 / 0.45);
+    --g-blob-2: oklch(0.42 0.09 185 / 0.35);
+    --g-blob-3: oklch(0.38 0.12 350 / 0.25);
+  }
+
+  /* Emerald: the green of the logo trees + teal */
+  html[data-palette="emerald"] {
+    --g-h: 163;
+    --n-c: 0.02;
+    --g-primary: oklch(0.50 0.11 163);
+    --g-primary-dark: oklch(0.80 0.12 163);
+    --g-ring: oklch(0.62 0.10 185);
+    --g-bg-1: oklch(0.965 0.03 165);
+    --g-bg-2: oklch(0.955 0.025 210);
+    --g-blob-1: oklch(0.85 0.10 160 / 0.55);
+    --g-blob-2: oklch(0.85 0.08 200 / 0.50);
+    --g-blob-3: oklch(0.92 0.08 120 / 0.40);
+  }
+  html[data-palette="emerald"].dark {
+    --g-bg-1: oklch(0.19 0.04 170);
+    --g-bg-2: oklch(0.22 0.04 210);
+    --g-blob-1: oklch(0.40 0.09 160 / 0.40);
+    --g-blob-2: oklch(0.40 0.07 205 / 0.35);
+    --g-blob-3: oklch(0.38 0.07 120 / 0.22);
+  }
+
+  /* Graphite: cool grey, one indigo accent */
+  html[data-palette="frosted"] {
+    --g-h: 260;
+    --n-c: 0.006;
+    --g-primary: oklch(0.32 0.05 270);
+    --g-primary-dark: oklch(0.88 0.02 260);
+    --g-ring: oklch(0.418 0.143 276.3);
+    --g-bg-1: oklch(0.965 0.006 257);
+    --g-bg-2: oklch(0.935 0.012 270);
+    --g-blob-1: oklch(0.88 0.02 240 / 0.60);
+    --g-blob-2: oklch(0.85 0.03 275 / 0.45);
+    --g-blob-3: oklch(0.93 0.01 200 / 0.50);
+  }
+  html[data-palette="frosted"].dark {
+    --g-bg-1: oklch(0.19 0.012 260);
+    --g-bg-2: oklch(0.23 0.016 270);
+    --g-blob-1: oklch(0.35 0.03 240 / 0.40);
+    --g-blob-2: oklch(0.33 0.05 275 / 0.35);
+    --g-blob-3: oklch(0.30 0.02 200 / 0.30);
+  }
+
+  /* ════════════════════════════════ GLASS ═══════════════════════════════════════════════════ */
+  html[data-style="glass"] {
+    --background: var(--g-bg-1);
+    --foreground: oklch(0.22 0.03 var(--g-h));
+    --card: oklch(1 0 0 / 0.72);
+    --card-foreground: oklch(0.22 0.03 var(--g-h));
+    --popover: oklch(1 0 0 / 0.90);
+    --popover-foreground: oklch(0.22 0.03 var(--g-h));
+    --primary: var(--g-primary);
+    --primary-foreground: oklch(0.99 0 0);
+    --secondary: oklch(0.55 0.08 var(--g-h) / 0.10);
+    --secondary-foreground: oklch(0.25 0.04 var(--g-h));
+    --muted: oklch(0.55 0.06 var(--g-h) / 0.08);
+    --muted-foreground: oklch(0.47 0.03 var(--g-h));
+    --accent: oklch(0.55 0.10 var(--g-h) / 0.10);
+    --accent-foreground: oklch(0.25 0.04 var(--g-h));
+    --border: oklch(0.45 0.06 var(--g-h) / 0.16);
+    --input: oklch(0.45 0.06 var(--g-h) / 0.24);
+    --ring: var(--g-ring);
+    --sidebar: oklch(1 0 0 / 0.58);
+    --sidebar-foreground: oklch(0.22 0.03 var(--g-h));
+    --sidebar-primary: var(--g-primary);
+    --sidebar-primary-foreground: oklch(0.99 0 0);
+    --sidebar-accent: oklch(0.55 0.12 var(--g-h) / 0.13);
+    --sidebar-accent-foreground: var(--g-primary);
+    --sidebar-border: oklch(0.45 0.06 var(--g-h) / 0.16);
+    --sidebar-ring: var(--g-ring);
+    --g-highlight: oklch(1 0 0 / 0.65);
+    --g-edge: oklch(1 0 0 / 0.55);
+    --g-shadow: 0 10px 30px -14px oklch(0.40 0.12 var(--g-h) / 0.30);
+    --g-shell-shadow: 0 18px 44px -18px oklch(0.35 0.12 var(--g-h) / 0.38);
+    --g-field: oklch(1 0 0 / 0.65);
+  }
+  html[data-style="glass"].dark {
+    --background: var(--g-bg-1);
+    --foreground: oklch(0.96 0.01 var(--g-h));
+    --card: oklch(0.32 0.04 var(--g-h) / 0.42);
+    --card-foreground: oklch(0.96 0.01 var(--g-h));
+    --popover: oklch(0.24 0.05 var(--g-h) / 0.92);
+    --popover-foreground: oklch(0.96 0.01 var(--g-h));
+    --primary: var(--g-primary-dark);
+    --primary-foreground: oklch(0.20 0.05 var(--g-h));
+    --secondary: oklch(0.85 0.05 var(--g-h) / 0.10);
+    --secondary-foreground: oklch(0.96 0.01 var(--g-h));
+    --muted: oklch(0.85 0.04 var(--g-h) / 0.09);
+    --muted-foreground: oklch(0.76 0.03 var(--g-h));
+    --accent: oklch(0.85 0.06 var(--g-h) / 0.12);
+    --accent-foreground: oklch(0.96 0.01 var(--g-h));
+    --border: oklch(1 0 0 / 0.11);
+    --input: oklch(1 0 0 / 0.16);
+    --sidebar: oklch(0.24 0.05 var(--g-h) / 0.55);
+    --sidebar-foreground: oklch(0.96 0.01 var(--g-h));
+    --sidebar-primary: var(--g-primary-dark);
+    --sidebar-primary-foreground: oklch(0.20 0.05 var(--g-h));
+    --sidebar-accent: oklch(0.85 0.08 var(--g-h) / 0.14);
+    --sidebar-accent-foreground: oklch(0.98 0.01 var(--g-h));
+    --sidebar-border: oklch(1 0 0 / 0.10);
+    --g-highlight: oklch(1 0 0 / 0.07);
+    --g-edge: oklch(1 0 0 / 0.09);
+    --g-shadow: 0 12px 32px -16px oklch(0 0 0 / 0.55);
+    --g-shell-shadow: 0 20px 48px -18px oklch(0 0 0 / 0.65);
+    --g-field: oklch(1 0 0 / 0.05);
+  }
+
+  /* backdrop: soft colour blobs on a gradient (fixed; no blur filter needed) */
+  html[data-style="glass"] body,
+  html[data-style="glass"] .app-backdrop {
+    background:
+      radial-gradient(42rem 32rem at 0% 0%, var(--g-blob-1), transparent 70%),
+      radial-gradient(38rem 30rem at 100% 15%, var(--g-blob-2), transparent 70%),
+      radial-gradient(44rem 30rem at 55% 110%, var(--g-blob-3), transparent 70%),
+      linear-gradient(135deg, var(--g-bg-1), var(--g-bg-2));
+    background-attachment: fixed;
+  }
+
+  /* shell: frosted floating panels, a light glass edge instead of a line */
+  html[data-style="glass"] .app-sidebar,
+  html[data-style="glass"] .app-topbar {
+    -webkit-backdrop-filter: blur(16px) saturate(160%);
+    backdrop-filter: blur(16px) saturate(160%);
+    outline: 1px solid var(--g-edge);
+    outline-offset: -1px;
+    box-shadow: inset 0 1px 0 var(--g-highlight), var(--g-shell-shadow);
+  }
+  html[data-style="glass"] .app-topbar { background-color: oklch(1 0 0 / 0.50); }
+  html[data-style="glass"].dark .app-topbar { background-color: oklch(0.24 0.05 var(--g-h) / 0.50); }
+
+  /* cards: see-through, light top edge, soft coloured shadow */
+  html[data-style="glass"] [data-slot="card"],
+  html[data-style="glass"] .bg-card.rounded-2xl,
+  html[data-style="glass"] .bg-card.rounded-xl {
+    box-shadow: inset 0 1px 0 var(--g-highlight), var(--g-shadow);
+  }
+
+  /* overlays: real content behind, so these get the blur */
+  html[data-style="glass"] [data-slot="dialog-content"],
+  html[data-style="glass"] [data-slot="alert-dialog-content"],
+  html[data-style="glass"] [data-slot="popover-content"],
+  html[data-style="glass"] [data-slot="select-content"],
+  html[data-style="glass"] [data-slot="dropdown-menu-content"],
+  html[data-style="glass"] [data-slot="dropdown-menu-sub-content"] {
+    -webkit-backdrop-filter: blur(18px) saturate(160%);
+    backdrop-filter: blur(18px) saturate(160%);
+    box-shadow: inset 0 1px 0 var(--g-highlight), 0 24px 48px -20px oklch(0.25 0.08 var(--g-h) / 0.45);
+  }
+
+  /* typing areas stand out on glass */
+  html[data-style="glass"] [data-slot="input"],
+  html[data-style="glass"] [data-slot="select-trigger"],
+  html[data-style="glass"] textarea {
+    background-color: var(--g-field);
+  }
+
+  /* ════════════════════════════════ SOFT (neumorphism) ═════════════════════════════════════ */
+  html[data-style="neu"] {
+    --n-base: oklch(0.935 var(--n-c) var(--g-h));
+    --n-dark: oklch(0.58 0.05 var(--g-h) / 0.34);
+    --n-light: oklch(1 0 0 / 0.95);
+    --n-raise: 7px 7px 16px var(--n-dark), -7px -7px 16px var(--n-light);
+    --n-raise-sm: 3px 3px 8px var(--n-dark), -3px -3px 8px var(--n-light);
+    --n-inset: inset 3px 3px 7px var(--n-dark), inset -3px -3px 7px var(--n-light);
+    --n-inset-sm: inset 2px 2px 5px var(--n-dark), inset -2px -2px 5px var(--n-light);
+    --background: var(--n-base);
+    --foreground: oklch(0.25 0.03 var(--g-h));
+    --card: var(--n-base);
+    --card-foreground: oklch(0.25 0.03 var(--g-h));
+    --popover: var(--n-base);
+    --popover-foreground: oklch(0.25 0.03 var(--g-h));
+    --primary: var(--g-primary);
+    --primary-foreground: oklch(0.99 0 0);
+    --secondary: oklch(0.55 0.06 var(--g-h) / 0.08);
+    --secondary-foreground: oklch(0.27 0.04 var(--g-h));
+    --muted: oklch(0.55 0.05 var(--g-h) / 0.08);
+    --muted-foreground: oklch(0.49 0.03 var(--g-h));
+    --accent: oklch(0.55 0.08 var(--g-h) / 0.09);
+    --accent-foreground: oklch(0.27 0.04 var(--g-h));
+    --border: oklch(0.55 0.04 var(--g-h) / 0.14);
+    --input: oklch(0.55 0.04 var(--g-h) / 0.10);
+    --ring: var(--g-ring);
+    --sidebar: var(--n-base);
+    --sidebar-foreground: oklch(0.25 0.03 var(--g-h));
+    --sidebar-primary: var(--g-primary);
+    --sidebar-primary-foreground: oklch(0.99 0 0);
+    --sidebar-accent: oklch(0.55 0.08 var(--g-h) / 0.07);
+    --sidebar-accent-foreground: var(--g-primary);
+    --sidebar-border: oklch(0.55 0.04 var(--g-h) / 0.16);
+    --sidebar-ring: var(--g-ring);
+  }
+  html[data-style="neu"].dark {
+    --n-base: oklch(0.265 calc(var(--n-c) * 1.4) var(--g-h));
+    --n-dark: oklch(0.10 0.02 var(--g-h) / 0.75);
+    --n-light: oklch(0.42 0.03 var(--g-h) / 0.38);
+    --foreground: oklch(0.95 0.01 var(--g-h));
+    --card-foreground: oklch(0.95 0.01 var(--g-h));
+    --popover-foreground: oklch(0.95 0.01 var(--g-h));
+    --primary: var(--g-primary-dark);
+    --primary-foreground: oklch(0.20 0.05 var(--g-h));
+    --secondary: oklch(0.85 0.04 var(--g-h) / 0.08);
+    --secondary-foreground: oklch(0.95 0.01 var(--g-h));
+    --muted: oklch(0.85 0.03 var(--g-h) / 0.07);
+    --muted-foreground: oklch(0.75 0.03 var(--g-h));
+    --accent: oklch(0.85 0.05 var(--g-h) / 0.09);
+    --accent-foreground: oklch(0.95 0.01 var(--g-h));
+    --border: oklch(1 0 0 / 0.08);
+    --input: oklch(1 0 0 / 0.06);
+    --sidebar-foreground: oklch(0.95 0.01 var(--g-h));
+    --sidebar-primary: var(--g-primary-dark);
+    --sidebar-primary-foreground: oklch(0.20 0.05 var(--g-h));
+    --sidebar-accent: oklch(0.85 0.06 var(--g-h) / 0.08);
+    --sidebar-accent-foreground: oklch(0.97 0.01 var(--g-h));
+    --sidebar-border: oklch(1 0 0 / 0.08);
+  }
+
+  html[data-style="neu"] body,
+  html[data-style="neu"] .app-backdrop { background: var(--n-base); }
+
+  /* shell + cards: raised from the page by light and shadow, no lines. Borders that MEAN
+     something (selected = primary, amber / red warnings, dashed "missing") are kept. */
+  html[data-style="neu"] .app-sidebar,
+  html[data-style="neu"] .app-topbar,
+  html[data-style="neu"] [data-slot="card"],
+  html[data-style="neu"] .bg-card.rounded-2xl,
+  html[data-style="neu"] .bg-card.rounded-xl {
+    box-shadow: var(--n-raise);
+  }
+  html[data-style="neu"] :is(.app-sidebar, .app-topbar, [data-slot="card"], .bg-card.rounded-2xl, .bg-card.rounded-xl):not([class*="border-primary"], [class*="border-amber"], [class*="border-red"], [class*="border-emerald"], [class*="border-destructive"], .border-dashed) {
+    border-color: transparent;
+  }
+  /* a chosen option (aria-pressed) is pressed in */
+  html[data-style="neu"] .bg-card[aria-pressed="true"] { box-shadow: var(--n-inset); }
+
+  /* typing areas are pressed in */
+  html[data-style="neu"] [data-slot="input"],
+  html[data-style="neu"] [data-slot="select-trigger"],
+  html[data-style="neu"] textarea {
+    background-color: var(--n-base);
+    border-color: transparent;
+    box-shadow: var(--n-inset);
+  }
+  html[data-style="neu"] [data-slot="input"]:focus-visible,
+  html[data-style="neu"] [data-slot="select-trigger"]:focus-visible,
+  html[data-style="neu"] textarea:focus-visible {
+    box-shadow: var(--n-inset), 0 0 0 2px var(--ring);
+  }
+
+  /* buttons: raised, pressed while clicked */
+  html[data-style="neu"] [data-slot="button"][data-variant="outline"],
+  html[data-style="neu"] [data-slot="button"][data-variant="secondary"] {
+    background-color: var(--n-base);
+    border-color: transparent;
+    box-shadow: var(--n-raise-sm);
+  }
+  html[data-style="neu"] [data-slot="button"][data-variant="default"] {
+    box-shadow: 3px 3px 8px var(--n-dark), -3px -3px 8px var(--n-light);
+  }
+  html[data-style="neu"] [data-slot="button"]:is([data-variant="outline"], [data-variant="secondary"], [data-variant="default"]):active:not(:disabled) {
+    box-shadow: var(--n-inset-sm);
+  }
+  html[data-style="neu"] [data-slot="button"]:disabled { box-shadow: none; }
+  html[data-style="neu"] [data-slot="button"]:focus-visible { box-shadow: var(--n-raise-sm), 0 0 0 2px var(--ring); }
+
+  /* pill tabs: a pressed track with a raised active tab (underline tabs stay as they are) */
+  html[data-style="neu"] [data-slot="tabs-list"][data-variant="default"] {
+    background-color: var(--n-base);
+    box-shadow: var(--n-inset-sm);
+  }
+  html[data-style="neu"] [data-slot="tabs-list"][data-variant="default"] [data-slot="tabs-trigger"][data-active] {
+    background-color: var(--n-base);
+    box-shadow: var(--n-raise-sm);
+  }
+
+  /* the page you are on is pressed into the sidebar */
+  html[data-style="neu"] .app-sidebar a[aria-current="page"] { box-shadow: var(--n-inset-sm); }
+
+  /* floating overlays: a soft drop shadow (dual neumorphic shadows look odd over busy pages) */
+  html[data-style="neu"] [data-slot="dialog-content"],
+  html[data-style="neu"] [data-slot="alert-dialog-content"],
+  html[data-style="neu"] [data-slot="popover-content"],
+  html[data-style="neu"] [data-slot="select-content"],
+  html[data-style="neu"] [data-slot="dropdown-menu-content"],
+  html[data-style="neu"] [data-slot="dropdown-menu-sub-content"] {
+    box-shadow: 0 28px 60px -18px oklch(0.25 0.06 var(--g-h) / 0.45), -6px -6px 18px var(--n-light);
+  }
+
+  /* ════════════════════════════════ SHELL (glass + soft) ═══════════════════════════════════ */
+  /* sidebar and top bar float beside / above the page: rounded, spaced, no separating lines */
+  html:is([data-style="glass"], [data-style="neu"]) .app-sidebar:not(.app-sidebar-mobile) {
+    margin: 0.75rem 0 0.75rem 0.75rem;
+    height: calc(100dvh - 1.5rem);
+    border-right-width: 0;
+    border-radius: 1.25rem;
+    overflow: hidden;
+  }
+  html:is([data-style="glass"], [data-style="neu"]) .app-sidebar-mobile {
+    border-right-width: 0;
+    border-radius: 0 1.25rem 1.25rem 0;
+    overflow: hidden;
+  }
+  /* phone drawer: the see-through sidebar would show the dark backdrop through it (dull grey).
+     Paint the page's own colours under it, so it looks the same as the desktop sidebar. */
+  html[data-style="glass"] .app-sidebar-mobile {
+    background:
+      linear-gradient(var(--sidebar), var(--sidebar)),
+      radial-gradient(30rem 24rem at 0% 0%, var(--g-blob-1), transparent 70%),
+      linear-gradient(160deg, var(--g-bg-1), var(--g-bg-2));
+  }
+  /* backdrop behind the drawer: a light tinted veil + blur instead of 50% black */
+  html[data-style="glass"] .app-drawer-overlay,
+  html[data-style="neu"] .app-drawer-overlay {
+    background-color: oklch(0.35 0.05 var(--g-h) / 0.22);
+    -webkit-backdrop-filter: blur(3px);
+    backdrop-filter: blur(3px);
+  }
+  html[data-style="glass"].dark .app-drawer-overlay,
+  html[data-style="neu"].dark .app-drawer-overlay {
+    background-color: oklch(0.1 0.03 var(--g-h) / 0.45);
+  }
+  html:is([data-style="glass"], [data-style="neu"]) .app-topbar {
+    margin: 0.75rem 0.75rem 0 0.75rem;
+    border-bottom-width: 0;
+    border-radius: 1rem;
+  }
+  /* dividers inside the sidebar fade out at both ends instead of running edge to edge */
+  html:is([data-style="glass"], [data-style="neu"]) .app-sidebar .border-b {
+    border-image: linear-gradient(90deg, transparent, var(--sidebar-border) 18%, var(--sidebar-border) 82%, transparent) 1;
+  }
+  html:is([data-style="glass"], [data-style="neu"]) .app-sidebar .border-t {
+    border-image: linear-gradient(90deg, transparent, var(--sidebar-border) 18%, var(--sidebar-border) 82%, transparent) 1;
+  }
+  html:is([data-style="glass"], [data-style="neu"]) .app-sidebar .border-l {
+    border-image: linear-gradient(180deg, var(--sidebar-border), transparent) 1;
+  }
+}

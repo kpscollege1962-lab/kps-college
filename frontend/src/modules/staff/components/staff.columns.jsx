@@ -1,3 +1,4 @@
+import PersonPhoto from '@/components/photo/PersonPhoto'
 import { Badge } from '@/components/ui/badge'
 import { formatDate } from '@/lib/dateUtils'
 import { Link } from 'react-router'
@@ -20,12 +21,13 @@ export function getStaffColumns({ page, limit }) {
       header: 'Name',
       accessorKey: 'full_name',
       cell: ({ row }) => {
-        const { full_name } = row.original // already "Mr. NAME" / "Miss NAME" from the server
+        const { full_name, photo_url } = row.original // already "Mr. NAME" / "Miss NAME" from the server
         return (
           <Link
             to={`/portal/staff/${row.original.id}`}
-            className="font-medium hover:underline"
+            className="flex items-center gap-2 font-medium hover:underline"
           >
+            <PersonPhoto url={photo_url} name={full_name} className="size-8 text-[10px]" rounded="rounded-full" />
             {full_name}
           </Link>
         )

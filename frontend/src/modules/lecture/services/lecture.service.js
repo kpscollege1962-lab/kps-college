@@ -25,3 +25,12 @@ export const updateLogService = (campusId, id, body) => handleApiCall(() => a.up
 export const deleteLogService = (campusId, id) => handleApiCall(() => a.deleteLogApi(campusId, id), 'Could not complete the request (delete log)')
 export const myMaterialsService = (params) => handleApiCall(() => a.myMaterialsApi(params), 'Could not complete the request (my materials)')
 export const myMaterialService = (id) => handleApiCall(() => a.myMaterialApi(id), 'Could not complete the request (my material)')
+
+export const syllabusListService = (campusId, params) => handleApiCall(() => a.syllabusListApi(campusId, params), 'Could not complete the request (syllabus)')
+export const syllabusService = (campusId, cg, subj) => handleApiCall(() => a.syllabusApi(campusId, cg, subj), 'Could not complete the request (syllabus)')
+export const syllabusClassService = (campusId, cg) => handleApiCall(() => a.syllabusClassApi(campusId, cg), 'Could not complete the request (class syllabus)')
+export const saveSyllabusService = (campusId, cg, subj, body) => handleApiCall(() => a.saveSyllabusApi(campusId, cg, subj, body), 'Could not complete the request (save syllabus)')
+export const approveSyllabusService = (campusId, planId) => handleApiCall(() => a.approveSyllabusApi(campusId, planId), 'Could not complete the request (approve syllabus)')
+export const sendBackSyllabusService = (campusId, planId, note) => handleApiCall(() => a.sendBackSyllabusApi(campusId, planId, note), 'Could not complete the request (send back)')
+export const syllabusDoneService = (campusId, itemId, body) => handleApiCall(() => a.syllabusDoneApi(campusId, itemId, body), 'Could not complete the request (chapter done)')
+export const mySyllabusService = () => handleApiCall(() => a.mySyllabusApi(), 'Could not complete the request (my syllabus)')

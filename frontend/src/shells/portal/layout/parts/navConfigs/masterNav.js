@@ -92,7 +92,9 @@ export const MASTER_NAV = [
             noHighlight: [STUDENT] },
           { id: 'course-content', title: 'Course content',
             pages: { ...examPages('/portal/course-content', LECTURE_ROLES), [STUDENT]: '/portal/my-course-content' } },
-          { id: 'syllabus', title: 'Syllabus' },
+          // Syllabus: the year's plan per class + subject (chapters by month, approval, progress)
+          { id: 'syllabus', title: 'Syllabus',
+            pages: { ...examPages('/portal/syllabus', LECTURE_ROLES), [STUDENT]: '/portal/my-syllabus' } },
         ],
       },
     ],
@@ -192,6 +194,7 @@ export const MASTER_NAV = [
         live: [SUPER_ADMIN, CAMPUS_ADMIN],
         roles: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN, PRINCIPAL] },
       { id: 'users-profile', title: "Users' profile", page: '/portal/users', roles: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN] },
+      { id: 'photos', title: 'Photos', page: '/portal/photos', roles: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN] },
     ],
   },
 

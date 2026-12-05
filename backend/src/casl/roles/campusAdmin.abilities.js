@@ -2,6 +2,8 @@ module.exports = (can, _cannot) => {
   can('manage', 'CampusSettings');
   can('read', 'User');        // Users' profile: the login accounts of this campus (read only)
   can('manage', 'Staff');
+  // Profile → Photos: photos of the campus's students and staff (photos only, no other student edits).
+  can('manage', 'PersonPhoto');
   can('manage', 'Timetable');
   can('manage', 'Rota');      // assign / issue the daily rota (arrangement for absent teachers)
   can('manage', 'ClassGroup');

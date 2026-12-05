@@ -7,6 +7,7 @@ const ApiError = require('../../../utils/ApiError');
 const { uploadBufferToCloudinary, deleteFromCloudinary } = require('../../../utils/cloudinaryUpload');
 const { addOtherIncome, voidTxn, defaultAccount } = require('../../finance/services/ledger.service');
 const { createStudent } = require('../../students/services/students.service');
+const { copyPhotoTo } = require('../../../utils/personPhoto');
 const { localToday } = require('../../rota/utils/localDate');
 
 // Admission (entry) tests: a test per campus + session (open -> closed -> declared), subjects per
@@ -527,6 +528,11 @@ const admit = async (campusId, testId, applicantId, userId, { grNo, sectionId, a
     contacts: a.phone ? [{ name: a.getDataValue('father_name'), label: 'Father', phone: a.phone, is_primary: 1 }] : [],
   });
   await a.update({ decision: 'admitted', admitted_student_id: student.id, admitted_at: new Date(), admitted_by: userId });
+  // the applicant's photo becomes the student's photo (a copy: each keeps its own file)
+  if (a.photo_public_id) {
+    const record = await Student.findByPk(student.id);
+    if (record) await copyPhotoTo(record, a.photo_public_id, 'students');
+  }
   return applicantDto(await findApplicant(t, a.id));
 };
 

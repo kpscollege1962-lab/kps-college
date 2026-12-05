@@ -26,7 +26,26 @@ const logBody = (create) => [
   body('notes').optional({ nullable: true }).isString().isLength({ max: 4000 }),
 ];
 
+const syllabusPair = [id('classGroupId'), id('subjectId')];
+
 module.exports = {
+  syllabusList: [optInt(query, 'classGroupId'), optInt(query, 'subjectId'), query('academicLevel').optional({ values: 'falsy' }).isString().isLength({ max: 40 })],
+  syllabusPair,
+  syllabusClass: [id('classGroupId')],
+  syllabusSave: [
+    ...syllabusPair,
+    body('items').isArray({ max: 200 }).withMessage('The chapters list is missing'),
+    body('items.*.title').isString().trim().isLength({ min: 1, max: 200 }).withMessage('Each row needs a chapter / topic'),
+    body('items.*.courseChapterId').optional({ nullable: true }).isInt({ min: 1 }),
+    body('items.*.startDate').optional({ nullable: true, values: 'falsy' }).isISO8601().withMessage('Invalid date'),
+    body('items.*.endDate').optional({ nullable: true, values: 'falsy' }).isISO8601().withMessage('Invalid date'),
+    body('items.*.details').optional({ nullable: true }).isString().isLength({ max: 2000 }),
+    body('submit').optional().isBoolean().toBoolean(),
+    body('approve').optional().isBoolean().toBoolean(),
+  ],
+  syllabusPlan: [id('planId')],
+  syllabusSendBack: [id('planId'), body('note').optional({ nullable: true }).isString().isLength({ max: 2000 })],
+  syllabusDone: [id('itemId'), body('done').isBoolean().toBoolean(), optDate(body, 'date')],
   materials: [
     optInt(query, 'classGroupId'), optInt(query, 'subjectId'),
     query('staffId').optional({ values: 'falsy' }).isInt({ min: 0 }).toInt(),

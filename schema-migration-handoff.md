@@ -286,3 +286,37 @@ node src/scripts/addLectureModule.js --apply    # backup, then the tables
 ```
 
 (or everything at once: `npm run db:migrate`, then `npm run db:migrate:apply`). Safe to re-run.
+
+## 16. Photos of students and staff; Lecture → Syllabus
+
+**Script:** `backend/src/scripts/addStep16.js` (after step 9)
+
+Adds `students.photo_url` / `photo_public_id` and `staff.photo_url` / `photo_public_id`
+(VARCHAR, NULL = no photo). Creates `syllabus_plans` (one per campus + session + class + subject:
+status draft | submitted | approved, office note, who submitted / approved) and
+`syllabus_plan_items` (chapter or typed topic, details, from / to month, done date). No data is
+changed. Photos are stored in `backend/src/public/uploads/photos/` (keep it in your backups). The
+frontend needs `npm install` once (new package `@mediapipe/tasks-vision`, used to make photo
+backgrounds white; it works offline).
+
+```
+node src/scripts/addStep16.js            # dry run
+node src/scripts/addStep16.js --apply    # backup, then the columns and tables
+```
+
+(or everything at once: `npm run db:migrate`, then `npm run db:migrate:apply`). Safe to re-run.
+
+## 17. Appearance saved per person
+
+**Script:** `backend/src/scripts/addStep17.js`
+
+Adds `users.appearance` (VARCHAR(120), JSON such as `{"theme":"light","style":"glass","palette":"kps"}`;
+NULL = the default look). Each person's choice in Settings → Appearance is saved on their own
+account and follows them to any computer. No existing data is changed.
+
+```
+node src/scripts/addStep17.js            # dry run
+node src/scripts/addStep17.js --apply    # backup, then the column
+```
+
+(or everything at once: `npm run db:migrate`, then `npm run db:migrate:apply`). Safe to re-run.

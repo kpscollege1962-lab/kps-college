@@ -7,6 +7,8 @@ import {
   updateStaffPostingApi,
   searchEligibleStaffApi,
   createStaffPostingApi,
+  saveStaffPhotoApi,
+  removeStaffPhotoApi,
 } from '../api/staff.api'
 
 export const listStaffService   = (campusId, params)       =>
@@ -38,3 +40,12 @@ export const createStaffPostingService = (campusId, staffId, data) =>
     () => createStaffPostingApi(campusId, staffId, data),
     'Failed to add staff member to campus'
   )
+
+// passport photo (the dialog sends a JPG with the background already made white)
+export const saveStaffPhotoService = (campusId, staffId, file) => {
+  const fd = new FormData()
+  fd.append('photo', file)
+  return handleApiCall(() => saveStaffPhotoApi(campusId, staffId, fd), 'Could not save the photo')
+}
+export const removeStaffPhotoService = (campusId, staffId) =>
+  handleApiCall(() => removeStaffPhotoApi(campusId, staffId), 'Could not remove the photo')

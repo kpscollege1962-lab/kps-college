@@ -2,6 +2,10 @@ import { useEffect } from 'react'
 import { useParams, Link, Outlet, NavLink } from 'react-router'
 import { ArrowLeft } from 'lucide-react'
 import { useStudent } from '../hooks/useStudent'
+import { saveStudentPhotoService, removeStudentPhotoService } from '../services/students.service'
+import ProfilePhoto from '@/components/photo/ProfilePhoto'
+import { useAbility } from '@casl/react'
+import { AbilityContext } from '@/casl/AbilityProvider'
 import { Button } from '@/components/ui/button'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
@@ -13,6 +17,7 @@ export default function StudentLayout() {
   const parsedStudentId = parseInt(studentId)
 
   const { student, loading, error, fetchStudent } = useStudent(parsedStudentId)
+  const ability = useAbility(AbilityContext)
 
   useEffect(() => {
     fetchStudent()
@@ -87,6 +92,14 @@ export default function StudentLayout() {
             <ArrowLeft className="h-4 w-4" />
           </Button>
         </Link>
+        <ProfilePhoto
+          url={student.photo_url}
+          name={student.full_name}
+          canEdit={ability.can('update', 'Student')}
+          onSave={(file) => saveStudentPhotoService(student.id, file)}
+          onRemove={() => removeStudentPhotoService(student.id)}
+          onChanged={fetchStudent}
+        />
         <div>
           <h1 className="text-xl font-bold">
            {student.full_name /* already titled by the server */}

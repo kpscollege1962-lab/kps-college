@@ -5,11 +5,10 @@ const {
   Student, StudentContact, Enrollment, ClassGroup, Section, AcademicSession,
 } = require('../../../models');
 const ApiError = require('../../../utils/ApiError');
-const { uploadBufferToCloudinary } = require('../../../utils/cloudinaryUpload');
+const { saveAccountPhoto } = require('../../../utils/personPhoto');
 
 const SALT_ROUNDS = parseInt(process.env.BCRYPT_SALT_ROUNDS) || 12;
 const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
-const PHOTO_FOLDER = 'users/photos';
 
 // Everything here is for the signed-in account only: the person is always found from
 // req.user.id, never from anything the client sends.
@@ -93,9 +92,9 @@ const updateMyContact = async (userId, { email, phone }) => {
 const updateMyPhoto = async (userId, file) => {
   if (!file) throw new ApiError(422, 'Choose a photo to upload');
   if (!PHOTO_TYPES.includes(file.mimetype)) throw new ApiError(422, 'The photo must be a JPG, PNG or WebP image');
-  const user = await getMyUser(userId);
-  const result = await uploadBufferToCloudinary(file.buffer, PHOTO_FOLDER);
-  await user.update({ profile_photo: result.secure_url });
+  await getMyUser(userId);
+  // the person behind the account (staff / student) shares the photo; see saveAccountPhoto
+  await saveAccountPhoto(userId, file);
   return getMyUser(userId);
 };
 
@@ -109,4 +108,11 @@ const changeMyPassword = async (userId, { currentPassword, newPassword }) => {
   await user.update({ password_hash: await bcrypt.hash(newPassword, SALT_ROUNDS) });
 };
 
-module.exports = { getMyUser, getMyProfile, updateMyContact, updateMyPhoto, changeMyPassword };
+// ── Settings: appearance (light / dark, glass / soft / classic, colours) ────────────────────────
+const updateMyAppearance = async (userId, { theme, style, palette }) => {
+  const user = await getMyUser(userId);
+  await user.update({ appearance: { theme, style, palette } });
+  return user.appearance;
+};
+
+module.exports = { getMyUser, getMyProfile, updateMyContact, updateMyPhoto, changeMyPassword, updateMyAppearance };

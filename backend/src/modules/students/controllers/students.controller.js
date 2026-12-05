@@ -1,5 +1,6 @@
 const { matchedData } = require('express-validator');
 const ApiResponse = require('../../../utils/ApiResponse');
+const { savePersonPhoto, removePersonPhoto } = require('../../../utils/personPhoto');
 const { listStudents, getStudentById, createStudent, updateStudent } = require('../services/students.service');
 
 // ── GET /students ──────────────────────────────────────────────────────────────
@@ -42,4 +43,23 @@ const updateCtrl = async (req, res) => {
   res.json(ApiResponse.success('Student updated', { student }));
 };
 
-module.exports = { list: listCtrl, getOne: getOneCtrl, create: createCtrl, update: updateCtrl };
+// ── POST / DELETE /students/:studentId/photo ───────────────────────────────────
+
+const savePhotoCtrl = async (req, res) => {
+  const { studentId } = matchedData(req, { locations: ['params'] });
+  const student = await getStudentById(parseInt(studentId));
+  await savePersonPhoto(student, req.file, 'students');
+  res.json(ApiResponse.success('Photo saved', { photoUrl: student.photo_url }));
+};
+
+const removePhotoCtrl = async (req, res) => {
+  const { studentId } = matchedData(req, { locations: ['params'] });
+  const student = await getStudentById(parseInt(studentId));
+  await removePersonPhoto(student);
+  res.json(ApiResponse.success('Photo removed', { photoUrl: null }));
+};
+
+module.exports = {
+  list: listCtrl, getOne: getOneCtrl, create: createCtrl, update: updateCtrl,
+  savePhoto: savePhotoCtrl, removePhoto: removePhotoCtrl,
+};

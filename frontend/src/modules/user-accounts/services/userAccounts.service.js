@@ -1,5 +1,5 @@
 import { handleApiCall } from '@/lib/apiUtils'
-import { listAccountsApi, listCampusAccountsApi, setAccountActiveApi, roleOptionsApi, setUsernameApi, resetPasswordApi, addRoleApi, removeRoleApi } from '../api/userAccounts.api'
+import { listAccountsApi, listCampusAccountsApi, setAccountActiveApi, roleOptionsApi, setUsernameApi, resetPasswordApi, addRoleApi, removeRoleApi, saveAccountPhotoApi, removeAccountPhotoApi } from '../api/userAccounts.api'
 
 export const listAccountsService = (params) => handleApiCall(() => listAccountsApi(params), 'Could not load the accounts')
 export const listCampusAccountsService = (campusId, params) => handleApiCall(() => listCampusAccountsApi(campusId, params), 'Could not load the accounts')
@@ -16,3 +16,11 @@ export const setUsernameService   = (userId, username)      => withFields(() => 
 export const resetPasswordService = (userId, data)          => withFields(() => resetPasswordApi(userId, data), 'Could not change the password')
 export const addRoleService       = (userId, data)          => withFields(() => addRoleApi(userId, data), 'Could not give the role')
 export const removeRoleService    = (userId, assignmentId)  => handleApiCall(() => removeRoleApi(userId, assignmentId), 'Could not remove the role')
+
+// photo of the account (a staff member / student behind it gets it on their record too)
+export const saveAccountPhotoService = (userId, file) => {
+  const fd = new FormData()
+  fd.append('photo', file)
+  return handleApiCall(() => saveAccountPhotoApi(userId, fd), 'Could not save the photo')
+}
+export const removeAccountPhotoService = (userId) => handleApiCall(() => removeAccountPhotoApi(userId), 'Could not remove the photo')

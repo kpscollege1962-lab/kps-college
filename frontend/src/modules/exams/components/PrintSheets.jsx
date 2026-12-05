@@ -121,7 +121,9 @@ function AdmitCard({ exam, c, papers, titleUrl }) {
           <span>Date of birth</span><span>{c.student.dateOfBirth ? new Date(`${c.student.dateOfBirth}T00:00`).toLocaleDateString('en-GB') : '—'}</span>
           <span>Address</span><span className="leading-tight">{c.student.address ?? '—'}</span>
         </div>
-        <div className="flex h-[30mm] w-[25mm] items-center justify-center border border-black text-[10px] text-gray-500">Photo</div>
+        <div className="flex h-[30mm] w-[25mm] shrink-0 items-center justify-center overflow-hidden border border-black bg-white text-[10px] text-gray-500">
+          {c.student.photoUrl ? <img src={c.student.photoUrl} alt="" className="h-full w-full object-cover" /> : 'Photo'}
+        </div>
       </div>
       <table className="mt-2 w-full border-collapse text-[11px]">
         <thead><tr>{['Date', 'Subject', 'Time'].map((h) => <th key={h} className={`${cellB} py-0.5 text-left`}>{h}</th>)}</tr></thead>
@@ -235,13 +237,18 @@ export function DmcPrint({ exam, rows, classInfo, titleUrl, watermarkUrl, sizesO
           <Letterhead titleUrl={titleUrl} />
           <h1 className="text-center text-lg font-bold uppercase">Detailed Marks Certificate</h1>
           <p className="mb-3 text-center text-sm font-semibold">{exam.name}</p>
-          <div className="mb-3 grid grid-cols-2 gap-x-6 gap-y-1 text-sm">
+          <div className="mb-3 flex gap-4">
+          <div className="grid flex-1 grid-cols-2 content-start gap-x-6 gap-y-1 text-sm">
             <span>Name: <b>{r.student.fullName}</b></span>
             <span>Roll No.: <b>{r.rollNo ?? '—'}</b></span>
             <span>Father&apos;s name: <b>{r.student.fatherName ?? ''}</b></span>
             <span>GR No.: <b>{r.student.grNo}</b></span>
             <span>Class: <b><RichText text={classLabelText(classInfo.name, r.sectionName)} ordinal /></b></span>
             <span>Date of birth: <b>{r.student.dateOfBirth ? new Date(`${r.student.dateOfBirth}T00:00`).toLocaleDateString('en-GB') : '—'}</b></span>
+          </div>
+          {r.student.photoUrl && (
+            <img src={r.student.photoUrl} alt="" className="h-[30mm] w-[25mm] shrink-0 border border-black bg-white object-cover" />
+          )}
           </div>
           <table className="w-full border-collapse text-sm">
             <thead>

@@ -1,6 +1,6 @@
 import { handleApiCall } from '@/lib/apiUtils'
 import {
-  getMyAccountApi, getMyProfileApi, updateMyContactApi, updateMyPhotoApi, changeMyPasswordApi,
+  getMyAccountApi, getMyProfileApi, updateMyContactApi, updateMyPhotoApi, changeMyPasswordApi, saveMyAppearanceApi,
 } from '../api/account.api'
 
 export const getMyAccountService = () =>
@@ -17,3 +17,7 @@ export const updateMyPhotoService = (formData) =>
 
 export const changeMyPasswordService = (data) =>
   handleApiCall(() => changeMyPasswordApi(data), 'Failed to change your password')
+
+// Settings → Appearance, saved on the person's own account
+export const saveMyAppearanceService = (data) =>
+  handleApiCall(() => saveMyAppearanceApi(data), 'Could not save your appearance')

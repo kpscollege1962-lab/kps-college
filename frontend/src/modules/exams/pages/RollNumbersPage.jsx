@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useOutletContext, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
-import { Printer, Wand2 } from 'lucide-react'
+import { Printer, Search, Wand2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -27,6 +27,7 @@ export default function RollNumbersPage() {
   const { campusId, exam, canManage, printer, branding } = useOutletContext()
   const [params, setParams] = useSearchParams()
   const [genOpen, setGenOpen] = useState(false)
+  const [q, setQ] = useState('')
   const list = useFeeQuery(exam ? `${campusId}|cand|${exam.id}` : null, () => candidatesService(campusId, exam.id, {}))
   const all = useMemo(() => list.data?.candidates ?? [], [list.data])
   const groups = useMemo(() => {
@@ -48,6 +49,11 @@ export default function RollNumbersPage() {
   const rows = groupKey === 'all' ? all.filter(inLevel) : groups.find((g) => g.key === groupKey)?.rows ?? []
   const papersByClass = useMemo(() => new Map((exam?.classes ?? []).map((c) => [c.id, c.papers])), [exam])
   const without = all.filter((c) => !c.rollNo).length
+  // search: name, father's name, roll no. or GR No. (titles like "Mr." are ignored)
+  const needle = q.trim().toLowerCase().replace(/^(mr|miss)\.?\s+/, '')
+  const shown = needle
+    ? rows.filter((c) => [c.student.fullName, c.student.fatherName, c.rollNo, c.student.grNo].some((v) => String(v ?? '').toLowerCase().includes(needle)))
+    : rows
 
   if (!exam) return null
   const setGroup = (v) => {
@@ -55,9 +61,10 @@ export default function RollNumbersPage() {
     if (v === 'all') next.delete('section'); else next.set('section', v)
     setParams(next, { replace: true })
   }
-  const printCards = () => {
-    if (rows.some((r) => !r.rollNo)) toast.warning('Some students have no roll number yet')
-    printer.print(<AdmitCardsPrint exam={exam} candidates={rows} papersByClass={papersByClass} titleUrl={branding.titleUrl} />, 'portrait')
+  // prints the admit cards of the students shown (filters + search), or of one student
+  const printCards = (list = shown) => {
+    if (list.some((r) => !r.rollNo)) toast.warning(list.length === 1 ? 'This student has no roll number yet' : 'Some students have no roll number yet')
+    printer.print(<AdmitCardsPrint exam={exam} candidates={list} papersByClass={papersByClass} titleUrl={branding.titleUrl} />, 'portrait')
   }
 
   return (
@@ -79,15 +86,21 @@ export default function RollNumbersPage() {
             {levelGroups.map((g) => <SelectItem key={g.key} value={g.key}><RichText text={g.label} ordinal /> ({g.rows.length})</SelectItem>)}
           </SelectContent>
         </Select>
-        <p className="text-sm text-muted-foreground">{all.length} student(s){without ? ` · ${without} without a roll number` : ''}</p>
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name, roll no. or GR No." className="h-8 w-56 pl-7" aria-label="Find a student" />
+        </div>
+        <p className="text-sm text-muted-foreground">
+          {needle ? `${shown.length} of ${rows.length} student(s)` : `${all.length} student(s)`}{without ? ` · ${without} without a roll number` : ''}
+        </p>
         <div className="ml-auto flex gap-1">
           {canManage && (
             <Button type="button" size="sm" variant={without ? 'default' : 'outline'} onClick={() => setGenOpen(true)} disabled={!all.length}>
               <Wand2 className="mr-1 size-3.5" />Give roll numbers
             </Button>
           )}
-          <Button type="button" size="sm" variant="outline" disabled={!rows.length} onClick={printCards}>
-            <Printer className="mr-1 size-3.5" />Print admit cards ({rows.length})
+          <Button type="button" size="sm" variant="outline" disabled={!shown.length} onClick={() => printCards()}>
+            <Printer className="mr-1 size-3.5" />Print admit cards ({shown.length})
           </Button>
         </div>
       </div>
@@ -96,16 +109,17 @@ export default function RollNumbersPage() {
       {list.error && <Alert variant="destructive"><AlertDescription>{list.error}</AlertDescription></Alert>}
       {list.data && !all.length && <Empty>No students yet: add the date sheet (papers) for the classes first.</Empty>}
 
-      {rows.length > 0 && (
+      {rows.length > 0 && !shown.length && <Empty>No student matches “{q.trim()}”.</Empty>}
+      {shown.length > 0 && (
         <div className="overflow-x-auto rounded-2xl border border-border bg-card">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border text-left text-xs text-muted-foreground">
-                {['Roll No.', 'Class', '#', 'Student', "Father's name", 'GR No.'].map((h) => <th key={h} className="px-3 py-2 font-medium">{h}</th>)}
+                {['Roll No.', 'Class', '#', 'Student', "Father's name", 'GR No.', ''].map((h) => <th key={h} className="px-3 py-2 font-medium">{h}</th>)}
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {rows.map((c) => (
+              {shown.map((c) => (
                 <tr key={c.enrollmentId}>
                   <td className="px-3 py-1.5">
                     {canManage ? <RollInput campusId={campusId} examId={exam.id} c={c} onSaved={list.reload} /> : <span className="font-mono">{c.rollNo ?? '—'}</span>}
@@ -115,6 +129,11 @@ export default function RollNumbersPage() {
                   <td className="px-3 py-1.5 font-medium">{c.student.fullName}</td>
                   <td className="px-3 py-1.5">{c.student.fatherName}</td>
                   <td className="px-3 py-1.5 font-mono text-xs">{c.student.grNo}</td>
+                  <td className="px-2 py-1 text-right">
+                    <Button type="button" size="sm" variant="ghost" className="h-7 px-2" title={`Print the admit card of ${c.student.fullName}`} onClick={() => printCards([c])}>
+                      <Printer className="size-3.5" /><span className="sr-only sm:not-sr-only sm:ml-1">Admit card</span>
+                    </Button>
+                  </td>
                 </tr>
               ))}
             </tbody>

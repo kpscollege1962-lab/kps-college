@@ -72,6 +72,7 @@ router.use('/:campusId/finance',         require('../../finance/routes/finance.r
 router.use('/:campusId/exams',           require('../../exams/routes/exams.routes'));
 router.use('/:campusId/exam-content',    require('../../exams/routes/courseContent.routes'));
 router.use('/:campusId/lecture',         require('../../lecture/routes/lecture.routes'));
+router.use('/:campusId/photos',          require('../../photos/routes/photos.routes'));
 router.use('/:campusId/entry-tests',     require('../../entry-tests/routes/entryTests.routes'));
 
 router.use('/:campusId/homework', require('../../homework/routes/homework.routes'));

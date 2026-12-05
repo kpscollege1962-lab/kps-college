@@ -31,7 +31,8 @@ import AccountSettingsPage from '@/modules/account/pages/AccountSettingsPage'
 import { myClassesRoutes } from '@/modules/my-classes/routes/myClasses.routes'
 import { assignmentRoutes } from '@/modules/assignments/routes/assignments.routes'
 import ComingSoonPage from '@/shells/portal/pages/ComingSoonPage'
-import { courseContentRoutes, lectureRoutes, myCourseContentRoutes } from '@/modules/lecture/routes/lecture.routes'
+import { photosRoutes } from '@/modules/photos/routes/photos.routes'
+import { courseContentRoutes, lectureRoutes, myCourseContentRoutes, syllabusRoutes, mySyllabusRoutes } from '@/modules/lecture/routes/lecture.routes'
 export const portalShellRoutes = {
   path: '/portal',
   element: <AuthGuard />,         // layer 1: must be logged in
@@ -79,6 +80,9 @@ export const portalShellRoutes = {
             { path: 'course-content', children: courseContentRoutes },      // Lecture → Course content
             { path: 'lecture', children: lectureRoutes },                   // Lecture → Home, whiteboard
             { path: 'my-course-content', children: myCourseContentRoutes }, // students
+            { path: 'syllabus', children: syllabusRoutes },                 // Lecture → Syllabus
+            { path: 'my-syllabus', children: mySyllabusRoutes },            // students
+            { path: 'photos', children: photosRoutes },                     // Profile → Photos
             { path: 'soon/:featureId', element: <ComingSoonPage /> },
 // Feature module routes will be added here as they are built
 

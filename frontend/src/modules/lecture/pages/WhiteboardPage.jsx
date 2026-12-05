@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import {
-  ArrowLeft, ArrowUpRight, ChevronLeft, ChevronRight, Circle, Download, Eraser, Eye, EyeOff, FilePlus2,
+  ArrowLeft, ArrowUpRight, BookOpen, ChevronLeft, ChevronRight, Circle, Download, Eraser, Eye, EyeOff, FilePlus2,
   Hand, Highlighter, Maximize, Minimize, Minus, MousePointer2, NotebookPen, PenLine, Plus, Redo2, Slash,
   Square, Trash2, Type, Undo2, Loader2, CheckCircle2, AlertTriangle, PaintBucket,
 } from 'lucide-react'
@@ -15,10 +15,11 @@ import { useFeeQuery } from '@/modules/fees/hooks/useFeeQuery'
 import InkLayer from '../components/InkLayer'
 import PdfPageCanvas from '../components/PdfPageCanvas'
 import LectureLogDialog from '../components/LectureLogDialog'
+import SideContentPanel from '../components/SideContentPanel'
 import { usePdfDoc, usePageAspect } from '../hooks/usePdfDoc'
-import { boardService, savePageService, updateBoardService, deletePageService, optionsService } from '../services/lecture.service'
+import { boardService, savePageService, updateBoardService, deletePageService, optionsService, openBoardService } from '../services/lecture.service'
 import { BACKGROUNDS, BLANK_ASPECT, COLORS, drawBackground, textFont } from '../utils/ink'
-import { chapterOfPage, pagesText } from '../utils/lectureFormat'
+import { chapterOfPage, pagesText, withCampus } from '../utils/lectureFormat'
 
 const TOOLS = [
   { kind: 'pen', label: 'Pen', key: 'P', icon: PenLine },
@@ -35,6 +36,16 @@ const TOOLS = [
 const SIZE_LABELS = ['Thin', 'Medium', 'Thick']
 const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2, 3]
 const SAVE_DELAY = 2500
+
+// Course content beside the board: which side and how wide (share of the window), per browser.
+const LAYOUT_KEY = 'lecture.sidePanel'
+const readLayout = () => {
+  try {
+    const v = JSON.parse(localStorage.getItem(LAYOUT_KEY) ?? 'null')
+    if (v && (v.side === 'left' || v.side === 'right') && v.frac > 0.15 && v.frac < 0.8) return v
+  } catch { /* ignore */ }
+  return { side: 'right', frac: 0.42 }
+}
 
 const IconBtn = ({ label, active, className, children, ...props }) => (
   <button
@@ -58,7 +69,7 @@ export default function WhiteboardPage() {
   const { boardId } = useParams()
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
-  const { campusId } = useFeeCampus()
+  const { campusId, canPick } = useFeeCampus()
   const q = useFeeQuery(campusId && boardId ? `${campusId}|board|${boardId}` : null, () => boardService(campusId, boardId))
   const board = q.data?.board ?? null
   const material = board?.material ?? null
@@ -99,6 +110,16 @@ export default function WhiteboardPage() {
   const [historyFor, setHistoryFor] = useState(null)
   if (board && historyFor !== board.id) { setHistoryFor(board.id); setHistory({}) }
   const [saveState, setSaveState] = useState('saved') // saved | pending | saving | error
+
+  // ── course content beside the board (URL: side = 'list' | material id, sidePage) ──
+  const sideParam = params.get('side')
+  const sideOpen = sideParam !== null
+  const sideMaterialId = /^\d+$/.test(sideParam ?? '') ? Number(sideParam) : null
+  const sideStartPage = Number(params.get('sidePage')) || 1
+  const [sideInfo, setSideInfo] = useState(null) // { material, page } shown in the panel
+  const [layout, setLayout] = useState(readLayout)
+  useEffect(() => { try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout)) } catch { /* ignore */ } }, [layout])
+  const rowRef = useRef(null)
 
   const scrollRef = useRef(null)
   const inkCanvas = useRef(null)
@@ -303,13 +324,58 @@ export default function WhiteboardPage() {
     }, 'image/png')
   }
 
+  // ── course content panel ───────────────────────────────────────────────────
+  const setSide = (value, sidePage = null) => {
+    const next = new URLSearchParams(params)
+    if (value === null) { next.delete('side'); next.delete('sidePage') } else next.set('side', String(value))
+    if (sidePage && sidePage > 1) next.set('sidePage', String(sidePage)); else next.delete('sidePage')
+    setParams(next, { replace: true })
+    if (value === null || value === 'list') setSideInfo(null)
+  }
+  const toggleSide = () => setSide(sideOpen ? null : 'list')
+  const onSidePage = (info) => {
+    setSideInfo(info)
+    const next = new URLSearchParams(params)
+    if (info.page > 1) next.set('sidePage', String(info.page)); else next.delete('sidePage')
+    setParams(next, { replace: true })
+  }
+  // open the book's page on the file's own board (writing on the book itself)
+  const writeOnPage = async (materialId, pageNo) => {
+    commitText()
+    await flush()
+    const r = await openBoardService(campusId, { materialId })
+    if (!r.success) { toast.error(r.message); return }
+    navigate(withCampus(`/portal/lecture/board/${r.data.id}`, campusId, canPick, { page: pageNo }))
+  }
+  const startDrag = (e) => {
+    e.preventDefault()
+    const row = rowRef.current
+    if (!row) return
+    const move = (ev) => {
+      const r = row.getBoundingClientRect()
+      setLayout((l) => {
+        const x = l.side === 'right' ? r.right - ev.clientX : ev.clientX - r.left
+        return { ...l, frac: Math.min(0.7, Math.max(0.2, x / r.width)) }
+      })
+    }
+    const up = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      document.body.style.cursor = ''
+    }
+    document.body.style.cursor = 'col-resize'
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }
+
   // ── keyboard ───────────────────────────────────────────────────────────────
   const keys = useRef({})
-  useEffect(() => { keys.current = { undo, redo, goTo, page, toggleFull } })
+  useEffect(() => { keys.current = { undo, redo, goTo, page, toggleFull, toggleSide } })
   useEffect(() => {
     const onKey = (e) => {
       const tag = e.target?.tagName
       if (tag === 'INPUT' || tag === 'TEXTAREA' || e.target?.isContentEditable) return
+      if (e.target?.closest?.('[data-side-panel]')) return // keys inside the course content panel belong to it
       const k = keys.current
       const ctrl = e.ctrlKey || e.metaKey
       if (ctrl && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) k.redo(); else k.undo(); return }
@@ -318,6 +384,7 @@ export default function WhiteboardPage() {
       if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); k.goTo(k.page + 1); return }
       if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); k.goTo(k.page - 1); return }
       if (e.key === 'f' || e.key === 'F') { k.toggleFull(); return }
+      if (e.key === 'b' || e.key === 'B') { k.toggleSide(); return }
       if (e.key === '+' || e.key === '=') { setZoom((z) => nextZoom(z, 1)); return }
       if (e.key === '-') { setZoom((z) => nextZoom(z, -1)); return }
       if (e.key === '0') { setZoom('page'); return }
@@ -352,11 +419,19 @@ export default function WhiteboardPage() {
   const shapeTool = ['rect', 'ellipse'].includes(tool.kind)
   const sizeGroup = tool.kind === 'hl' ? 'hl' : tool.kind === 'text' ? 'text' : tool.kind === 'eraser' ? 'eraser' : 'pen'
   const dark = !material && background === 'dark'
-  const initial = {
+  // the book beside a blank board counts as the lecture's course file
+  const sideMat = !material && sideMaterialId && sideInfo?.material?.id === sideMaterialId ? sideInfo.material : null
+  const sideChapter = sideMat ? chapterOfPage(sideMat.chapters ?? [], sideInfo.page) : null
+  const initial = sideMat ? {
+    classGroupId: sideMat.classGroup.id, subjectId: sideMat.subject.id, materialId: sideMat.id,
+    chapterId: sideChapter?.id, pages: sideChapter ? `${sideChapter.startPage}-${sideChapter.endPage}` : String(sideInfo.page),
+    topic: '',
+  } : {
     classGroupId: board.classGroup?.id, subjectId: board.subject?.id, materialId: material?.id,
     chapterId: chapter?.id, pages: chapter ? `${chapter.startPage}-${chapter.endPage}` : material ? String(page) : '',
     topic: !material ? board.title : '',
   }
+  const left = layout.side === 'left'
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-slate-800 text-slate-100 select-none">
@@ -415,6 +490,14 @@ export default function WhiteboardPage() {
 
         <div className="ml-auto flex items-center gap-1">
           <SaveBadge state={saveState} onRetry={flush} />
+          <button
+            type="button"
+            onClick={toggleSide}
+            title={sideOpen ? 'Hide the course content (B)' : 'Show course content beside the board (B)'}
+            className={cn('flex h-8 items-center gap-1.5 rounded-lg px-2 text-sm text-slate-200 transition hover:bg-white/10', sideOpen && 'bg-white/20 text-white ring-1 ring-white/40')}
+          >
+            <BookOpen className="size-4" /> <span className="hidden md:inline">Course content</span>
+          </button>
           <IconBtn label={hidden ? 'Show the writing' : 'Hide the writing'} active={hidden} onClick={() => setHidden((x) => !x)}>
             {hidden ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
           </IconBtn>
@@ -430,9 +513,9 @@ export default function WhiteboardPage() {
         </div>
       </div>
 
-      <div className="flex min-h-0 flex-1">
+      <div ref={rowRef} className="flex min-h-0 flex-1">
         {/* tools */}
-        <div className="flex w-12 shrink-0 flex-col items-center gap-0.5 overflow-y-auto border-r border-white/10 bg-slate-900 py-1.5">
+        <div style={{ order: left ? 3 : 1 }} className="flex w-12 shrink-0 flex-col items-center gap-0.5 overflow-y-auto border-r border-white/10 bg-slate-900 py-1.5">
           {TOOLS.map((t) => (
             <IconBtn key={t.kind} label={`${t.label} (${t.key})`} active={tool.kind === t.kind} onClick={() => setTool((cur) => ({ ...cur, kind: t.kind }))}>
               <t.icon className="size-4" />
@@ -467,7 +550,7 @@ export default function WhiteboardPage() {
         </div>
 
         {/* page */}
-        <div ref={scrollRef} className="relative min-w-0 flex-1 overflow-auto">
+        <div ref={scrollRef} style={{ order: left ? 4 : 2 }} className="relative min-w-0 flex-1 overflow-auto">
           {pdf.error && <p className="p-6 text-sm text-red-300">{pdf.error}</p>}
           {material && pdf.loading && (
             <div className="flex h-full items-center justify-center gap-2 text-sm text-slate-300"><Loader2 className="size-5 animate-spin" /> Opening the PDF…</div>
@@ -516,6 +599,36 @@ export default function WhiteboardPage() {
             </div>
           )}
         </div>
+
+        {/* course content beside the board */}
+        {sideOpen && (
+          <>
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              title="Drag to make the course content wider or narrower"
+              onPointerDown={startDrag}
+              style={{ order: left ? 2 : 3 }}
+              className="w-1.5 shrink-0 cursor-col-resize bg-white/10 transition hover:bg-sky-400/60"
+            />
+            <div style={{ order: left ? 1 : 4, width: `${layout.frac * 100}%` }} className="min-w-[260px] shrink-0 overflow-hidden">
+              <SideContentPanel
+                campusId={campusId}
+                options={opts.data}
+                defaultClassGroupId={board.classGroup?.id ?? material?.classGroup?.id}
+                defaultSubjectId={board.subject?.id ?? material?.subject?.id}
+                materialId={sideMaterialId}
+                startPage={sideStartPage}
+                onChoose={(id, p) => setSide(id ?? 'list', p)}
+                onPage={onSidePage}
+                onWriteOnPage={writeOnPage}
+                onClose={() => setSide(null)}
+                side={layout.side}
+                onSwapSide={() => setLayout((l) => ({ ...l, side: l.side === 'right' ? 'left' : 'right' }))}
+              />
+            </div>
+          </>
+        )}
       </div>
 
       {/* bottom: background (blank boards) + chapter info */}
@@ -530,7 +643,7 @@ export default function WhiteboardPage() {
           </span>
         )}
         {chapter && <span>Chapter {chapter.number}: {chapter.title} ({pagesText(chapter.startPage, chapter.endPage)})</span>}
-        <span className="ml-auto hidden sm:inline">Keys: P pen · H marker · E eraser · K laser · T text · ← → pages · F full screen · Ctrl+Z undo</span>
+        <span className="ml-auto hidden sm:inline">Keys: P pen · H marker · E eraser · K laser · T text · ← → pages · B course content · F full screen · Ctrl+Z undo</span>
       </div>
 
       {logOpen && (

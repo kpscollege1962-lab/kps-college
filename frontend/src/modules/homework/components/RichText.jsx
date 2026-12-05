@@ -20,7 +20,8 @@ export default function RichText({ text, ordinal = false }) {
 
   return (
     <>
-      {match && <>{match[1]}<sup className="normal-case">{match[2]}</sup></>}
+      {/* one inline piece, so "3rd" stays together inside flex rows (dropdown items) */}
+      {match && <span className="whitespace-nowrap">{match[1]}<sup className="normal-case">{match[2]}</sup></span>}
       {parts.map((part, i) => {
         if (!part) return null
         return i % 2 === 1

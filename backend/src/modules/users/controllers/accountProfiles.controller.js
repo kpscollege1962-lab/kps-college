@@ -1,6 +1,7 @@
 const { matchedData } = require('express-validator');
 const ApiResponse = require('../../../utils/ApiResponse');
 const s = require('../services/accountProfiles.service');
+const { saveAccountPhoto, removeAccountPhoto } = require('../../../utils/personPhoto');
 
 module.exports = {
   list: async (req, res) => res.json(ApiResponse.success('Accounts', await s.listAccounts(matchedData(req, { locations: ['query'] })))),
@@ -24,6 +25,14 @@ module.exports = {
   removeRole: async (req, res) => {
     const d = matchedData(req);
     res.json(ApiResponse.success('Role removed', await s.removeRole({ userId: d.userId, assignmentId: d.assignmentId })));
+  },
+  savePhoto: async (req, res) => {
+    const user = await saveAccountPhoto(matchedData(req).userId, req.file);
+    res.json(ApiResponse.success('Photo saved', { photoUrl: user.profile_photo ?? null }));
+  },
+  removePhoto: async (req, res) => {
+    await removeAccountPhoto(matchedData(req).userId);
+    res.json(ApiResponse.success('Photo removed', { photoUrl: null }));
   },
   setActive: async (req, res) => {
     const d = matchedData(req);

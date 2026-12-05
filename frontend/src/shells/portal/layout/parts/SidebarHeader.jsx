@@ -10,8 +10,9 @@ export default function SidebarHeader({ collapsed, onToggle, onClose, mobile = f
       collapsed ? 'justify-center' : 'justify-between',
     )}>
       {!collapsed && (
-        <span className="text-sm font-semibold text-foreground tracking-tight">
-          {APP_CONFIG.APP_NAME}
+        <span className="flex min-w-0 items-center gap-2">
+          <img src="/favicon-64.png" alt="" className="size-7 shrink-0 rounded-md bg-white object-contain p-0.5 shadow-sm" />
+          <span className="truncate text-sm font-semibold text-foreground tracking-tight">{APP_CONFIG.APP_NAME}</span>
         </span>
       )}
       {mobile ? (

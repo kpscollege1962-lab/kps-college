@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { toast } from 'sonner'
 import { Camera } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -11,6 +11,7 @@ import RichText from '@/modules/homework/components/RichText'
 import { classNameText } from '@/modules/homework/utils/labels'
 import { stripNameTitle } from '@/lib/personName'
 import { createApplicantService, updateApplicantService } from '../services/entryTests.service'
+import PhotoUploadDialog from '@/components/photo/PhotoUploadDialog'
 
 const FIELDS = ['fullName', 'fatherName', 'gender', 'dateOfBirth', 'bFormNo', 'fatherCnic', 'phone', 'address', 'previousSchool', 'previousClass', 'remarks']
 
@@ -21,7 +22,7 @@ export default function ApplicantDialog({ target, campusId, test, onClose, onSav
   const key = target ? (target.id ?? 'new') : null
   const [form, setForm] = useState(null)
   const [formFor, setFormFor] = useState(null)
-  const fileRef = useRef(null)
+  const [photoOpen, setPhotoOpen] = useState(false)
   if (key !== null && formFor !== key) {
     setFormFor(key)
     const f = Object.fromEntries(FIELDS.map((k) => [k, target[k] ?? '']))
@@ -94,9 +95,15 @@ export default function ApplicantDialog({ target, campusId, test, onClose, onSav
               </div>
             </div>
             <div className="shrink-0 space-y-1 text-center">
-              <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden"
-                onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) set({ photo: f }) }} />
-              <button type="button" onClick={() => fileRef.current?.click()}
+              <PhotoUploadDialog
+                open={photoOpen}
+                onOpenChange={setPhotoOpen}
+                title="Applicant's photo"
+                currentUrl={photo}
+                onSave={async (file) => { set({ photo: file }); return { success: true } }}
+                successMessage="Photo ready: it is saved with the form"
+              />
+              <button type="button" onClick={() => setPhotoOpen(true)}
                 className="flex h-32 w-26 items-center justify-center overflow-hidden rounded-lg border border-dashed border-border text-xs text-muted-foreground hover:bg-muted">
                 {photo ? <img src={photo} alt="" className="h-full w-full object-cover" /> : <span className="flex flex-col items-center gap-1"><Camera className="size-5" />Photo</span>}
               </button>

@@ -17,4 +17,11 @@ const passwordRules = [
     .isLength({ min: 8 }).withMessage('The new password must be at least 8 characters'),
 ];
 
-module.exports = { contactRules, passwordRules };
+// Settings → Appearance (saved on the person's own account)
+const appearanceRules = [
+  body('theme').isIn(['light', 'dark']).withMessage('Unknown theme'),
+  body('style').isIn(['glass', 'neu', 'classic']).withMessage('Unknown style'),
+  body('palette').isIn(['kps', 'aurora', 'emerald', 'frosted']).withMessage('Unknown colours'),
+];
+
+module.exports = { contactRules, passwordRules, appearanceRules };

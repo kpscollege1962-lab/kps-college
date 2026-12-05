@@ -23,7 +23,15 @@ export function usePrintJob() {
     if (!job) return undefined
     const done = () => setJob(null)
     window.addEventListener('afterprint', done, { once: true })
-    const id = setTimeout(() => window.print(), 150) // let images (letterhead) start loading
+    // print once the pictures (letterhead, student photos …) have loaded: at most 6 seconds
+    let id = 0
+    const started = Date.now()
+    const check = () => {
+      const imgs = [...document.querySelectorAll('.fee-print-root img')]
+      if (imgs.every((img) => img.complete) || Date.now() - started > 6000) window.print()
+      else id = setTimeout(check, 120)
+    }
+    id = setTimeout(check, 150)
     return () => { clearTimeout(id); window.removeEventListener('afterprint', done) }
   }, [job])
 

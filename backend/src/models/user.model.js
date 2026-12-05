@@ -42,6 +42,19 @@ module.exports = (sequelize) => {
       type: DataTypes.STRING(500),
       allowNull: true,
     },
+    // Settings → Appearance, the person's own look: { theme, style, palette } (step 17). NULL = default.
+    appearance: {
+      type: DataTypes.STRING(120),
+      allowNull: true,
+      get() {
+        const raw = this.getDataValue('appearance');
+        if (!raw) return null;
+        try { return JSON.parse(raw); } catch { return null; }
+      },
+      set(value) {
+        this.setDataValue('appearance', value ? JSON.stringify(value) : null);
+      },
+    },
     is_active: {
       type: DataTypes.TINYINT,
       allowNull: false,

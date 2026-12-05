@@ -1,3 +1,4 @@
+import PersonPhoto from '@/components/photo/PersonPhoto'
 import { Link } from 'react-router'
 import { formatDate, formatDateNumeric } from '@/lib/dateUtils'
 import RichText from '@/modules/homework/components/RichText'
@@ -79,12 +80,13 @@ export function getStudentColumns({ page, limit, view = 'current', register = ''
       header: 'Name',
       accessorKey: 'full_name',
       cell: ({ row }) => {
-        const { id, full_name } = row.original // already "Mr. NAME" / "Miss NAME" from the server
+        const { id, full_name, photo_url } = row.original // already "Mr. NAME" / "Miss NAME" from the server
         return (
           <Link
             to={`/portal/students/${id}`}
-            className="font-medium hover:underline"
+            className="flex items-center gap-2 font-medium hover:underline"
           >
+            <PersonPhoto url={photo_url} name={full_name} className="size-8 text-[10px]" rounded="rounded-full" />
             {full_name}
           </Link>
         )

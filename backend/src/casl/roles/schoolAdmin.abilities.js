@@ -2,6 +2,8 @@ module.exports = (can, _cannot) => {
   can('manage', 'AcademicSession');
   can('manage', 'Subject');
   can('manage', 'Student');
+  // Profile → Photos: photos of students and staff of every campus (photos only).
+  can('manage', 'PersonPhoto');
   can('manage', 'Enrollment');
   // Teachers' assignments: view + proformas, edit, soft delete, restore / delete permanently.
   // On HomeworkOverview (not Homework) so a teacher's `manage Homework` never passes these checks.

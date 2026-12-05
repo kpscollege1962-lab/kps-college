@@ -178,9 +178,9 @@ export default function FeeClassesPage() {
       </div>
 
       {classesLoading && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-3">
           {Array.from({ length: 6 }).map((_, i) => (
-            <Skeleton key={i} className="h-24 w-full rounded-2xl" />
+            <Skeleton key={i} className="h-14 w-full rounded-xl" />
           ))}
         </div>
       )}
@@ -198,7 +198,7 @@ export default function FeeClassesPage() {
       )}
 
       {!classesLoading && !classesError && classes.length > 0 && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-3">
           {classes.map((cls) => (
             <FeeClassCard
               key={cls.id}

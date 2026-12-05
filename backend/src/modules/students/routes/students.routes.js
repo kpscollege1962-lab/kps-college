@@ -5,6 +5,7 @@ const requirePermission = require('../../../middlewares/requirePermission');
 const validate          = require('../../../middlewares/validate');
 const { listRules, idParamRules, createRules, updateRules } = require('../validators/students.validator');
 const ctrl = require('../controllers/students.controller');
+const { photoUpload } = require('../../../utils/personPhoto');
 
 const router = Router();
 
@@ -31,6 +32,20 @@ router.patch('/:studentId',
   updateRules, validate,
   requirePermission('update', 'Student'),
   ctrl.update);
+
+// Passport photo (multipart field "photo"; the browser has already made the background white).
+router.post('/:studentId/photo',
+  authenticate, loadAbility,
+  idParamRules, validate,
+  requirePermission('update', 'Student'),
+  photoUpload,
+  ctrl.savePhoto);
+
+router.delete('/:studentId/photo',
+  authenticate, loadAbility,
+  idParamRules, validate,
+  requirePermission('update', 'Student'),
+  ctrl.removePhoto);
 
 router.use('/:studentId/register-entries', require('./registerEntries.routes'));
 

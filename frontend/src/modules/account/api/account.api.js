@@ -7,3 +7,4 @@ export const updateMyContactApi = (data) => api.patch('/me/contact', data)
 export const updateMyPhotoApi   = (formData) =>
   api.post('/me/photo', formData, { headers: { 'Content-Type': 'multipart/form-data' } })
 export const changeMyPasswordApi = (data) => api.post('/me/password', data)
+export const saveMyAppearanceApi = (data) => api.patch('/me/appearance', data)

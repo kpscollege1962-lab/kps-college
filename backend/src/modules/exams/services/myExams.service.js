@@ -56,7 +56,7 @@ const listMyExams = async (userId) => {
     });
   }
   return {
-    student: { fullName: student.full_name, fatherName: student.father_name, grNo: student.gr_no, dateOfBirth: day(student.date_of_birth) },
+    student: { fullName: student.full_name, fatherName: student.father_name, grNo: student.gr_no, dateOfBirth: day(student.date_of_birth), photoUrl: student.photo_url ?? null },
     classInfo: { classGroupId: cls?.id, className: cls?.name, sectionId: section?.id, sectionName: section?.name, classNo: enrollment.class_no },
     campus: { id: campus?.id, name: campus?.name },
     exams: out,

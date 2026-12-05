@@ -20,6 +20,7 @@ router.use('/homework', require('./myHomework.routes'));
   const lc = require('../../lecture/controllers/lecture.controller');
   router.get('/course-content', authenticate, ...lv.my, validate, lc.myMaterials);
   router.get('/course-content/:materialId', authenticate, ...lv.materialId, validate, lc.myMaterial);
+  router.get('/syllabus', authenticate, lc.mySyllabus);
 }
 // Own payslips (staff): approved and paid payrolls only.
 router.get('/payslips', require('../../../middlewares/authenticate'), require('../../finance/controllers/finance.controller').myPayslips);

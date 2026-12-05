@@ -5,6 +5,7 @@ const loadAbility       = require('../../../middlewares/loadAbility');
 const requirePermission = require('../../../middlewares/requirePermission');
 const validate          = require('../../../middlewares/validate');
 const c = require('../controllers/accountProfiles.controller');
+const { photoUpload } = require('../../../utils/personPhoto');
 
 // Mounted at /users: Profile → Users' profile. No campus in the URL: global roles only
 // (School Admin reads, Super Admin also switches accounts on / off).
@@ -25,6 +26,9 @@ router.post('/:userId/password', ...superOnly(userParam, body('mode').isIn(['set
   body('password').optional({ values: 'falsy' }).isString().isLength({ min: 8, max: 100 }).withMessage('The password needs at least 8 characters')), c.resetPassword);
 router.post('/:userId/roles', ...superOnly(userParam, body('role').isString().isLength({ max: 30 }), body('campusId').isInt({ min: 1 }).toInt()), c.addRole);
 router.delete('/:userId/roles/:assignmentId', ...superOnly(userParam, param('assignmentId').isInt({ min: 1 }).toInt()), c.removeRole);
+// Photo of the account (a staff member / student behind it gets it on their own record too).
+router.post('/:userId/photo', ...superOnly(userParam), photoUpload, c.savePhoto);
+router.delete('/:userId/photo', ...superOnly(userParam), c.removePhoto);
 router.patch('/:userId/active',
   authenticate, loadAbility,
   param('userId').isInt({ min: 1 }).toInt(), body('isActive').isBoolean().toBoolean(),

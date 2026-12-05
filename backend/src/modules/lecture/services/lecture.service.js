@@ -732,4 +732,6 @@ module.exports = {
   listBoards, openBoard, getBoard, updateBoard, savePage, deletePage, deleteBoard,
   listLogs, createLog, updateLog, deleteLog,
   studentMaterials, studentMaterial,
+  // shared with syllabus.service
+  scopeOf, canSeePair, assertWrite,
 };

@@ -1,6 +1,7 @@
 import RichText from '@/modules/homework/components/RichText'
 import { classNameText, classLabelText } from '@/modules/homework/utils/labels'
 import { shortDate } from '../utils/lectureFormat'
+import { periodText } from '../utils/syllabusFormat'
 
 const cell = 'border border-black px-1 py-0.5 align-top'
 
@@ -66,6 +67,44 @@ export function LogPrint({ logs, titleUrl, campusName, caption }) {
           ))}
         </tbody>
       </table>
+    </div>
+  )
+}
+
+// Lecture → Syllabus: the yearly plan of one class (one table per subject).
+export function SyllabusPrint({ className, rows, titleUrl, campusName, caption }) {
+  return (
+    <div className="fee-page text-[11px] text-black">
+      <Head titleUrl={titleUrl} campusName={campusName} title={<>SYLLABUS · <RichText text={classNameText(className)} ordinal /></>} caption={caption} />
+      {rows.map((r) => (
+        <div key={r.subject.id} className="mb-3" style={{ breakInside: 'avoid' }}>
+          <p className="mb-0.5 text-[12px] font-bold uppercase">
+            {r.subject.name}
+            <span className="ml-2 text-[10px] font-normal normal-case">
+              {r.teachers?.length ? `Teacher: ${r.teachers.map((t) => t.name).join(', ')}` : ''}
+              {r.plan.status !== 'approved' ? ' · not approved yet' : ''}
+            </span>
+          </p>
+          <table className="w-full border-collapse">
+            <thead>
+              <tr>{['#', 'Chapter / topic', 'Months', 'Done'].map((h) => <th key={h} className={`${cell} text-left`}>{h}</th>)}</tr>
+            </thead>
+            <tbody>
+              {r.plan.items.map((it, i) => (
+                <tr key={it.id}>
+                  <td className={cell} style={{ width: '6mm' }}>{i + 1}</td>
+                  <td className={cell}>
+                    <b>{it.title}</b>
+                    {it.details ? <span className="block whitespace-pre-line text-[10px]">{it.details}</span> : null}
+                  </td>
+                  <td className={cell} style={{ width: '34mm', whiteSpace: 'nowrap' }}>{periodText(it.startDate, it.endDate)}</td>
+                  <td className={cell} style={{ width: '22mm', whiteSpace: 'nowrap' }}>{it.doneOn ? shortDate(it.doneOn) : ''}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ))}
     </div>
   )
 }

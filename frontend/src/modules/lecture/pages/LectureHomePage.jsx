@@ -163,6 +163,18 @@ function StartTeaching({ campusId, options, link, navigate, onRecord }) {
     navigate(link(`/portal/lecture/board/${r.data.id}`, chapter ? { page: chapter.startPage } : {}))
   }
 
+  // a blank board with this book open beside it (read the book, write on the board)
+  const boardWithBook = async (m) => {
+    setBusy(`${m.id}-book`)
+    const r = await openBoardService(campusId, {
+      title: `${m.title} (whiteboard)`.slice(0, 200), background: 'plain',
+      classGroupId: m.classGroup.id, subjectId: m.subject.id,
+    })
+    setBusy(null)
+    if (!r.success) { toast.error(r.message); return }
+    navigate(link(`/portal/lecture/board/${r.data.id}`, { side: m.id }))
+  }
+
   return (
     <section className="space-y-3 rounded-2xl border border-border bg-card p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -198,6 +210,9 @@ function StartTeaching({ campusId, options, link, navigate, onRecord }) {
                     <Link to={link(`/portal/course-content/${m.id}`)} className="min-w-0 flex-1 truncate text-sm font-semibold hover:underline">{m.title}</Link>
                     <span className="text-xs text-muted-foreground">{m.pageCount ? `${m.pageCount} pages` : ''}{m.lectures?.last ? ` · last taught ${shortDate(m.lectures.last)}` : ''}</span>
                     <Button size="sm" disabled={busy === `${m.id}-0`} onClick={() => present(m, null)}><Presentation className="size-4" /> Present</Button>
+                    <Button size="sm" variant="outline" disabled={busy === `${m.id}-book`} onClick={() => boardWithBook(m)} title="A blank whiteboard with this book open beside it">
+                      <BookOpen className="size-4" /> Board + book
+                    </Button>
                     <Button size="sm" variant="outline" onClick={() => onRecord({ classGroupId: m.classGroup.id, subjectId: m.subject.id, materialId: m.id })}><NotebookPen className="size-4" /> Record</Button>
                   </div>
                   {m.chapters?.length > 0 && (
@@ -234,9 +249,9 @@ function MyBoards({ campusId, link, navigate, stamp, onDelete }) {
   return (
     <section className="space-y-2">
       <h2 className="font-semibold">My whiteboards <span className="text-sm font-normal text-muted-foreground">(writing is saved, carry on where you stopped)</span></h2>
-      <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
         {boards.map((b) => (
-          <div key={b.id} className="flex items-center gap-3 rounded-xl border border-border bg-card px-3 py-2">
+          <div key={b.id} className="flex min-w-0 items-center gap-3 rounded-xl border border-border bg-card px-3 py-2">
             <div className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${b.material ? 'bg-red-50 text-red-600 dark:bg-red-950/40' : 'bg-sky-50 text-sky-600 dark:bg-sky-950/40'}`}>
               {b.material ? <FileText className="size-4" /> : <PenSquare className="size-4" />}
             </div>

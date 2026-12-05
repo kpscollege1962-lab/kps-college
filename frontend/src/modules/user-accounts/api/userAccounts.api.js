@@ -11,3 +11,5 @@ export const setUsernameApi   = (userId, username)           => api.patch(`/user
 export const resetPasswordApi = (userId, data)               => api.post(`/users/${userId}/password`, data)
 export const addRoleApi       = (userId, data)               => api.post(`/users/${userId}/roles`, data)
 export const removeRoleApi    = (userId, assignmentId)       => api.delete(`/users/${userId}/roles/${assignmentId}`)
+export const saveAccountPhotoApi   = (userId, formData)  => api.post(`/users/${userId}/photo`, formData, { headers: { 'Content-Type': 'multipart/form-data' } })
+export const removeAccountPhotoApi = (userId)            => api.delete(`/users/${userId}/photo`)

@@ -16,6 +16,7 @@
     "@dnd-kit/react": "^0.4.0",
     "@fontsource-variable/geist": "^5.2.8",
     "@fontsource/noto-nastaliq-urdu": "^5.3.0",
+    "@mediapipe/tasks-vision": "^0.10.35",
     "@reduxjs/toolkit": "^2.11.2",
     "@tailwindcss/vite": "^4.2.1",
     "@tanstack/react-table": "^8.21.3",

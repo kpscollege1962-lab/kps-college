@@ -35,6 +35,15 @@ const pdf = (req, res, next) => pdfUpload(req, res, (err) => {
 });
 
 router.get('/options', ...r(), c.options);
+
+// Lecture → Syllabus (yearly plan per class + subject)
+router.get('/syllabus', ...r(v.syllabusList), c.syllabusList);
+router.get('/syllabus/class/:classGroupId', ...r(v.syllabusClass), c.syllabusClass);
+router.post('/syllabus/plans/:planId/approve', ...office(v.syllabusPlan), c.syllabusApprove);
+router.post('/syllabus/plans/:planId/send-back', ...office(v.syllabusSendBack), c.syllabusSendBack);
+router.patch('/syllabus/items/:itemId/done', ...t(v.syllabusDone), c.syllabusDone);
+router.get('/syllabus/:classGroupId/:subjectId', ...r(v.syllabusPair), c.syllabusGet);
+router.put('/syllabus/:classGroupId/:subjectId', ...t(v.syllabusSave), c.syllabusSave);
 router.get('/coverage', ...r(), c.coverage);
 
 router.get('/materials', ...r(v.materials), c.materials);

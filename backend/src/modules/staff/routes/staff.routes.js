@@ -7,6 +7,7 @@ const {
   listRules, idParamRules, createRules, updateRules, searchEligibleRules,
 } = require('../validators/staff.validator');
 const ctrl = require('../controllers/staff.controller');
+const { photoUpload } = require('../../../utils/personPhoto');
 
 const router = Router();
 
@@ -39,6 +40,20 @@ router.patch('/:staffId',
   updateRules, validate,
   requirePermission('update', 'Staff'),
   ctrl.update);
+
+// Passport photo (multipart field "photo"; the browser has already made the background white).
+router.post('/:staffId/photo',
+  authenticate, loadAbility,
+  idParamRules, validate,
+  requirePermission('update', 'Staff'),
+  photoUpload,
+  ctrl.savePhoto);
+
+router.delete('/:staffId/photo',
+  authenticate, loadAbility,
+  idParamRules, validate,
+  requirePermission('update', 'Staff'),
+  ctrl.removePhoto);
 
 // ── Mount staffPosting sub-routes ──────────────────────────────────────────────
 router.use(require('./staffPosting.routes'));
