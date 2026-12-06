@@ -26,6 +26,10 @@ app.use(compression());
 const BOARD_PAGE = /^\/api\/v1\/campuses\/\d+\/lecture\/boards\/\d+\/pages\/\d+$/;
 const boardJson = express.json({ limit: '10mb' });
 app.use((req, res, next) => (BOARD_PAGE.test(req.path) ? boardJson(req, res, next) : next()));
+// card / certificate designs and issues to many people can be larger than 100 KB
+const CARDS = /^\/api\/v1\/campuses\/\d+\/cards\/(templates|issues)(\/\d+)?$/;
+const cardsJson = express.json({ limit: '3mb' });
+app.use((req, res, next) => (CARDS.test(req.path) ? cardsJson(req, res, next) : next()));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(morgan('dev'));

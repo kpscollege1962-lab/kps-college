@@ -320,3 +320,44 @@ node src/scripts/addStep17.js --apply    # backup, then the column
 ```
 
 (or everything at once: `npm run db:migrate`, then `npm run db:migrate:apply`). Safe to re-run.
+
+## 18. Public website: announcements, gallery, page text
+
+**Script:** `backend/src/scripts/addStep18.js`
+
+Creates three new tables; no existing data is changed:
+- `website_announcements`: notices on the website (title, message, optional button link, whole school
+  or one campus, show from / until dates, important, shown or hidden, who wrote / changed it).
+- `website_gallery_photos`: gallery pictures (album, caption, campus, home slideshow, shown or hidden,
+  order). The picture files are kept in `backend/src/public/uploads/website/` (keep it in your backups).
+- `website_content`: the page text written in Website → Page content (one row per section; a missing
+  row means the built-in default text is shown).
+
+```
+node src/scripts/addStep18.js            # dry run
+node src/scripts/addStep18.js --apply    # backup, then the tables
+```
+
+(or everything at once: `npm run db:migrate`, then `npm run db:migrate:apply`). Safe to re-run.
+
+## 19. Cards & certificates: designs, issued cards
+
+**Script:** `backend/src/scripts/addStep19.js`
+
+Creates three new tables; no existing data is changed:
+- `card_templates`: card / certificate designs (name, ID card / certificate / other, for students /
+  staff / both, the design as JSON, put away flag; `campus_id` NULL = used by both campuses).
+- `card_issues`: one issue of a design (title, issue date, valid until, issued / withdrawn with who and
+  why) with a COPY of the design as it was when issued.
+- `card_issue_items`: one card per person (student or staff member), its card number (unique, used by
+  the QR check page `/verify/<number>`), the person's details as they were when issued, their own line,
+  issued / withdrawn.
+
+Pictures uploaded in the designer are kept in `backend/src/public/uploads/cards/` (keep it in your backups).
+
+```
+node src/scripts/addStep19.js            # dry run
+node src/scripts/addStep19.js --apply    # backup, then the tables
+```
+
+(or everything at once: `npm run db:migrate`, then `npm run db:migrate:apply`). Safe to re-run.

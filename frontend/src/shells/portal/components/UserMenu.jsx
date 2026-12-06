@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router'
-import { LogOut, User, ChevronDown } from 'lucide-react'
+import { LogOut, ChevronDown } from 'lucide-react'
 import { useAuth } from '@/modules/auth/hooks/useAuth'
 import { useRefreshSignedInUser } from '@/modules/account/hooks/useRefreshSignedInUser'
 import {
@@ -53,15 +53,6 @@ export default function UserMenu() {
             <p className="text-sm font-medium text-foreground truncate">{fullName}</p>
             <p className="text-xs text-muted-foreground truncate">{user?.email}</p>
           </DropdownMenuLabel>
-        </DropdownMenuGroup>
-
-        <DropdownMenuSeparator />
-
-        <DropdownMenuGroup>
-          <DropdownMenuItem onClick={() => navigate('/portal/profile')}>
-            <User className="w-4 h-4 mr-2" />
-            My Profile
-          </DropdownMenuItem>
         </DropdownMenuGroup>
 
         <DropdownMenuSeparator />

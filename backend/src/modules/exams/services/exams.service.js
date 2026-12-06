@@ -222,6 +222,23 @@ const deleteExam = async (campusId, examId) => {
 
 // ── Date sheet: the papers of one class ──────────────────────────────────────
 
+// A paper subject typed by the exam office (e.g. "English Grammar", "Viva"): the school subject
+// with that name (any letter case), else a new one (category general). It is then a normal
+// subject: it stays in the "Add another subject" list for later exams. Marks for it are entered
+// by the exam office (no timetable teacher).
+const addPaperSubject = async (campusId, examId, rawName) => {
+  const exam = await findExam(campusId, examId);
+  if (exam.status === 'published') throw new ApiError(409, 'Results are published: unpublish them before changing the date sheet');
+  const name = String(rawName ?? '').replace(/\s+/g, ' ').trim();
+  if (name.length < 2) throw new ApiError(422, 'Type the subject name');
+  if (name.length > 100) throw new ApiError(422, 'Subject name: at most 100 letters');
+  if (!isExamSubject(name)) throw new ApiError(422, `${name} cannot be an exam paper`);
+  const same = await Subject.findOne({ where: sequelize.where(sequelize.fn('LOWER', sequelize.col('name')), name.toLowerCase()) });
+  if (same) return { id: same.id, name: same.name, created: false };
+  const made = await Subject.create({ name, category: 'general' });
+  return { id: made.id, name: made.name, created: true };
+};
+
 // Replaces the class's papers with `papers` [{ id?, subjectId, date, startTime, durationMinutes,
 // totalMarks, passMarks, note }]. A paper left out is removed (only if it has no marks / files).
 const saveClassPapers = async (campusId, examId, classGroupId, papers) => {
@@ -420,5 +437,5 @@ const setRollNumber = async (campusId, examId, enrollmentId, rollNo) => {
 
 module.exports = {
   examDto, paperDto, paperOrder, listExams, getExam, createExam, updateExam, setStatus, deleteExam,
-  awardListCompletion, saveClassPapers, copyClassPapers, listCandidates, generateRollNumbers, setRollNumber,
+  awardListCompletion, addPaperSubject, saveClassPapers, copyClassPapers, listCandidates, generateRollNumbers, setRollNumber,
 };

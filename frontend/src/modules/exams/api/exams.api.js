@@ -12,6 +12,7 @@ export const completionApi = (campusId, examId) => api.get(`${base(campusId)}/${
 
 export const saveClassPapersApi = (campusId, examId, classGroupId, papers) =>
   api.put(`${base(campusId)}/${examId}/classes/${classGroupId}/papers`, { papers })
+export const addPaperSubjectApi = (campusId, examId, name) => api.post(`${base(campusId)}/${examId}/paper-subjects`, { name })
 export const copyPapersApi = (campusId, examId, body) => api.post(`${base(campusId)}/${examId}/copy-papers`, body)
 
 export const candidatesApi = (campusId, examId, params) => api.get(`${base(campusId)}/${examId}/candidates`, { params })

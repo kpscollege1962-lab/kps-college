@@ -1,0 +1,107 @@
+// Cards & certificates: design helpers. Every position and size is in millimetres; text size in pt.
+import '@fontsource/cinzel/400.css'
+import '@fontsource/cinzel/700.css'
+import '@fontsource/great-vibes/400.css'
+import '@fontsource/playfair-display/400.css'
+import '@fontsource/playfair-display/700.css'
+import '@fontsource/playfair-display/400-italic.css'
+import '@fontsource/noto-nastaliq-urdu/arabic-400.css'
+
+export const KPS = { ink: '#1c1f52', deep: '#24275f', indigo: '#3b3f98', sky: '#0ea5e9', gold: '#b8860b', paper: '#fffdf6' }
+
+export const FONTS = [
+  { key: 'sans', label: 'Plain (Geist)', css: "'Geist Variable', 'Segoe UI', Arial, sans-serif" },
+  { key: 'serif', label: 'Classic (Playfair)', css: "'Playfair Display', Georgia, 'Times New Roman', serif" },
+  { key: 'display', label: 'Title (Cinzel)', css: "'Cinzel', 'Times New Roman', serif" },
+  { key: 'script', label: 'Handwriting (Great Vibes)', css: "'Great Vibes', 'Brush Script MT', cursive" },
+  { key: 'urdu', label: 'Urdu (Nastaliq)', css: "'Noto Nastaliq Urdu', serif" },
+  { key: 'mono', label: 'Numbers (mono)', css: "ui-monospace, 'Courier New', monospace" },
+]
+export const fontCss = (key) => (FONTS.find((f) => f.key === key) ?? FONTS[0]).css
+
+export const SIZES = [
+  { key: 'card-p', label: 'ID card, standing (54 × 86 mm)', w: 54, h: 85.6 },
+  { key: 'card-l', label: 'ID card, lying (86 × 54 mm)', w: 85.6, h: 54 },
+  { key: 'a4-p', label: 'A4 standing (210 × 297 mm)', w: 210, h: 297 },
+  { key: 'a4-l', label: 'A4 lying (297 × 210 mm)', w: 297, h: 210 },
+  { key: 'a5-p', label: 'A5 standing (148 × 210 mm)', w: 148, h: 210 },
+  { key: 'a5-l', label: 'A5 lying (210 × 148 mm)', w: 210, h: 148 },
+]
+export const sizeKey = (size) => SIZES.find((s) => Math.abs(s.w - size.w) < 0.5 && Math.abs(s.h - size.h) < 0.5)?.key ?? 'custom'
+export const isCardSize = (size) => Math.max(size.w, size.h) < 100
+
+export const KINDS = { id_card: 'ID card', certificate: 'Certificate', other: 'Other' }
+export const AUDIENCES = { student: 'Students', staff: 'Staff', any: 'Students or staff' }
+
+export const PT_TO_MM = 25.4 / 72
+export const PX_PER_MM = 96 / 25.4
+
+let counter = 0
+export const uid = () => `e${Date.now().toString(36)}${(counter++).toString(36)}`
+
+const base = (x, y, w, h) => ({ id: uid(), x, y, w, h, rotate: 0, opacity: 1, hidden: false, locked: false, fill: '', stroke: '', strokeWidth: 0, radius: 0 })
+
+export const newText = (content = 'Text', over = {}) => ({
+  ...base(over.x ?? 5, over.y ?? 5, over.w ?? 40, over.h ?? 8),
+  type: 'text',
+  text: { content, font: 'sans', size: 10, weight: 400, italic: false, underline: false, color: '#111827', align: 'left', valign: 'middle', upper: false, spacing: 0, lineHeight: 1.2, fit: false, ...(over.text ?? {}) },
+  ...Object.fromEntries(Object.entries(over).filter(([k]) => k !== 'text')),
+})
+export const newShape = (shape = 'rect', over = {}) => ({
+  ...base(5, 5, shape === 'line' ? 40 : 30, shape === 'line' ? 0.6 : 20),
+  type: 'shape', shape, fill: shape === 'line' ? KPS.indigo : '#dbeafe', ...over,
+})
+export const newImage = (src = '/kps-logo.png', over = {}) => ({ ...base(5, 5, 20, 20), type: 'image', src, fit: 'contain', ...over })
+export const newPhoto = (over = {}) => ({ ...base(5, 5, 22, 27), type: 'photo', fit: 'cover', stroke: KPS.indigo, strokeWidth: 0.4, radius: 1.5, ...over })
+export const newQr = (over = {}) => ({ ...base(5, 5, 16, 16), type: 'qr', fill: '#ffffff', color: '#000000', ...over })
+
+export const blankSide = (color = '#ffffff') => ({ background: { color, image: '', imageFit: 'cover', imageOpacity: 1 }, elements: [] })
+export const blankDesign = (w = 85.6, h = 54) => ({ size: { w, h }, sides: [blankSide()] })
+
+export const ELEMENT_LABEL = { text: 'Text', image: 'Picture', photo: 'Photo', shape: 'Shape', qr: 'QR code' }
+export const elementTitle = (e) => e.name || (e.type === 'text' ? (e.text?.content || 'Text').replace(/\s+/g, ' ').slice(0, 28) : e.type === 'shape' ? ({ rect: 'Box', ellipse: 'Circle', line: 'Line' })[e.shape] : ELEMENT_LABEL[e.type])
+
+// deep copy (designs are plain JSON)
+export const clone = (v) => JSON.parse(JSON.stringify(v))
+
+// ── changing a design (always a new object: the designer keeps old ones for undo) ──
+export const round1 = (v) => Math.round(v * 10) / 10
+
+const mergeEl = (e, patch) => ({ ...e, ...patch, ...(patch.text ? { text: { ...e.text, ...patch.text } } : {}) })
+
+export const updateSide = (design, side, fn) => ({ ...design, sides: design.sides.map((s, i) => (i === side ? fn(s) : s)) })
+export const updateElement = (design, side, id, patch) => updateSide(design, side, (s) => ({
+  ...s, elements: s.elements.map((e) => (e.id === id ? mergeEl(e, patch) : e)),
+}))
+export const addElement = (design, side, el) => updateSide(design, side, (s) => ({ ...s, elements: [...s.elements, el] }))
+export const removeElement = (design, side, id) => updateSide(design, side, (s) => ({ ...s, elements: s.elements.filter((e) => e.id !== id) }))
+
+// 'up' / 'down' one place, 'top' / 'bottom' (later in the list = drawn on top)
+export const moveElement = (design, side, id, where) => updateSide(design, side, (s) => {
+  const list = [...s.elements]
+  const i = list.findIndex((e) => e.id === id)
+  if (i < 0) return s
+  const [el] = list.splice(i, 1)
+  const to = { up: Math.min(i + 1, list.length), down: Math.max(i - 1, 0), top: list.length, bottom: 0 }[where] ?? i
+  list.splice(to, 0, el)
+  return { ...s, elements: list }
+})
+
+// a new size: everything is stretched with it (positions, sizes, text)
+export const resizeDesign = (design, w, h) => {
+  const rx = w / design.size.w
+  const ry = h / design.size.h
+  const rt = Math.sqrt(rx * ry)
+  return {
+    ...design,
+    size: { w, h },
+    sides: design.sides.map((s) => ({
+      ...s,
+      elements: s.elements.map((e) => ({
+        ...e,
+        x: round1(e.x * rx), y: round1(e.y * ry), w: round1(e.w * rx), h: e.type === 'shape' && e.shape === 'line' ? e.h : round1(e.h * ry),
+        ...(e.text ? { text: { ...e.text, size: round1(e.text.size * rt) } } : {}),
+      })),
+    })),
+  }
+}

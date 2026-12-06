@@ -1,0 +1,385 @@
+// Cards & certificates: templates (designs), issuing them to students / staff, the person's own
+// cards (My cards & certificates) and the public QR check.
+// Super Admin + School Admin: every campus, and templates shared by all campuses (campus_id NULL).
+// Campus Admin: their own campus. Principal: view only. (CASL CardTemplate / CardIssue.)
+const crypto = require('crypto');
+const { Op } = require('sequelize');
+const {
+  sequelize, CardTemplate, CardIssue, CardIssueItem, Campus, User, UserGlobalRole, Student, Staff, WebsiteContent,
+} = require('../../../models');
+const ApiError = require('../../../utils/ApiError');
+const { saveBuffer, extOf } = require('../../../utils/localFiles');
+const { listPhotos } = require('../../photos/services/photos.service');
+const { cleanDesign } = require('../utils/design');
+const { activeSession, commonData, peopleData, day } = require('../utils/cardData');
+const { merge } = require('../../website/utils/defaults');
+
+const KINDS = ['id_card', 'certificate', 'other'];
+const today = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+const userName = (u) => (u ? [u.first_name, u.last_name].filter(Boolean).join(' ') : null);
+
+// Super Admin / School Admin (global roles) may make templates shared by every campus.
+const isGlobal = async (userId) => (await UserGlobalRole.count({ where: { user_id: userId, is_active: 1 } })) > 0;
+
+// ── Templates ────────────────────────────────────────────────────────────────
+const templateDto = (t) => ({
+  id: t.id,
+  name: t.name,
+  kind: t.kind,
+  audience: t.audience,
+  shared: t.campus_id == null,
+  campusId: t.campus_id,
+  design: t.design,
+  archived: Boolean(t.is_archived),
+  updatedAt: t.updatedAt,
+  updatedBy: userName(t.editor),
+});
+
+const findTemplate = async (campusId, id) => {
+  const t = await CardTemplate.findOne({
+    where: { id, [Op.or]: [{ campus_id: null }, { campus_id: campusId }] },
+    include: [{ model: User, as: 'editor', attributes: ['id', 'first_name', 'last_name'] }],
+  });
+  if (!t) throw new ApiError(404, 'Template not found');
+  return t;
+};
+
+const assertMayEdit = async (t, userId) => {
+  if (t.campus_id == null && !(await isGlobal(userId))) {
+    throw new ApiError(403, 'This template is shared by every campus: only Super Admin or School Admin can change it. Make a copy to change it for your campus.');
+  }
+};
+
+const listTemplates = async (campusId, userId, { archived = false } = {}) => {
+  const rows = await CardTemplate.findAll({
+    where: { [Op.or]: [{ campus_id: null }, { campus_id: campusId }], is_archived: Boolean(archived) },
+    include: [{ model: User, as: 'editor', attributes: ['id', 'first_name', 'last_name'] }],
+    order: [['updatedAt', 'DESC']],
+  });
+  return { canShare: await isGlobal(userId), templates: rows.map(templateDto) };
+};
+
+const getTemplate = async (campusId, id) => templateDto(await findTemplate(campusId, id));
+
+const createTemplate = async (campusId, userId, { name, kind, audience, design, shared }) => {
+  if (shared && !(await isGlobal(userId))) throw new ApiError(403, 'Only Super Admin or School Admin can share a template with every campus');
+  const t = await CardTemplate.create({
+    campus_id: shared ? null : campusId,
+    name: name.trim(),
+    kind: KINDS.includes(kind) ? kind : 'other',
+    audience: ['student', 'staff', 'any'].includes(audience) ? audience : 'student',
+    design: cleanDesign(design),
+    created_by: userId,
+    updated_by: userId,
+  });
+  return getTemplate(campusId, t.id);
+};
+
+const updateTemplate = async (campusId, userId, id, data) => {
+  const t = await findTemplate(campusId, id);
+  await assertMayEdit(t, userId);
+  const patch = { updated_by: userId };
+  if (data.name !== undefined) patch.name = data.name.trim();
+  if (data.kind !== undefined && KINDS.includes(data.kind)) patch.kind = data.kind;
+  if (data.audience !== undefined && ['student', 'staff', 'any'].includes(data.audience)) patch.audience = data.audience;
+  if (data.design !== undefined) patch.design = cleanDesign(data.design);
+  if (data.archived !== undefined) patch.is_archived = Boolean(data.archived);
+  if (data.shared !== undefined) {
+    if (!(await isGlobal(userId))) throw new ApiError(403, 'Only Super Admin or School Admin can share a template with every campus');
+    patch.campus_id = data.shared ? null : campusId;
+  }
+  await t.update(patch);
+  return getTemplate(campusId, t.id);
+};
+
+// A picture for a design (logo, signature, background): JPG / PNG / WebP, checked by its bytes.
+const uploadAsset = async (file) => {
+  if (!file?.buffer?.length) throw new ApiError(422, 'Choose a picture');
+  const ext = extOf(file.buffer, '');
+  if (!['jpg', 'png', 'webp'].includes(ext)) throw new ApiError(422, 'Only JPG, PNG or WebP pictures');
+  const saved = saveBuffer(file.buffer, 'cards', { originalName: `x.${ext}` });
+  return { url: saved.secure_url };
+};
+
+// ── People (the issue picker and the designer's preview) ─────────────────────
+const listPeople = async (campusId, { type, classGroupId, sectionId, search }) => listPhotos({
+  campusId, kind: type === 'staff' ? 'staff' : 'students', classGroupId, sectionId, search,
+});
+
+const personPreview = async (campusId, type, id) => {
+  const { map } = await peopleData(campusId, type, [id]);
+  const d = map.get(id);
+  if (!d) throw new ApiError(404, type === 'staff' ? 'This staff member is not at this campus' : 'This student is not in this campus this session');
+  const { _sort, ...data } = d; // eslint-disable-line no-unused-vars
+  return { data };
+};
+
+// the campus's own school / campus details + letterhead for previews before a person is chosen
+const campusSample = async (campusId) => ({ data: await commonData(campusId, await activeSession().catch(() => null)) });
+
+// ── Issues ───────────────────────────────────────────────────────────────────
+// 10 letters / digits, no look-alikes (0 O 1 I L)
+const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const newCode = () => {
+  const bytes = crypto.randomBytes(10);
+  return Array.from(bytes, (b) => ALPHABET[b % ALPHABET.length]).join('');
+};
+const freshCodes = async (n, transaction) => {
+  const codes = new Set();
+  while (codes.size < n) {
+    const batch = [];
+    while (batch.length + codes.size < n) batch.push(newCode());
+    const taken = await CardIssueItem.findAll({ where: { code: batch }, attributes: ['code'], transaction });
+    const takenSet = new Set(taken.map((t) => t.code));
+    for (const c of batch) if (!takenSet.has(c)) codes.add(c);
+  }
+  return [...codes];
+};
+
+const stripSort = ({ _sort, ...rest }) => rest; // eslint-disable-line no-unused-vars
+
+const issueDto = (i, counts) => ({
+  id: i.id,
+  campusId: i.campus_id,
+  templateId: i.template_id,
+  templateName: i.template?.name ?? null,
+  title: i.title,
+  kind: i.kind,
+  audience: i.audience,
+  issueDate: day(i.issue_date),
+  validUntil: day(i.valid_until),
+  status: i.status,
+  issuedBy: userName(i.issuer),
+  issuedAt: i.createdAt,
+  withdrawnAt: i.withdrawn_at,
+  withdrawnReason: i.withdrawn_reason,
+  ...(counts ?? {}),
+});
+
+const itemDto = (it) => ({
+  id: it.id,
+  personId: it.student_id ?? it.staff_id,
+  code: it.code,
+  extraText: it.extra_text ?? '',
+  data: it.data ?? {},
+  status: it.status,
+  withdrawnAt: it.withdrawn_at,
+  withdrawnReason: it.withdrawn_reason,
+});
+
+const findIssue = async (campusId, id, transaction) => {
+  const issue = await CardIssue.findOne({
+    where: { id, campus_id: campusId },
+    include: [
+      { model: CardTemplate, as: 'template', attributes: ['id', 'name', 'is_archived'] },
+      { model: User, as: 'issuer', attributes: ['id', 'first_name', 'last_name'] },
+    ],
+    transaction,
+  });
+  if (!issue) throw new ApiError(404, 'Issue not found');
+  return issue;
+};
+
+// people: [{ id, extraText }] of one kind (audience). Each must be at the campus (enrolled this
+// session / posted) or the whole issue is refused with the names that are not.
+const createIssue = async (campusId, userId, { templateId, title, audience, issueDate, validUntil, people }) => {
+  const template = await findTemplate(campusId, templateId);
+  if (template.is_archived) throw new ApiError(422, 'This template is archived: restore it first');
+  if (template.audience !== 'any' && template.audience !== audience) {
+    throw new ApiError(422, `This template is for ${template.audience === 'staff' ? 'staff' : 'students'}`);
+  }
+  if (!people?.length) throw new ApiError(422, 'Choose who gets it');
+  const ids = [...new Set(people.map((p) => Number(p.id)))];
+  if (ids.length !== people.length) throw new ApiError(422, 'Someone is in the list twice');
+  if (validUntil && issueDate && validUntil < issueDate) throw new ApiError(422, '"Valid until" cannot be before the issue date');
+  const { session, map } = await peopleData(campusId, audience, ids);
+  const missing = ids.filter((id) => !map.has(id));
+  if (missing.length) throw new ApiError(422, `${missing.length} of the chosen people are not at this campus this session`);
+  const extra = new Map(people.map((p) => [Number(p.id), String(p.extraText ?? '').trim().slice(0, 300) || null]));
+  const order = [...ids].sort((a, b) => String(map.get(a)._sort).localeCompare(String(map.get(b)._sort)));
+
+  const id = await sequelize.transaction(async (transaction) => {
+    const issue = await CardIssue.create({
+      campus_id: campusId,
+      session_id: session.id,
+      template_id: template.id,
+      title: (title || template.name).trim().slice(0, 150),
+      kind: template.kind,
+      audience,
+      design: template.design,
+      issue_date: issueDate || today(),
+      valid_until: validUntil || null,
+      issued_by: userId,
+    }, { transaction });
+    const codes = await freshCodes(order.length, transaction);
+    await CardIssueItem.bulkCreate(order.map((pid, i) => ({
+      issue_id: issue.id,
+      student_id: audience === 'student' ? pid : null,
+      staff_id: audience === 'staff' ? pid : null,
+      code: codes[i],
+      extra_text: extra.get(pid),
+      data: stripSort(map.get(pid)),
+    })), { transaction });
+    return issue.id;
+  });
+  return getIssue(campusId, id);
+};
+
+const listIssues = async (campusId) => {
+  const issues = await CardIssue.findAll({
+    where: { campus_id: campusId },
+    include: [
+      { model: CardTemplate, as: 'template', attributes: ['id', 'name'] },
+      { model: User, as: 'issuer', attributes: ['id', 'first_name', 'last_name'] },
+    ],
+    order: [['issue_date', 'DESC'], ['id', 'DESC']],
+  });
+  const counts = issues.length ? await CardIssueItem.findAll({
+    where: { issue_id: issues.map((i) => i.id) },
+    attributes: ['issue_id', 'status', [sequelize.fn('COUNT', sequelize.col('id')), 'n']],
+    group: ['issue_id', 'status'],
+    raw: true,
+  }) : [];
+  const by = new Map();
+  for (const c of counts) {
+    const cur = by.get(c.issue_id) ?? { people: 0, withdrawn: 0 };
+    cur.people += Number(c.n);
+    if (c.status === 'withdrawn') cur.withdrawn += Number(c.n);
+    by.set(c.issue_id, cur);
+  }
+  return { issues: issues.map((i) => issueDto(i, by.get(i.id) ?? { people: 0, withdrawn: 0 })) };
+};
+
+const getIssue = async (campusId, id) => {
+  const issue = await findIssue(campusId, id);
+  const items = await CardIssueItem.findAll({ where: { issue_id: issue.id }, order: [['id', 'ASC']] });
+  return {
+    issue: { ...issueDto(issue, { people: items.length, withdrawn: items.filter((i) => i.status === 'withdrawn').length }), design: issue.design },
+    items: items.map(itemDto),
+  };
+};
+
+const updateIssue = async (campusId, id, { title, validUntil }) => {
+  const issue = await findIssue(campusId, id);
+  const patch = {};
+  if (title !== undefined) patch.title = title.trim().slice(0, 150);
+  if (validUntil !== undefined) {
+    if (validUntil && validUntil < day(issue.issue_date)) throw new ApiError(422, '"Valid until" cannot be before the issue date');
+    patch.valid_until = validUntil || null;
+  }
+  await issue.update(patch);
+  return getIssue(campusId, id);
+};
+
+const withdrawIssue = async (campusId, id, userId, reason) => {
+  const issue = await findIssue(campusId, id);
+  if (issue.status === 'withdrawn') throw new ApiError(409, 'Already withdrawn');
+  await issue.update({ status: 'withdrawn', withdrawn_at: new Date(), withdrawn_by: userId, withdrawn_reason: reason?.trim() || null });
+  return getIssue(campusId, id);
+};
+
+// one person's card: withdraw / give back, or change their own line
+const updateItem = async (campusId, issueId, itemId, { status, reason, extraText }) => {
+  const issue = await findIssue(campusId, issueId);
+  const item = await CardIssueItem.findOne({ where: { id: itemId, issue_id: issue.id } });
+  if (!item) throw new ApiError(404, 'Card not found');
+  const patch = {};
+  if (extraText !== undefined) patch.extra_text = String(extraText ?? '').trim().slice(0, 300) || null;
+  if (status === 'withdrawn' && item.status !== 'withdrawn') Object.assign(patch, { status: 'withdrawn', withdrawn_at: new Date(), withdrawn_reason: reason?.trim() || null });
+  if (status === 'issued' && item.status !== 'issued') {
+    if (issue.status === 'withdrawn') throw new ApiError(409, 'The whole issue is withdrawn');
+    Object.assign(patch, { status: 'issued', withdrawn_at: null, withdrawn_reason: null });
+  }
+  await item.update(patch);
+  return itemDto(item);
+};
+
+// Re-issue: the template's CURRENT design and everyone's CURRENT details (photo, class …).
+// Card numbers stay the same, so printed QR codes keep working.
+const reissue = async (campusId, id, userId) => {
+  const issue = await findIssue(campusId, id);
+  if (issue.status === 'withdrawn') throw new ApiError(409, 'This issue is withdrawn');
+  const template = issue.template_id ? await CardTemplate.findByPk(issue.template_id) : null;
+  if (!template) throw new ApiError(409, 'The template of this issue no longer exists');
+  const items = await CardIssueItem.findAll({ where: { issue_id: issue.id } });
+  const ids = items.map((i) => i.student_id ?? i.staff_id);
+  const { map } = await peopleData(campusId, issue.audience, ids);
+  let refreshed = 0;
+  await sequelize.transaction(async (transaction) => {
+    await issue.update({ design: template.design }, { transaction });
+    for (const it of items) {
+      const d = map.get(it.student_id ?? it.staff_id);
+      if (!d) continue; // left the campus: keeps the details it was issued with
+      await it.update({ data: stripSort(d) }, { transaction });
+      refreshed += 1;
+    }
+  });
+  return { ...(await getIssue(campusId, id)), refreshed, kept: items.length - refreshed };
+};
+
+// ── The person's own cards ───────────────────────────────────────────────────
+const myCards = async (userId) => {
+  const [students, staff] = await Promise.all([
+    Student.findAll({ where: { user_id: userId }, attributes: ['id'] }),
+    Staff.findAll({ where: { user_id: userId }, attributes: ['id'] }),
+  ]);
+  const or = [];
+  if (students.length) or.push({ student_id: students.map((s) => s.id) });
+  if (staff.length) or.push({ staff_id: staff.map((s) => s.id) });
+  if (!or.length) return { cards: [] };
+  const items = await CardIssueItem.findAll({
+    where: { [Op.or]: or, status: 'issued' },
+    include: [{
+      model: CardIssue, as: 'issue', required: true, where: { status: 'issued' },
+      include: [{ model: Campus, as: 'campus', attributes: ['id', 'name'] }],
+    }],
+    order: [[{ model: CardIssue, as: 'issue' }, 'issue_date', 'DESC'], ['id', 'DESC']],
+  });
+  return {
+    cards: items.map((it) => ({
+      ...itemDto(it),
+      issue: { ...issueDto(it.issue), campusName: it.issue.campus?.name ?? null, design: it.issue.design },
+    })),
+  };
+};
+
+// ── Public check (QR code) ───────────────────────────────────────────────────
+// Says whether a card number is genuine and valid today. Shows only what is printed on the card's
+// front anyway (name, class / role, photo, title, dates), never date of birth, address or phones.
+const verify = async (code) => {
+  const item = await CardIssueItem.findOne({
+    where: { code: String(code ?? '').toUpperCase().slice(0, 16) },
+    include: [{ model: CardIssue, as: 'issue', include: [{ model: Campus, as: 'campus', attributes: ['id', 'name'] }] }],
+  });
+  if (!item) throw new ApiError(404, 'No card or certificate has this number');
+  const i = item.issue;
+  const general = await WebsiteContent.findOne({ where: { section: 'general' } });
+  const d = item.data ?? {};
+  let state = 'valid';
+  if (i.status === 'withdrawn' || item.status === 'withdrawn') state = 'withdrawn';
+  else if (i.valid_until && day(i.valid_until) < today()) state = 'expired';
+  return {
+    state,
+    code: item.code,
+    title: i.title,
+    kind: i.kind,
+    audience: i.audience,
+    name: d.name ?? '',
+    detail: i.audience === 'staff' ? d.role ?? '' : d.class ?? '',
+    photoUrl: d.photo || null,
+    campusName: i.campus?.name ?? '',
+    schoolName: merge('general', general?.data).schoolName,
+    issueDate: day(i.issue_date),
+    validUntil: day(i.valid_until),
+  };
+};
+
+module.exports = {
+  listTemplates, getTemplate, createTemplate, updateTemplate, uploadAsset,
+  listPeople, personPreview, campusSample,
+  createIssue, listIssues, getIssue, updateIssue, withdrawIssue, updateItem, reissue,
+  myCards, verify, activeSession,
+};

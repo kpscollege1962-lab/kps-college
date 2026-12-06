@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useDispatch } from 'react-redux'
 import { toast } from 'sonner'
-import { Camera, KeyRound, Mail, UserRound } from 'lucide-react'
+import { Camera, IdCard, KeyRound, Mail } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -9,6 +9,7 @@ import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { updateUser } from '@/modules/auth/store/auth.slice'
+import { useRoleContext } from '@/modules/auth/hooks/useRoleContext'
 import { useMyProfile } from '../hooks/useMyProfile'
 import {
   updateMyContactService, updateMyPhotoService, changeMyPasswordService,
@@ -16,12 +17,20 @@ import {
 import PersonAvatar from '../components/PersonAvatar'
 import PhotoUploadDialog from '@/components/photo/PhotoUploadDialog'
 import AppearanceCard from '../components/AppearanceCard'
+import MyDetails from '../components/MyDetails'
 
-// Sidebar → Settings: the signed-in person's own account.
-//   Name: shown only; it is on official records, so the school office changes it.
-//   Photo, email, phone, password: changed here.
+const roleText = (name) =>
+  String(name ?? '').toLowerCase().split('_').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')
+
+// Sidebar → Settings: everything about the signed-in person on one page (every role).
+//   Top: photo, name, role, username (the photo is changed here).
+//   Your details: the staff / student record, read-only (the school office changes it);
+//   admin accounts with no such record skip it (name, email, phone are already on the page).
+//   Then email and phone, password, appearance.
+// (The old top-right "My Profile" page now opens here.)
 export default function AccountSettingsPage() {
   const { profile, loading, error, reload } = useMyProfile()
+  const { activeRole } = useRoleContext()
 
   if (loading) {
     return (
@@ -36,32 +45,35 @@ export default function AccountSettingsPage() {
   const name = staff?.full_name ?? student?.full_name ?? [user.first_name, user.last_name].filter(Boolean).join(' ')
 
   return (
-    <div className="max-w-3xl space-y-6">
+    <div className="max-w-5xl space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Settings</h1>
-        <p className="mt-0.5 text-sm text-muted-foreground">Your photo, contact details, password and how the app looks.</p>
+        <p className="mt-0.5 text-sm text-muted-foreground">Your profile, contact details, password and how the app looks.</p>
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base"><UserRound className="size-4" />Name</CardTitle>
-          <CardDescription>Your name is on official school records and reports.</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-1.5">
-          <p className="text-sm font-medium">{name}</p>
-          <p className="text-xs text-muted-foreground">To change your name, please ask the school office.</p>
-        </CardContent>
-      </Card>
+      <ProfileHeader user={user} name={name} activeRole={activeRole} onSaved={reload} />
 
-      <PhotoCard user={user} onSaved={reload} />
-      <ContactCard user={user} onSaved={reload} />
-      <PasswordCard />
+      {(staff || student) && (
+      <section className="space-y-3">
+        <div>
+          <h2 className="flex items-center gap-2 text-base font-semibold"><IdCard className="size-4" />Your details</h2>
+          <p className="text-xs text-muted-foreground">From the school records. To change any of these (including your name), please ask the school office.</p>
+        </div>
+        <MyDetails profile={profile} />
+      </section>
+      )}
+
+      <div className="grid items-start gap-6 lg:grid-cols-2">
+        <ContactCard user={user} onSaved={reload} />
+        <PasswordCard />
+      </div>
       <AppearanceCard />
     </div>
   )
 }
 
-function PhotoCard({ user, onSaved }) {
+// photo + name + role + username; the photo is changed from here
+function ProfileHeader({ user, name, activeRole, onSaved }) {
   const dispatch = useDispatch()
   const [open, setOpen] = useState(false)
 
@@ -78,13 +90,24 @@ function PhotoCard({ user, onSaved }) {
 
   return (
     <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2 text-base"><Camera className="size-4" />Profile photo</CardTitle>
-        <CardDescription>Shown next to your name at the top of the page, and on your school cards.</CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-wrap items-center gap-4">
-        <PersonAvatar user={user} className="size-16 text-lg" />
+      <CardContent className="flex flex-wrap items-center gap-4 pt-6">
+        <button type="button" className="group relative rounded-full" onClick={() => setOpen(true)} title={user.profile_photo ? 'Change photo' : 'Upload photo'}>
+          <PersonAvatar user={user} className="size-20 text-xl" />
+          <span className="absolute -bottom-0.5 -right-0.5 flex size-7 items-center justify-center rounded-full border-2 border-background bg-primary text-primary-foreground">
+            <Camera className="size-3.5" />
+          </span>
+        </button>
+        <div className="min-w-0 flex-1">
+          <p className="text-lg font-semibold">{name}</p>
+          <p className="text-sm text-muted-foreground">
+            {[roleText(activeRole?.roleName), activeRole?.campusName].filter(Boolean).join(' · ')}
+          </p>
+          <p className="text-xs text-muted-foreground">
+            Username: <span className="font-mono">{user.username}</span>
+          </p>
+        </div>
         <Button type="button" variant="outline" onClick={() => setOpen(true)}>
+          <Camera className="mr-1.5 size-4" />
           {user.profile_photo ? 'Change photo' : 'Upload photo'}
         </Button>
         <PhotoUploadDialog
@@ -181,8 +204,8 @@ function PasswordCard() {
       </CardHeader>
       <CardContent>
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-3">
-            <div className="grid gap-1.5">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-1.5 sm:col-span-2">
               <Label htmlFor="pw-current">Current password</Label>
               <Input id="pw-current" type="password" autoComplete="current-password" value={form.currentPassword} onChange={set('currentPassword')} disabled={saving} />
             </div>

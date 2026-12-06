@@ -1,19 +1,26 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { ImagePlus, Loader2, Trash2, Wand2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { Label } from '@/components/ui/label'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { canvasToFile, preparePhoto } from '@/lib/photoTools'
+import { cn } from '@/lib/utils'
+import { PHOTO_BACKGROUNDS, backgroundOf, canvasToFile, onBackground, preparePhoto } from '@/lib/photoTools'
 
-// Choose a photo → (background made white, on by default) → preview → Save.
+// the background colour last chosen in this browser (doing many photos one after another)
+const BG_KEY = 'photo.background'
+const savedBg = () => { try { return backgroundOf(localStorage.getItem(BG_KEY)).key } catch { return 'white' } }
+
+// Choose a photo → (background removed and made white or light blue, on by default) → preview → Save.
 // onSave(file) uploads it and returns { success, message }; onRemove() (optional) deletes the photo.
 export default function PhotoUploadDialog({ open, onOpenChange, title = 'Photo', name, currentUrl, onSave, onRemove, successMessage = 'Photo saved' }) {
   const inputRef = useRef(null)
   const [file, setFile] = useState(null)
-  const [prepared, setPrepared] = useState(null) // { original, white, error }
+  const [prepared, setPrepared] = useState(null) // { original, alpha, error }
   const [removeBg, setRemoveBg] = useState(true)
+  const [bg, setBg] = useState(savedBg)
+  const pickBg = (key) => { setBg(key); try { localStorage.setItem(BG_KEY, key) } catch { /* private mode */ } }
   const [working, setWorking] = useState(false)
   const [busy, setBusy] = useState(false)
 
@@ -40,7 +47,7 @@ export default function PhotoUploadDialog({ open, onOpenChange, title = 'Photo',
   // switching the cut-out on later: do it now
   const toggleBg = async (on) => {
     setRemoveBg(on)
-    if (on && file && prepared && !prepared.white && !prepared.error) {
+    if (on && file && prepared && !prepared.alpha && !prepared.error) {
       setWorking(true)
       const r = await preparePhoto(file, { removeBackground: true })
       setPrepared(r)
@@ -49,7 +56,13 @@ export default function PhotoUploadDialog({ open, onOpenChange, title = 'Photo',
     }
   }
 
-  const chosen = prepared ? (removeBg && prepared.white ? prepared.white : prepared.original) : null
+  const background = backgroundOf(bg)
+  // the cut-out is done once; changing the colour only repaints it
+  const painted = useMemo(
+    () => (prepared?.alpha ? onBackground(prepared.original, prepared.alpha, background.rgb) : null),
+    [prepared, background],
+  )
+  const chosen = prepared ? (removeBg && painted ? painted : prepared.original) : null
 
   const save = async () => {
     if (!chosen) return
@@ -78,7 +91,7 @@ export default function PhotoUploadDialog({ open, onOpenChange, title = 'Photo',
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>
-            {name ? <>{name}: </> : null}a clear front photo (face and shoulders). The background is made white for cards and roll number slips.
+            {name ? <>{name}: </> : null}a clear front photo (face and shoulders). The background is made plain (white or light blue) for cards and roll number slips.
           </DialogDescription>
         </DialogHeader>
 
@@ -86,7 +99,7 @@ export default function PhotoUploadDialog({ open, onOpenChange, title = 'Photo',
           <Preview label={prepared ? 'Picked' : 'Now'}>
             {prepared ? <CanvasImg canvas={prepared.original} /> : currentUrl ? <img src={currentUrl} alt="" className="size-full object-contain" /> : <span className="text-xs text-muted-foreground">No photo</span>}
           </Preview>
-          <Preview label={removeBg ? 'White background' : 'Will be saved'}>
+          <Preview label={removeBg ? `${background.label} background` : 'Will be saved'}>
             {working ? (
               <span className="flex flex-col items-center gap-2 text-xs text-muted-foreground"><Loader2 className="size-6 animate-spin" /> Removing background…</span>
             ) : chosen ? <CanvasImg canvas={chosen} /> : <span className="px-3 text-center text-xs text-muted-foreground">Choose a photo to see it here</span>}
@@ -99,7 +112,7 @@ export default function PhotoUploadDialog({ open, onOpenChange, title = 'Photo',
           </Button>
           <Label className="flex cursor-pointer items-center gap-2 text-sm font-normal">
             <Switch checked={removeBg} onCheckedChange={toggleBg} disabled={working || busy} />
-            <Wand2 className="size-4 text-primary" /> Remove background (white)
+            <Wand2 className="size-4 text-primary" /> Remove background
           </Label>
           <input
             ref={inputRef}
@@ -109,6 +122,24 @@ export default function PhotoUploadDialog({ open, onOpenChange, title = 'Photo',
             onChange={(e) => { pick(e.target.files?.[0]); e.target.value = '' }}
           />
         </div>
+        {removeBg && (
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <span className="text-muted-foreground">Background colour</span>
+            {PHOTO_BACKGROUNDS.map((b) => (
+              <button
+                key={b.key}
+                type="button"
+                aria-pressed={bg === b.key}
+                disabled={working || busy}
+                onClick={() => pickBg(b.key)}
+                className={cn('inline-flex items-center gap-2 rounded-full border px-3 py-1 text-sm', bg === b.key ? 'border-primary bg-primary/10 font-medium text-primary' : 'border-border text-muted-foreground hover:bg-muted')}
+              >
+                <span className="size-4 rounded-full border border-slate-300" style={{ background: b.hex }} />
+                {b.label}
+              </button>
+            ))}
+          </div>
+        )}
         {prepared?.error && removeBg && <p className="text-xs text-amber-700 dark:text-amber-400">{prepared.error}: the original picture will be saved.</p>}
 
         <DialogFooter className="gap-2 sm:justify-between">

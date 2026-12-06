@@ -1,0 +1,182 @@
+// Cards & certificates: the details that fill a design's {fields} for students and staff.
+// One query per kind for a whole class / campus (never one query per person).
+const {
+  AcademicSession, Campus, ClassGroup, Section, Enrollment, Student, StudentContact, Staff, StaffPhone,
+  StaffPosting, UserRoleCampus, Role, WebsiteContent,
+} = require('../../../models');
+const ApiError = require('../../../utils/ApiError');
+const { ROLE_ENTRIES } = require('../../../constants/roles');
+const { getPrintBranding } = require('../../campus-branding/services/campusBranding.service');
+const { merge } = require('../../website/utils/defaults');
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const day = (d) => (d ? String(d).slice(0, 10) : null);
+// 2012-01-10 -> "10/01/2012"
+const shortDate = (d) => {
+  const v = day(d);
+  if (!v) return '';
+  const [y, m, dd] = v.split('-');
+  return `${dd}/${m}/${y}`;
+};
+// 2012-01-10 -> "10 January 2012"
+const longDate = (d) => {
+  const v = day(d);
+  if (!v) return '';
+  const [y, m, dd] = v.split('-').map(Number);
+  return `${dd} ${MONTHS[m - 1]} ${y}`;
+};
+const ordinal = (n) => {
+  const v = n % 100;
+  if (v >= 11 && v <= 13) return `${n}th`;
+  return `${n}${({ 1: 'st', 2: 'nd', 3: 'rd' })[n % 10] ?? 'th'}`;
+};
+// class "3" -> "3rd", named classes ("Nursery") stay as they are
+const classText = (name) => (/^\d+$/.test(String(name ?? '').trim()) ? ordinal(Number(name)) : String(name ?? ''));
+
+const ROLE_ORDER = ['PRINCIPAL', 'CAMPUS_ADMIN', 'EXAM_CONTROLLER', 'ACCOUNTANT', 'RECEPTIONIST', 'TEACHER'];
+const roleLabel = (name) => ROLE_ENTRIES.find((r) => r.name === name)?.label ?? '';
+
+const activeSession = async () => {
+  const s = await AcademicSession.findOne({ where: { status: 'active' } });
+  if (!s) throw new ApiError(422, 'There is no active session');
+  return s;
+};
+
+// What every card of a campus shares: school, campus, session, letterhead / watermark pictures.
+const commonData = async (campusId, session) => {
+  const [campus, branding, content] = await Promise.all([
+    Campus.findByPk(campusId, { attributes: ['id', 'name', 'address', 'phone', 'email'] }),
+    getPrintBranding(campusId).catch(() => ({})),
+    WebsiteContent.findAll({ where: { section: ['general', 'contact'] } }),
+  ]);
+  if (!campus) throw new ApiError(404, 'Campus not found');
+  const g = merge('general', content.find((r) => r.section === 'general')?.data);
+  // empty campus address / phone: the school's contact details from Website → Page content
+  const contact = merge('contact', content.find((r) => r.section === 'contact')?.data);
+  return {
+    school_name: g.schoolName || 'Khyber Public School And College',
+    school_short: g.shortName || 'KPS',
+    campus_name: campus.name ?? '',
+    campus_address: campus.address || contact.address || '',
+    campus_phone: campus.phone || (contact.phones ?? []).join(' / ') || '',
+    campus_email: campus.email || contact.email || '',
+    session: session?.name ?? '',
+    letterhead: branding.timetableTitleUrl || branding.assignmentTitleUrl || '',
+    watermark: branding.watermarkUrl || '',
+  };
+};
+
+const primaryPhone = (list) => {
+  const rows = [...(list ?? [])].sort((a, b) => Number(b.is_primary) - Number(a.is_primary));
+  return rows[0]?.phone ?? '';
+};
+
+// Students of the campus in the active session (ids = only those). Returns Map(studentId -> data).
+const studentsData = async (campusId, session, ids = null) => {
+  const where = { campus_id: campusId, session_id: session.id, status: 'active' };
+  if (ids) where.student_id = ids;
+  const rows = await Enrollment.findAll({
+    where,
+    attributes: ['id', 'student_id', 'class_no', 'class_group_id', 'section_id'],
+    include: [
+      {
+        model: Student, as: 'student', required: true,
+        attributes: ['id', 'gr_no', 'full_name', 'father_name', 'gender', 'date_of_birth', 'blood_group', 'address', 'admission_date', 'b_form_no', 'religion', 'photo_url'],
+        include: [{ model: StudentContact, as: 'contacts', attributes: ['phone', 'is_primary'], required: false }],
+      },
+      { model: ClassGroup, as: 'classGroup', attributes: ['id', 'name'] },
+      { model: Section, as: 'section', attributes: ['id', 'name'] },
+    ],
+  });
+  const out = new Map();
+  for (const e of rows) {
+    const s = e.student;
+    const cls = classText(e.classGroup?.name);
+    out.set(s.id, {
+      name: s.full_name ?? '',
+      father_name: s.father_name ?? '',
+      photo: s.photo_url ?? '',
+      gender: s.gender === 'female' ? 'Female' : s.gender === 'male' ? 'Male' : '',
+      dob: shortDate(s.date_of_birth),
+      dob_long: longDate(s.date_of_birth),
+      address: s.address ?? '',
+      phone: primaryPhone(s.contacts),
+      blood_group: s.blood_group ?? '',
+      religion: s.religion ?? '',
+      class: [cls, e.section?.name].filter(Boolean).join(' '),
+      class_name: cls,
+      section: e.section?.name ?? '',
+      roll_no: e.class_no != null ? String(e.class_no) : '',
+      gr_no: s.gr_no ?? '',
+      b_form: s.b_form_no ?? '',
+      admission_date: shortDate(s.admission_date),
+      // used for sorting / the picker; not a field
+      _sort: [e.classGroup?.name ?? '', e.section?.name ?? '', String(e.class_no ?? 0).padStart(4, '0')].join('|'),
+    });
+  }
+  return out;
+};
+
+// Staff posted at the campus (ids = only those). Returns Map(staffId -> data).
+const staffData = async (campusId, ids = null) => {
+  const where = { campus_id: campusId, is_active: 1 };
+  if (ids) where.staff_id = ids;
+  const postings = await StaffPosting.findAll({
+    where,
+    attributes: ['id', 'staff_id', 'employee_no', 'joining_date'],
+    include: [{
+      model: Staff, as: 'staff', required: true,
+      attributes: ['id', 'user_id', 'full_name', 'father_name', 'gender', 'date_of_birth', 'cnic', 'address', 'photo_url'],
+      include: [{ model: StaffPhone, as: 'phones', attributes: ['phone', 'is_primary'], required: false }],
+    }],
+  });
+  const userIds = postings.map((p) => p.staff.user_id).filter(Boolean);
+  const roles = userIds.length ? await UserRoleCampus.findAll({
+    where: { user_id: userIds, campus_id: campusId, is_active: 1 },
+    attributes: ['user_id'],
+    include: [{ model: Role, as: 'role', attributes: ['name'] }],
+  }) : [];
+  const roleOf = new Map();
+  for (const r of roles) {
+    const name = r.role?.name;
+    const cur = roleOf.get(r.user_id);
+    if (!ROLE_ORDER.includes(name)) continue;
+    if (!cur || ROLE_ORDER.indexOf(name) < ROLE_ORDER.indexOf(cur)) roleOf.set(r.user_id, name);
+  }
+  const out = new Map();
+  for (const p of postings) {
+    const s = p.staff;
+    if (out.has(s.id)) continue;
+    out.set(s.id, {
+      name: s.full_name ?? '',
+      father_name: s.father_name ?? '',
+      photo: s.photo_url ?? '',
+      gender: s.gender === 'female' ? 'Female' : s.gender === 'male' ? 'Male' : '',
+      dob: shortDate(s.date_of_birth),
+      dob_long: longDate(s.date_of_birth),
+      address: s.address ?? '',
+      phone: primaryPhone(s.phones),
+      cnic: s.cnic ?? '',
+      employee_no: p.employee_no ?? '',
+      joining_date: shortDate(p.joining_date),
+      role: roleLabel(roleOf.get(s.user_id)) || 'Staff',
+      _sort: String(s.getDataValue('full_name') ?? ''),
+    });
+  }
+  return out;
+};
+
+// Details of the given people (type 'student' | 'staff'): Map(id -> data incl. the common part).
+// A person not at the campus is simply missing from the map.
+const peopleData = async (campusId, type, ids = null) => {
+  const session = await activeSession();
+  const [common, people] = await Promise.all([
+    commonData(campusId, session),
+    type === 'staff' ? staffData(campusId, ids) : studentsData(campusId, session, ids),
+  ]);
+  const out = new Map();
+  for (const [id, d] of people) out.set(id, { ...common, ...d });
+  return { session, map: out };
+};
+
+module.exports = { activeSession, commonData, peopleData, shortDate, longDate, day };

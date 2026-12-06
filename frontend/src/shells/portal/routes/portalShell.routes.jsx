@@ -1,3 +1,4 @@
+import { Navigate } from 'react-router'
 import AuthGuard from '@/shells/portal/guards/AuthGuard'
 import ContextGuard from '@/shells/portal/guards/ContextGuard'
 import PortalLayout from '@/shells/portal/layout/PortalLayout'
@@ -26,12 +27,14 @@ import { entryTestRoutes } from '@/modules/entry-tests/routes/index'
 import UserAccountsPage from '@/modules/user-accounts/pages/UserAccountsPage'
 import { financeRoutes } from '@/modules/finance/routes/index'
 import MyPayslipsPage from '@/modules/finance/pages/MyPayslipsPage'
-import MyProfilePage from '@/modules/account/pages/MyProfilePage'
 import AccountSettingsPage from '@/modules/account/pages/AccountSettingsPage'
 import { myClassesRoutes } from '@/modules/my-classes/routes/myClasses.routes'
 import { assignmentRoutes } from '@/modules/assignments/routes/assignments.routes'
 import ComingSoonPage from '@/shells/portal/pages/ComingSoonPage'
 import { photosRoutes } from '@/modules/photos/routes/photos.routes'
+import { websiteRoutes } from '@/modules/website/routes/website.routes'
+import { cardsRoutes } from '@/modules/cards/routes/cards.routes'
+import MyCardsPage from '@/modules/cards/pages/MyCardsPage'
 import { courseContentRoutes, lectureRoutes, myCourseContentRoutes, syllabusRoutes, mySyllabusRoutes } from '@/modules/lecture/routes/lecture.routes'
 export const portalShellRoutes = {
   path: '/portal',
@@ -73,7 +76,7 @@ export const portalShellRoutes = {
             { path: 'users',                element: <UserAccountsPage /> },
             { path: 'finance',              children: financeRoutes },
             { path: 'my-payslips',          element: <MyPayslipsPage /> },
-            { path: 'profile',              element: <MyProfilePage /> },       // top-right menu → My Profile
+            { path: 'profile',              element: <Navigate to="/portal/account" replace /> }, // old My Profile → Settings
             { path: 'account',              element: <AccountSettingsPage /> }, // sidebar → Settings
             { path: 'my-classes', children: myClassesRoutes },
             { path: 'assignments', children: assignmentRoutes },
@@ -83,6 +86,9 @@ export const portalShellRoutes = {
             { path: 'syllabus', children: syllabusRoutes },                 // Lecture → Syllabus
             { path: 'my-syllabus', children: mySyllabusRoutes },            // students
             { path: 'photos', children: photosRoutes },                     // Profile → Photos
+            { path: 'website', children: websiteRoutes },                   // Website (public site content)
+            { path: 'cards', children: cardsRoutes },                       // Cards & certificates (admins)
+            { path: 'my-cards', element: <MyCardsPage /> },                 // own cards & certificates
             { path: 'soon/:featureId', element: <ComingSoonPage /> },
 // Feature module routes will be added here as they are built
 

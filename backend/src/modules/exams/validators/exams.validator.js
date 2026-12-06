@@ -27,6 +27,7 @@ module.exports = {
   create: examFields(true),
   update: [examId, ...examFields(false)],
   status: [examId, body('status').isIn(['draft', 'scheduled', 'marking', 'published']), body('force').optional().isBoolean().toBoolean()],
+  paperSubject: [examId, body('name').isString().trim().isLength({ min: 2, max: 100 }).withMessage('Subject name: 2 to 100 letters')],
   classPapers: [
     examId, id('classGroupId'),
     body('papers').isArray({ max: 30 }),

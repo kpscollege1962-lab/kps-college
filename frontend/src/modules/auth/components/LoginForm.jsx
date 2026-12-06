@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
-import { Eye, EyeOff, Loader2 } from 'lucide-react'
+import { ArrowRight, Eye, EyeOff, KeyRound, Loader2, UserRound } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 
@@ -21,34 +21,47 @@ export default function LoginForm({ loading = false, errors = {}, errorMessage =
   }
 
   return (
-    <form onSubmit={handleSubmit} className="w-full space-y-4" noValidate>
+    <form onSubmit={handleSubmit} className="w-full space-y-5" noValidate>
 
       <div className="space-y-1.5">
-        <label className="text-sm font-medium text-foreground">Login ID</label>
-        <Input
-          name="login"
-          value={form.login}
-          onChange={handleChange}
-          autoComplete="username"
-          placeholder="Email, Username, GR No, or CNIC"
-          required
-        />
+        <label htmlFor="login-id" className="text-sm font-medium text-foreground">Login ID</label>
+        <div className="relative">
+          <UserRound className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            id="login-id"
+            name="login"
+            value={form.login}
+            onChange={handleChange}
+            autoComplete="username"
+            autoFocus
+            placeholder="Username, email, GR No or CNIC"
+            className="h-11 bg-white pl-9 dark:bg-input/30"
+            required
+          />
+        </div>
         {fieldErrors.login && (
           <p className="text-xs text-destructive">{fieldErrors.login}</p>
         )}
       </div>
 
       <div className="space-y-1.5">
-        <label className="text-sm font-medium text-foreground">Password</label>
+        <div className="flex items-center justify-between gap-2">
+          <label htmlFor="login-password" className="text-sm font-medium text-foreground">Password</label>
+          <Link to="/auth/forgot-password" className="text-xs font-medium text-primary hover:underline">
+            Forgot password?
+          </Link>
+        </div>
         <div className="relative">
+          <KeyRound className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
+            id="login-password"
             name="password"
             type={showPassword ? 'text' : 'password'}
             value={form.password}
             onChange={handleChange}
             autoComplete="current-password"
-            placeholder="Password, or DOB as DDMMYYYY"
-            className="pr-10"
+            placeholder="Password or date of birth"
+            className="h-11 bg-white pl-9 pr-10 dark:bg-input/30"
             required
           />
           <button
@@ -56,6 +69,7 @@ export default function LoginForm({ loading = false, errors = {}, errorMessage =
             onClick={() => setShowPassword((v) => !v)}
             className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
             tabIndex={-1}
+            aria-label={showPassword ? 'Hide password' : 'Show password'}
           >
             {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
           </button>
@@ -63,15 +77,6 @@ export default function LoginForm({ loading = false, errors = {}, errorMessage =
         {fieldErrors.password && (
           <p className="text-xs text-destructive">{fieldErrors.password}</p>
         )}
-
-        <div className="flex items-center justify-end">
-          <Link
-            to="/auth/forgot-password"
-            className="text-xs text-muted-foreground hover:text-foreground transition-colors"
-          >
-            Forgot password?
-          </Link>
-        </div>
       </div>
 
       {errorMessage && (
@@ -80,8 +85,8 @@ export default function LoginForm({ loading = false, errors = {}, errorMessage =
         </div>
       )}
 
-      <Button type="submit" className="w-full" size="lg" disabled={loading}>
-        {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Sign in'}
+      <Button type="submit" className="h-11 w-full bg-gradient-to-r from-[#24275f] via-[#3b3f98] to-[#3b3f98] text-base text-white shadow-lg shadow-indigo-900/20 hover:brightness-110" disabled={loading}>
+        {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <>Sign in <ArrowRight /></>}
       </Button>
     </form>
   )

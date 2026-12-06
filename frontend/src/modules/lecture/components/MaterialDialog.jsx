@@ -158,7 +158,7 @@ export default function MaterialDialog({ open, onOpenChange, campusId, options, 
           )}
           <div className="space-y-1 sm:col-span-2">
             <Label>Title</Label>
-            <Input value={form.title} maxLength={200} placeholder="e.g. Biology textbook (Punjab board)" onChange={(e) => set({ title: e.target.value })} />
+            <Input value={form.title} maxLength={200} placeholder="e.g. Biology textbook" onChange={(e) => set({ title: e.target.value })} />
           </div>
           <div className="space-y-1 sm:col-span-2">
             <Label>Description (optional)</Label>

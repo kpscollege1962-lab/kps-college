@@ -31,6 +31,8 @@ const STEPS = [
   ['15', 'Lecture: course content, whiteboards, lecture log', 'addLectureModule.js'],
   ['16', 'Photos of students and staff; Lecture → Syllabus', 'addStep16.js'],
   ['17', 'Appearance saved per person (Settings → Appearance)', 'addStep17.js'],
+  ['18', 'Public website: announcements, gallery, page text', 'addStep18.js'],
+  ['19', 'Cards & certificates: templates, issued cards', 'addStep19.js'],
 ];
 
 const backendDir = path.resolve(__dirname, '..', '..');

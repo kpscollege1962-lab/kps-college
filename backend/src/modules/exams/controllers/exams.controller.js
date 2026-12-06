@@ -31,6 +31,10 @@ module.exports = {
   },
 
   // date sheet
+  addPaperSubject: async (req, res) => {
+    const d = data(req);
+    ok(res, 'Subject ready', { subject: await exams.addPaperSubject(campus(req), d.examId, d.name) });
+  },
   saveClassPapers: async (req, res) => {
     const d = data(req);
     ok(res, 'Date sheet saved', { exam: await exams.saveClassPapers(campus(req), d.examId, d.classGroupId, d.papers) });

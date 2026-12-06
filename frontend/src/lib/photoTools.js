@@ -86,8 +86,17 @@ const smooth = (v, lo, hi) => {
   return t * t * (3 - 2 * t)
 }
 
-// The person on white. Returns a new canvas, or throws when no person is found.
-export const whiteBackground = async (canvas) => {
+// Background colours offered for a photo (cards, slips, DMCs). White is the default.
+export const PHOTO_BACKGROUNDS = [
+  { key: 'white', label: 'White', hex: '#ffffff', rgb: [255, 255, 255] },
+  { key: 'blue', label: 'Light blue', hex: '#a9d3f5', rgb: [169, 211, 245] },
+  { key: 'royal', label: 'Blue', hex: '#2f7fd1', rgb: [47, 127, 209] },
+]
+export const backgroundOf = (key) => PHOTO_BACKGROUNDS.find((b) => b.key === key) ?? PHOTO_BACKGROUNDS[0]
+
+// How much of each pixel is the person (0..1, one value per pixel of `canvas`).
+// Throws when no person is found. This is the slow part: done once per picture.
+export const personMask = async (canvas) => {
   const segmenter = await getSegmenter()
   const result = segmenter.segment(canvas)
   const mask = result.confidenceMasks?.[0]
@@ -110,26 +119,35 @@ export const whiteBackground = async (canvas) => {
   p = blur(p, w, h, Math.max(1, Math.round(Math.max(w, h) / 300)))
 
   // mask size = picture size for this model; scale if not
-  const out = document.createElement('canvas')
-  out.width = canvas.width
-  out.height = canvas.height
-  const ctx = out.getContext('2d')
-  const src = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height)
-  const px = src.data
+  const alpha = new Float32Array(canvas.width * canvas.height)
   const sx = w / canvas.width
   const sy = h / canvas.height
   for (let y = 0; y < canvas.height; y += 1) {
     const my = Math.min(h - 1, Math.floor(y * sy)) * w
     for (let x = 0; x < canvas.width; x += 1) {
-      const a = smooth(p[my + Math.min(w - 1, Math.floor(x * sx))], 0.4, 0.75)
-      const i = (y * canvas.width + x) * 4
-      px[i] = px[i] * a + 255 * (1 - a)
-      px[i + 1] = px[i + 1] * a + 255 * (1 - a)
-      px[i + 2] = px[i + 2] * a + 255 * (1 - a)
-      px[i + 3] = 255
+      alpha[y * canvas.width + x] = smooth(p[my + Math.min(w - 1, Math.floor(x * sx))], 0.4, 0.75)
     }
   }
-  ctx.putImageData(src, 0, 0)
+  return alpha
+}
+
+// The person (alpha from personMask) on a plain background colour [r, g, b]. Returns a new canvas.
+export const onBackground = (canvas, alpha, rgb = [255, 255, 255]) => {
+  const out = document.createElement('canvas')
+  out.width = canvas.width
+  out.height = canvas.height
+  const src = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height)
+  const px = src.data
+  const [r, g, b] = rgb
+  for (let j = 0; j < alpha.length; j += 1) {
+    const a = alpha[j]
+    const i = j * 4
+    px[i] = px[i] * a + r * (1 - a)
+    px[i + 1] = px[i + 1] * a + g * (1 - a)
+    px[i + 2] = px[i + 2] * a + b * (1 - a)
+    px[i + 3] = 255
+  }
+  out.getContext('2d').putImageData(src, 0, 0)
   return out
 }
 
@@ -137,16 +155,17 @@ export const canvasToJpeg = (canvas, quality = 0.9) => new Promise((resolve, rej
   canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('The photo could not be prepared'))), 'image/jpeg', quality)
 })
 
-// Picked file -> { original, white } canvases (white = null when the cut-out failed, with `error`).
+// Picked file -> { original, alpha } (alpha = null when the cut-out was not asked for or failed,
+// with `error`). Put it on a colour with onBackground(original, alpha, rgb).
 export const preparePhoto = async (file, { removeBackground = true } = {}) => {
   const img = await loadImage(file)
   const original = toCanvas(img)
-  if (!removeBackground) return { original, white: null, error: null }
+  if (!removeBackground) return { original, alpha: null, error: null }
   try {
-    return { original, white: await whiteBackground(original), error: null }
+    return { original, alpha: await personMask(original), error: null }
   } catch (err) {
     console.warn('Background removal failed:', err)
-    return { original, white: null, error: err?.message || 'The background could not be removed' }
+    return { original, alpha: null, error: err?.message || 'The background could not be removed' }
   }
 }
 

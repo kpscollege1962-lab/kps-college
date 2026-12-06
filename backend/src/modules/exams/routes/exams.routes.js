@@ -30,6 +30,7 @@ router.delete('/:examId', ...guard('delete', 'Exam', v.examId), c.remove);
 router.get('/:examId/completion', ...guard('read', 'Exam', v.examId), c.completion);
 
 // Date sheet
+router.post('/:examId/paper-subjects', ...guard('update', 'Exam', v.paperSubject), c.addPaperSubject);
 router.put('/:examId/classes/:classGroupId/papers', ...guard('update', 'Exam', v.classPapers), c.saveClassPapers);
 router.post('/:examId/copy-papers', ...guard('update', 'Exam', v.copyPapers), c.copyPapers);
 

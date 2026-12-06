@@ -69,6 +69,12 @@ const defineLectureBoardPage = require('./lectureBoardPage.model');
 const defineLectureLog = require('./lectureLog.model');
 const defineSyllabusPlan = require('./syllabusPlan.model');
 const defineSyllabusPlanItem = require('./syllabusPlanItem.model');
+const defineWebsiteAnnouncement = require('./websiteAnnouncement.model');
+const defineWebsiteGalleryPhoto = require('./websiteGalleryPhoto.model');
+const defineWebsiteContent = require('./websiteContent.model');
+const defineCardTemplate = require('./cardTemplate.model');
+const defineCardIssue = require('./cardIssue.model');
+const defineCardIssueItem = require('./cardIssueItem.model');
 const defineCourseChapter = require('./courseChapter.model');
 const defineExamSyllabus = require('./examSyllabus.model');
 const defineQuestionBankItem = require('./questionBankItem.model');
@@ -142,6 +148,12 @@ const LectureBoardPage = defineLectureBoardPage(sequelize);
 const LectureLog = defineLectureLog(sequelize);
 const SyllabusPlan = defineSyllabusPlan(sequelize);
 const SyllabusPlanItem = defineSyllabusPlanItem(sequelize);
+const WebsiteAnnouncement = defineWebsiteAnnouncement(sequelize);
+const WebsiteGalleryPhoto = defineWebsiteGalleryPhoto(sequelize);
+const WebsiteContent = defineWebsiteContent(sequelize);
+const CardTemplate = defineCardTemplate(sequelize);
+const CardIssue = defineCardIssue(sequelize);
+const CardIssueItem = defineCardIssueItem(sequelize);
 const CourseChapter = defineCourseChapter(sequelize);
 const ExamSyllabus = defineExamSyllabus(sequelize);
 const QuestionBankItem = defineQuestionBankItem(sequelize);
@@ -217,6 +229,12 @@ const db = {
   LectureLog,
   SyllabusPlan,
   SyllabusPlanItem,
+  WebsiteAnnouncement,
+  WebsiteGalleryPhoto,
+  WebsiteContent,
+  CardTemplate,
+  CardIssue,
+  CardIssueItem,
   CourseChapter,
   ExamSyllabus,
   QuestionBankItem,

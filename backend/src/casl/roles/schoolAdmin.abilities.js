@@ -4,6 +4,8 @@ module.exports = (can, _cannot) => {
   can('manage', 'Student');
   // Profile → Photos: photos of students and staff of every campus (photos only).
   can('manage', 'PersonPhoto');
+  // Cards & certificates: designs (incl. ones shared by every campus) and issuing, every campus.
+  can('manage', ['CardTemplate', 'CardIssue']);
   can('manage', 'Enrollment');
   // Teachers' assignments: view + proformas, edit, soft delete, restore / delete permanently.
   // On HomeworkOverview (not Homework) so a teacher's `manage Homework` never passes these checks.
@@ -22,4 +24,6 @@ module.exports = (can, _cannot) => {
   can('read', 'CourseMaterial');
   // Profile → Users' profile: every login account, view only.
   can('read', 'User');
+  // Website: announcements and gallery pictures (page text is Super Admin only: WebsiteContent).
+  can('manage', ['WebsiteAnnouncement', 'WebsiteGallery']);
 };

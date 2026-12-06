@@ -1,0 +1,159 @@
+import { useLayoutEffect, useMemo, useRef } from 'react'
+import QRCode from 'qrcode'
+import { UserRound } from 'lucide-react'
+import { assetUrl } from '@/lib/assetUrl'
+import { PT_TO_MM, fontCss } from '../utils/design'
+import { fillText, verifyUrl } from '../utils/fields'
+
+// One side of a card / certificate, drawn from its design. `scale` = pixels per millimetre
+// (PX_PER_MM for printing at real size). Every element carries data-el-id so the designer can
+// tell which one was clicked. Used by the designer, previews, printing and downloads alike.
+
+// picture links: {letterhead} / {watermark} / {photo} come from the card's details
+const resolveSrc = (src, data) => {
+  const m = /^\{(letterhead|watermark|photo)\}$/.exec(src ?? '')
+  return assetUrl(m ? data?.[m[1]] || '' : src) || ''
+}
+
+// QR code as an SVG drawn at once (no waiting: printing never misses it)
+function QrSvg({ text, color, fill }) {
+  const path = useMemo(() => {
+    const qr = QRCode.create(text || 'KPS', { errorCorrectionLevel: 'M' })
+    const n = qr.modules.size
+    let d = ''
+    for (let y = 0; y < n; y += 1) for (let x = 0; x < n; x += 1) if (qr.modules.get(x, y)) d += `M${x} ${y}h1v1h-1z`
+    return { n, d }
+  }, [text])
+  return (
+    <svg viewBox={`-1 -1 ${path.n + 2} ${path.n + 2}`} width="100%" height="100%" shapeRendering="crispEdges" style={{ display: 'block' }}>
+      <rect x="-1" y="-1" width={path.n + 2} height={path.n + 2} fill={fill || '#ffffff'} />
+      <path d={path.d} fill={color || '#000000'} />
+    </svg>
+  )
+}
+
+// text that shrinks until it fits its box (long names) when `fit` is on
+function TextBox({ el, data, scale }) {
+  const t = el.text
+  const ref = useRef(null)
+  const content = fillText(t.content, data)
+  const fullPx = t.size * PT_TO_MM * scale
+  useLayoutEffect(() => {
+    const node = ref.current
+    if (!node) return
+    const inner = node.firstChild
+    inner.style.fontSize = `${fullPx}px`
+    if (!t.fit) return
+    let size = fullPx
+    for (let i = 0; i < 40 && size > 2 && (inner.scrollHeight > node.clientHeight + 0.5 || inner.scrollWidth > node.clientWidth + 0.5); i += 1) {
+      size *= 0.94
+      inner.style.fontSize = `${size}px`
+    }
+  })
+  const justify = { left: 'flex-start', center: 'center', right: 'flex-end', justify: 'stretch' }[t.align] ?? 'flex-start'
+  const items = { top: 'flex-start', middle: 'center', bottom: 'flex-end' }[t.valign] ?? 'flex-start'
+  return (
+    <div ref={ref} style={{ display: 'flex', width: '100%', height: '100%', alignItems: items, justifyContent: justify, overflow: 'hidden', padding: el.fill ? `0 ${scale * 0.8}px` : 0, boxSizing: 'border-box' }}>
+      <span
+        dir="auto"
+        style={{
+          display: 'block',
+          width: t.align === 'justify' ? '100%' : undefined,
+          maxWidth: '100%',
+          fontFamily: fontCss(t.font),
+          fontSize: `${fullPx}px`,
+          fontWeight: t.weight,
+          fontStyle: t.italic ? 'italic' : 'normal',
+          textDecoration: t.underline ? 'underline' : 'none',
+          color: t.color,
+          textAlign: t.align,
+          textTransform: t.upper ? 'uppercase' : 'none',
+          letterSpacing: `${(t.spacing ?? 0) / 100}em`,
+          lineHeight: t.lineHeight,
+          whiteSpace: 'pre-wrap',
+          overflowWrap: 'break-word',
+        }}
+      >
+        {content}
+      </span>
+    </div>
+  )
+}
+
+function Element({ el, data, scale, placeholders }) {
+  const box = {
+    position: 'absolute',
+    left: el.x * scale,
+    top: el.y * scale,
+    width: el.w * scale,
+    height: Math.max(el.h * scale, 1),
+    transform: el.rotate ? `rotate(${el.rotate}deg)` : undefined,
+    opacity: el.opacity ?? 1,
+    boxSizing: 'border-box',
+  }
+  const border = el.strokeWidth > 0 && el.stroke ? `${el.strokeWidth * scale}px solid ${el.stroke}` : undefined
+  const radius = el.type === 'shape' && el.shape === 'ellipse' ? '50%' : `${(el.radius ?? 0) * scale}px`
+
+  if (el.type === 'shape') {
+    return <div data-el-id={el.id} style={{ ...box, background: el.fill || 'transparent', border: el.shape === 'line' ? undefined : border, borderRadius: el.shape === 'line' ? 0 : radius }} />
+  }
+  if (el.type === 'text') {
+    return (
+      <div data-el-id={el.id} style={{ ...box, background: el.fill || undefined, border, borderRadius: radius }}>
+        <TextBox el={el} data={data} scale={scale} />
+      </div>
+    )
+  }
+  if (el.type === 'image' || el.type === 'photo') {
+    const url = el.type === 'photo' ? assetUrl(data?.photo || '') : resolveSrc(el.src, data)
+    return (
+      <div data-el-id={el.id} style={{ ...box, background: el.fill || undefined, border, borderRadius: radius, overflow: 'hidden' }}>
+        {url ? (
+          <img src={url} alt="" crossOrigin="anonymous" draggable={false} style={{ width: '100%', height: '100%', objectFit: el.fit || 'contain', display: 'block' }} />
+        ) : (el.type === 'photo' || placeholders) ? (
+          <div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: '#eef2f7', color: '#94a3b8', fontSize: Math.max(8, 2.6 * scale) }}>
+            <UserRound style={{ width: '45%', height: '45%' }} strokeWidth={1.4} />
+            {el.type === 'photo' ? 'Photo' : 'Picture'}
+          </div>
+        ) : null}
+      </div>
+    )
+  }
+  if (el.type === 'qr') {
+    return (
+      <div data-el-id={el.id} style={{ ...box, border, borderRadius: radius, overflow: 'hidden' }}>
+        <QrSvg text={verifyUrl(data?.code || 'SAMPLE')} color={el.color} fill={el.fill} />
+      </div>
+    )
+  }
+  return null
+}
+
+// placeholders: show "Picture" boxes for pictures not chosen yet (designer only)
+export default function CardSide({ design, side = 0, data, scale, placeholders = false, className, style, rootRef, ...rest }) {
+  const s = design.sides[side] ?? design.sides[0]
+  const bg = s.background ?? {}
+  const bgUrl = resolveSrc(bg.image, data)
+  return (
+    <div
+      ref={rootRef}
+      className={className}
+      style={{
+        position: 'relative',
+        width: design.size.w * scale,
+        height: design.size.h * scale,
+        overflow: 'hidden',
+        background: bg.color || '#ffffff',
+        color: '#000',
+        flexShrink: 0,
+        ...style,
+      }}
+      {...rest}
+    >
+      {bgUrl && (
+        <img src={bgUrl} alt="" crossOrigin="anonymous" draggable={false} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: bg.imageFit || 'cover', opacity: bg.imageOpacity ?? 1, pointerEvents: 'none' }} />
+      )}
+      {s.elements.filter((e) => !e.hidden).map((el) => <Element key={el.id} el={el} data={data} scale={scale} placeholders={placeholders} />)}
+    </div>
+  )
+}

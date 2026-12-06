@@ -1,6 +1,6 @@
 import RichText from '@/modules/homework/components/RichText'
 import { classLabelText, classNameText } from '@/modules/homework/utils/labels'
-import { cellText, clock, dateRange, duration, longDate, marksText, ordinal, shortDate, timeRange } from '../utils/examFormat'
+import { cellText, dateRange, longDate, marksText, ordinal, shortDate, timeRange } from '../utils/examFormat'
 
 // Printed exam papers, all on the campus letterhead (titleUrl). Each `.fee-page` is one printed
 // page (see usePrintJob in fees/components/FeePrint.jsx).
@@ -91,56 +91,102 @@ export function DateSheetPrint({ exam, classes, titleUrl }) {
   )
 }
 
-// ── Admit cards: two per A4 page ─────────────────────────────────────────────
+// ── Admit cards: two per A4 page, a dashed cut line between them ─────────────
 export function AdmitCardsPrint({ exam, candidates, papersByClass, titleUrl }) {
   const pages = []
   for (let i = 0; i < candidates.length; i += 2) pages.push(candidates.slice(i, i + 2))
   return (
     <>
       {pages.map((pair, i) => (
-        <div key={i} className="fee-page flex flex-col gap-[6mm] bg-white text-black" style={PORTRAIT}>
-          {pair.map((c) => <AdmitCard key={c.enrollmentId} exam={exam} c={c} papers={papersByClass.get(c.classGroupId) ?? []} titleUrl={titleUrl} />)}
+        <div key={i} className="fee-page flex flex-col bg-white text-black" style={PORTRAIT}>
+          {pair.map((c, j) => (
+            <div key={c.enrollmentId}>
+              {j > 0 && (
+                <div className="flex h-[6mm] items-center gap-2 text-[9px] text-gray-500" aria-hidden>
+                  <span className="flex-1 border-t border-dashed border-gray-400" />✂<span className="flex-1 border-t border-dashed border-gray-400" />
+                </div>
+              )}
+              <AdmitCard exam={exam} c={c} papers={papersByClass.get(c.classGroupId) ?? []} titleUrl={titleUrl} />
+            </div>
+          ))}
         </div>
       ))}
     </>
   )
 }
 
-function AdmitCard({ exam, c, papers, titleUrl }) {
+const INK = '#24275f' // KPS deep indigo (letterhead colour)
+
+// one "label: value" of the card's details
+function Detail({ label, children, wide, strong }) {
   return (
-    <div className="border-2 border-black p-[4mm]" style={{ height: '136mm', overflow: 'hidden' }}>
-      {titleUrl ? <img src={titleUrl} alt="" className="mb-1 w-full object-contain" style={{ maxHeight: '18mm' }} /> : null}
-      <p className="text-center text-sm font-bold uppercase">Admit Card · {exam.name}</p>
-      <div className="mt-2 flex gap-3 text-[12px]">
-        <div className="grid flex-1 grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
-          <span>Roll No.</span><b className="text-base">{c.rollNo ?? '—'}</b>
-          <span>Name</span><b>{c.student.fullName}</b>
-          <span>Father&apos;s name</span><span>{c.student.fatherName ?? ''}</span>
-          <span>Class</span><span><RichText text={classLabelText(c.className, c.sectionName)} ordinal /></span>
-          <span>GR No.</span><span>{c.student.grNo}</span>
-          <span>Date of birth</span><span>{c.student.dateOfBirth ? new Date(`${c.student.dateOfBirth}T00:00`).toLocaleDateString('en-GB') : '—'}</span>
-          <span>Address</span><span className="leading-tight">{c.student.address ?? '—'}</span>
+    <div className={`flex items-baseline gap-2 ${wide ? 'col-span-2' : ''}`}>
+      <span className="w-[21mm] shrink-0 text-[10px] uppercase tracking-wide text-gray-600">{label}</span>
+      <span className={`min-w-0 flex-1 border-b border-dotted border-gray-400 pb-px leading-tight ${strong ? 'font-bold' : 'font-medium'}`}>{children}</span>
+    </div>
+  )
+}
+
+function PaperTable({ papers }) {
+  return (
+    <table className="w-full border-collapse text-[10.5px]">
+      <thead>
+        <tr style={{ background: '#eceefa' }}>
+          {['Date', 'Subject', 'Time'].map((h) => <th key={h} className={`${cellB} py-0.5 text-left font-semibold`}>{h}</th>)}
+        </tr>
+      </thead>
+      <tbody>
+        {papers.map((p) => (
+          <tr key={p.id}>
+            <td className={`${cellB} whitespace-nowrap py-0.5`}>{shortDate(p.date)}</td>
+            <td className={`${cellB} py-0.5 font-medium`}>{p.subject}</td>
+            <td className={`${cellB} whitespace-nowrap py-0.5`}>{timeRange(p.startTime, p.durationMinutes)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
+}
+
+function AdmitCard({ exam, c, papers, titleUrl }) {
+  // many papers: two tables side by side so none is cut off
+  const split = papers.length > 7
+  const half = Math.ceil(papers.length / 2)
+  const dob = c.student.dateOfBirth ? new Date(`${c.student.dateOfBirth}T00:00`).toLocaleDateString('en-GB') : '—'
+  return (
+    <div className="rounded-[3mm] p-[1.2mm]" style={{ height: '136mm', border: `2.5px solid ${INK}` }}>
+      <div className="flex h-full flex-col overflow-hidden rounded-[2mm] px-[4mm] py-[3mm]" style={{ border: `0.6px solid ${INK}` }}>
+        {titleUrl ? <img src={titleUrl} alt="" className="mb-1 w-full object-contain" style={{ maxHeight: '18mm' }} /> : null}
+        <div className="flex justify-center">
+          <p className="rounded-full px-5 py-0.5 text-center text-[12px] font-bold uppercase tracking-[0.12em] text-white" style={{ background: INK }}>
+            Admit Card · {exam.name}
+          </p>
         </div>
-        <div className="flex h-[30mm] w-[25mm] shrink-0 items-center justify-center overflow-hidden border border-black bg-white text-[10px] text-gray-500">
-          {c.student.photoUrl ? <img src={c.student.photoUrl} alt="" className="h-full w-full object-cover" /> : 'Photo'}
+
+        <div className="mt-2.5 flex gap-4 text-[12px]">
+          <div className="grid flex-1 grid-cols-2 content-start gap-x-5 gap-y-2">
+            <Detail label="Roll No." strong><span className="text-[15px]">{c.rollNo ?? '—'}</span></Detail>
+            <Detail label="Class"><RichText text={classLabelText(c.className, c.sectionName)} ordinal /></Detail>
+            <Detail label="Name" strong>{c.student.fullName}</Detail>
+            <Detail label="GR No.">{c.student.grNo}</Detail>
+            <Detail label="Father's name">{c.student.fatherName ?? ''}</Detail>
+            <Detail label="Date of birth">{dob}</Detail>
+            <Detail label="Address" wide>{c.student.address ?? '—'}</Detail>
+          </div>
+          <div className="flex h-[30mm] w-[25mm] shrink-0 items-center justify-center overflow-hidden rounded-[1mm] bg-white text-[10px] text-gray-500" style={{ border: `1px solid ${INK}` }}>
+            {c.student.photoUrl ? <img src={c.student.photoUrl} alt="" className="h-full w-full object-cover" /> : 'Photo'}
+          </div>
         </div>
-      </div>
-      <table className="mt-2 w-full border-collapse text-[11px]">
-        <thead><tr>{['Date', 'Subject', 'Time'].map((h) => <th key={h} className={`${cellB} py-0.5 text-left`}>{h}</th>)}</tr></thead>
-        <tbody>
-          {papers.slice(0, 10).map((p) => (
-            <tr key={p.id}>
-              <td className={`${cellB} py-0.5`}>{shortDate(p.date)}</td>
-              <td className={`${cellB} py-0.5`}>{p.subject}</td>
-              <td className={`${cellB} py-0.5`}>{p.startTime ? clock(p.startTime) : ''}{p.durationMinutes ? ` (${duration(p.durationMinutes)})` : ''}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {exam.instructions && <p className="mt-1 whitespace-pre-line text-[10px] leading-tight">{exam.instructions}</p>}
-      <div className="mt-3 flex justify-between text-[10px]">
-        <span className="w-32 border-t border-black pt-0.5 text-center">Controller of Examinations</span>
-        <span className="w-32 border-t border-black pt-0.5 text-center">Principal</span>
+
+        <div className={`mt-2.5 ${split ? 'grid grid-cols-2 items-start gap-3' : ''}`}>
+          {split ? <><PaperTable papers={papers.slice(0, half)} /><PaperTable papers={papers.slice(half)} /></> : <PaperTable papers={papers} />}
+        </div>
+        {exam.instructions && <p className="mt-1.5 whitespace-pre-line text-[10px] leading-tight">{exam.instructions}</p>}
+
+        <div className="mt-auto flex justify-between pt-3 text-[10px]">
+          <span className="w-36 border-t border-black pt-0.5 text-center">Controller of Examinations</span>
+          <span className="w-36 border-t border-black pt-0.5 text-center">Principal</span>
+        </div>
       </div>
     </div>
   )

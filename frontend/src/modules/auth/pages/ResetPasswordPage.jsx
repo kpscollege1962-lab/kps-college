@@ -36,17 +36,17 @@ export default function ResetPasswordPage() {
   }
 
   return (
-    <div className="w-full max-w-sm space-y-8">
+    <div className="w-full max-w-[400px] space-y-6">
       {/* Brand */}
-      <div className="text-center space-y-1">
-        <h1 className="text-2xl font-bold text-foreground">Set a new password</h1>
+      <div className="space-y-1.5 text-center lg:text-left">
+        <h1 className="text-3xl font-bold tracking-tight text-foreground">Set a new password</h1>
         <p className="text-sm text-muted-foreground">
           Choose a strong password for your account
         </p>
       </div>
 
       {/* Card */}
-      <div className="rounded-2xl border border-border bg-card p-6 shadow-sm space-y-6">
+      <div className="rounded-2xl border border-border bg-card p-6 shadow-[0_1px_2px_rgba(15,23,42,.06),0_12px_32px_-8px_rgba(28,31,82,.18)] sm:p-7 space-y-6">
         {!token ? (
           <div className="space-y-4 text-center">
             <p className="text-sm text-destructive">

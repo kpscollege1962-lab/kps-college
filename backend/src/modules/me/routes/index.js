@@ -24,6 +24,8 @@ router.use('/homework', require('./myHomework.routes'));
 }
 // Own payslips (staff): approved and paid payrolls only.
 router.get('/payslips', require('../../../middlewares/authenticate'), require('../../finance/controllers/finance.controller').myPayslips);
+// Own cards & certificates (students, staff): issued and not withdrawn.
+router.get('/cards', require('../../../middlewares/authenticate'), require('../../cards/controllers/cards.controller').myCards);
 router.use('/', require('./myAccount.routes')); // profile, contact, photo, password
 
 module.exports = router;

@@ -25,7 +25,7 @@ const photoUpload = (req, res, next) => multer({
 
 const checkImage = (file) => {
   if (!file?.buffer?.length) throw new ApiError(422, 'Choose a photo to upload');
-  if (!IMAGE_EXT.includes(extOf(file.buffer, file.originalname))) throw new ApiError(422, 'The photo must be a JPG, PNG or WebP picture');
+  if (!IMAGE_EXT.includes(extOf(file.buffer, ''))) throw new ApiError(422, 'The photo must be a JPG, PNG or WebP picture'); // by its bytes, never the name
 };
 
 // Save a new photo on a Student / Staff record (old local photo removed).

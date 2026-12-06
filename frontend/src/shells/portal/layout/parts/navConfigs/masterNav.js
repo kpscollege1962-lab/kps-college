@@ -1,5 +1,5 @@
 import {
-  LayoutDashboard, GraduationCap, Landmark, ClipboardCheck, User, Settings,
+  LayoutDashboard, GraduationCap, Landmark, ClipboardCheck, User, Settings, Globe, IdCard,
 } from 'lucide-react'
 import ROLES from '@/constants/roles'
 
@@ -184,7 +184,7 @@ export const MASTER_NAV = [
 
   {
     // Looking at other people's profiles is for the roles that manage them. Everyone's OWN profile
-    // is "My Profile" in the top-right menu; their account settings are under Settings.
+    // and account settings are one page: Settings (/portal/account).
     type: 'group', id: 'profile', title: 'Profile', icon: User, collapseWhenSingle: true,
     items: [
       { id: 'students-profile', title: "Students' profile", page: '/portal/students',
@@ -195,6 +195,31 @@ export const MASTER_NAV = [
         roles: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN, PRINCIPAL] },
       { id: 'users-profile', title: "Users' profile", page: '/portal/users', roles: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN] },
       { id: 'photos', title: 'Photos', page: '/portal/photos', roles: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN] },
+    ],
+  },
+
+  {
+    // The school's public website: announcements (the sliding strip on its home page) and gallery
+    // pictures for Super Admin + School Admin; the page text for Super Admin only.
+    type: 'group', id: 'website', title: 'Website', icon: Globe,
+    items: [
+      { id: 'website-announcements', title: 'Announcements', page: '/portal/website/announcements', roles: [SUPER_ADMIN, SCHOOL_ADMIN] },
+      { id: 'website-gallery', title: 'Gallery', page: '/portal/website/gallery', roles: [SUPER_ADMIN, SCHOOL_ADMIN] },
+      { id: 'website-content', title: 'Page content', page: '/portal/website/content', roles: [SUPER_ADMIN] },
+    ],
+  },
+
+  {
+    // Cards & certificates: admins design (templates) and issue them; Principal views. Students and
+    // staff see what was issued to them (download / print). One entry left = shown under the title.
+    type: 'group', id: 'cards', title: 'Cards & certificates', icon: IdCard,
+    collapseWhenSingle: true, keepTitleWhenSingle: true,
+    items: [
+      { id: 'card-templates', title: 'Templates', page: '/portal/cards', roles: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN, PRINCIPAL] },
+      { id: 'card-issue', title: 'Issue cards', page: '/portal/cards/issue', roles: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN] },
+      { id: 'card-issued', title: 'Issued', page: '/portal/cards/issued', roles: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN, PRINCIPAL] },
+      { id: 'my-cards', title: 'My cards & certificates', page: '/portal/my-cards',
+        roles: [STUDENT, TEACHER, PRINCIPAL, EXAM_CONTROLLER, ACCOUNTANT, RECEPTIONIST, CAMPUS_ADMIN] },
     ],
   },
 

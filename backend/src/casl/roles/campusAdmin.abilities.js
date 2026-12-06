@@ -4,6 +4,8 @@ module.exports = (can, _cannot) => {
   can('manage', 'Staff');
   // Profile → Photos: photos of the campus's students and staff (photos only, no other student edits).
   can('manage', 'PersonPhoto');
+  // Cards & certificates of this campus: designs and issuing to its students / staff.
+  can('manage', ['CardTemplate', 'CardIssue']);
   can('manage', 'Timetable');
   can('manage', 'Rota');      // assign / issue the daily rota (arrangement for absent teachers)
   can('manage', 'ClassGroup');

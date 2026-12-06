@@ -20,4 +20,14 @@ router.use('/finance',     require('../modules/finance/routes/schoolFinance.rout
 router.use('/teacher', require('../modules/teacher/routes'));
 router.use('/dashboard',   require('../modules/dashboard/routes/dashboard.routes'));
 router.use('/users',       require('../modules/users/routes/accountProfiles.routes'));
+router.use('/website',     require('../modules/website/routes/website.routes'));
+// the school's public website (no sign-in)
+router.use('/public/website', require('../modules/website/routes/public.routes'));
+// QR check of a card / certificate number (no sign-in)
+{
+  const validate = require('../middlewares/validate');
+  const cv = require('../modules/cards/validators/cards.validator');
+  const cc = require('../modules/cards/controllers/cards.controller');
+  router.get('/public/cards/:code', ...cv.code, validate, cc.verify);
+}
 module.exports = router;
