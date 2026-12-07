@@ -109,8 +109,9 @@ const createRules = [
 ];
 
 // ── PATCH /staff/:staffId ──────────────────────────────────────────────────────
-const updateRules = [
-  ...idParamRules,
+// Personal / contact / qualification fields: the office's edit and staff editing their own
+// details in Settings (PATCH /me/staff-details) check the same things.
+const staffDetailRules = [
   body('cnic')
     .optional()
     .trim()
@@ -174,6 +175,8 @@ const updateRules = [
     .isISO8601().withMessage('Completion date must be a valid date'),
 ];
 
+const updateRules = [...idParamRules, ...staffDetailRules];
+
 // ── GET /staff/eligible ─────────────────────────────────────────────────────────
 const searchEligibleRules = [
   query('campusId')
@@ -185,4 +188,4 @@ const searchEligibleRules = [
     .isLength({ min: 2 }).withMessage('Search query must be at least 2 characters'),
 ];
 
-module.exports = { listRules, idParamRules, createRules, updateRules, searchEligibleRules };
+module.exports = { listRules, idParamRules, createRules, updateRules, staffDetailRules, searchEligibleRules };

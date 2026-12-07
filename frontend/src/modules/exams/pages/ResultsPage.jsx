@@ -16,6 +16,9 @@ import { resultsService, saveRemarksService } from '../services/exams.service'
 import { RESULT, cellText, marksText, ordinal } from '../utils/examFormat'
 import { Empty, Stat } from '../components/Bits'
 import { DmcPrint, ResultSheetPrint } from '../components/PrintSheets'
+import CardPrint from '@/modules/cards/components/CardPrint'
+import { usePrintDesign } from '@/modules/cards/hooks/usePrintDesign'
+import { resultCardData } from '@/modules/cards/utils/printoutData'
 
 // Examination → Results & DMCs: the result sheet of a class (or one section): every subject's
 // marks, total, %, grade, positions and pass / fail; the form master's remarks; printing of the
@@ -23,6 +26,8 @@ import { DmcPrint, ResultSheetPrint } from '../components/PrintSheets'
 // master of. URL: class, section.
 export default function ResultsPage() {
   const { campusId, exam, can, printer, branding } = useOutletContext()
+  // the result card design chosen in Cards & certificates → Printouts (null = built-in DMC)
+  const resultTpl = usePrintDesign(campusId, 'result_card')
   const office = can('read', 'ExamResults')
   const [params, setParams] = useSearchParams()
   const fm = useMyFormMasterClasses(office ? null : campusId)
@@ -63,8 +68,9 @@ export default function ResultsPage() {
 
   const title = cls ? classLabelText(cls.name, sectionId ? cls.sections.find((s) => s.id === sectionId)?.name : 'All sections') : ''
   const sizesOf = (r) => ({ class: data?.classSize, section: data?.sectionSizes?.[r.sectionId] })
-  const printDmcs = (rows) => printer.print(
-    <DmcPrint exam={exam} rows={rows} classInfo={data.classInfo} titleUrl={branding.titleUrl} watermarkUrl={branding.watermarkUrl} sizesOf={sizesOf} />,
+  const printDmcs = (rows) => printer.print(resultTpl.design
+    ? <CardPrint design={resultTpl.design} cards={rows.map((r) => ({ key: r.enrollmentId, data: resultCardData(resultTpl.common, exam, r, data.classInfo.name, sizesOf(r)) }))} />
+    : <DmcPrint exam={exam} rows={rows} classInfo={data.classInfo} titleUrl={branding.titleUrl} watermarkUrl={branding.watermarkUrl} sizesOf={sizesOf} />,
     'portrait',
   )
 

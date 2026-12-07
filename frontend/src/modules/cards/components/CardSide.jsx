@@ -80,6 +80,83 @@ function TextBox({ el, data, scale }) {
   )
 }
 
+// a list from the printout (papers, subject marks, fee months …): a header row when any column has a
+// heading, one row per item, an optional total row. Too many rows for the box: the text and the
+// rows shrink together until it fits (down to 40 %); with room to spare, "auto" rows grow to fill it.
+function TableBox({ el, data, scale }) {
+  const t = el.table
+  const ref = useRef(null)
+  const cols = t.columns ?? []
+  const rows = data?._rows?.[t.source] ?? []
+  const total = t.total ? (data?._totals?.[t.source] ?? {}) : null
+  const fullPx = t.size * PT_TO_MM * scale
+  const rowPx = (t.rowHeight ?? 0) * scale
+  const widthSum = cols.reduce((n, c) => n + (c.width || 1), 0) || 1
+  const line = t.borderWidth > 0 && t.border ? `${Math.max(t.borderWidth * scale, 0.6)}px solid ${t.border}` : 'none'
+  const head = cols.some((c) => c.label)
+  useLayoutEffect(() => {
+    const node = ref.current
+    if (!node) return
+    const table = node.firstChild
+    const trs = [...table.querySelectorAll('tbody tr')]
+    const apply = (k) => {
+      table.style.fontSize = `${fullPx * k}px`
+      for (const tr of table.querySelectorAll('tr')) tr.style.height = ''
+      for (const tr of trs) tr.style.height = rowPx ? `${rowPx * k}px` : ''
+    }
+    // collapsed borders draw half the outer line outside the table: count it
+    const room = node.clientHeight - (t.borderWidth > 0 ? Math.max(t.borderWidth * scale, 0.6) : 0)
+    let k = 1
+    apply(k)
+    for (let i = 0; i < 20 && k > 0.4 && table.offsetHeight > room; i += 1) {
+      k *= 0.94
+      apply(k)
+    }
+    // "auto" rows and room to spare: the rows grow to fill the box (at most 2.6 lines tall each)
+    const all = [...table.querySelectorAll('tr')]
+    const free = room - table.offsetHeight
+    if (!rowPx && free > 1 && all.length) {
+      const grow = free / all.length
+      const most = fullPx * k * 2.6
+      for (const tr of all) tr.style.height = `${Math.min(tr.offsetHeight + grow, Math.max(most, tr.offsetHeight))}px`
+      // a row draws a little taller than the height it is given (collapsed borders): take the overshoot back
+      for (let i = 0; i < 4 && table.offsetHeight > room; i += 1) {
+        const less = (table.offsetHeight - room) / all.length + 0.2
+        for (const tr of all) tr.style.height = `${Math.max(parseFloat(tr.style.height) - less, 0)}px`
+      }
+    }
+  })
+  const cell = (c) => ({ border: line, padding: '0.12em 0.35em', textAlign: c.align, overflow: 'hidden', overflowWrap: 'break-word', verticalAlign: 'middle' })
+  return (
+    <div ref={ref} style={{ width: '100%', height: '100%', overflow: 'hidden' }}>
+      <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed', fontFamily: fontCss(t.font), fontSize: `${fullPx}px`, color: t.color, lineHeight: 1.15 }}>
+        <colgroup>{cols.map((c, i) => <col key={i} style={{ width: `${((c.width || 1) / widthSum) * 100}%` }} />)}</colgroup>
+        {head && (
+          <thead>
+            <tr style={{ background: t.headFill || undefined }}>
+              {cols.map((c, i) => <th key={i} style={{ ...cell(c), color: t.headColor, fontWeight: 700 }}>{c.label}</th>)}
+            </tr>
+          </thead>
+        )}
+        <tbody>
+          {rows.map((r, i) => (
+            <tr key={i} style={{ background: t.stripe && i % 2 === 1 ? t.stripe : undefined }}>
+              {cols.map((c, j) => <td key={j} style={cell(c)}>{c.key === 'blank' ? '' : String(r[c.key] ?? '')}</td>)}
+            </tr>
+          ))}
+          {total && (
+            <tr style={{ fontWeight: 700, background: t.headFill || undefined }}>
+              {cols.map((c, j) => (
+                <td key={j} style={{ ...cell(c), color: t.headColor }}>{j === 0 ? (t.totalLabel || 'Total') : c.key === 'blank' ? '' : String(total[c.key] ?? '')}</td>
+              ))}
+            </tr>
+          )}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
 function Element({ el, data, scale, placeholders }) {
   const box = {
     position: 'absolute',
@@ -116,6 +193,13 @@ function Element({ el, data, scale, placeholders }) {
             {el.type === 'photo' ? 'Photo' : 'Picture'}
           </div>
         ) : null}
+      </div>
+    )
+  }
+  if (el.type === 'table') {
+    return (
+      <div data-el-id={el.id} style={{ ...box, background: el.fill || undefined, border, borderRadius: radius, overflow: 'hidden' }}>
+        <TableBox el={el} data={data} scale={scale} />
       </div>
     )
   }

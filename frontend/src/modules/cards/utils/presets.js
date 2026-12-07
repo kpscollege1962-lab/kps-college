@@ -1,6 +1,7 @@
 // Ready-made designs in the school's colours. "Use this" copies one into a new template that can be
 // changed freely; the ready-made ones themselves never change.
 import { KPS, uid } from './design'
+import { TABLE_SOURCES } from './fields'
 
 const GRAD = `linear-gradient(135deg, ${KPS.deep} 0%, ${KPS.indigo} 60%, ${KPS.sky} 100%)`
 const GRAD_V = `linear-gradient(170deg, ${KPS.deep} 0%, ${KPS.indigo} 65%, ${KPS.sky} 100%)`
@@ -19,6 +20,17 @@ const L = (x, y, w, fill = '#334155', thick = 0.25) => el('shape', x, y, w, thic
 const IMG = (src, x, y, w, h, over = {}) => el('image', x, y, w, h, { src, fit: 'contain', ...over })
 const PHOTO = (x, y, w, h, over = {}) => el('photo', x, y, w, h, { fit: 'cover', ...over })
 const QR = (x, y, s, over = {}) => el('qr', x, y, s, s, { fill: '#ffffff', color: '#000000', ...over })
+// a list (printouts): cols = [[key, width, heading?]]; 'blank' = an empty column (signatures)
+const TABLE = (source, x, y, w, h, cols, table = {}) => el('table', x, y, w, h, {
+  table: {
+    source,
+    columns: cols.map(([key, width, label]) => ({
+      key, width, label: label ?? TABLE_SOURCES[source].columns[key] ?? '', align: ['subject', 'month', 'day'].includes(key) ? 'left' : 'center',
+    })),
+    font: 'sans', size: 9, color: '#111827', headFill: '#e8eaf6', headColor: KPS.ink, border: '#334155', borderWidth: 0.2,
+    stripe: '', rowHeight: 0, total: false, totalLabel: 'Total', ...table,
+  },
+})
 const side = (color, elements) => ({ background: { color, image: '', imageFit: 'cover', imageOpacity: 1 }, elements })
 
 // label / value rows (ID cards, leaving certificate)
@@ -223,6 +235,100 @@ const appreciationCertificate = () => ({
   ])],
 })
 
+// ── Printouts (chosen in the Printouts tab; filled by the page that prints them) ──
+const sign = (x, y, w, label, size = 7) => [L(x, y, w, '#334155', 0.25), T(label, x, y + 0.8, w, 4.5, { size, align: 'center', color: '#334155' })]
+
+// Admit card: half A4 (two per page), the exam's papers in a table
+const admitCard = () => ({
+  size: { w: 210, h: 148 },
+  sides: [side('#ffffff', [
+    R(3, 3, 204, 142, '', { stroke: KPS.deep, strokeWidth: 0.8, radius: 3 }),
+    R(4.6, 4.6, 200.8, 138.8, '', { stroke: KPS.deep, strokeWidth: 0.2, radius: 2 }),
+    IMG('{letterhead}', 10, 7, 190, 20),
+    R(50, 28.5, 110, 7, KPS.deep, { radius: 3.5 }),
+    T('Admit card · {exam_name}', 50, 28.5, 110, 7, { size: 10, weight: 700, color: '#ffffff', align: 'center', upper: true, spacing: 6, fit: true }),
+    ...rows([['Roll No.', '{exam_roll_no}'], ['Name', '{name}'], ["Father's name", '{father_name}']], { x: 10, y: 39, step: 7.5, lw: 24, vw: 48, size: 9, h: 6, rule: '#cbd5e1' }),
+    ...rows([['Class', '{class}'], ['GR No.', '{gr_no}'], ['Date of birth', '{dob}']], { x: 86, y: 39, step: 7.5, lw: 22, vw: 42, size: 9, h: 6, rule: '#cbd5e1' }),
+    ...rows([['Address', '{address}']], { x: 10, y: 61.5, step: 7.5, lw: 24, vw: 140, size: 9, h: 6, rule: '#cbd5e1' }),
+    PHOTO(171, 38, 28, 33, { stroke: KPS.deep, strokeWidth: 0.4, radius: 1 }),
+    TABLE('papers', 10, 73, 190, 54, [['date', 16], ['day', 16], ['subject', 40], ['time', 22], ['blank', 16, 'Invigilator']], { size: 9 }),
+    ...sign(14, 134, 46, 'Controller of Examinations'),
+    T('Bring this card to every paper.', 64, 134.5, 82, 4.5, { size: 7, color: '#64748b', italic: true, align: 'center' }),
+    ...sign(150, 134, 46, 'Principal'),
+  ])],
+})
+
+// Result card (DMC): A4 standing, subject marks with the total, positions and remarks
+const resultCard = () => ({
+  size: { w: 210, h: 297 },
+  sides: [side('#ffffff', [
+    IMG('{watermark}', 45, 95, 120, 120, { opacity: 0.08 }),
+    R(6, 6, 198, 285, '', { stroke: KPS.deep, strokeWidth: 0.8, radius: 2 }),
+    IMG('{letterhead}', 12, 10, 186, 26),
+    T('Detailed Marks Certificate', 12, 39, 186, 9, { size: 17, weight: 700, color: KPS.ink, align: 'center', font: 'display', spacing: 3 }),
+    T('{exam_name} · Session {session}', 12, 48.5, 186, 6, { size: 10, align: 'center', color: '#475569', weight: 600 }),
+    ...rows([['Name', '{name}'], ["Father's name", '{father_name}'], ['Class', '{class}']], { x: 14, y: 60, step: 8, lw: 28, vw: 60, size: 10, h: 6, rule: '#cbd5e1' }),
+    ...rows([['Roll No.', '{exam_roll_no}'], ['GR No.', '{gr_no}'], ['Date of birth', '{dob}']], { x: 106, y: 60, step: 8, lw: 26, vw: 36, size: 10, h: 6, rule: '#cbd5e1' }),
+    PHOTO(172, 56, 25, 31, { stroke: KPS.deep, strokeWidth: 0.4, radius: 1 }),
+    TABLE('marks', 14, 92, 182, 82, [['subject', 34], ['total_marks', 14], ['pass_marks', 14], ['obtained', 15], ['grade', 10], ['status', 13]], { size: 10, rowHeight: 8.5, total: true, stripe: '#f8fafc' }),
+    ...rows([['Percentage', '{percentage}'], ['Grade', '{grade} {grade_remark}'], ['Result', '{result}']], { x: 14, y: 180, step: 8, lw: 28, vw: 60, size: 10, h: 6 }),
+    ...rows([['Position in section', '{section_position}'], ['Position in class', '{class_position}']], { x: 106, y: 180, step: 8, lw: 38, vw: 52, size: 10, h: 6 }),
+    R(14, 206, 182, 24, '', { stroke: '#334155', strokeWidth: 0.3, radius: 1 }),
+    T('Remarks', 17, 207.5, 40, 5, { size: 9, weight: 700, color: KPS.ink }),
+    T('{remarks}', 17, 213, 176, 16, { size: 10, valign: 'top', font: 'serif', italic: true }),
+    T('Grades: {grade_scale}', 14, 233, 182, 5, { size: 8, color: '#64748b' }),
+    ...sign(18, 262, 46, 'Form master', 8),
+    ...sign(82, 262, 46, 'Controller of Examinations', 8),
+    ...sign(146, 262, 46, 'Principal', 8),
+    T("Parent's signature: ______________________", 14, 279, 182, 5, { size: 8, align: 'center', color: '#64748b' }),
+  ])],
+})
+
+// Fee card: half A4 lying, a row per month of the session
+const feeCard = () => ({
+  size: { w: 210, h: 148 },
+  sides: [side('#ffffff', [
+    R(0, 0, 210, 22, GRAD),
+    ...crestBadge(6, 3, 16),
+    T('{school_name}', 26, 3.5, 122, 8, { size: 13, weight: 700, color: '#ffffff', font: 'display', fit: true }),
+    T('{campus_name} · {campus_phone}', 26, 11.5, 122, 5, { size: 7.5, color: '#e0f2fe', fit: true }),
+    T('Fee card', 148, 3.5, 56, 8, { size: 15, weight: 800, color: '#ffffff', align: 'right', upper: true, spacing: 6 }),
+    T('Session {session}', 148, 12, 56, 5, { size: 8, color: '#e0f2fe', align: 'right' }),
+    PHOTO(6, 25, 18, 22, { stroke: KPS.indigo, strokeWidth: 0.3, radius: 1 }),
+    ...rows([['Name', '{name}'], ["Father's name", '{father_name}']], { x: 28, y: 25, step: 7, lw: 22, vw: 60, size: 8.5, h: 5.5, rule: '#cbd5e1' }),
+    ...rows([['Class', '{class}'], ['GR No.', '{gr_no}']], { x: 114, y: 25, step: 7, lw: 15, vw: 30, size: 8.5, h: 5.5, rule: '#cbd5e1' }),
+    ...rows([['Roll No.', '{roll_no}'], ['Phone', '{phone}']], { x: 162, y: 25, step: 7, lw: 14, vw: 28, size: 8.5, h: 5.5, rule: '#cbd5e1' }),
+    T('Charged {fee_charged} · Paid {fee_paid} · Owed now {fee_balance}', 28, 40, 176, 5, { size: 8, weight: 600, color: KPS.indigo }),
+    TABLE('months', 6, 48.5, 198, 88, [
+      ['month', 12], ['fee', 10], ['concession', 11], ['fine', 8], ['total', 10], ['paid', 10], ['paid_on', 12], ['receipt_no', 13], ['balance', 10], ['blank', 12, 'Signature'],
+    ], { size: 8.5, total: true, stripe: '#f8fafc' }),
+    T('Keep this card safe. Pay each month by the due date printed on the challan.', 6, 140, 140, 5, { size: 7, color: '#64748b', italic: true }),
+    ...sign(160, 140, 44, 'Accounts office'),
+  ])],
+})
+
+// Entry test roll number slip: half A4 lying
+const rollSlip = () => ({
+  size: { w: 210, h: 148 },
+  sides: [side('#ffffff', [
+    R(4, 4, 202, 140, '', { stroke: '#111827', strokeWidth: 0.6 }),
+    IMG('{letterhead}', 10, 7, 190, 18),
+    T('Roll number slip · {test_name}', 10, 27, 190, 7, { size: 11, weight: 700, align: 'center', upper: true, color: KPS.ink, fit: true }),
+    ...rows([
+      ['Roll No.', '{test_roll_no}'], ['Form No.', '{form_no}'], ['Name', '{name}'], ["Father's name", '{father_name}'],
+      ['Class applied for', '{class_applied}'], ['Test date', '{test_date} {test_time}'], ['Venue', '{venue}'],
+    ], { x: 12, y: 38, step: 6.8, lw: 34, vw: 110, size: 9, h: 5.5, rule: '#cbd5e1' }),
+    PHOTO(170, 38, 28, 34, { stroke: '#111827', strokeWidth: 0.4 }),
+    TABLE('subjects', 12, 89, 110, 30, [['subject', 60], ['total_marks', 40]], { size: 9, total: true }),
+    T('{instructions}', 128, 89, 72, 30, { size: 7.5, valign: 'top', color: '#334155' }),
+    ...sign(14, 133, 46, 'Admissions office'),
+    ...sign(150, 133, 46, 'Principal'),
+  ])],
+})
+
+// the ready-made design of a printout (the Fee card has no built-in layout: this is it)
+export const presetFor = (kind) => PRESETS.find((p) => p.kind === kind)
+
 export const PRESETS = [
   { key: 'student-card', name: 'Student ID card', kind: 'id_card', audience: 'student', note: 'Standing card, front and back, photo and QR code', make: studentCard },
   { key: 'staff-card', name: 'Staff ID card', kind: 'id_card', audience: 'staff', note: 'Lying card, front and back, role and CNIC', make: staffCard },
@@ -230,4 +336,8 @@ export const PRESETS = [
   { key: 'leaving', name: 'School leaving certificate', kind: 'certificate', audience: 'student', note: 'A4, record details; reason = the person’s own line', make: leavingCertificate },
   { key: 'merit', name: 'Merit / position certificate', kind: 'certificate', audience: 'student', note: 'A4 lying, gold; position = the person’s own line', make: meritCertificate },
   { key: 'appreciation', name: 'Certificate of appreciation', kind: 'certificate', audience: 'any', note: 'A4 lying, for students or staff', make: appreciationCertificate },
+  { key: 'admit-card', name: 'Admit card', kind: 'admit_card', audience: 'student', note: 'Half A4 (two per page), date sheet table, photo', make: admitCard },
+  { key: 'result-card', name: 'Result card (DMC)', kind: 'result_card', audience: 'student', note: 'A4, subject marks with total, positions, remarks', make: resultCard },
+  { key: 'fee-card', name: 'Fee card', kind: 'fee_card', audience: 'student', note: 'Half A4 lying, a row per month: fee, paid, receipt, balance', make: feeCard },
+  { key: 'roll-slip', name: 'Entry test roll number slip', kind: 'roll_slip', audience: 'student', note: 'Half A4, applicant details, test subjects', make: rollSlip },
 ]

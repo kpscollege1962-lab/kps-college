@@ -218,6 +218,7 @@ export const MASTER_NAV = [
       { id: 'card-templates', title: 'Templates', page: '/portal/cards', roles: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN, PRINCIPAL] },
       { id: 'card-issue', title: 'Issue cards', page: '/portal/cards/issue', roles: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN] },
       { id: 'card-issued', title: 'Issued', page: '/portal/cards/issued', roles: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN, PRINCIPAL] },
+      { id: 'card-printouts', title: 'Printouts', page: '/portal/cards/printouts', roles: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN, PRINCIPAL] },
       { id: 'my-cards', title: 'My cards & certificates', page: '/portal/my-cards',
         roles: [STUDENT, TEACHER, PRINCIPAL, EXAM_CONTROLLER, ACCOUNTANT, RECEPTIONIST, CAMPUS_ADMIN] },
     ],

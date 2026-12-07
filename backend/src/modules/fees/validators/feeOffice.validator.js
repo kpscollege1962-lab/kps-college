@@ -39,7 +39,8 @@ const updateConcessionRules = [
 ];
 
 // ── Collection counter ───────────────────────────────────────────────────────────
-const searchStudentsRules = [sessionQuery, query('q').optional().isString().trim().isLength({ max: 100 })];
+// allCampuses: both campuses (joining a brother / sister of the other campus)
+const searchStudentsRules = [sessionQuery, query('q').optional().isString().trim().isLength({ max: 100 }), query('allCampuses').optional().isBoolean().toBoolean()];
 const studentAccountRules = [sessionQuery, param('enrollmentId').isInt({ min: 1 }).toInt()];
 const familyCodeRules = [
   param('enrollmentId').isInt({ min: 1 }).toInt(),
@@ -57,6 +58,13 @@ const defaultersRules = [
   query('minBalance').optional({ values: 'falsy' }).isFloat({ min: 0 }).toFloat(),
   query('maxBalance').optional({ values: 'falsy' }).isFloat({ min: 0 }).toFloat(),
   query('minMonths').optional({ values: 'falsy' }).isInt({ min: 1, max: 24 }).toInt(),
+];
+// fee cards: a class / section, or one student (enrollmentId)
+const feeCardsRules = [
+  sessionQuery,
+  query('classGroupId').optional({ values: 'falsy' }).isInt({ min: 1 }).toInt(),
+  query('sectionId').optional({ values: 'falsy' }).isInt({ min: 1 }).toInt(),
+  query('enrollmentId').optional({ values: 'falsy' }).isInt({ min: 1 }).toInt(),
 ];
 const collectionRules = [
   query('from').isISO8601().withMessage('from date is required'),
@@ -80,5 +88,5 @@ const voidPaymentRules = [
 
 module.exports = {
   saveSettingsRules, listConcessionsRules, createConcessionRules, updateConcessionRules,
-  searchStudentsRules, studentAccountRules, familyCodeRules, defaultersRules, collectionRules, monthSummaryRules, voidPaymentRules,
+  searchStudentsRules, studentAccountRules, familyCodeRules, defaultersRules, feeCardsRules, collectionRules, monthSummaryRules, voidPaymentRules,
 };

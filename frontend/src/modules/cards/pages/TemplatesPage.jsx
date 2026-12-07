@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useNavigate, useOutletContext } from 'react-router'
 import { toast } from 'sonner'
-import { Archive, ArchiveRestore, Copy, Eye, Pencil, Plus, Send, Sparkles } from 'lucide-react'
+import { Archive, ArchiveRestore, Copy, Eye, Pencil, Plus, Printer, Send, Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
@@ -13,7 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useFeeQuery } from '@/modules/fees/hooks/useFeeQuery'
 import { createTemplateService, templatesService, updateTemplateService } from '../services/cards.service'
 import { useCardSample } from '../hooks/useCardSample'
-import { AUDIENCES, KINDS, SIZES, blankDesign, isCardSize } from '../utils/design'
+import { AUDIENCES, KINDS, SIZES, blankDesign, isCardSize, isPrintoutKind } from '../utils/design'
 import { PRESETS } from '../utils/presets'
 import CardThumb from '../components/CardThumb'
 
@@ -92,7 +92,7 @@ export default function TemplatesPage() {
                     <p className="font-medium leading-tight">{t.name}</p>
                     <div className="mt-1 flex flex-wrap gap-1">
                       <Badge variant="secondary">{KINDS[t.kind]}</Badge>
-                      <Badge variant="outline">{AUDIENCES[t.audience]}</Badge>
+                      {isPrintoutKind(t.kind) ? <Badge variant="outline">Printout</Badge> : <Badge variant="outline">{AUDIENCES[t.audience]}</Badge>}
                       {t.shared && <Badge variant="outline" className="border-primary/40 text-primary">Both campuses</Badge>}
                     </div>
                     {t.updatedBy && <p className="mt-1 text-[11px] text-muted-foreground">Last changed by {t.updatedBy}</p>}
@@ -100,8 +100,11 @@ export default function TemplatesPage() {
                   <div className="mt-auto flex flex-wrap gap-1.5">
                     {mayEdit(t) && !archived && <Button size="sm" variant="outline" onClick={() => open(t)}><Pencil /> Edit</Button>}
                     {!mayEdit(t) && <Button size="sm" variant="outline" onClick={() => setPreview(t)}><Eye /> View</Button>}
-                    {canIssue && !archived && (
+                    {canIssue && !archived && !isPrintoutKind(t.kind) && (
                       <Button size="sm" onClick={() => navigate(withCampus('/portal/cards/issue', { template: t.id }))}><Send /> Issue</Button>
+                    )}
+                    {!archived && isPrintoutKind(t.kind) && (
+                      <Button size="sm" variant="secondary" onClick={() => navigate(withCampus('/portal/cards/printouts'))} title="Choose where it is used"><Printer /> Use</Button>
                     )}
                     {canDesign && !archived && <Button size="sm" variant="ghost" disabled={busy} onClick={() => copy(t)} title="Make a copy"><Copy /></Button>}
                     {mayEdit(t) && (
@@ -121,7 +124,7 @@ export default function TemplatesPage() {
         <section className="space-y-3">
           <div>
             <h2 className="flex items-center gap-1.5 text-base font-semibold"><Sparkles className="size-4 text-primary" /> Ready-made designs</h2>
-            <p className="text-xs text-muted-foreground">In the school&apos;s colours. "Use this" makes your own copy to change: text, colours, pictures, positions, everything.</p>
+            <p className="text-xs text-muted-foreground">In the school&apos;s colours. "Use this" makes your own copy to change: text, colours, pictures, positions, everything. Admit card, result card, fee card and roll slip designs are chosen in the Printouts tab.</p>
           </div>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {presets.map((p) => {
@@ -191,12 +194,12 @@ function BlankDialog({ open, onOpenChange, busy, onCreate }) {
           <div className="grid grid-cols-2 gap-3">
             <div className="grid gap-1.5">
               <Label>What it is</Label>
-              <Select value={form.kind} onValueChange={(v) => set({ kind: v, size: v === 'id_card' ? 'card-l' : 'a4-l' })}>
+              <Select value={form.kind} onValueChange={(v) => set({ kind: v, size: v === 'id_card' ? 'card-l' : v === 'result_card' ? 'a4-p' : isPrintoutKind(v) ? 'a5-l' : 'a4-l', ...(isPrintoutKind(v) ? { audience: 'student' } : {}) })}>
                 <SelectTrigger><SelectValue>{(v) => KINDS[v]}</SelectValue></SelectTrigger>
                 <SelectContent>{Object.entries(KINDS).map(([k, l]) => <SelectItem key={k} value={k}>{l}</SelectItem>)}</SelectContent>
               </Select>
             </div>
-            <div className="grid gap-1.5">
+            <div className={isPrintoutKind(form.kind) ? 'hidden' : 'grid gap-1.5'}>
               <Label>For</Label>
               <Select value={form.audience} onValueChange={(v) => set({ audience: v })}>
                 <SelectTrigger><SelectValue>{(v) => AUDIENCES[v]}</SelectValue></SelectTrigger>

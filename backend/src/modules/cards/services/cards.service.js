@@ -5,8 +5,9 @@
 const crypto = require('crypto');
 const { Op } = require('sequelize');
 const {
-  sequelize, CardTemplate, CardIssue, CardIssueItem, Campus, User, UserGlobalRole, Student, Staff, WebsiteContent,
+  sequelize, CardTemplate, CardIssue, CardIssueItem, CardTemplateUse, Campus, User, UserGlobalRole, Student, Staff, WebsiteContent,
 } = require('../../../models');
+const { TEMPLATE_KINDS, PRINTOUT_KINDS } = require('../../../constants/cardKinds');
 const ApiError = require('../../../utils/ApiError');
 const { saveBuffer, extOf } = require('../../../utils/localFiles');
 const { listPhotos } = require('../../photos/services/photos.service');
@@ -14,7 +15,10 @@ const { cleanDesign } = require('../utils/design');
 const { activeSession, commonData, peopleData, day } = require('../utils/cardData');
 const { merge } = require('../../website/utils/defaults');
 
-const KINDS = ['id_card', 'certificate', 'other'];
+const KINDS = TEMPLATE_KINDS;
+// printout designs (admit card, result card, fee card, roll slip) are filled with students' /
+// applicants' details: their "for" is always students
+const audienceFor = (kind, audience) => (PRINTOUT_KINDS.includes(kind) ? 'student' : ['student', 'staff', 'any'].includes(audience) ? audience : 'student');
 const today = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -70,7 +74,7 @@ const createTemplate = async (campusId, userId, { name, kind, audience, design, 
     campus_id: shared ? null : campusId,
     name: name.trim(),
     kind: KINDS.includes(kind) ? kind : 'other',
-    audience: ['student', 'staff', 'any'].includes(audience) ? audience : 'student',
+    audience: audienceFor(kind, audience),
     design: cleanDesign(design),
     created_by: userId,
     updated_by: userId,
@@ -84,7 +88,11 @@ const updateTemplate = async (campusId, userId, id, data) => {
   const patch = { updated_by: userId };
   if (data.name !== undefined) patch.name = data.name.trim();
   if (data.kind !== undefined && KINDS.includes(data.kind)) patch.kind = data.kind;
-  if (data.audience !== undefined && ['student', 'staff', 'any'].includes(data.audience)) patch.audience = data.audience;
+  if (data.audience !== undefined || patch.kind) patch.audience = audienceFor(patch.kind ?? t.kind, data.audience ?? t.audience);
+  // a design in use for a printout keeps its kind (else that printout would print another kind)
+  if (patch.kind && patch.kind !== t.kind && await CardTemplateUse.count({ where: { template_id: t.id } })) {
+    throw new ApiError(409, 'This design is in use for a printout (Printouts tab): choose another design there first');
+  }
   if (data.design !== undefined) patch.design = cleanDesign(data.design);
   if (data.archived !== undefined) patch.is_archived = Boolean(data.archived);
   if (data.shared !== undefined) {
@@ -119,6 +127,53 @@ const personPreview = async (campusId, type, id) => {
 
 // the campus's own school / campus details + letterhead for previews before a person is chosen
 const campusSample = async (campusId) => ({ data: await commonData(campusId, await activeSession().catch(() => null)) });
+
+// ── Printouts: which design each printout uses at a campus ─────────────────────
+// admit_card (Exams → Roll numbers & admit cards, My exams), result_card (Results & DMCs, My exams),
+// fee_card (Fees), roll_slip (Entry tests → Applicants). No row / template_id NULL = built-in.
+const listUses = async (campusId) => {
+  const rows = await CardTemplateUse.findAll({
+    where: { campus_id: campusId },
+    include: [{ model: CardTemplate, as: 'template', attributes: ['id', 'name', 'is_archived'] }],
+  });
+  return {
+    uses: PRINTOUT_KINDS.map((purpose) => {
+      const r = rows.find((x) => x.purpose === purpose);
+      const t = r?.template && !r.template.is_archived ? r.template : null;
+      return { purpose, templateId: t?.id ?? null, templateName: t?.name ?? null };
+    }),
+  };
+};
+
+const setUse = async (campusId, userId, purpose, templateId) => {
+  if (!PRINTOUT_KINDS.includes(purpose)) throw new ApiError(422, 'Unknown printout');
+  if (templateId) {
+    const t = await findTemplate(campusId, templateId);
+    if (t.kind !== purpose) throw new ApiError(422, 'This design is for another printout');
+    if (t.is_archived) throw new ApiError(422, 'This design is put away: bring it back first');
+  }
+  const [row] = await CardTemplateUse.findOrCreate({
+    where: { campus_id: campusId, purpose },
+    defaults: { campus_id: campusId, purpose, template_id: templateId || null, updated_by: userId },
+  });
+  await row.update({ template_id: templateId || null, updated_by: userId });
+  return listUses(campusId);
+};
+
+// What a printout prints with (any signed-in user: students print their own admit card):
+// the chosen design (null = built-in) + the campus's school / letterhead details.
+const printDesign = async (campusId, purpose) => {
+  if (!PRINTOUT_KINDS.includes(purpose)) throw new ApiError(422, 'Unknown printout');
+  const [row, common] = await Promise.all([
+    CardTemplateUse.findOne({
+      where: { campus_id: campusId, purpose },
+      include: [{ model: CardTemplate, as: 'template', attributes: ['id', 'name', 'kind', 'design', 'is_archived'] }],
+    }),
+    commonData(campusId, await activeSession().catch(() => null)),
+  ]);
+  const t = row?.template && !row.template.is_archived && row.template.kind === purpose ? row.template : null;
+  return { purpose, templateId: t?.id ?? null, templateName: t?.name ?? null, design: t?.design ?? null, common };
+};
 
 // ── Issues ───────────────────────────────────────────────────────────────────
 // 10 letters / digits, no look-alikes (0 O 1 I L)
@@ -188,6 +243,7 @@ const findIssue = async (campusId, id, transaction) => {
 const createIssue = async (campusId, userId, { templateId, title, audience, issueDate, validUntil, people }) => {
   const template = await findTemplate(campusId, templateId);
   if (template.is_archived) throw new ApiError(422, 'This template is archived: restore it first');
+  if (PRINTOUT_KINDS.includes(template.kind)) throw new ApiError(422, 'This is a printout design: choose it in the Printouts tab, it is printed from its own page');
   if (template.audience !== 'any' && template.audience !== audience) {
     throw new ApiError(422, `This template is for ${template.audience === 'staff' ? 'staff' : 'students'}`);
   }
@@ -380,6 +436,7 @@ const verify = async (code) => {
 module.exports = {
   listTemplates, getTemplate, createTemplate, updateTemplate, uploadAsset,
   listPeople, personPreview, campusSample,
+  listUses, setUse, printDesign,
   createIssue, listIssues, getIssue, updateIssue, withdrawIssue, updateItem, reissue,
   myCards, verify, activeSession,
 };

@@ -17,6 +17,7 @@ router.use('/staff',       require('../modules/staff/routes/staff.routes'));
 router.use('/subjects',    require('../modules/subjects/routes/subjects.routes'));
 router.use('/me',          require('../modules/me/routes'));
 router.use('/finance',     require('../modules/finance/routes/schoolFinance.routes'));
+router.use('/school-exams', require('../modules/exams/routes/schoolExams.routes'));
 router.use('/teacher', require('../modules/teacher/routes'));
 router.use('/dashboard',   require('../modules/dashboard/routes/dashboard.routes'));
 router.use('/users',       require('../modules/users/routes/accountProfiles.routes'));

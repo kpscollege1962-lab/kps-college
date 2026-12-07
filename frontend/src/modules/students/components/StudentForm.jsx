@@ -11,7 +11,12 @@ import EnrollmentTab from './tabs/EnrollmentTab'
 import { Separator } from '@/components/ui/separator'
 import { stripNameTitle } from '@/lib/personName'
 
-export default function StudentForm({ initialData = null, onSubmit, onCancel, saving = false, error = null, fieldErrors = {} }) {
+// Class in-charge (form master) edit: these stay with the school office (server refuses them too).
+const INCHARGE_LOCKED = new Set(['full_name', 'gender', 'date_of_birth', 'father_name'])
+
+// `limited` = class in-charge mode: no Admission tab, name / gender / date of birth / father name
+// shown locked and never sent.
+export default function StudentForm({ initialData = null, onSubmit, onCancel, saving = false, error = null, fieldErrors = {}, limited = false }) {
   const [formError, setFormError] = useState(null)
 
   const [form, setForm] = useState({
@@ -32,6 +37,8 @@ export default function StudentForm({ initialData = null, onSubmit, onCancel, sa
     father_cnic: initialData?.father_cnic ? formatCnic(initialData.father_cnic) : '',
     father_occupation: initialData?.father_occupation?.toUpperCase() ?? '',
     address: initialData?.address?.toUpperCase() ?? '',
+    email: initialData?.email ?? '',
+    father_email: initialData?.father_email ?? '',
 
     // Enrollment tab (create mode only)
     admission_no: '',
@@ -148,6 +155,21 @@ export default function StudentForm({ initialData = null, onSubmit, onCancel, sa
     if (form.father_occupation.trim()) payload.father_occupation = form.father_occupation.trim()
     if (form.domicile_district.trim()) payload.domicile_district = form.domicile_district.trim()
 
+    // emails: on edit a blank clears it
+    if (initialData) {
+      payload.email = form.email.trim()
+      payload.father_email = form.father_email.trim()
+    } else {
+      if (form.email.trim()) payload.email = form.email.trim()
+      if (form.father_email.trim()) payload.father_email = form.father_email.trim()
+    }
+
+    if (limited) {
+      for (const k of ['gr_no', 'admission_date', ...INCHARGE_LOCKED]) delete payload[k]
+      onSubmit(payload)
+      return
+    }
+
     if (!initialData) {
       payload.campusId     = enrollment.enrollCampusId
       payload.sessionId    = enrollment.activeSession?.id
@@ -162,18 +184,18 @@ export default function StudentForm({ initialData = null, onSubmit, onCancel, sa
   return (
     <form onSubmit={handleSubmit} className="space-y-4" noValidate>
 
-      <Tabs defaultValue="admission">
+      <Tabs defaultValue={limited ? 'personal' : 'admission'}>
 
         <Separator />
 
         <TabsList className="w-auto mb-5">
-          <TabsTrigger value="admission">Admission</TabsTrigger>
+          {!limited && <TabsTrigger value="admission">Admission</TabsTrigger>}
           <TabsTrigger value="personal">Personal</TabsTrigger>
           <TabsTrigger value="contacts">Contacts</TabsTrigger>
           {!initialData && <TabsTrigger value="enrollment">Enrollment</TabsTrigger>}
         </TabsList>
 
-        <TabsContent value="admission">
+        {!limited && <TabsContent value="admission">
           <AdmissionTab
             form={form}
             handleChange={handleChange}
@@ -181,7 +203,7 @@ export default function StudentForm({ initialData = null, onSubmit, onCancel, sa
             fieldErrors={fieldErrors}
             saving={saving}
           />
-        </TabsContent>
+        </TabsContent>}
 
         <TabsContent value="personal">
           <PersonalTab
@@ -190,6 +212,7 @@ export default function StudentForm({ initialData = null, onSubmit, onCancel, sa
             setForm={setForm}
             fieldErrors={fieldErrors}
             saving={saving}
+            locked={limited ? INCHARGE_LOCKED : undefined}
           />
         </TabsContent>
 

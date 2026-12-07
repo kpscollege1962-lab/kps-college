@@ -4,6 +4,7 @@ import api from '@/lib/api'
 export const getMyAccountApi    = () => api.get('/me/account')
 export const getMyProfileApi    = () => api.get('/me/profile')
 export const updateMyContactApi = (data) => api.patch('/me/contact', data)
+export const updateMyStaffDetailsApi = (data) => api.patch('/me/staff-details', data)
 export const updateMyPhotoApi   = (formData) =>
   api.post('/me/photo', formData, { headers: { 'Content-Type': 'multipart/form-data' } })
 export const changeMyPasswordApi = (data) => api.post('/me/password', data)

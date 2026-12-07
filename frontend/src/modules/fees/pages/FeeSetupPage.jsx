@@ -10,10 +10,13 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useFeeQuery } from '../hooks/useFeeQuery'
 import { getFeeSettingsService, saveFeeSettingsService } from '../services/feeOffice.service'
 import FeeClassesPage from './FeeClassesPage'
+import SchoolFeeSetup from '../components/SchoolFeeSetup'
 
 // Fees → Fee setup: the campus's fee settings (late fine, challan note) and
 // the fee amounts per class (with Fee heads).
 export default function FeeSetupPage() {
+  const { campusId, campuses, sessionId } = useOutletContext()
+  if (campusId === 'all') return <SchoolFeeSetup campuses={campuses ?? []} sessionId={sessionId} />
   return (
     <div className="space-y-6">
       <FeeSettingsCard />

@@ -10,9 +10,10 @@ import { useFeeQuery } from '../hooks/useFeeQuery'
 import { siblingsService, setFamilyService } from '../services/feeOffice.service'
 import StudentSearch from './StudentSearch'
 
-// Collect fee: the student's brothers / sisters (same guardian, parent phone or father CNIC), used
-// for family challans. The office (Campus Admin / Super Admin) can join a child to another
-// family, keep a child separate, or go back to the automatic match.
+// Collect fee: the student's brothers / sisters (same guardian, parent phone or father CNIC) on
+// BOTH campuses, used for family challans. The office (Campus Admin / Super Admin) can join a
+// child to another family (any campus), keep a child separate, or go back to the automatic match.
+// A brother / sister of the other campus is tagged with the campus (opened at that campus).
 export default function SiblingsCard({ campusId, sessionId, enrollmentId, onOpen }) {
   const ability = useAbility(AbilityContext)
   const canChange = ability.can('cancel', 'FeeChallan')
@@ -53,18 +54,24 @@ export default function SiblingsCard({ campusId, sessionId, enrollmentId, onOpen
         ? <p className="text-xs text-muted-foreground">No brother / sister found in this session.</p>
         : (
           <div className="flex flex-wrap gap-1.5">
-            {data.siblings.map((s) => (
+            {data.siblings.map((s) => (s.otherCampus ? (
+              <span key={s.enrollmentId} className="rounded-lg border border-sky-300 bg-sky-50 px-2 py-1 text-xs dark:border-sky-800 dark:bg-sky-950/40"
+                title="At the other campus: on the same family challan, paid at either counter">
+                <b>{s.fullName}</b> · <RichText text={classLabelText(s.className, s.sectionName)} ordinal /> · GR {s.grNo}
+                <span className="ml-1 font-medium text-sky-800 dark:text-sky-300">· {s.campusName}</span>
+              </span>
+            ) : (
               <button key={s.enrollmentId} type="button" onClick={() => onOpen?.(s.enrollmentId)}
                 className="rounded-lg border border-border px-2 py-1 text-left text-xs hover:bg-muted">
                 <b>{s.fullName}</b> · <RichText text={classLabelText(s.className, s.sectionName)} ordinal /> · GR {s.grNo}
               </button>
-            ))}
+            )))}
           </div>
         )}
       {joining && (
         <div className="space-y-1">
-          <p className="text-xs text-muted-foreground">Find the brother / sister to join this student with:</p>
-          <StudentSearch campusId={campusId} sessionId={sessionId} compact autoFocus
+          <p className="text-xs text-muted-foreground">Find the brother / sister to join this student with (either campus):</p>
+          <StudentSearch campusId={campusId} sessionId={sessionId} compact autoFocus allCampuses
             onPick={(s) => (s.enrollmentId === enrollmentId ? toast.error('Choose another student') : change({ mode: 'join', withEnrollmentId: s.enrollmentId }, 'Joined as one family'))} />
         </div>
       )}

@@ -1,7 +1,7 @@
 const { matchedData } = require('express-validator');
 const ApiResponse = require('../../../utils/ApiResponse');
 const {
-  getMyUser, getMyProfile, updateMyContact, updateMyPhoto, changeMyPassword, updateMyAppearance,
+  getMyUser, getMyProfile, updateMyContact, updateMyStaffDetails, updateMyPhoto, changeMyPassword, updateMyAppearance,
 } = require('../services/myAccount.service');
 const { getUserRoleContexts } = require('../../users/services/users.service');
 
@@ -27,6 +27,13 @@ const contactCtrl = async (req, res) => {
   res.json(ApiResponse.success('Contact details saved', { user }));
 };
 
+// ── PATCH /me/staff-details (staff only) ────────────────────────────────────────
+const staffDetailsCtrl = async (req, res) => {
+  const data = matchedData(req, { locations: ['body'], includeOptionals: false });
+  const result = await updateMyStaffDetails(req.user.id, data);
+  res.json(ApiResponse.success('Your details were saved', result));
+};
+
 // ── POST /me/photo (multipart, field "photo") ───────────────────────────────────
 const photoCtrl = async (req, res) => {
   const user = await updateMyPhoto(req.user.id, req.file);
@@ -46,4 +53,4 @@ const appearanceCtrl = async (req, res) => {
   res.json(ApiResponse.success('Appearance saved', { appearance }));
 };
 
-module.exports = { appearance: appearanceCtrl, account: accountCtrl, profile: profileCtrl, contact: contactCtrl, photo: photoCtrl, password: passwordCtrl };
+module.exports = { appearance: appearanceCtrl, account: accountCtrl, profile: profileCtrl, contact: contactCtrl, staffDetails: staffDetailsCtrl, photo: photoCtrl, password: passwordCtrl };

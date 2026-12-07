@@ -177,7 +177,15 @@ const createStaff = async (campusId, data) => {
 const updateStaff = async (campusId, staffId, data) => {
   // Ownership guard: verify this staff member has a posting at this campus
   await getStaffById(campusId, staffId);
+  await saveStaffDetails(staffId, data);
+  return getStaffById(campusId, staffId);
+};
 
+// The personal / contact / qualification part of a staff record: duplicate checks, then one
+// transaction (phones and qualifications are replaced when sent). `afterSave(staff, t)` runs
+// inside the same transaction (Settings uses it to keep the login account in step).
+// Used by the office (updateStaff) and by staff editing their own details (PATCH /me/staff-details).
+const saveStaffDetails = async (staffId, data, { afterSave } = {}) => {
   if (data.cnic !== undefined) {
     const cnicDuplicate = await Staff.findOne({
       where: { cnic: data.cnic, id: { [Op.ne]: staffId } },
@@ -200,6 +208,7 @@ const updateStaff = async (campusId, staffId, data) => {
 
   await sequelize.transaction(async (t) => {
     const staff = await Staff.findByPk(staffId, { transaction: t });
+    if (!staff) throw new ApiError(404, 'Staff member not found');
 
     await staff.update({
       ...(data.cnic           !== undefined && { cnic:           data.cnic           }),
@@ -242,9 +251,9 @@ const updateStaff = async (campusId, staffId, data) => {
         );
       }
     }
-  });
 
-  return getStaffById(campusId, staffId);
+    if (afterSave) await afterSave(staff, t);
+  });
 };
 
 // ── Search eligible (registered staff not yet posted at this campus, for adding) ──
@@ -279,4 +288,4 @@ const searchEligibleStaff = async (campusId, search) => {
   return results;
 };
 
-module.exports = { listStaff, getStaffById, createStaff, updateStaff, searchEligibleStaff };
+module.exports = { listStaff, getStaffById, createStaff, updateStaff, saveStaffDetails, resolvePrimaryFlags, searchEligibleStaff };

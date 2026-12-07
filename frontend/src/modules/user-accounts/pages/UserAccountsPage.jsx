@@ -53,7 +53,10 @@ export default function UserAccountsPage() {
     q.reload()
   }
   const data = q.data
-  const roles = data?.roles ?? []
+  // The role list comes with the accounts. Keep the last one while a new list loads: with no
+  // options, Base UI clears the picked role (onValueChange(null)) and the filter undid itself.
+  const [roles, setRoles] = useState([])
+  if (data?.roles && data.roles !== roles) setRoles(data.roles)
 
   return (
     <div className="space-y-4">
@@ -66,15 +69,15 @@ export default function UserAccountsPage() {
           <Input className="h-8 w-60" value={text} onChange={(e) => setText(e.target.value)} placeholder="Name, username, email or phone" />
           <Button type="submit" size="icon-sm" variant="ghost"><Search className="size-3.5" /></Button>
         </form>
-        <Select value={f.role || 'all'} onValueChange={(v) => set({ role: v === 'all' ? '' : v })}>
+        <Select value={f.role || 'all'} onValueChange={(v) => { if (v != null) set({ role: v === 'all' ? '' : v }) }}>
           <SelectTrigger className="h-8 w-40"><SelectValue>{(v) => (v === 'all' ? 'Every role' : roles.find((r) => r.value === v)?.label ?? v)}</SelectValue></SelectTrigger>
           <SelectContent><SelectItem value="all">Every role</SelectItem>{roles.map((r) => <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>)}</SelectContent>
         </Select>
-        {!ownCampus && <Select value={f.campusId || 'all'} onValueChange={(v) => set({ campus: v === 'all' ? '' : v })}>
+        {!ownCampus && <Select value={f.campusId || 'all'} onValueChange={(v) => { if (v != null) set({ campus: v === 'all' ? '' : v }) }}>
           <SelectTrigger className="h-8 w-40"><SelectValue>{(v) => (v === 'all' ? 'Both campuses' : campuses.find((c) => String(c.id) === v)?.name ?? 'Campus')}</SelectValue></SelectTrigger>
           <SelectContent><SelectItem value="all">Both campuses</SelectItem>{campuses.map((c) => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}</SelectContent>
         </Select>}
-        <Select value={f.status || 'all'} onValueChange={(v) => set({ status: v === 'all' ? '' : v })}>
+        <Select value={f.status || 'all'} onValueChange={(v) => { if (v != null) set({ status: v === 'all' ? '' : v }) }}>
           <SelectTrigger className="h-8 w-36"><SelectValue>{(v) => ({ all: 'Active and off', active: 'Active', inactive: 'Switched off' }[v])}</SelectValue></SelectTrigger>
           <SelectContent><SelectItem value="all">Active and off</SelectItem><SelectItem value="active">Active</SelectItem><SelectItem value="inactive">Switched off</SelectItem></SelectContent>
         </Select>

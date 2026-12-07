@@ -14,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import RichText from '@/modules/homework/components/RichText'
 import { classNameText } from '@/modules/homework/utils/labels'
 import { addPaperSubjectService, saveClassPapersService, copyPapersService, updateExamService } from '../services/exams.service'
+import { updateSchoolExamService } from '../services/schoolExams.service'
 import { duration, shortDate, timeRange } from '../utils/examFormat'
 import { Empty } from '../components/Bits'
 import { DateSheetPrint } from '../components/PrintSheets'
@@ -23,7 +24,7 @@ import { DateSheetPrint } from '../components/PrintSheets'
 // edits (one class at a time, copy to other classes); everyone else reads. Prints the whole
 // date sheet (dates × classes) or one class on the campus letterhead.
 export default function DateSheetPage() {
-  const { campusId, exam, examLoading, canManage, reloadExam, reloadAll, printer, branding } = useOutletContext()
+  const { campusId, exam, examLoading, canManage, can, reloadExam, reloadAll, printer, branding } = useOutletContext()
   const [params, setParams] = useSearchParams()
   const classes = exam?.classes ?? []
   const withPapers = classes.filter((c) => c.papers.length)
@@ -61,7 +62,7 @@ export default function DateSheetPage() {
         </Button>
       </div>
 
-      <RulesBox key={`${exam.id}-${exam.datesheetRules ?? ''}`} campusId={campusId} exam={exam} canEdit={canManage} onSaved={reloadExam} />
+      <RulesBox key={`${exam.id}-${exam.datesheetRules ?? ''}`} campusId={campusId} exam={exam} canEdit={canManage} both={Boolean(exam.schoolExamId) && can('manage', 'SchoolExam')} onSaved={reloadExam} />
 
       {selected && (
         editable
@@ -391,17 +392,19 @@ function CopyDialog({ open, onClose, campusId, exam, from, classes, onCopied }) 
 }
 
 // Rules and regulations of the date sheet, written by the exam office; printed with it.
-function RulesBox({ campusId, exam, canEdit, onSaved }) {
+// `both`: the exam is linked to the other campus (school exam) → saved for both campuses.
+function RulesBox({ campusId, exam, canEdit, both = false, onSaved }) {
   const [text, setText] = useState(exam.datesheetRules ?? '')
   const [open, setOpen] = useState(false)
   const [saving, setSaving] = useState(false)
   if (!canEdit && !exam.datesheetRules) return null
   const save = async () => {
     setSaving(true)
-    const result = await updateExamService(campusId, exam.id, { datesheetRules: text.trim() || null })
+    const body = { datesheetRules: text.trim() || null }
+    const result = both ? await updateSchoolExamService(exam.schoolExamId, body) : await updateExamService(campusId, exam.id, body)
     setSaving(false)
     if (!result.success) { toast.error(result.message); return }
-    toast.success('Rules saved')
+    toast[result.data?.problems?.length ? 'warning' : 'success'](both ? result.message : 'Rules saved')
     setOpen(false)
     onSaved()
   }

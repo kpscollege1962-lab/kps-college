@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useDispatch } from 'react-redux'
 import { toast } from 'sonner'
-import { Camera, IdCard, KeyRound, Mail } from 'lucide-react'
+import { Camera, IdCard, KeyRound, Mail, Pencil } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -12,20 +12,22 @@ import { updateUser } from '@/modules/auth/store/auth.slice'
 import { useRoleContext } from '@/modules/auth/hooks/useRoleContext'
 import { useMyProfile } from '../hooks/useMyProfile'
 import {
-  updateMyContactService, updateMyPhotoService, changeMyPasswordService,
+  updateMyContactService, updateMyStaffDetailsService, updateMyPhotoService, changeMyPasswordService,
 } from '../services/account.service'
 import PersonAvatar from '../components/PersonAvatar'
 import PhotoUploadDialog from '@/components/photo/PhotoUploadDialog'
 import AppearanceCard from '../components/AppearanceCard'
 import MyDetails from '../components/MyDetails'
+import StaffDialog from '@/modules/staff/components/StaffDialog'
 
 const roleText = (name) =>
   String(name ?? '').toLowerCase().split('_').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')
 
 // Sidebar → Settings: everything about the signed-in person on one page (every role).
 //   Top: photo, name, role, username (the photo is changed here).
-//   Your details: the staff / student record, read-only (the school office changes it);
-//   admin accounts with no such record skip it (name, email, phone are already on the page).
+//   Your details: the staff / student record. Staff edit their own (name, CNIC, email, phones,
+//   qualifications... via "Edit my details"; employment stays with the office); students read
+//   only (the school office changes it). Admin accounts with no such record skip it.
 //   Then email and phone, password, appearance.
 // (The old top-right "My Profile" page now opens here.)
 export default function AccountSettingsPage() {
@@ -55,20 +57,83 @@ export default function AccountSettingsPage() {
 
       {(staff || student) && (
       <section className="space-y-3">
-        <div>
-          <h2 className="flex items-center gap-2 text-base font-semibold"><IdCard className="size-4" />Your details</h2>
-          <p className="text-xs text-muted-foreground">From the school records. To change any of these (including your name), please ask the school office.</p>
+        <div className="flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <h2 className="flex items-center gap-2 text-base font-semibold"><IdCard className="size-4" />Your details</h2>
+            <p className="text-xs text-muted-foreground">
+              {staff
+                ? 'From the school records. Keep them up to date; your employment details are changed by the school office.'
+                : 'From the school records. To change any of these (including your name), please ask the school office.'}
+            </p>
+          </div>
+          {staff && <EditMyDetails staff={staff} onSaved={reload} />}
         </div>
         <MyDetails profile={profile} />
       </section>
       )}
 
       <div className="grid items-start gap-6 lg:grid-cols-2">
-        <ContactCard user={user} onSaved={reload} />
+        <ContactCard key={`${user.email ?? ''}|${user.phone ?? ''}`} user={user} onSaved={reload} />
         <PasswordCard />
       </div>
       <AppearanceCard />
     </div>
+  )
+}
+
+// Staff only: the same form the office uses (no Employment tab when editing). The server keeps
+// the login account in step (name, email, phone; the username when it was the CNIC).
+function EditMyDetails({ staff, onSaved }) {
+  const dispatch = useDispatch()
+  const [open, setOpen] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState(null)
+  const [fieldErrors, setFieldErrors] = useState({})
+
+  const openChange = (next) => {
+    if (saving) return
+    setOpen(next)
+    if (!next) { setError(null); setFieldErrors({}) }
+  }
+
+  const save = async (data) => {
+    setSaving(true)
+    setError(null)
+    setFieldErrors({})
+    const result = await updateMyStaffDetailsService(data)
+    setSaving(false)
+    if (!result.success) {
+      setError(result.message)
+      setFieldErrors(result.data?.errors?.fieldErrors ?? result.data?.fieldErrors ?? {})
+      return
+    }
+    dispatch(updateUser(result.data.user))
+    setOpen(false)
+    toast.success(result.data.usernameChanged
+      ? `Your details were saved. You now sign in with ${result.data.user.username}.`
+      : 'Your details were saved')
+    onSaved()
+  }
+
+  return (
+    <>
+      <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)}>
+        <Pencil className="size-3.5" /> Edit my details
+      </Button>
+      {open && (
+        <StaffDialog
+          open
+          onOpenChange={openChange}
+          initialData={staff}
+          onSubmit={save}
+          saving={saving}
+          error={error}
+          fieldErrors={fieldErrors}
+          title="Edit your details"
+          description="Your name, CNIC, contact numbers and qualifications. If you change your CNIC, you sign in with the new one."
+        />
+      )}
+    </>
   )
 }
 

@@ -19,7 +19,22 @@ const isDay = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v ?? '')
 // Fees → Collection report: money received between two dates (default today): total, by method,
 // by who received it, by day, and every receipt (voided ones struck through, not counted).
 export default function FeeCollectionReportPage() {
-  const { campusId } = useOutletContext()
+  const ctx = useOutletContext()
+  if (ctx.campusId !== 'all') return <FeeCollectionReportPageCampus {...ctx} />
+  // "Both campuses": each campus's report, one after the other (each prints on its own letterhead)
+  return (
+    <div className="space-y-6">
+      {(ctx.campuses ?? []).map((c) => (
+        <section key={c.id} className="space-y-3 rounded-2xl border border-border p-3">
+          <h2 className="text-base font-semibold">{c.name}</h2>
+          <FeeCollectionReportPageCampus {...ctx} campusId={c.id} campusQuery={`?campus=${c.id}`} />
+        </section>
+      ))}
+    </div>
+  )
+}
+
+function FeeCollectionReportPageCampus({ campusId }) {
   const [params, setParams] = useSearchParams()
   const today = toLocalDateString()
   const from = isDay(params.get('from')) ? params.get('from') : today

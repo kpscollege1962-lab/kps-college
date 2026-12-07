@@ -76,11 +76,23 @@ export default function PaymentDialog({ open, onOpenChange, campusId, challan, f
             <DialogTitle>{family ? `Family payment · ${family.familyNo}` : 'Receive payment'}</DialogTitle>
             <DialogDescription>
               {family
-                ? <>{family.challans.length} children · owed now <b>{rupees(owed)}</b>. Shared over the children&apos;s challans, the earliest due first; a receipt for each child.</>
+                ? <>{family.challans.length} children · owed now <b>{rupees(owed)}</b>. Shared over the children&apos;s challans, the earliest due first; a receipt for each child.
+                  {family.otherCampuses?.length > 0 && <> The share of a child at {family.otherCampuses.map((c) => c.name).join(', ')} goes into that campus&apos;s cash / bank account.</>}</>
                 : <>{challan.challanNo} · {challan.period} · owed now <b>{rupees(owed)}</b>
                   {challan.pendingFine > 0 && <> (includes the late fine of {rupees(challan.pendingFine)})</>}</>}
             </DialogDescription>
           </DialogHeader>
+          {family && (
+            <ul className="divide-y divide-border rounded-lg border border-border text-xs">
+              {family.challans.filter((c) => c.balance + (c.pendingFine || 0) > 0).map((c) => (
+                <li key={c.id} className="flex items-center gap-2 px-2.5 py-1.5">
+                  <span className="min-w-0 flex-1 truncate"><b>{c.student?.fullName}</b> · {c.period}</span>
+                  {c.campusName && <span className={c.campusId === family.campusId ? 'text-muted-foreground' : 'rounded bg-sky-100 px-1 font-medium text-sky-800 dark:bg-sky-950 dark:text-sky-300'}>{c.campusName}</span>}
+                  <span className="tabular-nums font-medium">{rupees(c.balance + (c.pendingFine || 0))}</span>
+                </li>
+              ))}
+            </ul>
+          )}
 
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5 sm:col-span-2">

@@ -9,6 +9,7 @@ import { DatePicker } from '@/components/ui/date-picker'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { createExamService, updateExamService, deleteExamService } from '../services/exams.service'
+import { createSchoolExamService, updateSchoolExamService, unlinkSchoolExamService } from '../services/schoolExams.service'
 import { KINDS, kindLabel } from '../utils/examFormat'
 
 const DEFAULT_SCALE = [
@@ -23,7 +24,11 @@ const DEFAULT_SCALE = [
 
 // New exam / edit exam: name, kind, dates, pass percentage, roll number prefix, admit card
 // instructions and the grade scale (percentage bands, highest first; the last starts at 0%).
-export default function ExamDialog({ target, campusId, sessionId, onClose, onSaved }) {
+// `canBoth` (manage SchoolExam: Super Admin, School Admin): a new exam can be made for BOTH
+// campuses at once (a school exam: one linked exam per campus); an exam that is already linked
+// saves its settings for both campuses (or is separated again); a one-campus exam can be made a
+// both-campus exam (the other campus gets a copy of its settings, then they are linked).
+export default function ExamDialog({ target, campusId, campusName, sessionId, canBoth = false, onClose, onSaved }) {
   const isNew = target && !target.id
   const key = target ? (target.id ?? 'new') : null
   const [form, setForm] = useState(null)
@@ -39,6 +44,7 @@ export default function ExamDialog({ target, campusId, sessionId, onClose, onSav
       rollPrefix: target.rollPrefix ?? '',
       instructions: target.instructions ?? 'Bring your admit card to every paper.\nReach the examination hall 15 minutes before the paper starts.\nMobile phones are not allowed.',
       gradeScale: (target.gradeScale ?? DEFAULT_SCALE).map((g) => ({ ...g, min: String(g.min), remark: g.remark ?? '' })),
+      scope: canBoth && (!target.id || target.schoolExamId) ? 'both' : 'campus',
     })
   }
   if (key === null && formFor !== null) setFormFor(null)
@@ -65,14 +71,39 @@ export default function ExamDialog({ target, campusId, sessionId, onClose, onSav
       passPercent: pass, rollPrefix: form.rollPrefix.trim() || null, instructions: form.instructions.trim() || null,
       gradeScale: form.gradeScale.map((g) => ({ grade: g.grade.trim(), min: Number(g.min), remark: g.remark.trim() || null })),
     }
-    const result = isNew
-      ? await createExamService(campusId, { ...body, sessionId })
-      : await updateExamService(campusId, target.id, body)
+    const both = form.scope === 'both'
+    let result
+    if (isNew && both) result = await createSchoolExamService({ ...body, sessionId })
+    else if (isNew) result = await createExamService(campusId, { ...body, sessionId })
+    else if (both && target.schoolExamId) result = await updateSchoolExamService(target.schoolExamId, body)
+    else result = await updateExamService(campusId, target.id, body)
+    // a one-campus exam turned into a both-campus exam: save it, then copy + link
+    if (result.success && both && !isNew && !target.schoolExamId) {
+      result = await createSchoolExamService({ sessionId, fromExamId: target.id })
+      if (result.success) result = { ...result, message: 'Now one exam for both campuses' }
+    }
     setSaving(false)
     if (!result.success) { toast.error(result.message); return }
-    toast.success(isNew ? 'Exam created: now add the date sheet' : 'Exam saved')
+    const problems = result.data?.problems ?? []
+    if (problems.length) toast.warning(result.message, { duration: 8000 })
+    else toast.success(isNew ? (both ? 'Exam created for both campuses: now add the date sheet' : 'Exam created: now add the date sheet')
+      : both ? (target.schoolExamId ? 'Saved for both campuses' : 'Now one exam for both campuses') : 'Exam saved')
     onClose()
-    onSaved?.(result.data.exam)
+    if (isNew && both) {
+      const mine = result.data.schoolExam?.exams?.find((e) => e.campusId === Number(campusId))
+      onSaved?.(mine ? { id: mine.examId } : null)
+    } else onSaved?.(result.data.exam ?? { id: target.id })
+  }
+
+  const separate = async () => {
+    if (!window.confirm('Separate the campuses? Each campus keeps its own exam as it is now (date sheet, roll numbers, marks); they are no longer one exam.')) return
+    setSaving(true)
+    const result = await unlinkSchoolExamService(target.schoolExamId)
+    setSaving(false)
+    if (!result.success) { toast.error(result.message); return }
+    toast.success(result.message)
+    onClose()
+    onSaved?.({ id: target.id })
   }
 
   const remove = async () => {
@@ -95,6 +126,25 @@ export default function ExamDialog({ target, campusId, sessionId, onClose, onSav
               {isNew ? 'It starts as a draft: only the exam office sees it until you publish the date sheet.' : 'Changes show everywhere at once.'}
             </DialogDescription>
           </DialogHeader>
+
+          {canBoth && (
+            <div className="space-y-1.5">
+              <Label>{isNew ? 'Create for' : 'Save for'}</Label>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {[
+                  { value: 'both', title: 'Both campuses', hint: isNew ? 'One exam for the whole school: shared date sheet by class, roll numbers, results and gazette.'
+                    : target.schoolExamId ? 'Every campus\'s exam gets these settings.' : 'The other campus gets this exam too; then they work as one exam.' },
+                  { value: 'campus', title: `${campusName ?? 'This campus'} only`, hint: isNew ? 'A separate exam for this campus.' : target.schoolExamId ? 'Only this campus\'s exam changes.' : 'Stays an exam of this campus.' },
+                ].map((o) => (
+                  <button key={o.value} type="button" aria-pressed={form.scope === o.value} onClick={() => set({ scope: o.value })}
+                    className={`rounded-lg border px-3 py-2 text-left text-sm ${form.scope === o.value ? 'border-primary bg-primary/10 ring-1 ring-primary' : 'border-border hover:bg-muted'}`}>
+                    <span className="font-medium">{o.title}</span>
+                    <span className="block text-[11px] text-muted-foreground">{o.hint}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5 sm:col-span-2">
@@ -160,7 +210,10 @@ export default function ExamDialog({ target, campusId, sessionId, onClose, onSav
 
           <DialogFooter className="gap-2 sm:justify-between">
             {!isNew ? (
-              <Button type="button" variant="ghost" className="text-destructive" disabled={saving} onClick={remove}>Delete exam</Button>
+              <div className="flex flex-wrap gap-1">
+                <Button type="button" variant="ghost" className="text-destructive" disabled={saving} onClick={remove}>Delete exam</Button>
+                {canBoth && target.schoolExamId && <Button type="button" variant="ghost" disabled={saving} onClick={separate}>Separate the campuses</Button>}
+              </div>
             ) : <span />}
             <div className="flex gap-2">
               <Button type="button" variant="outline" onClick={onClose} disabled={saving}>Cancel</Button>

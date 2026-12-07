@@ -56,12 +56,14 @@ const defineRotaDay            = require('./rotaDay.model');
 const defineRotaAbsence        = require('./rotaAbsence.model');
 const defineRotaEntry          = require('./rotaEntry.model');
 const defineExam = require('./exam.model');
+const defineSchoolExam = require('./schoolExam.model');
 const defineExamPaper = require('./examPaper.model');
 const defineExamAwardList = require('./examAwardList.model');
 const defineExamMark = require('./examMark.model');
 const defineExamCandidate = require('./examCandidate.model');
 const defineExamPaperFile = require('./examPaperFile.model');
 const defineFeeOpeningBalance = require('./feeOpeningBalance.model');
+const defineStudentFeeItem = require('./studentFeeItem.model');
 const defineCourseMaterial = require('./courseMaterial.model');
 const defineCourseMaterialChapter = require('./courseMaterialChapter.model');
 const defineLectureBoard = require('./lectureBoard.model');
@@ -75,6 +77,7 @@ const defineWebsiteContent = require('./websiteContent.model');
 const defineCardTemplate = require('./cardTemplate.model');
 const defineCardIssue = require('./cardIssue.model');
 const defineCardIssueItem = require('./cardIssueItem.model');
+const defineCardTemplateUse = require('./cardTemplateUse.model');
 const defineCourseChapter = require('./courseChapter.model');
 const defineExamSyllabus = require('./examSyllabus.model');
 const defineQuestionBankItem = require('./questionBankItem.model');
@@ -135,12 +138,14 @@ const RotaDay            = defineRotaDay(sequelize);
 const RotaAbsence        = defineRotaAbsence(sequelize);
 const RotaEntry          = defineRotaEntry(sequelize);
 const Exam = defineExam(sequelize);
+const SchoolExam = defineSchoolExam(sequelize);
 const ExamPaper = defineExamPaper(sequelize);
 const ExamAwardList = defineExamAwardList(sequelize);
 const ExamMark = defineExamMark(sequelize);
 const ExamCandidate = defineExamCandidate(sequelize);
 const ExamPaperFile = defineExamPaperFile(sequelize);
 const FeeOpeningBalance = defineFeeOpeningBalance(sequelize);
+const StudentFeeItem = defineStudentFeeItem(sequelize);
 const CourseMaterial = defineCourseMaterial(sequelize);
 const CourseMaterialChapter = defineCourseMaterialChapter(sequelize);
 const LectureBoard = defineLectureBoard(sequelize);
@@ -154,6 +159,7 @@ const WebsiteContent = defineWebsiteContent(sequelize);
 const CardTemplate = defineCardTemplate(sequelize);
 const CardIssue = defineCardIssue(sequelize);
 const CardIssueItem = defineCardIssueItem(sequelize);
+const CardTemplateUse = defineCardTemplateUse(sequelize);
 const CourseChapter = defineCourseChapter(sequelize);
 const ExamSyllabus = defineExamSyllabus(sequelize);
 const QuestionBankItem = defineQuestionBankItem(sequelize);
@@ -216,12 +222,14 @@ const db = {
   RotaAbsence,
   RotaEntry,
   Exam,
+  SchoolExam,
   ExamPaper,
   ExamAwardList,
   ExamMark,
   ExamCandidate,
   ExamPaperFile,
   FeeOpeningBalance,
+  StudentFeeItem,
   CourseMaterial,
   CourseMaterialChapter,
   LectureBoard,
@@ -235,6 +243,7 @@ const db = {
   CardTemplate,
   CardIssue,
   CardIssueItem,
+  CardTemplateUse,
   CourseChapter,
   ExamSyllabus,
   QuestionBankItem,

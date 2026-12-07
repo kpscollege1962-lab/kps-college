@@ -179,4 +179,4 @@ const peopleData = async (campusId, type, ids = null) => {
   return { session, map: out };
 };
 
-module.exports = { activeSession, commonData, peopleData, shortDate, longDate, day };
+module.exports = { activeSession, commonData, peopleData, studentsData, shortDate, longDate, day };

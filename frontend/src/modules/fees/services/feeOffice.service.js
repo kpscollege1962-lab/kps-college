@@ -29,6 +29,7 @@ export const waiveFeeFineService        = (campusId, id)     => call(() => a.wai
 export const receivePaymentService      = (campusId, id, data) => call(() => a.receivePaymentApi(campusId, id, data), 'Failed to save the payment')
 export const voidPaymentService         = (campusId, id, paymentId, data) => call(() => a.voidPaymentApi(campusId, id, paymentId, data), 'Failed to void the payment')
 
+export const feeCardsService = (campusId, params) => call(() => a.feeCardsApi(campusId, params), 'Failed to load the fee cards')
 export const feeDefaultersService   = (campusId, params) => call(() => a.feeDefaultersApi(campusId, params), 'Failed to load defaulters')
 export const feeCollectionService   = (campusId, params) => call(() => a.feeCollectionApi(campusId, params), 'Failed to load the collection report')
 export const feeMonthSummaryService = (campusId, params) => call(() => a.feeMonthSummaryApi(campusId, params), 'Failed to load the month summary')
@@ -42,3 +43,7 @@ export const setFamilyService = (campusId, enrollmentId, data) => call(() => a.s
 
 export const listOpeningBalancesService = (campusId, params) => call(() => a.listOpeningBalancesApi(campusId, params), 'Failed to load opening balances')
 export const saveOpeningBalancesService = (campusId, data)   => call(() => a.saveOpeningBalancesApi(campusId, data), 'Failed to save opening balances')
+
+export const listStudentFeesService   = (campusId, params) => call(() => a.listStudentFeesApi(campusId, params), 'Failed to load student fees')
+export const studentFeeSummaryService = (campusId, params) => call(() => a.studentFeeSummaryApi(campusId, params), 'Failed to load student fees')
+export const saveStudentFeesService   = (campusId, data)   => call(() => a.saveStudentFeesApi(campusId, data), 'Failed to save student fees')

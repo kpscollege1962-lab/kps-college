@@ -18,7 +18,22 @@ import { usePrintJob } from '../components/FeePrint'
 // Fees → Defaulters: students whose challan is past its due date and not fully paid, biggest
 // amount first, with how many months, the late fine waiting and the parents' numbers.
 export default function FeeDefaultersPage() {
-  const { campusId, sessionId, campusQuery } = useOutletContext()
+  const ctx = useOutletContext()
+  if (ctx.campusId !== 'all') return <FeeDefaultersPageCampus {...ctx} />
+  // "Both campuses": each campus's report, one after the other (each prints on its own letterhead)
+  return (
+    <div className="space-y-6">
+      {(ctx.campuses ?? []).map((c) => (
+        <section key={c.id} className="space-y-3 rounded-2xl border border-border p-3">
+          <h2 className="text-base font-semibold">{c.name}</h2>
+          <FeeDefaultersPageCampus {...ctx} campusId={c.id} campusQuery={`?campus=${c.id}`} />
+        </section>
+      ))}
+    </div>
+  )
+}
+
+function FeeDefaultersPageCampus({ campusId, sessionId, campusQuery }) {
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const classKey = params.get('class') || 'all'

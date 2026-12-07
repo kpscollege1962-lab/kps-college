@@ -1,4 +1,5 @@
 const { body, param, query } = require('express-validator');
+const { TEMPLATE_KINDS, PRINTOUT_KINDS } = require('../../../constants/cardKinds');
 
 const id = (name) => param(name).isInt({ min: 1 }).toInt();
 const date = (name) => body(name).optional({ values: 'falsy' }).matches(/^\d{4}-\d{2}-\d{2}$/).withMessage(`${name} must be a date`);
@@ -6,7 +7,7 @@ const templateFields = (create) => [
   create
     ? body('name').isString().trim().notEmpty().withMessage('Name the template').isLength({ max: 120 })
     : body('name').optional().isString().trim().notEmpty().withMessage('Name the template').isLength({ max: 120 }),
-  body('kind').optional().isIn(['id_card', 'certificate', 'other']),
+  body('kind').optional().isIn(TEMPLATE_KINDS),
   body('audience').optional().isIn(['student', 'staff', 'any']),
   create ? body('design').isObject().withMessage('The design is missing') : body('design').optional().isObject(),
   body('shared').optional().isBoolean().toBoolean(),
@@ -32,6 +33,11 @@ module.exports = {
     body('people').isArray({ min: 1, max: 3000 }).withMessage('Choose who gets it (up to 3000 at a time)'),
     body('people.*.id').isInt({ min: 1 }).toInt(),
     body('people.*.extraText').optional({ nullable: true }).isString().isLength({ max: 300 }),
+  ],
+  purpose: [param('purpose').isIn(PRINTOUT_KINDS).withMessage('Unknown printout')],
+  setUse: [
+    param('purpose').isIn(PRINTOUT_KINDS).withMessage('Unknown printout'),
+    body('templateId').optional({ values: 'null' }).isInt({ min: 1 }).toInt(),
   ],
   issueId: [id('issueId')],
   updateIssue: [id('issueId'), body('title').optional().isString().trim().notEmpty().isLength({ max: 150 }), date('validUntil')],

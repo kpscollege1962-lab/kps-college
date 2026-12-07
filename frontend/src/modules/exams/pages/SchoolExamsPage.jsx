@@ -1,0 +1,387 @@
+import { useState } from 'react'
+import { Link, Navigate, useSearchParams } from 'react-router'
+import { toast } from 'sonner'
+import { useAbility } from '@casl/react'
+import { ArrowLeft, Plus, Printer, Trash2 } from 'lucide-react'
+import { AbilityContext } from '@/casl/AbilityProvider'
+import { cn } from '@/lib/utils'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Switch } from '@/components/ui/switch'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import RichText from '@/modules/homework/components/RichText'
+import { classLabelText, classNameText } from '@/modules/homework/utils/labels'
+import { useSessionContext } from '@/shells/portal/hooks/useSessionContext'
+import { useRoleContext } from '@/modules/auth/hooks/useRoleContext'
+import { useFeeQuery } from '@/modules/fees/hooks/useFeeQuery'
+import { usePrintJob } from '@/modules/fees/components/FeePrint'
+import * as svc from '../services/schoolExams.service'
+
+const STATUSES = [
+  { value: 'draft', label: 'Draft' }, { value: 'scheduled', label: 'Scheduled' },
+  { value: 'marking', label: 'Marking' }, { value: 'published', label: 'Published' },
+]
+const TABS = [
+  { value: 'date-sheet', label: 'Date sheet by class' },
+  { value: 'roll-numbers', label: 'Roll numbers' }, { value: 'results', label: 'Results' }, { value: 'gazette', label: 'Gazette' },
+]
+const statusLabel = (s) => (s === 'mixed' ? 'Different per campus' : STATUSES.find((x) => x.value === s)?.label ?? s)
+const levelText = (l) => l.classes.map((c) => `${classNameText(c.name)} (${c.campusName})`).join(' · ')
+
+// Examination → an exam made for BOTH campuses (badge "Both campuses" on the exam): the work done
+// for the whole school at once (Super Admin, School Admin): the date sheet per class level, roll
+// numbers across the campuses, combined results and gazette. The exam itself (name, dates, grades,
+// status, separating the campuses) is managed from the Examination page (New exam / Edit). Each
+// campus still works on its own exam (marks, award lists; the Campus Admin sees only their campus).
+// URL: id (school exam), tab, level. No id → the Examination page.
+export default function SchoolExamsPage() {
+  const { activeSession } = useSessionContext()
+  const sessionId = activeSession?.id
+  const [params, setParams] = useSearchParams()
+  const id = Number(params.get('id')) || null
+  const update = (patch) => setParams((p) => {
+    const next = new URLSearchParams(p)
+    for (const [k, v] of Object.entries(patch)) { if (v === null || v === undefined || v === '') next.delete(k); else next.set(k, String(v)) }
+    return next
+  })
+  if (!id) return <Navigate to="/portal/exams" replace />
+  if (!sessionId) return <p className="text-sm text-muted-foreground">Choose an academic session.</p>
+  const tab = TABS.some((t) => t.value === params.get('tab')) ? params.get('tab') : 'date-sheet'
+  return <SchoolExam id={id} tab={tab} level={params.get('level')} update={update} />
+}
+
+function SchoolExam({ id, tab, level, update }) {
+  const { activeRole } = useRoleContext()
+  const [stamp, setStamp] = useState(0)
+  const q = useFeeQuery(`school-exam-levels|${id}|${stamp}`, () => svc.schoolLevelsService(id))
+  const reload = () => setStamp((n) => n + 1)
+  if (q.loading) return <Skeleton className="h-64 w-full rounded-2xl" />
+  if (q.error) return <Alert variant="destructive"><AlertDescription>{q.error}</AlertDescription></Alert>
+  const data = q.data
+  const se = data.schoolExam
+  const back = se.exams.find((e) => String(e.campusId) === String(activeRole?.campusId)) ?? se.exams[0]
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-start gap-3">
+        <Link to={back ? `/portal/exams/date-sheet?campus=${back.campusId}&exam=${back.examId}` : '/portal/exams'} className="mt-1.5 text-muted-foreground hover:text-foreground" title="Back to the exam">
+          <ArrowLeft className="size-4" />
+        </Link>
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">{se.name}</h1>
+          <p className="mt-0.5 text-sm text-muted-foreground">Both campuses · {statusLabel(se.status)} · date sheet, roll numbers, results and gazette for the whole school</p>
+        </div>
+        <div className="ml-auto flex flex-wrap gap-1.5">
+          {se.exams.map((e) => (
+            <Link key={e.examId} to={`/portal/exams/list?campus=${e.campusId}&exam=${e.examId}`} className="rounded-md border border-border px-2 py-1 text-xs hover:bg-muted" title="This campus's own exam (marks, award lists...)">
+              {e.campusName}: {statusLabel(e.status)}
+            </Link>
+          ))}
+        </div>
+      </div>
+      <nav className="flex gap-1 overflow-x-auto border-b border-border">
+        {TABS.map((t) => (
+          <button key={t.value} type="button" onClick={() => update({ tab: t.value })}
+            className={cn('-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-sm', tab === t.value ? 'border-primary font-medium' : 'border-transparent text-muted-foreground hover:text-foreground')}>
+            {t.label}
+          </button>
+        ))}
+      </nav>
+      {tab === 'date-sheet' && <DateSheetTab id={id} data={data} level={level} update={update} onSaved={reload} />}
+      {tab === 'roll-numbers' && <RollNumbersTab id={id} levels={data.levels} />}
+      {tab === 'results' && <ResultsTab id={id} se={se} levels={data.levels} level={level} update={update} />}
+      {tab === 'gazette' && <GazetteTab id={id} se={se} />}
+    </div>
+  )
+}
+
+const blankPaper = () => ({ subjectId: '', date: '', startTime: '', durationMinutes: '', totalMarks: '', passMarks: '' })
+
+function DateSheetTab({ id, data, level, update, onSaved }) {
+  const ability = useAbility(AbilityContext)
+  const canManage = ability.can('manage', 'SchoolExam')
+  const levels = data.levels
+  const current = levels.find((l) => String(l.level) === String(level)) ?? null
+  const [rows, setRows] = useState(null)
+  const [rowsFor, setRowsFor] = useState(null)
+  if (current && rowsFor !== current) {
+    setRowsFor(current)
+    const src = current.classes.find((c) => c.papers.length)?.papers ?? []
+    setRows(src.length ? src.map((p) => ({
+      subjectId: String(p.subjectId), subjectName: p.subject ?? '', date: p.date ?? '', startTime: p.startTime ?? '', durationMinutes: p.durationMinutes ? String(p.durationMinutes) : '',
+      totalMarks: p.totalMarks ? String(p.totalMarks) : '', passMarks: p.passMarks != null ? String(p.passMarks) : '',
+    })) : [blankPaper()])
+  }
+  const [busy, setBusy] = useState(false)
+  const setRow = (i, patch) => setRows((r) => r.map((x, n) => (n === i ? { ...x, ...patch } : x)))
+  const save = async () => {
+    const papers = rows.filter((r) => r.subjectId).map((r) => ({
+      subjectId: Number(r.subjectId), totalMarks: Number(r.totalMarks),
+      ...(r.date ? { date: r.date } : {}), ...(r.startTime ? { startTime: r.startTime } : {}),
+      ...(r.durationMinutes ? { durationMinutes: Number(r.durationMinutes) } : {}), ...(r.passMarks !== '' ? { passMarks: Number(r.passMarks) } : {}),
+    }))
+    if (papers.some((p) => !(p.totalMarks > 0))) { toast.error('Every paper needs its total marks'); return }
+    setBusy(true)
+    const r = await svc.saveLevelPapersService(id, current.level, { papers })
+    setBusy(false)
+    if (!r.success) { toast.error(r.message); return }
+    toast[r.data.problems?.length ? 'warning' : 'success'](r.message)
+    setRowsFor(null)
+    onSaved()
+  }
+  return (
+    <div className="grid gap-4 lg:grid-cols-[16rem_1fr]">
+      <div className="space-y-1 rounded-2xl border border-border bg-card p-2">
+        {levels.map((l) => (
+          <button key={l.level} type="button" onClick={() => update({ level: l.level })}
+            className={cn('w-full rounded-lg px-2 py-1.5 text-left text-sm hover:bg-muted', String(l.level) === String(level) && 'bg-accent font-medium')}>
+            {l.classes.map((c, i) => <span key={`${c.campusId}-${c.classGroupId}`}>{i > 0 && ' · '}<RichText text={classNameText(c.name)} ordinal /> <span className="text-[11px] text-muted-foreground">{c.campusName}</span></span>)}
+            <span className="block text-[11px] text-muted-foreground">{l.classes.map((c) => `${c.papers.length} paper(s)`).join(' · ')}</span>
+          </button>
+        ))}
+      </div>
+      {!current ? <p className="text-sm text-muted-foreground">Choose a class on the left. Its date sheet is saved for that class on both campuses.</p> : rows && (
+        <div className="space-y-3 rounded-2xl border border-border bg-card p-4">
+          <p className="text-sm">Date sheet for <b>{levelText(current)}</b>. Saving replaces each of these classes&apos; papers (a paper with marks cannot be removed).</p>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead><tr className="text-left text-xs text-muted-foreground">
+                <th className="px-1 py-1 font-medium">Subject</th><th className="px-1 py-1 font-medium">Date</th><th className="px-1 py-1 font-medium">Starts</th>
+                <th className="px-1 py-1 font-medium">Minutes</th><th className="px-1 py-1 font-medium">Total</th><th className="px-1 py-1 font-medium">Pass (blank = %)</th><th />
+              </tr></thead>
+              <tbody>
+                {rows.map((r, i) => (
+                  <tr key={i}>
+                    <td className="px-1 py-1">
+                      <Select value={r.subjectId} disabled={!canManage} onValueChange={(v) => setRow(i, { subjectId: v })}>
+                        <SelectTrigger className="h-8 w-48"><SelectValue>{(v) => data.allSubjects.find((s) => String(s.id) === v)?.name ?? (r.subjectName || 'Subject')}</SelectValue></SelectTrigger>
+                        <SelectContent>{data.allSubjects.map((s) => <SelectItem key={s.id} value={String(s.id)}>{s.name}</SelectItem>)}</SelectContent>
+                      </Select>
+                      {r.subjectId && !data.allSubjects.some((s) => String(s.id) === r.subjectId) && (
+                        <span className="block text-[11px] text-amber-700 dark:text-amber-400">Not an exam subject: remove it</span>
+                      )}
+                    </td>
+                    <td className="px-1 py-1"><Input type="date" className="h-8" disabled={!canManage} value={r.date} onChange={(e) => setRow(i, { date: e.target.value })} /></td>
+                    <td className="px-1 py-1"><Input type="time" className="h-8 w-28" disabled={!canManage} value={r.startTime} onChange={(e) => setRow(i, { startTime: e.target.value })} /></td>
+                    <td className="px-1 py-1"><Input type="number" min="5" className="h-8 w-20" disabled={!canManage} value={r.durationMinutes} onChange={(e) => setRow(i, { durationMinutes: e.target.value })} /></td>
+                    <td className="px-1 py-1"><Input type="number" min="1" className="h-8 w-20" disabled={!canManage} value={r.totalMarks} onChange={(e) => setRow(i, { totalMarks: e.target.value })} /></td>
+                    <td className="px-1 py-1"><Input type="number" min="0" className="h-8 w-20" disabled={!canManage} value={r.passMarks} onChange={(e) => setRow(i, { passMarks: e.target.value })} /></td>
+                    <td className="px-1 py-1">{canManage && <Button type="button" size="xs" variant="ghost" onClick={() => setRows((x) => x.filter((_, n) => n !== i))}><Trash2 className="size-3.5" /></Button>}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {canManage && (
+            <div className="flex gap-2">
+              <Button type="button" variant="outline" onClick={() => setRows((x) => [...x, blankPaper()])}><Plus className="mr-1 size-4" />Add paper</Button>
+              <Button type="button" disabled={busy} onClick={save}>{busy ? 'Saving…' : `Save for ${current.classes.length} class(es)`}</Button>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function RollNumbersTab({ id, levels }) {
+  const ability = useAbility(AbilityContext)
+  const canManage = ability.can('manage', 'SchoolExam')
+  const [stamp, setStamp] = useState(0)
+  const q = useFeeQuery(`school-exam-cands|${id}|${stamp}`, () => svc.schoolCandidatesService(id))
+  const [opts, setOpts] = useState({ mode: 'classwise', start: '1001', level: 'all', overwrite: false })
+  const [show, setShow] = useState('all')
+  const [busy, setBusy] = useState(false)
+  const give = async () => {
+    setBusy(true)
+    const r = await svc.schoolRollNumbersService(id, {
+      mode: opts.mode, overwrite: opts.overwrite, ...(opts.mode === 'running' ? { start: Number(opts.start) || 1001 } : {}),
+      ...(opts.level !== 'all' ? { level: Number(opts.level) } : {}),
+    })
+    setBusy(false)
+    if (!r.success) { toast.error(r.message); return }
+    toast.success(r.message + (r.data.clashes?.length ? `: ${r.data.clashes.slice(0, 5).join(', ')}` : ''))
+    setStamp((n) => n + 1)
+  }
+  const cands = (q.data?.candidates ?? []).filter((c) => show === 'all' || String(c.level) === show)
+  const levelLabel = (v) => (v === 'all' ? 'All classes' : levelText(levels.find((l) => String(l.level) === v) ?? { classes: [] }))
+  return (
+    <div className="space-y-3">
+      {canManage && (
+        <div className="flex flex-wrap items-end gap-2 rounded-2xl border border-border bg-card p-3">
+          <div className="space-y-1"><Label className="text-xs">Numbering</Label>
+            <Select value={opts.mode} onValueChange={(v) => setOpts((o) => ({ ...o, mode: v }))}>
+              <SelectTrigger className="w-56"><SelectValue>{(v) => ({ classwise: 'Class-wise (301, 302…)', running: 'Running number', grno: 'GR No.' })[v]}</SelectValue></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="classwise">Class-wise (301, 302…)</SelectItem>
+                <SelectItem value="running">Running number</SelectItem>
+                <SelectItem value="grno">GR No.</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          {opts.mode === 'running' && <div className="space-y-1"><Label className="text-xs">Start at</Label><Input type="number" className="w-28" value={opts.start} onChange={(e) => setOpts((o) => ({ ...o, start: e.target.value }))} /></div>}
+          <div className="space-y-1"><Label className="text-xs">Classes</Label>
+            <Select value={opts.level} onValueChange={(v) => setOpts((o) => ({ ...o, level: v }))}>
+              <SelectTrigger className="w-72"><SelectValue>{levelLabel}</SelectValue></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All classes</SelectItem>
+                {levels.map((l) => <SelectItem key={l.level} value={String(l.level)}>{levelText(l)}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+          <label className="flex h-9 items-center gap-2 text-sm"><Switch checked={opts.overwrite} onCheckedChange={(v) => setOpts((o) => ({ ...o, overwrite: v }))} />Number again (else only missing)</label>
+          <Button type="button" disabled={busy} onClick={give}>{busy ? 'Working…' : 'Give roll numbers (both campuses)'}</Button>
+        </div>
+      )}
+      <div className="flex items-center gap-2 text-sm">
+        <span className="text-muted-foreground">Show</span>
+        <Select value={show} onValueChange={setShow}>
+          <SelectTrigger className="h-8 w-72"><SelectValue>{levelLabel}</SelectValue></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All classes</SelectItem>
+            {levels.map((l) => <SelectItem key={l.level} value={String(l.level)}>{levelText(l)}</SelectItem>)}
+          </SelectContent>
+        </Select>
+        <span className="text-muted-foreground">{cands.length} student(s) · {cands.filter((c) => c.rollNo).length} with a roll number</span>
+      </div>
+      {q.loading && <Skeleton className="h-48 w-full rounded-2xl" />}
+      {q.error && <Alert variant="destructive"><AlertDescription>{q.error}</AlertDescription></Alert>}
+      {cands.length > 0 && (
+        <div className="max-h-[60vh] overflow-auto rounded-2xl border border-border bg-card">
+          <table className="w-full text-sm">
+            <thead className="sticky top-0 bg-card"><tr className="border-b border-border text-left text-xs text-muted-foreground">
+              <th className="px-3 py-2 font-medium">Roll No</th><th className="px-3 py-2 font-medium">Student</th><th className="px-3 py-2 font-medium">GR No</th>
+              <th className="px-3 py-2 font-medium">Class</th><th className="px-3 py-2 font-medium">Campus</th>
+            </tr></thead>
+            <tbody className="divide-y divide-border">
+              {cands.map((c) => (
+                <tr key={`${c.examId}-${c.enrollmentId}`}>
+                  <td className="px-3 py-1.5 font-mono">{c.rollNo ?? <span className="text-muted-foreground">—</span>}</td>
+                  <td className="px-3 py-1.5">{c.student?.fullName}</td>
+                  <td className="px-3 py-1.5 font-mono text-xs">{c.student?.grNo}</td>
+                  <td className="px-3 py-1.5"><RichText text={classLabelText(c.className, c.sectionName)} ordinal /></td>
+                  <td className="px-3 py-1.5 text-xs">{c.campusName}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function ResultsTab({ id, se, levels, level, update }) {
+  const withPapers = levels.filter((l) => l.classes.some((c) => c.papers.length))
+  const lv = level ?? (withPapers[0] ? String(withPapers[0].level) : null)
+  const q = useFeeQuery(lv !== null ? `school-results|${id}|${lv}` : null, () => svc.schoolResultsService(id, lv))
+  const { print, portal } = usePrintJob()
+  const d = q.data
+  const table = (forPrint) => d && (
+    <table className={cn('w-full', forPrint ? 'border-collapse text-[10px] text-black' : 'text-sm')}>
+      <thead><tr className={cn('text-left', forPrint ? 'border-b border-black' : 'border-b border-border text-xs text-muted-foreground')}>
+        {['School pos.', 'Roll No', 'Student', 'Class', 'Campus', 'Marks', '%', 'Grade', 'Result', 'Class pos.'].map((h) => <th key={h} className="px-2 py-1.5 font-medium">{h}</th>)}
+      </tr></thead>
+      <tbody className={forPrint ? '' : 'divide-y divide-border'}>
+        {d.rows.map((r) => (
+          <tr key={`${r.campusId}-${r.enrollmentId}`} className={forPrint ? 'border-b border-black/30' : ''}>
+            <td className="px-2 py-1 font-semibold">{r.schoolPosition ?? '—'}</td>
+            <td className="px-2 py-1 font-mono">{r.rollNo ?? ''}</td>
+            <td className="px-2 py-1">{r.student?.fullName}</td>
+            <td className="px-2 py-1"><RichText text={classLabelText(r.className, r.sectionName)} ordinal /></td>
+            <td className="px-2 py-1">{r.campusName}</td>
+            <td className="px-2 py-1 tabular-nums">{r.obtained} / {r.max}</td>
+            <td className="px-2 py-1 tabular-nums">{r.percent}</td>
+            <td className="px-2 py-1">{r.grade ?? ''}</td>
+            <td className={cn('px-2 py-1', !forPrint && r.result === 'fail' && 'text-red-600', !forPrint && r.result === 'pending' && 'text-muted-foreground')}>{r.result === 'pass' ? 'Pass' : r.result === 'fail' ? 'Fail' : 'Pending'}</td>
+            <td className="px-2 py-1">{r.classPosition ?? ''}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
+  const current = levels.find((l) => String(l.level) === String(lv))
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <Select value={lv ?? ''} onValueChange={(v) => update({ level: v })}>
+          <SelectTrigger className="h-8 w-80"><SelectValue>{(v) => levelText(levels.find((l) => String(l.level) === v) ?? { classes: [] }) || 'Choose a class'}</SelectValue></SelectTrigger>
+          <SelectContent>{withPapers.map((l) => <SelectItem key={l.level} value={String(l.level)}>{levelText(l)}</SelectItem>)}</SelectContent>
+        </Select>
+        {d && <span className="text-sm text-muted-foreground">{d.summary.students} students · {d.summary.passed} passed · {d.summary.failed} failed{d.summary.pending ? ` · ${d.summary.pending} pending` : ''}</span>}
+        <Button type="button" size="sm" variant="outline" className="ml-auto" disabled={!d?.rows.length}
+          onClick={() => print(<div className="fee-page space-y-2"><h2 className="text-base font-bold">{se.name} · Result of {current ? levelText(current) : ''} (both campuses)</h2>{table(true)}</div>)}>
+          <Printer className="mr-1.5 size-3.5" />Print
+        </Button>
+      </div>
+      {q.loading && <Skeleton className="h-48 w-full rounded-2xl" />}
+      {q.error && <Alert variant="destructive"><AlertDescription>{q.error}</AlertDescription></Alert>}
+      {d && (d.rows.length ? <div className="overflow-x-auto rounded-2xl border border-border bg-card">{table(false)}</div>
+        : <p className="text-sm text-muted-foreground">No students in these classes.</p>)}
+      <p className="text-xs text-muted-foreground">School position = over both campuses (passed students, by percentage then marks). Class position = within the student&apos;s own class.</p>
+      {portal}
+    </div>
+  )
+}
+
+function GazetteTab({ id, se }) {
+  const q = useFeeQuery(`school-gazette|${id}`, () => svc.schoolGazetteService(id))
+  const { print, portal } = usePrintJob()
+  const d = q.data
+  const body = (forPrint) => d && (
+    <div className={cn('space-y-3', forPrint && 'fee-page text-[10px] text-black')}>
+      {forPrint && <h2 className="text-base font-bold">{se.name} · School gazette (both campuses)</h2>}
+      <p className={forPrint ? '' : 'text-sm'}>
+        <b>{d.totals.students}</b> students · <b>{d.totals.passed}</b> passed · <b>{d.totals.failed}</b> failed{d.totals.pending ? ` · ${d.totals.pending} pending` : ''}
+        {d.totals.passPercent != null && <> · pass rate <b>{d.totals.passPercent}%</b></>}
+      </p>
+      <table className={cn('w-full', forPrint ? 'border-collapse' : 'text-sm')}>
+        <thead><tr className={cn('text-left', forPrint ? 'border-b border-black' : 'border-b border-border text-xs text-muted-foreground')}>
+          {['Class', 'Campus', 'Students', 'Passed', 'Failed', 'Pending', 'Pass %', 'Average %', 'School toppers'].map((h) => <th key={h} className="px-2 py-1.5 font-medium">{h}</th>)}
+        </tr></thead>
+        <tbody>
+          {d.levels.map((l) => [
+            ...l.campuses.map((c, i) => (
+              <tr key={`${l.level}-${c.campusId}`} className={forPrint ? '' : 'border-t border-border'}>
+                <td className="px-2 py-1">{i === 0 ? <RichText text={classNameText(c.className)} ordinal /> : ''}</td>
+                <td className="px-2 py-1">{c.campusName}</td>
+                <td className="px-2 py-1">{c.summary.students}</td>
+                <td className="px-2 py-1">{c.summary.passed}</td>
+                <td className="px-2 py-1">{c.summary.failed}</td>
+                <td className="px-2 py-1">{c.summary.pending}</td>
+                <td className="px-2 py-1">{c.summary.passPercent ?? '—'}</td>
+                <td className="px-2 py-1">{c.summary.average ?? '—'}</td>
+                <td />
+              </tr>
+            )),
+            <tr key={`${l.level}-all`} className={cn('font-semibold', forPrint ? 'border-b border-black' : 'border-b-2 border-border bg-muted/40')}>
+              <td className="px-2 py-1" />
+              <td className="px-2 py-1">Both campuses</td>
+              <td className="px-2 py-1">{l.combined.students}</td>
+              <td className="px-2 py-1">{l.combined.passed}</td>
+              <td className="px-2 py-1">{l.combined.failed}</td>
+              <td className="px-2 py-1">{l.combined.pending}</td>
+              <td className="px-2 py-1">{l.combined.passPercent ?? '—'}</td>
+              <td className="px-2 py-1">{l.combined.average ?? '—'}</td>
+              <td className="px-2 py-1 font-normal">{l.toppers.map((t) => `${t.position}. ${t.name} (${t.campusName}, ${t.percent}%)`).join('; ') || '—'}</td>
+            </tr>,
+          ])}
+        </tbody>
+      </table>
+    </div>
+  )
+  return (
+    <div className="space-y-3">
+      <div className="flex">
+        <Button type="button" size="sm" variant="outline" className="ml-auto" disabled={!d} onClick={() => print(body(true), 'landscape')}><Printer className="mr-1.5 size-3.5" />Print gazette</Button>
+      </div>
+      {q.loading && <Skeleton className="h-48 w-full rounded-2xl" />}
+      {q.error && <Alert variant="destructive"><AlertDescription>{q.error}</AlertDescription></Alert>}
+      {d && <div className="overflow-x-auto rounded-2xl border border-border bg-card p-3">{body(false)}</div>}
+      <p className="text-xs text-muted-foreground">Each campus&apos;s own gazette (with every student) stays in that campus&apos;s Examination → Gazette.</p>
+      {portal}
+    </div>
+  )
+}

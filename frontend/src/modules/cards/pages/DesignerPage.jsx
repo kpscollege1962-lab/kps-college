@@ -16,10 +16,10 @@ import { personService, templateService, templatesService, updateTemplateService
 import { useCardSample } from '../hooks/useCardSample'
 import { useDesignHistory } from '../hooks/useDesignHistory'
 import {
-  AUDIENCES, KINDS, PX_PER_MM, addElement, blankSide, clone, isCardSize, moveElement, newImage, newPhoto, newQr, newShape, newText,
-  removeElement, round1, uid, updateElement,
+  AUDIENCES, KINDS, PX_PER_MM, addElement, blankSide, clone, isCardSize, isPrintoutKind, moveElement, newImage, newPhoto, newQr, newShape,
+  newTable, newText, removeElement, round1, uid, updateElement,
 } from '../utils/design'
-import { fieldsFor } from '../utils/fields'
+import { SOURCE_OF_KIND, columnsFor, fieldsFor } from '../utils/fields'
 import DesignCanvas from '../components/designer/DesignCanvas'
 import AddPanel from '../components/designer/AddPanel'
 import { CardInspector, ElementInspector } from '../components/designer/Inspector'
@@ -77,7 +77,10 @@ function Designer({ tpl, campusId, readOnly, canShare, canIssue, onBack, onIssue
   const data = person?.data ?? sample
   const elements = design.sides[side]?.elements ?? []
   const selected = elements.find((e) => e.id === selectedId) ?? null
-  const fieldGroups = useMemo(() => fieldsFor(meta.audience), [meta.audience])
+  const fieldGroups = useMemo(() => fieldsFor(meta.audience, meta.kind), [meta.audience, meta.kind])
+  // printout designs (admit card, DMC, fee card, roll slip): filled by the page that prints them
+  const printout = isPrintoutKind(meta.kind)
+  const tableSource = SOURCE_OF_KIND[meta.kind] ?? null
   const scale = zoom ?? fit
   const small = isCardSize(design.size)
 
@@ -106,6 +109,10 @@ function Designer({ tpl, campusId, readOnly, canShare, canIssue, onBack, onIssue
     else if (kind === 'field') el = newText(`{${src}}`, { w: round1(40 * k), h: round1(7 * k), text: { size: round1(small ? 7 : 9 * k * 1.4), weight: 600 } })
     else if (kind === 'photo') el = newPhoto({ w: round1(22 * k), h: round1(27 * k) })
     else if (kind === 'qr') el = newQr({ w: round1(16 * k), h: round1(16 * k) })
+    else if (kind === 'table') {
+      const source = tableSource ?? 'papers'
+      el = newTable(source, columnsFor(source), { w: round1(w * 0.85), h: round1(h * 0.4), table: { size: small ? 6 : 9 } })
+    }
     else if (kind === 'image') el = newImage(src, src === '{letterhead}' ? { w: round1(w * 0.8), h: round1(w * 0.8 / 5) } : { w: round1(20 * k), h: round1(20 * k) })
     else el = newShape(kind, kind === 'line' ? { w: round1(40 * k), h: round1(0.4 * Math.max(1, k)) } : { w: round1(30 * k), h: round1(20 * k) })
     el.x = round1((w - el.w) / 2)
@@ -219,14 +226,16 @@ function Designer({ tpl, campusId, readOnly, canShare, canIssue, onBack, onIssue
       <div className="flex flex-wrap items-center gap-2 border-b px-2 py-1.5">
         <Button size="icon-sm" variant="ghost" onClick={onBack} title="Back to templates"><ArrowLeft /></Button>
         <Input className="h-8 w-56 font-medium" value={meta.name} maxLength={120} disabled={readOnly} onChange={(e) => setMeta((m) => ({ ...m, name: e.target.value }))} aria-label="Template name" />
-        <Select value={meta.kind} disabled={readOnly} onValueChange={(v) => setMeta((m) => ({ ...m, kind: v }))}>
-          <SelectTrigger className="h-8 w-32"><SelectValue>{(v) => KINDS[v]}</SelectValue></SelectTrigger>
+        <Select value={meta.kind} disabled={readOnly} onValueChange={(v) => setMeta((m) => ({ ...m, kind: v, ...(isPrintoutKind(v) ? { audience: 'student' } : {}) }))}>
+          <SelectTrigger className="h-8 w-40"><SelectValue>{(v) => KINDS[v]}</SelectValue></SelectTrigger>
           <SelectContent>{Object.entries(KINDS).map(([k, l]) => <SelectItem key={k} value={k}>{l}</SelectItem>)}</SelectContent>
         </Select>
-        <Select value={meta.audience} disabled={readOnly} onValueChange={(v) => setMeta((m) => ({ ...m, audience: v }))}>
-          <SelectTrigger className="h-8 w-40"><SelectValue>{(v) => `For: ${AUDIENCES[v]}`}</SelectValue></SelectTrigger>
-          <SelectContent>{Object.entries(AUDIENCES).map(([k, l]) => <SelectItem key={k} value={k}>{l}</SelectItem>)}</SelectContent>
-        </Select>
+        {!printout && (
+          <Select value={meta.audience} disabled={readOnly} onValueChange={(v) => setMeta((m) => ({ ...m, audience: v }))}>
+            <SelectTrigger className="h-8 w-40"><SelectValue>{(v) => `For: ${AUDIENCES[v]}`}</SelectValue></SelectTrigger>
+            <SelectContent>{Object.entries(AUDIENCES).map(([k, l]) => <SelectItem key={k} value={k}>{l}</SelectItem>)}</SelectContent>
+          </Select>
+        )}
         {canShare && !readOnly && (
           <label className="flex items-center gap-1.5 text-xs text-muted-foreground" title="Both campuses can use (and issue) this design">
             <Switch checked={meta.shared} onCheckedChange={(v) => setMeta((m) => ({ ...m, shared: v }))} /> Both campuses
@@ -252,10 +261,10 @@ function Designer({ tpl, campusId, readOnly, canShare, canIssue, onBack, onIssue
               <UserRound className="size-3" /> <span className="max-w-32 truncate">{person.name}</span>
               <button type="button" className="rounded-full p-0.5 hover:bg-background" onClick={() => setPerson(null)} title="Back to made-up details"><X className="size-3" /></button>
             </span>
-          ) : (
-            <Button size="sm" variant="ghost" onClick={() => setPicking(true)} title="See the design with a real student / staff member"><UserRound /> Preview a person</Button>
+          ) : meta.kind !== 'roll_slip' && (
+            <Button size="sm" variant="ghost" onClick={() => setPicking(true)} title={printout ? 'See the design with a real student (lists stay made-up)' : 'See the design with a real student / staff member'}><UserRound /> Preview a person</Button>
           )}
-          {canIssue && (
+          {canIssue && !printout && (
             <Button size="sm" variant="outline" onClick={async () => {
               if (dirty && !(await save())) return
               leaving.current = true
@@ -280,6 +289,7 @@ function Designer({ tpl, campusId, readOnly, canShare, canIssue, onBack, onIssue
               selectedId={selectedId}
               onSelect={setSelectedId}
               onToggle={(id, patch) => change((d) => updateElement(d, side, id, patch))}
+              tableSource={tableSource}
             />
           </aside>
         )}
@@ -344,7 +354,7 @@ function Designer({ tpl, campusId, readOnly, canShare, canIssue, onBack, onIssue
         )}
       </div>
 
-      <PersonPicker open={picking} onOpenChange={setPicking} campusId={campusId} audience={meta.audience} onPick={pickPerson} />
+      <PersonPicker open={picking} onOpenChange={setPicking} campusId={campusId} audience={printout ? 'student' : meta.audience} onPick={pickPerson} />
 
       <AlertDialog open={blocker.state === 'blocked'} onOpenChange={(v) => !v && blocker.reset?.()}>
         <AlertDialogContent>

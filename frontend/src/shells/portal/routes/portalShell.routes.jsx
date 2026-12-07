@@ -23,6 +23,7 @@ import MyFeesPage from '@/modules/fees/pages/MyFeesPage'
 import MyHomeworkPage from '@/modules/my-homework/pages/MyHomeworkPage'
 import { examRoutes } from '@/modules/exams/routes/index'
 import MyExamsPage from '@/modules/exams/pages/MyExamsPage'
+import SchoolExamsPage from '@/modules/exams/pages/SchoolExamsPage'
 import { entryTestRoutes } from '@/modules/entry-tests/routes/index'
 import UserAccountsPage from '@/modules/user-accounts/pages/UserAccountsPage'
 import { financeRoutes } from '@/modules/finance/routes/index'
@@ -72,6 +73,7 @@ export const portalShellRoutes = {
             { path: 'my-homework',          element: <MyHomeworkPage /> },
             { path: 'exams',                children: examRoutes },
             { path: 'my-exams',             element: <MyExamsPage /> },
+            { path: 'school-exams',         element: <SchoolExamsPage /> },
             { path: 'entry-tests',          children: entryTestRoutes },
             { path: 'users',                element: <UserAccountsPage /> },
             { path: 'finance',              children: financeRoutes },

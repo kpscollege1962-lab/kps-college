@@ -19,5 +19,9 @@ export const withdrawIssueService = (campusId, id, reason)   => handleApiCall(()
 export const reissueService       = (campusId, id)           => handleApiCall(() => a.reissueApi(campusId, id), 'Could not re-issue')
 export const updateItemService    = (campusId, id, itemId, body) => handleApiCall(() => a.updateItemApi(campusId, id, itemId, body), 'Could not save')
 
+export const usesService        = (campusId)                => handleApiCall(() => a.usesApi(campusId), 'Could not load the printouts')
+export const setUseService      = (campusId, purpose, templateId) => handleApiCall(() => a.setUseApi(campusId, purpose, templateId), 'Could not save')
+export const printDesignService = (campusId, purpose)       => handleApiCall(() => a.printDesignApi(campusId, purpose), 'Could not load the print design')
+
 export const myCardsService = () => handleApiCall(() => a.myCardsApi(), 'Your cards could not be loaded')
 export const verifyService  = (code) => handleApiCall(() => a.verifyApi(code), 'This number could not be checked')

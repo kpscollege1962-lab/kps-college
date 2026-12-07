@@ -1,5 +1,13 @@
 const { body, param, query } = require('express-validator');
 
+// Contact email (student's own / father's): blank clears it.
+const emailRule = (field, label) => body(field)
+  .optional({ values: 'null' })
+  .trim()
+  .isLength({ max: 150 }).withMessage(`${label} must not exceed 150 characters`)
+  .custom((v) => !v || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)).withMessage(`${label} is not a valid email address`)
+  .customSanitizer((v) => (v ? v.toLowerCase() : v));
+
 const REGISTER_LEVELS = ['pre_primary', 'primary', 'middle', 'secondary', 'higher_secondary'];
 
 const listRules = [
@@ -100,6 +108,9 @@ const createRules = [
     .optional()
     .trim()
     .isLength({ max: 100 }).withMessage('Domicile district must not exceed 100 characters'),
+
+  emailRule('email', 'Student email'),
+  emailRule('father_email', 'Father email'),
 
   body('contacts')
     .isArray({ min: 1 }).withMessage('At least one contact is required'),
@@ -225,6 +236,9 @@ const updateRules = [
     .trim()
     .isLength({ max: 100 }).withMessage('Domicile district must not exceed 100 characters'),
 
+  emailRule('email', 'Student email'),
+  emailRule('father_email', 'Father email'),
+
   body('contacts')
     .optional()
     .isArray({ min: 1 }).withMessage('At least one contact is required'),
@@ -261,4 +275,4 @@ const updateRules = [
 
 ];
 
-module.exports = { listRules, idParamRules, createRules, updateRules };
+module.exports = { emailRule, listRules, idParamRules, createRules, updateRules };

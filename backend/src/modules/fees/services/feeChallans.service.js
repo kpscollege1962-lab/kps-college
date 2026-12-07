@@ -1,7 +1,7 @@
 const { Op } = require('sequelize');
 const {
-  Enrollment, FeeStructure, FeeChallan, FeeChallanItem, FeeHead, StudentConcession,
-  Student, StudentContact, ClassGroup, Section, FeePayment, User, sequelize, FeeOpeningBalance, FinanceAccount,
+  Enrollment, FeeStructure, FeeChallan, FeeChallanItem, FeeHead, StudentConcession, StudentFeeItem,
+  Student, StudentContact, ClassGroup, Section, FeePayment, User, sequelize, FeeOpeningBalance, FinanceAccount, Campus,
 } = require('../../../models');
 const ApiError = require('../../../utils/ApiError');
 const {
@@ -213,7 +213,19 @@ const listChallans = async ({
   const found = ids.length ? await FeeChallan.findAll({ where: { id: ids }, include: detailIncludes() }) : [];
   const byId = new Map(found.map((r) => [r.id, r]));
   const rows = ids.map((id) => byId.get(id)).filter(Boolean);
-  return { data: rows.map((r) => sortItems(challanDto(r, settings, today))), total: count, page, limit };
+  // Families across campuses: the other campus's challans of these families (printed together)
+  const familyNos = familyNo ? [] : [...new Set(rows.map((r) => r.family_no).filter(Boolean))];
+  let familyOthers = [];
+  if (familyNos.length) {
+    const others = await FeeChallan.findAll({
+      where: { session_id: sessionId, family_no: familyNos, campus_id: { [Op.ne]: campusId }, status: { [Op.ne]: 'cancelled' } },
+      include: [...detailIncludes(), { model: Campus, as: 'campus', attributes: ['id', 'name'] }],
+    });
+    const settingsOf = new Map();
+    for (const id of new Set(others.map((o) => o.campus_id))) settingsOf.set(id, await getFeeSettings(id));
+    familyOthers = others.map((o) => ({ ...sortItems(challanDto(o, settingsOf.get(o.campus_id), today)), campusId: o.campus_id, campusName: o.campus?.name ?? null }));
+  }
+  return { data: rows.map((r) => sortItems(challanDto(r, settings, today))), total: count, page, limit, familyOthers };
 };
 
 // ── Fine (shared with payments) ──────────────────────────────────────────────────
@@ -306,15 +318,21 @@ const generateChallans = async ({ campusId, sessionId, classGroupId, classGroupI
   }
   const ids = enrollments.map((e) => e.id);
 
-  const [structures, concessions, settings] = await Promise.all([
+  const [structures, concessions, settings, ownItems] = await Promise.all([
     FeeStructure.findAll({
       where: { campus_id: campusId, session_id: sessionId },
       include: [{ model: FeeHead, as: 'feeHead', where: { is_active: true } }],
     }),
     StudentConcession.findAll({ where: { campus_id: campusId, session_id: sessionId, enrollment_id: { [Op.in]: ids }, is_active: true } }),
     getFeeSettings(campusId),
+    // Student fees: a student's own amount for a head (0 = not charged)
+    StudentFeeItem.findAll({
+      where: { campus_id: campusId, session_id: sessionId, enrollment_id: { [Op.in]: ids } },
+      include: [{ model: FeeHead, as: 'feeHead', where: { is_active: true } }],
+    }),
   ]);
   const headById = new Map(structures.map((s) => [s.fee_head_id, s.feeHead]));
+  for (const o of ownItems) headById.set(o.fee_head_id, o.feeHead);
 
   // Yearly heads already charged this session (on any challan that is not cancelled).
   const yearlyHeadIds = [...headById.values()].filter((h) => h.frequency === 'yearly').map((h) => h.id);
@@ -343,13 +361,20 @@ const generateChallans = async ({ campusId, sessionId, classGroupId, classGroupI
       });
       if (existing && existing.status !== 'cancelled') { skippedExisting++; continue; }
 
-      // Fee heads: class default, then section override.
+      // Fee heads: class default, then section override, then the student's own amount.
       const byHead = new Map();
       for (const s of structures) {
         if (s.class_group_id === enrollment.class_group_id && s.section_id === null) byHead.set(s.fee_head_id, s);
       }
       for (const s of structures) {
         if (s.class_group_id === enrollment.class_group_id && s.section_id === enrollment.section_id) byHead.set(s.fee_head_id, s);
+      }
+      const classDueDay = byHead.size ? Math.min(...[...byHead.values()].map((s) => s.due_day)) : 10;
+      for (const o of ownItems) {
+        if (o.enrollment_id !== enrollment.id) continue;
+        if (!(money(o.amount) > 0)) { byHead.delete(o.fee_head_id); continue; }
+        const base = byHead.get(o.fee_head_id);
+        byHead.set(o.fee_head_id, { fee_head_id: o.fee_head_id, feeHead: o.feeHead, amount: o.amount, due_day: base?.due_day ?? classDueDay });
       }
       const applicable = [...byHead.values()].filter((s) =>
         (!onlyHeads || onlyHeads.has(s.fee_head_id))

@@ -1,6 +1,6 @@
 const { Op } = require('sequelize');
 const {
-  sequelize, Exam, ExamPaper, ExamAwardList, ExamMark, ExamCandidate, ExamPaperFile,
+  sequelize, Exam, SchoolExam, ExamPaper, ExamAwardList, ExamMark, ExamCandidate, ExamPaperFile,
   ClassGroup, Section, Subject, Enrollment, Student,
 } = require('../../../models');
 const ApiError = require('../../../utils/ApiError');
@@ -25,6 +25,7 @@ const examDto = (exam, extra = {}) => ({
   instructions: exam.instructions,
   datesheetRules: exam.datesheet_rules ?? null,
   rollPrefix: exam.roll_prefix,
+  schoolExamId: exam.school_exam_id ?? null,
   resultsPublishedAt: exam.results_published_at,
   ...extra,
 });
@@ -217,7 +218,17 @@ const deleteExam = async (campusId, examId) => {
   if (marks) throw new ApiError(409, 'Marks have been entered for this exam: it cannot be deleted');
   const files = papers.length ? await ExamPaperFile.count({ where: { exam_paper_id: papers.map((p) => p.id) } }) : 0;
   if (files) throw new ApiError(409, 'Papers (files) are uploaded for this exam: delete them first');
+  const schoolExamId = exam.school_exam_id;
   await exam.destroy();
+  // part of a school exam (both campuses): a school exam left with one campus is ended (the other
+  // campus keeps its exam as an ordinary one)
+  if (schoolExamId) {
+    const left = await Exam.findAll({ where: { school_exam_id: schoolExamId }, attributes: ['id'] });
+    if (left.length < 2) {
+      if (left.length) await Exam.update({ school_exam_id: null }, { where: { id: left.map((e) => e.id) } });
+      await SchoolExam.destroy({ where: { id: schoolExamId } });
+    }
+  }
 };
 
 // ── Date sheet: the papers of one class ──────────────────────────────────────
@@ -366,6 +377,15 @@ const listCandidates = async (campusId, examId, { classGroupId, sectionId } = {}
 //   grno      the student's GR number
 // Students who already have one keep it unless `overwrite`.
 // academicLevel (primary, middle, ...) = only the classes of that level.
+// A school exam (both campuses): roll numbers already given by the other campuses' exams.
+const siblingRollNumbers = async (exam) => {
+  if (!exam.school_exam_id) return new Set();
+  const others = (await Exam.findAll({ where: { school_exam_id: exam.school_exam_id }, attributes: ['id'] })).map((o) => o.id).filter((x) => x !== exam.id);
+  if (!others.length) return new Set();
+  const rows = await ExamCandidate.findAll({ where: { exam_id: others }, attributes: ['roll_no'], raw: true });
+  return new Set(rows.map((r) => r.roll_no).filter(Boolean));
+};
+
 const generateRollNumbers = async (campusId, examId, { overwrite = false, start = 1001, mode = 'running', classGroupId = null, academicLevel = null } = {}) => {
   const exam = await findExam(campusId, examId);
   const { candidates: all } = await listCandidates(campusId, examId);
@@ -380,7 +400,7 @@ const generateRollNumbers = async (campusId, examId, { overwrite = false, start 
   const prefix = exam.roll_prefix ?? '';
   const inScope = new Set(scope.map((c) => c.enrollmentId));
   // numbers used outside the scope (and inside it when they are kept)
-  const taken = new Set(all.filter((c) => c.rollNo && (!inScope.has(c.enrollmentId) || !overwrite)).map((c) => c.rollNo));
+  const taken = new Set([...await siblingRollNumbers(exam), ...all.filter((c) => c.rollNo && (!inScope.has(c.enrollmentId) || !overwrite)).map((c) => c.rollNo)]);
   // The class's own number (class "3" -> 3...), else its level for named classes (Nursery, Prep).
   const levelOf = new Map((await ClassGroup.findAll({ where: { id: [...new Set(scope.map((c) => c.classGroupId))] }, attributes: ['id', 'name', 'level'] }))
     .map((c) => [c.id, /^\s*\d+\s*$/.test(c.name) ? Number(c.name) : c.level]));
@@ -427,6 +447,7 @@ const setRollNumber = async (campusId, examId, enrollmentId, rollNo) => {
   if (value) {
     const clash = await ExamCandidate.findOne({ where: { exam_id: exam.id, roll_no: value, enrollment_id: { [Op.ne]: enrollmentId } } });
     if (clash) throw new ApiError(409, `Roll number ${value} is already given to another student`);
+    if ((await siblingRollNumbers(exam)).has(value)) throw new ApiError(409, `Roll number ${value} is already given at the other campus (school exam)`);
   }
   const enrollment = await Enrollment.findOne({ where: { id: enrollmentId, campus_id: campusId, session_id: exam.session_id } });
   if (!enrollment) throw new ApiError(404, 'Student not found in this exam\'s session');

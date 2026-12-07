@@ -1,6 +1,6 @@
 const { Op } = require('sequelize');
 const {
-  Enrollment, Student, StudentContact, ClassGroup, Section, FeeChallan,
+  Enrollment, Student, StudentContact, ClassGroup, Section, FeeChallan, Campus,
 } = require('../../../models');
 const ApiError = require('../../../utils/ApiError');
 const { money, OPEN, getFeeSettings, localToday } = require('../utils/feeMath');
@@ -9,11 +9,12 @@ const { listConcessions } = require('./concessions.service');
 
 // ── Counter: find a student ──────────────────────────────────────────────────────
 // By name, GR no or class no; with what they owe now (open challans of the session).
-const searchStudents = async ({ campusId, sessionId, q, limit = 20 }) => {
+// allCampuses: every campus (joining a brother / sister); each row then names its campus.
+const searchStudents = async ({ campusId, sessionId, q, allCampuses = false, limit = 20 }) => {
   const text = String(q ?? '').trim();
   if (text.length < 1) return [];
   const enrollments = await Enrollment.findAll({
-    where: { campus_id: campusId, session_id: sessionId },
+    where: { ...(allCampuses ? {} : { campus_id: campusId }), session_id: sessionId },
     include: [
       {
         model: Student, as: 'student', required: true, attributes: ['id', 'full_name', 'father_name', 'gr_no', 'gender'],
@@ -21,6 +22,7 @@ const searchStudents = async ({ campusId, sessionId, q, limit = 20 }) => {
       },
       { model: ClassGroup, as: 'classGroup', attributes: ['id', 'name', 'level'] },
       { model: Section, as: 'section', attributes: ['id', 'name'] },
+      ...(allCampuses ? [{ model: Campus, as: 'campus', attributes: ['id', 'name'] }] : []),
     ],
     order: [[{ model: Student, as: 'student' }, 'full_name', 'ASC']],
     limit,
@@ -37,6 +39,7 @@ const searchStudents = async ({ campusId, sessionId, q, limit = 20 }) => {
     status: e.status,
     student: { id: e.student.id, fullName: e.student.full_name, fatherName: e.student.father_name, grNo: e.student.gr_no },
     class: { className: e.classGroup?.name ?? null, sectionName: e.section?.name ?? null, classNo: e.class_no },
+    ...(allCampuses ? { campusId: e.campus_id, campusName: e.campus?.name ?? null, otherCampus: e.campus_id !== campusId } : {}),
     balance: money(open.filter((c) => c.enrollment_id === e.id)
       .reduce((sum, c) => sum + money(c.total_amount) - money(c.paid_amount), 0)),
   }));

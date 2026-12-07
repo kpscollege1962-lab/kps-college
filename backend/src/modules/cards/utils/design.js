@@ -4,7 +4,16 @@
 // keeps the shape sane: known element types, numbers in range, picture links that are ours.
 const ApiError = require('../../../utils/ApiError');
 
-const TYPES = new Set(['text', 'image', 'photo', 'shape', 'qr']);
+const TYPES = new Set(['text', 'image', 'photo', 'shape', 'qr', 'table']);
+
+// table = a list filled from the printout's data (one row per paper / subject / month).
+// Columns: the source's own keys, or 'blank' (an empty column, e.g. for a signature).
+const TABLE_SOURCES = {
+  papers: ['date', 'day', 'subject', 'time', 'start', 'end', 'total_marks', 'pass_marks'],
+  marks: ['subject', 'total_marks', 'pass_marks', 'obtained', 'grade', 'status'],
+  months: ['month', 'fee', 'concession', 'arrears', 'fine', 'total', 'paid', 'balance', 'paid_on', 'receipt_no', 'status'],
+  subjects: ['subject', 'total_marks', 'pass_marks'],
+};
 const MAX_ELEMENTS = 150;
 
 const num = (v, min, max, fallback) => {
@@ -38,6 +47,35 @@ const cleanText = (t = {}) => ({
   fit: Boolean(t.fit),
 });
 
+const cleanTable = (t = {}) => {
+  const source = Object.prototype.hasOwnProperty.call(TABLE_SOURCES, t.source) ? t.source : 'papers';
+  const allowed = new Set([...TABLE_SOURCES[source], 'blank']);
+  const columns = (Array.isArray(t.columns) ? t.columns : [])
+    .filter((c) => c && allowed.has(c.key))
+    .slice(0, 12)
+    .map((c) => ({
+      key: c.key,
+      label: str(c.label, 60) ?? '',
+      width: num(c.width, 1, 100, 10),
+      align: ['left', 'center', 'right'].includes(c.align) ? c.align : 'left',
+    }));
+  return {
+    source,
+    columns: columns.length ? columns : [{ key: TABLE_SOURCES[source][0], label: '', width: 10, align: 'left' }],
+    font: str(t.font, 20) ?? 'sans',
+    size: num(t.size, 3, 40, 9),
+    color: str(t.color, 40) ?? '#111827',
+    headFill: str(t.headFill, 200) ?? '',
+    headColor: str(t.headColor, 40) ?? '#111827',
+    border: str(t.border, 40) ?? '#334155',
+    borderWidth: num(t.borderWidth, 0, 3, 0.2),
+    stripe: str(t.stripe, 40) ?? '',
+    rowHeight: num(t.rowHeight, 0, 40, 0), // 0 = as the text needs
+    total: Boolean(t.total),
+    totalLabel: str(t.totalLabel, 40) ?? 'Total',
+  };
+};
+
 const cleanElement = (e, i) => {
   if (!e || typeof e !== 'object' || !TYPES.has(e.type)) return null;
   const out = {
@@ -62,6 +100,7 @@ const cleanElement = (e, i) => {
   if (e.type === 'image') { out.src = src(e.src); out.fit = e.fit === 'cover' ? 'cover' : 'contain'; }
   if (e.type === 'photo') out.fit = e.fit === 'contain' ? 'contain' : 'cover';
   if (e.type === 'qr') { out.fill = out.fill || '#ffffff'; out.color = str(e.color, 40) ?? '#000000'; }
+  if (e.type === 'table') out.table = cleanTable(e.table);
   return out;
 };
 
@@ -91,4 +130,4 @@ const cleanDesign = (design) => {
   };
 };
 
-module.exports = { cleanDesign };
+module.exports = { cleanDesign, TABLE_SOURCES };

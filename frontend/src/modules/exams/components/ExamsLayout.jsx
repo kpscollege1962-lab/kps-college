@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { NavLink, Outlet, useLocation, useSearchParams } from 'react-router'
+import { Link, NavLink, Outlet, useLocation, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import { useAbility } from '@casl/react'
-import { ChevronLeft, ChevronRight, Pencil, Plus } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Pencil, Plus, School } from 'lucide-react'
 import { AbilityContext } from '@/casl/AbilityProvider'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -16,6 +16,8 @@ import { useFeeQuery } from '@/modules/fees/hooks/useFeeQuery'
 import { usePrintJob } from '@/modules/fees/components/FeePrint'
 import { useSheetBranding } from '@/modules/homework/hooks/useSheetBranding'
 import { listExamsService, getExamService, setExamStatusService } from '../services/exams.service'
+import { schoolExamStatusService } from '../services/schoolExams.service'
+import { useRoleContext } from '@/modules/auth/hooks/useRoleContext'
 import { STATUS, STATUS_ORDER, dateRange, kindLabel } from '../utils/examFormat'
 import { StatusPill } from './Bits'
 import ExamDialog from './ExamDialog'
@@ -41,6 +43,8 @@ export default function ExamsLayout() {
   const ability = useAbility(AbilityContext)
   const can = (a, s) => ability.can(a, s)
   const canManage = can('update', 'Exam')
+  const { activeRole } = useRoleContext()
+  const canBoth = can('manage', 'SchoolExam') // Super Admin, School Admin: exams for both campuses
   const { activeSession } = useSessionContext()
   const { campusId, canPick, campuses, pickCampus } = useFeeCampus()
   const [params, setParams] = useSearchParams()
@@ -75,7 +79,30 @@ export default function ExamsLayout() {
   }
   const reloadAll = () => { exams.reload(); exam.reload() }
 
+  // A linked exam (both campuses) moves on every campus when the user can manage school exams.
+  const moveBoth = async (status, force) => {
+    setBusy(true)
+    const result = await schoolExamStatusService(current.schoolExamId, { status, force })
+    setBusy(false)
+    if (!result.success) {
+      if (status === 'published' && !force && /not submitted/i.test(result.message ?? '')) setConfirm({ status, message: result.message })
+      else toast.error(result.message)
+      return
+    }
+    const problems = result.data?.problems ?? []
+    if (status === 'published' && !force && problems.some((p) => /not submitted/i.test(p))) {
+      setConfirm({ status, message: problems.join(' ') })
+      reloadAll()
+      return
+    }
+    setConfirm(null)
+    if (problems.length) toast.warning(result.message, { duration: 8000 })
+    else toast.success(`Exam is now: ${STATUS[status].label} (both campuses)`)
+    reloadAll()
+  }
+
   const move = async (status, force = false) => {
+    if (current?.schoolExamId && canBoth) return moveBoth(status, force)
     setBusy(true)
     const result = await setExamStatusService(campusId, examId, { status, force })
     setBusy(false)
@@ -132,6 +159,9 @@ export default function ExamsLayout() {
           <div className="min-w-0">
             <p className="flex flex-wrap items-center gap-2 font-semibold">
               {current.name} <StatusPill status={current.status} />
+              {current.schoolExamId && (
+                <span className="rounded-full border border-primary/40 px-2 py-0.5 text-[11px] font-medium text-primary">Both campuses</span>
+              )}
             </p>
             <p className="text-xs text-muted-foreground">
               {kindLabel(current.kind)} · {dateRange(current.startDate, current.endDate)} · pass {current.passPercent}% · {STATUS[current.status]?.hint}
@@ -139,6 +169,12 @@ export default function ExamsLayout() {
           </div>
           {canManage && (
             <div className="ml-auto flex flex-wrap items-center gap-1">
+              {current.schoolExamId && canBoth && (
+                <Link to={`/portal/school-exams?id=${current.schoolExamId}`} title="Date sheet by class, roll numbers, results and gazette for both campuses at once"
+                  className="inline-flex h-7 items-center gap-1 rounded-md border border-primary/40 px-2.5 text-xs font-medium text-primary hover:bg-primary/10">
+                  <School className="size-3.5" />Both campuses: date sheet, roll nos, results
+                </Link>
+              )}
               <Button type="button" size="sm" variant="ghost" onClick={() => setEditing(current)}><Pencil className="mr-1 size-3.5" />Edit</Button>
               {prev && (
                 <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => move(prev)}>
@@ -202,6 +238,8 @@ export default function ExamsLayout() {
       <ExamDialog
         target={editing}
         campusId={campusId}
+        campusName={campuses.find((c) => String(c.id) === String(campusId))?.name ?? (String(activeRole?.campusId) === String(campusId) ? activeRole?.campusName : undefined)}
+        canBoth={canBoth}
         sessionId={sessionId}
         onClose={() => setEditing(null)}
         onSaved={(saved) => { reloadAll(); if (saved?.id) pickExam(saved.id) }}

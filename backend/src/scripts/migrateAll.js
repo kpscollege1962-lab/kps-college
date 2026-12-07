@@ -33,6 +33,10 @@ const STEPS = [
   ['17', 'Appearance saved per person (Settings → Appearance)', 'addStep17.js'],
   ['18', 'Public website: announcements, gallery, page text', 'addStep18.js'],
   ['19', 'Cards & certificates: templates, issued cards', 'addStep19.js'],
+  ['20', 'Printout designs: admit card, result card, fee card, roll slip', 'addStep20.js'],
+  ['21', 'Student fees: own amount per fee head', 'addStep21.js'],
+  ['22', 'School exams: one exam for both campuses', 'addStep22.js'],
+  ['23', 'Student and father email on the student record', 'addStep23.js'],
 ];
 
 const backendDir = path.resolve(__dirname, '..', '..');

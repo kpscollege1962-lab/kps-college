@@ -30,6 +30,12 @@ router.get('/templates/:templateId', ...guard('read', 'CardTemplate', v.template
 router.patch('/templates/:templateId', ...guard('update', 'CardTemplate', v.updateTemplate), c.updateTemplate);
 
 router.get('/sample', ...guard('read', 'CardTemplate'), c.sample);
+
+// Printouts (admit card, result card, fee card, roll slip): the design each one uses at this campus.
+// print-design is for whoever prints (students print their own admit card): any signed-in user.
+router.get('/uses', ...guard('read', 'CardTemplate'), c.listUses);
+router.put('/uses/:purpose', ...guard('update', 'CardTemplate', v.setUse), c.setUse);
+router.get('/print-design/:purpose', authenticate, ...v.purpose, validate, c.printDesign);
 router.get('/people', ...guard('read', 'CardIssue', v.people), c.people);
 router.get('/people/:type/:personId', ...guard('read', 'CardTemplate', v.person), c.person);
 

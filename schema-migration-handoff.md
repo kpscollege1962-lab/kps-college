@@ -361,3 +361,70 @@ node src/scripts/addStep19.js --apply    # backup, then the tables
 ```
 
 (or everything at once: `npm run db:migrate`, then `npm run db:migrate:apply`). Safe to re-run.
+
+## 20. Printout designs: admit card, result card, fee card, roll slip
+
+**Script:** `backend/src/scripts/addStep20.js`
+
+- `card_templates.kind` gets four more values: `admit_card`, `result_card`, `fee_card`, `roll_slip`
+  (designs for printouts; they are never issued to people). Existing designs are not changed.
+- New table `card_template_uses`: which design each campus prints for each printout (campus +
+  printout unique; `template_id` NULL or no row = the page's built-in layout; a deleted or put-away
+  design falls back to the built-in layout). Chosen in Cards & certificates → Printouts.
+
+```
+node src/scripts/addStep20.js            # dry run
+node src/scripts/addStep20.js --apply    # backup, then the changes
+```
+
+(or everything at once: `npm run db:migrate`, then `npm run db:migrate:apply`). Safe to re-run.
+
+## 21. Student fees (a student's own amount for a fee head)
+
+**Script:** `backend/src/scripts/addStep21.js`
+
+Creates one new table; no existing data is changed:
+- `student_fee_items`: a student's own amount for one fee head in a session (Fees → Student fees),
+  e.g. a different Transport charge per route. Challans generated afterwards use it instead of the
+  class amount; 0 = that head is not charged to the student.
+
+```
+node src/scripts/addStep21.js            # dry run
+node src/scripts/addStep21.js --apply    # backup, then the table
+```
+
+(or everything at once: `npm run db:migrate`, then `npm run db:migrate:apply`). Safe to re-run.
+
+## 22. School exams: one exam for both campuses
+
+**Script:** `backend/src/scripts/addStep22.js`
+
+One new table and one new column; no existing data is changed:
+- `school_exams` (session, name, created_by): an examination run for both campuses together
+  (Examination → School exams (both campuses)).
+- `exams.school_exam_id` (NULL = an ordinary campus exam; index + foreign key, ON DELETE SET NULL):
+  links each campus's exam to the school exam. "Separate the campuses" sets it back to NULL.
+
+```
+node src/scripts/addStep22.js            # dry run
+node src/scripts/addStep22.js --apply    # backup, then the table and the column
+```
+
+(or everything at once: `npm run db:migrate`, then `npm run db:migrate:apply`). Safe to re-run.
+After deploying, the School Admin must sign in again to get the new "SchoolExam" permission.
+
+## 23. Student and father email on the student record
+
+**Script:** `backend/src/scripts/addStep23.js`
+
+Two new columns; no existing data is changed:
+- `students.email` and `students.father_email` (VARCHAR(150) NULL): contact emails, filled by the
+  office (student form) or by the class in-charge (form master) on the class's Students tab.
+  Not the student's sign-in account email.
+
+```
+node src/scripts/addStep23.js            # dry run
+node src/scripts/addStep23.js --apply    # backup, then the columns
+```
+
+(or everything at once: `npm run db:migrate`, then `npm run db:migrate:apply`). Safe to re-run.

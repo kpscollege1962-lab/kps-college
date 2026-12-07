@@ -1,6 +1,6 @@
 import { handleApiCall } from '@/lib/apiUtils'
 import {
-  getMyAccountApi, getMyProfileApi, updateMyContactApi, updateMyPhotoApi, changeMyPasswordApi, saveMyAppearanceApi,
+  getMyAccountApi, getMyProfileApi, updateMyContactApi, updateMyStaffDetailsApi, updateMyPhotoApi, changeMyPasswordApi, saveMyAppearanceApi,
 } from '../api/account.api'
 
 export const getMyAccountService = () =>
@@ -11,6 +11,10 @@ export const getMyProfileService = () =>
 
 export const updateMyContactService = (data) =>
   handleApiCall(() => updateMyContactApi(data), 'Failed to save your contact details')
+
+// staff only: their own personal / contact / qualification details
+export const updateMyStaffDetailsService = (data) =>
+  handleApiCall(() => updateMyStaffDetailsApi(data), 'Failed to save your details')
 
 export const updateMyPhotoService = (formData) =>
   handleApiCall(() => updateMyPhotoApi(formData), 'Failed to upload your photo')

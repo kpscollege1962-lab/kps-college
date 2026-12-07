@@ -21,6 +21,8 @@ module.exports = (sequelize) => sequelize.define('Exam', {
   instructions: { type: DataTypes.TEXT, allowNull: true, comment: 'Printed on admit cards' },
   datesheet_rules: { type: DataTypes.TEXT, allowNull: true, comment: 'Rules and regulations printed with the date sheet (addStep11.js)' },
   roll_prefix: { type: DataTypes.STRING(10), allowNull: true },
+  // the school exam this campus exam belongs to (both campuses together; addStep22.js)
+  school_exam_id: { type: DataTypes.INTEGER.UNSIGNED, allowNull: true, references: { model: 'school_exams', key: 'id' }, onDelete: 'SET NULL', onUpdate: 'CASCADE' },
   results_published_at: { type: DataTypes.DATE, allowNull: true },
   results_published_by: userRef,
   created_by: userRef,

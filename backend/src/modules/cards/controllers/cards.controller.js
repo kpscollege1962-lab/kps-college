@@ -25,6 +25,14 @@ module.exports = {
     ok(res, 'Details', await s.personPreview(campus(req), d.type, d.personId));
   },
 
+  // printouts: which design each printout uses
+  listUses: async (req, res) => ok(res, 'Printouts', await s.listUses(campus(req))),
+  setUse: async (req, res) => {
+    const d = data(req);
+    ok(res, 'Saved', await s.setUse(campus(req), req.user.id, d.purpose, d.templateId ?? null));
+  },
+  printDesign: async (req, res) => ok(res, 'Print design', await s.printDesign(campus(req), data(req).purpose)),
+
   // issues
   listIssues: async (req, res) => ok(res, 'Issued', await s.listIssues(campus(req))),
   createIssue: async (req, res) => ok(res, 'Issued', await s.createIssue(campus(req), req.user.id, data(req))),

@@ -4,26 +4,34 @@ import { AbilityContext } from '@/casl/AbilityProvider'
 import { cn } from '@/lib/utils'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useSessionContext } from '@/shells/portal/hooks/useSessionContext'
-import { useFeeCampus } from '../hooks/useFeeCampus'
+import { useFeesScope } from '../hooks/useFeesScope'
+
+// tabs that also work for both campuses together ("Both campuses")
+const SCHOOL_TABS = ['challans', 'defaulters', 'collection', 'setup']
 
 const TABS = [
   { path: 'collect',     label: 'Collect fee',  can: ['read', 'FeeChallan'] },
   { path: 'challans',    label: 'Challans',     can: ['read', 'FeeChallan'] },
   { path: 'defaulters',  label: 'Defaulters',   can: ['read', 'FeeReports'] },
   { path: 'concessions', label: 'Concessions',  can: ['read', 'FeeConcession'] },
+  { path: 'student-fees', label: 'Student fees', can: ['read', 'FeeStructure'] },
   { path: 'collection',  label: 'Collection report', can: ['read', 'FeeReports'] },
   { path: 'setup',       label: 'Fee setup',    can: ['read', 'FeeStructure'] },
 ]
 
-// Accounts / finance → Fees: one page with tabs. Children get { campusId, sessionId } from the
-// outlet context. The campus picker shows for School Admin (and Super Admin without a Working campus).
+// Accounts / finance → Fees: one page with tabs. Children get { campusId, sessionId, campuses } from
+// the outlet context. Super Admin / School Admin pick a campus or "Both campuses" (campusId 'all':
+// only the SCHOOL_TABS; the others ask for a campus).
 export default function FeesLayout() {
   const ability = useAbility(AbilityContext)
   const { activeSession } = useSessionContext()
-  const { campusId, canPick, campuses, pickCampus } = useFeeCampus()
-  const { search } = useLocation()
+  const { campusId, canPick, campuses, pickCampus } = useFeesScope()
+  const { search, pathname } = useLocation()
   const campusQuery = canPick && campusId ? `?campus=${campusId}` : ''
-  const tabs = TABS.filter((t) => ability.can(...t.can))
+  const school = campusId === 'all'
+  const tabs = TABS.filter((t) => ability.can(...t.can) && (!school || SCHOOL_TABS.includes(t.path)))
+  const here = pathname.split('/').filter(Boolean).pop()
+  const needsCampus = school && !SCHOOL_TABS.includes(here)
 
   return (
     <div className="space-y-4">
@@ -35,9 +43,10 @@ export default function FeesLayout() {
         {canPick && campuses.length > 0 && (
           <Select value={campusId ? String(campusId) : ''} onValueChange={(v) => pickCampus(v)}>
             <SelectTrigger className="h-8 w-48">
-              <SelectValue>{(v) => campuses.find((c) => String(c.id) === v)?.name ?? 'Campus'}</SelectValue>
+              <SelectValue>{(v) => (v === 'all' ? 'Both campuses' : campuses.find((c) => String(c.id) === v)?.name ?? 'Campus')}</SelectValue>
             </SelectTrigger>
             <SelectContent>
+              {campuses.length > 1 && <SelectItem value="all">Both campuses</SelectItem>}
               {campuses.map((c) => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}
             </SelectContent>
           </Select>
@@ -61,8 +70,12 @@ export default function FeesLayout() {
 
       {!campusId || !activeSession?.id ? (
         <p className="text-sm text-muted-foreground">{!campusId ? 'Choose a campus.' : 'Choose an academic session.'}</p>
+      ) : needsCampus ? (
+        <div className="rounded-2xl border border-dashed border-border py-12 text-center text-sm text-muted-foreground">
+          This tab works one campus at a time: choose a campus above, or open Challans, Defaulters, Collection report or Fee setup for both campuses.
+        </div>
       ) : (
-        <Outlet context={{ campusId, sessionId: activeSession.id, campusQuery, search }} />
+        <Outlet context={{ campusId, sessionId: activeSession.id, campusQuery, search, campuses: [...campuses].sort((a, b) => a.id - b.id) }} />
       )}
     </div>
   )

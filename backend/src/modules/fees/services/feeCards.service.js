@@ -1,0 +1,120 @@
+// Fees → fee cards: a student's fee record for a session on one card, a row per month of the
+// session (fee, concession, arrears, fine, challan total, paid, payment date, receipt, balance).
+// The design comes from Cards & certificates → Printouts (fee_card); this gives the details.
+// Rows and totals are ready to print (formatted text), so every design shows the same figures.
+const { Op } = require('sequelize');
+const { AcademicSession, Enrollment, FeeChallan, FeeChallanItem, FeePayment } = require('../../../models');
+const ApiError = require('../../../utils/ApiError');
+const { money, OPEN, localToday } = require('../utils/feeMath');
+const { studentsData, shortDate } = require('../../cards/utils/cardData');
+
+const SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+// 1500 -> "1,500"; 0 -> "" (blank boxes read better on a card than rows of zeros)
+const fmt = (v, keepZero = false) => {
+  const n = money(v);
+  if (!n && !keepZero) return '';
+  return n.toLocaleString('en-US', { maximumFractionDigits: 2 });
+};
+
+// every month of the session (start_date .. end_date), at most 24
+const sessionMonths = (session) => {
+  const [sy, sm] = String(session.start_date ?? '').split('-').map(Number);
+  const [ey, em] = String(session.end_date ?? '').split('-').map(Number);
+  if (!sy || !sm || !ey || !em) return [];
+  const out = [];
+  for (let y = sy, m = sm; (y < ey || (y === ey && m <= em)) && out.length < 24;) {
+    out.push({ month: m, year: y });
+    m += 1;
+    if (m > 12) { m = 1; y += 1; }
+  }
+  return out;
+};
+
+const STATUS = { paid: 'Paid', partial: 'Part paid', unpaid: 'Unpaid', carried: 'Carried forward' };
+
+const feeCards = async ({ campusId, sessionId, classGroupId, sectionId, enrollmentId }) => {
+  const session = await AcademicSession.findByPk(sessionId);
+  if (!session) throw new ApiError(404, 'Session not found');
+  const where = { campus_id: campusId, session_id: sessionId, status: 'active' };
+  if (enrollmentId) where.id = enrollmentId;
+  if (classGroupId) where.class_group_id = classGroupId;
+  if (sectionId) where.section_id = sectionId;
+  const enrollments = await Enrollment.findAll({ where, attributes: ['id', 'student_id'] });
+  if (enrollmentId && !enrollments.length) throw new ApiError(404, 'Student not found in this session');
+  if (!enrollments.length) return { session: { id: session.id, name: session.name }, cards: [] };
+
+  const [people, challans] = await Promise.all([
+    studentsData(campusId, session, enrollments.map((e) => e.student_id)),
+    FeeChallan.findAll({
+      where: { enrollment_id: enrollments.map((e) => e.id), session_id: sessionId, status: { [Op.ne]: 'cancelled' } },
+      attributes: ['id', 'enrollment_id', 'month', 'year', 'due_date', 'total_amount', 'paid_amount', 'status'],
+      include: [
+        { model: FeeChallanItem, as: 'items', attributes: ['kind', 'amount'] },
+        { model: FeePayment, as: 'payments', attributes: ['amount', 'payment_date', 'receipt_no', 'voided_at'], required: false },
+      ],
+    }),
+  ]);
+
+  const today = localToday();
+  const months = sessionMonths(session);
+  const cards = [];
+  for (const e of enrollments) {
+    const person = people.get(e.student_id);
+    if (!person) continue;
+    const mine = challans.filter((c) => c.enrollment_id === e.id);
+    // the session's months, plus any month billed outside them (kept in order)
+    const keys = [...months];
+    for (const c of mine) if (!keys.some((k) => k.month === c.month && k.year === c.year)) keys.push({ month: c.month, year: c.year });
+    keys.sort((a, b) => a.year - b.year || a.month - b.month);
+
+    const sum = { fee: 0, concession: 0, fine: 0, paid: 0, balance: 0 };
+    const rows = keys.map(({ month, year }) => {
+      const label = `${SHORT[month - 1]} ${year}`;
+      const c = mine.find((x) => x.month === month && x.year === year);
+      if (!c) return { month: label, fee: '', concession: '', arrears: '', fine: '', total: '', paid: '', balance: '', paid_on: '', receipt_no: '', status: '' };
+      const of = (kind) => (c.items ?? []).filter((i) => (i.kind ?? 'fee') === kind).reduce((t, i) => t + money(i.amount), 0);
+      const pays = (c.payments ?? []).filter((p) => !p.voided_at).sort((a, b) => String(a.payment_date).localeCompare(String(b.payment_date)));
+      const paid = pays.reduce((t, p) => t + money(p.amount), 0);
+      const open = OPEN.includes(c.status);
+      const balance = open ? money(money(c.total_amount) - money(c.paid_amount)) : 0;
+      sum.fee += of('fee'); sum.concession += -of('concession'); sum.fine += of('fine'); sum.paid += paid; sum.balance += balance;
+      return {
+        month: label,
+        fee: fmt(of('fee')),
+        concession: fmt(-of('concession')),
+        arrears: fmt(of('arrears')),
+        fine: fmt(of('fine')),
+        total: fmt(c.total_amount, true),
+        paid: fmt(paid),
+        balance: c.status === 'carried' ? 'Carried' : fmt(balance, true),
+        paid_on: pays.length ? shortDate(pays[pays.length - 1].payment_date) : '',
+        receipt_no: pays.map((p) => p.receipt_no).filter(Boolean).join(', '),
+        status: open && c.due_date < today ? 'Overdue' : (STATUS[c.status] ?? ''),
+      };
+    });
+
+    const { _sort, ...data } = person; // eslint-disable-line no-unused-vars
+    cards.push({
+      enrollmentId: e.id,
+      sort: _sort,
+      data: {
+        ...data,
+        session: session.name,
+        fee_charged: fmt(sum.fee, true),
+        fee_concessions: fmt(sum.concession, true),
+        fee_fines: fmt(sum.fine, true),
+        fee_paid: fmt(sum.paid, true),
+        fee_balance: fmt(sum.balance, true),
+      },
+      rows,
+      // the total row: owed now = open balances (carried months are counted once, in the later month)
+      totals: {
+        fee: fmt(sum.fee, true), concession: fmt(sum.concession), fine: fmt(sum.fine), paid: fmt(sum.paid, true), balance: fmt(sum.balance, true),
+      },
+    });
+  }
+  cards.sort((a, b) => String(a.sort).localeCompare(String(b.sort)));
+  return { session: { id: session.id, name: session.name }, cards: cards.map(({ sort, ...c }) => c) }; // eslint-disable-line no-unused-vars
+};
+
+module.exports = { feeCards };

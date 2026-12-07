@@ -10,19 +10,24 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 
-export default function PersonalTab({ form, handleChange, setForm, fieldErrors, saving }) {
+const NO_LOCK = new Set()
+const OfficeOnly = () => <span className="text-[11px] font-normal text-muted-foreground">(school office only)</span>
+
+// `locked` = fields shown but not editable (class in-charge: name, gender, date of birth, father name).
+export default function PersonalTab({ form, handleChange, setForm, fieldErrors, saving, locked = NO_LOCK }) {
+  const off = (name) => saving || locked.has(name)
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
 
       <div className="space-y-1.5">
-        <Label>Full Name <span className="text-destructive">*</span></Label>
+        <Label>Full Name <span className="text-destructive">*</span> {locked.has('full_name') && <OfficeOnly />}</Label>
         <Input
           name="full_name"
           value={form.full_name}
           onChange={handleChange}
           placeholder="e.g. Ali Khan"
           required
-          disabled={saving}
+          disabled={off('full_name')}
         />
         {fieldErrors.full_name && (
           <p className="text-xs text-destructive">{fieldErrors.full_name}</p>
@@ -30,14 +35,14 @@ export default function PersonalTab({ form, handleChange, setForm, fieldErrors, 
       </div>
 
       <div className="space-y-1.5">
-        <Label>Gender <span className="text-destructive">*</span></Label>
+        <Label>Gender <span className="text-destructive">*</span> {locked.has('gender') && <OfficeOnly />}</Label>
         <Select
           value={form.gender}
           onValueChange={(val) => setForm((prev) => ({ ...prev, gender: val }))}
-          disabled={saving}
+          disabled={off('gender')}
         >
           <SelectTrigger className="w-full">
-            <SelectValue placeholder="Select gender" />
+            <SelectValue placeholder="Select gender">{(v) => (v === 'male' ? 'Male' : v === 'female' ? 'Female' : 'Select gender')}</SelectValue>
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="male">Male</SelectItem>
@@ -50,11 +55,11 @@ export default function PersonalTab({ form, handleChange, setForm, fieldErrors, 
       </div>
 
       <div className="space-y-1.5">
-        <Label>Date of Birth</Label>
+        <Label>Date of Birth {locked.has('date_of_birth') && <OfficeOnly />}</Label>
         <DatePicker
           value={form.date_of_birth}
           onChange={(val) => setForm((prev) => ({ ...prev, date_of_birth: val }))}
-          disabled={saving}
+          disabled={off('date_of_birth')}
           placeholder="Pick a date"
           fromYear={2000}
           toYear={new Date().getFullYear()}
@@ -137,14 +142,30 @@ export default function PersonalTab({ form, handleChange, setForm, fieldErrors, 
       </div>
 
       <div className="space-y-1.5">
-        <Label>Father Name <span className="text-destructive">*</span></Label>
+        <Label>Student Email</Label>
+        <Input
+          type="email"
+          name="email"
+          value={form.email}
+          onChange={handleChange}
+          placeholder="e.g. ali@example.com"
+          maxLength={150}
+          disabled={saving}
+        />
+        {fieldErrors.email && (
+          <p className="text-xs text-destructive">{fieldErrors.email}</p>
+        )}
+      </div>
+
+      <div className="space-y-1.5 sm:col-start-1">
+        <Label>Father Name <span className="text-destructive">*</span> {locked.has('father_name') && <OfficeOnly />}</Label>
         <Input
           name="father_name"
           value={form.father_name}
           onChange={handleChange}
           placeholder="e.g. Muhammad Khan"
           required
-          disabled={saving}
+          disabled={off('father_name')}
         />
         {fieldErrors.father_name && (
           <p className="text-xs text-destructive">{fieldErrors.father_name}</p>
@@ -177,6 +198,22 @@ export default function PersonalTab({ form, handleChange, setForm, fieldErrors, 
         />
         {fieldErrors.father_occupation && (
           <p className="text-xs text-destructive">{fieldErrors.father_occupation}</p>
+        )}
+      </div>
+
+      <div className="space-y-1.5">
+        <Label>Father Email</Label>
+        <Input
+          type="email"
+          name="father_email"
+          value={form.father_email}
+          onChange={handleChange}
+          placeholder="e.g. father@example.com"
+          maxLength={150}
+          disabled={saving}
+        />
+        {fieldErrors.father_email && (
+          <p className="text-xs text-destructive">{fieldErrors.father_email}</p>
         )}
       </div>
 

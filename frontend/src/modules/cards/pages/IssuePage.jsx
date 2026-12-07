@@ -13,7 +13,7 @@ import { classLabelText, classNameText } from '@/modules/homework/utils/labels'
 import { useFeeQuery } from '@/modules/fees/hooks/useFeeQuery'
 import { createIssueService, peopleService, personService, templatesService } from '../services/cards.service'
 import { useCardSample } from '../hooks/useCardSample'
-import { AUDIENCES, KINDS, isCardSize } from '../utils/design'
+import { AUDIENCES, KINDS, isCardSize, isPrintoutKind } from '../utils/design'
 import { dmy, longDay, todayIso } from '../utils/fields'
 import CardThumb from '../components/CardThumb'
 
@@ -29,7 +29,8 @@ export default function IssuePage() {
   const sample = useCardSample(campusId)
   const templateId = params.get('template') ?? ''
   const templates = useFeeQuery(`card-templates:${campusId}:false`, () => templatesService(campusId, false))
-  const list = templates.data?.templates ?? []
+  // printout designs (admit card, fee card …) are printed from their own pages, never issued
+  const list = (templates.data?.templates ?? []).filter((t) => !isPrintoutKind(t.kind))
   const tpl = list.find((t) => String(t.id) === templateId) ?? null
 
   const pickTemplate = (id) => {

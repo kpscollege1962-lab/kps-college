@@ -1,5 +1,5 @@
 import { useRef } from 'react'
-import { Circle, Eye, EyeOff, Image, Lock, Minus, QrCode, Square, Type, Upload, UserRound } from 'lucide-react'
+import { Circle, Eye, EyeOff, Image, Lock, Minus, QrCode, Square, Table2, Type, Upload, UserRound } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { ELEMENT_LABEL, elementTitle } from '../../utils/design'
 import { Section } from './Controls'
@@ -16,7 +16,8 @@ function Tile({ icon, label, onClick, title }) {
   )
 }
 
-export default function AddPanel({ onAdd, onUpload, fieldGroups, onField, elements, selectedId, onSelect, onToggle }) {
+// tableSource: printout designs can add a table (the papers / marks / fee months list)
+export default function AddPanel({ onAdd, onUpload, fieldGroups, onField, elements, selectedId, onSelect, onToggle, tableSource }) {
   const file = useRef(null)
   const layers = [...elements].reverse()
   return (
@@ -34,6 +35,7 @@ export default function AddPanel({ onAdd, onUpload, fieldGroups, onField, elemen
           <Tile icon={Image} label="Crest" onClick={() => onAdd('image', '/kps-logo.png')} title="School crest" />
           <Tile icon={Image} label="Letterhead" onClick={() => onAdd('image', '{letterhead}')} title="The campus letterhead (title picture)" />
           <Tile icon={Upload} label="Picture" onClick={() => file.current?.click()} title="Upload a picture (signature, stamp, logo …)" />
+          {tableSource && <Tile icon={Table2} label="Table" onClick={() => onAdd('table')} title="The list of this printout (papers, marks, fee months …)" />}
         </div>
         <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={async (e) => {
           const f = e.target.files?.[0]

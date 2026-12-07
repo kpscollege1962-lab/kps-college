@@ -6,7 +6,9 @@ import { longDate, rupees } from '../utils/feeFormat'
 const COPIES = ['Bank copy', 'School copy', 'Parent copy']
 
 // One family challan (brothers / sisters together) on one A4 landscape page, three copies: each
-// child with their fee lines, and the family total. Paying it pays every child's challan.
+// child with their fee lines, and the family total. Paying it pays every child's challan. A child
+// of the other campus (challan with campusName / campusId) is named with the campus; the first
+// challan is the printing campus's.
 export default function FamilyChallanSheet({ challans, settings, titleUrl }) {
   return (
     <div className="fee-page grid grid-cols-3 gap-[6mm] text-[10px] leading-snug text-black">
@@ -39,6 +41,7 @@ function Copy({ copy, challans, settings, titleUrl }) {
         <div key={c.id} className="mb-1 border border-black">
           <p className="border-b border-black px-1 font-semibold">
             {c.student?.fullName} · <RichText text={classLabelText(c.class?.className, c.class?.sectionName)} ordinal /> · GR {c.student?.grNo}
+            {c.campusName && c.campusId !== first.campusId && <> · <b>{c.campusName}</b></>}
             <span className="float-right font-normal">{c.challanNo}</span>
           </p>
           {c.items.map((i) => (

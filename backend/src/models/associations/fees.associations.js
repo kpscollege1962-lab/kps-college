@@ -78,4 +78,8 @@ module.exports = (db) => {
   // Opening balances (old dues)
   db.FeeOpeningBalance.belongsTo(db.Enrollment, { foreignKey: 'enrollment_id', as: 'enrollment' });
   db.FeeOpeningBalance.belongsTo(db.FeeChallan, { foreignKey: 'carried_challan_id', as: 'carriedChallan' });
+
+  // Student fees (own amount per fee head)
+  db.StudentFeeItem.belongsTo(db.Enrollment, { foreignKey: 'enrollment_id', as: 'enrollment' });
+  db.StudentFeeItem.belongsTo(db.FeeHead, { foreignKey: 'fee_head_id', as: 'feeHead' });
 };

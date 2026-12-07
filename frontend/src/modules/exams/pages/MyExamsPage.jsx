@@ -14,6 +14,9 @@ import { myExamsService, myResultService } from '../services/exams.service'
 import { RESULT, dateRange, fileKindLabel, kindLabel, marksText, ordinal, shortDate, timeRange } from '../utils/examFormat'
 import { Empty, StatusPill } from '../components/Bits'
 import { AdmitCardsPrint, DmcPrint } from '../components/PrintSheets'
+import CardPrint from '@/modules/cards/components/CardPrint'
+import { usePrintDesign } from '@/modules/cards/hooks/usePrintDesign'
+import { admitCardData, resultCardData } from '@/modules/cards/utils/printoutData'
 
 // Student → My exams: each exam of their class once the date sheet is out: the date sheet, roll
 // number and admit card (print), papers the school shared, and the result (DMC) once published.
@@ -22,6 +25,8 @@ export default function MyExamsPage() {
   const data = q.data
   const printer = usePrintJob()
   const branding = useSheetBranding(data?.campus?.id)
+  // designs chosen in Cards & certificates → Printouts (null = built-in)
+  const designs = { admit: usePrintDesign(data?.campus?.id, 'admit_card'), result: usePrintDesign(data?.campus?.id, 'result_card') }
 
   return (
     <div className="space-y-5">
@@ -35,13 +40,13 @@ export default function MyExamsPage() {
       {q.loading && <Skeleton className="h-48 w-full rounded-2xl" />}
       {q.error && <Alert variant="destructive"><AlertDescription>{q.error}</AlertDescription></Alert>}
       {data && !data.exams.length && <Empty>No exams yet. The date sheet shows here once the school publishes it.</Empty>}
-      {data?.exams.map((e) => <ExamCard key={e.id} exam={e} data={data} printer={printer} branding={branding} />)}
+      {data?.exams.map((e) => <ExamCard key={e.id} exam={e} data={data} printer={printer} branding={branding} designs={designs} />)}
       {printer.portal}
     </div>
   )
 }
 
-function ExamCard({ exam, data, printer, branding }) {
+function ExamCard({ exam, data, printer, branding, designs }) {
   const [showResult, setShowResult] = useState(false)
   const today = toLocalDateString()
   const shared = exam.papers.flatMap((p) => p.files.map((f) => ({ ...f, subject: p.subject })))
@@ -54,6 +59,10 @@ function ExamCard({ exam, data, printer, branding }) {
       className: data.classInfo.className,
       sectionName: data.classInfo.sectionName,
       student: data.student,
+    }
+    if (designs.admit.design) {
+      printer.print(<CardPrint design={designs.admit.design} cards={[{ key: exam.id, data: admitCardData(designs.admit.common, exam, candidate, exam.papers) }]} />)
+      return
     }
     printer.print(
       <AdmitCardsPrint exam={exam} candidates={[candidate]} papersByClass={new Map([[data.classInfo.classGroupId, exam.papers]])} titleUrl={branding.titleUrl} />,
@@ -81,7 +90,7 @@ function ExamCard({ exam, data, printer, branding }) {
         </div>
       </div>
 
-      {showResult && <MyResult examId={exam.id} printer={printer} branding={branding} />}
+      {showResult && <MyResult examId={exam.id} printer={printer} branding={branding} design={designs.result} />}
 
       <div className="overflow-x-auto rounded-xl border border-border">
         <table className="w-full text-sm">
@@ -128,7 +137,7 @@ function ExamCard({ exam, data, printer, branding }) {
   )
 }
 
-function MyResult({ examId, printer, branding }) {
+function MyResult({ examId, printer, branding, design }) {
   const q = useFeeQuery(`my-result|${examId}`, () => myResultService(examId))
   if (q.loading) return <Skeleton className="h-40 w-full rounded-xl" />
   if (q.error) return <Alert variant="destructive"><AlertDescription>{q.error}</AlertDescription></Alert>
@@ -171,8 +180,9 @@ function MyResult({ examId, printer, branding }) {
       </div>
       {row.remarks && <p className="text-sm"><span className="text-muted-foreground">Remarks: </span>{row.remarks}</p>}
       <Button type="button" size="sm" variant="outline"
-        onClick={() => printer.print(
-          <DmcPrint exam={exam} rows={[row]} classInfo={classInfo} titleUrl={branding.titleUrl} watermarkUrl={branding.watermarkUrl}
+        onClick={() => printer.print(design.design
+          ? <CardPrint design={design.design} cards={[{ key: row.enrollmentId ?? 0, data: resultCardData(design.common, exam, row, classInfo.name ?? classInfo.className, { class: classSize, section: sectionSize }) }]} />
+          : <DmcPrint exam={exam} rows={[row]} classInfo={classInfo} titleUrl={branding.titleUrl} watermarkUrl={branding.watermarkUrl}
             sizesOf={() => ({ class: classSize, section: sectionSize })} />, 'portrait')}>
         <Printer className="mr-1 size-3.5" />Print DMC
       </Button>

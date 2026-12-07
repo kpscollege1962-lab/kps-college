@@ -8,8 +8,9 @@ import { useFeeQuery } from '../hooks/useFeeQuery'
 import { searchFeeStudentsService } from '../services/feeOffice.service'
 import { rupees } from '../utils/feeFormat'
 
-// Type a name or GR no; pick a student. Shows what each one owes.
-export default function StudentSearch({ campusId, sessionId, onPick, selectedId, autoFocus = false, compact = false }) {
+// Type a name or GR no; pick a student. Shows what each one owes. allCampuses: both campuses
+// (joining a brother / sister of the other campus); those rows name their campus.
+export default function StudentSearch({ campusId, sessionId, onPick, selectedId, autoFocus = false, compact = false, allCampuses = false }) {
   const [text, setText] = useState('')
   const [query, setQuery] = useState('')
   useEffect(() => {
@@ -17,8 +18,8 @@ export default function StudentSearch({ campusId, sessionId, onPick, selectedId,
     return () => clearTimeout(id)
   }, [text])
 
-  const key = query ? `${campusId}|${sessionId}|${query}` : null
-  const { data, loading } = useFeeQuery(key, () => searchFeeStudentsService(campusId, { sessionId, q: query }))
+  const key = query ? `${campusId}|${sessionId}|${query}|${allCampuses}` : null
+  const { data, loading } = useFeeQuery(key, () => searchFeeStudentsService(campusId, { sessionId, q: query, ...(allCampuses ? { allCampuses: true } : {}) }))
   const students = data?.students ?? []
 
   return (
@@ -52,6 +53,7 @@ export default function StudentSearch({ campusId, sessionId, onPick, selectedId,
                 <p className="truncate text-[11px] text-muted-foreground">
                   <span className="font-mono">{s.student.grNo}</span> · <RichText text={classLabelText(s.class.className, s.class.sectionName)} ordinal />
                   {s.status !== 'active' && ` · ${s.status}`}
+                  {s.otherCampus && <span className="ml-1 rounded bg-sky-100 px-1 font-medium text-sky-800 dark:bg-sky-950 dark:text-sky-300">{s.campusName}</span>}
                 </p>
               </div>
               <span className={cn('shrink-0 text-xs font-semibold', s.balance > 0 ? 'text-red-600 dark:text-red-400' : 'text-muted-foreground')}>

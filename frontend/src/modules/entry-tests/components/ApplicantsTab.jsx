@@ -14,6 +14,9 @@ import { applicantsService, deleteApplicantService, receiveFeeService, undoFeeSe
 import { DECISION, rupees } from '../utils/entryFormat'
 import ApplicantDialog from './ApplicantDialog'
 import { RollSlipsPrint } from './EntryPrint'
+import CardPrint from '@/modules/cards/components/CardPrint'
+import { usePrintDesign } from '@/modules/cards/hooks/usePrintDesign'
+import { rollSlipData } from '@/modules/cards/utils/printoutData'
 
 // Applicants: register (admission form), edit, take the test fee (goes into the cash book), give
 // roll numbers, print roll number slips. Search by name, father, form / roll no. or phone.
@@ -26,6 +29,11 @@ export default function ApplicantsTab({ campusId, test, reload, can, printer, br
   const list = useFeeQuery(`${campusId}|applicants|${test.id}|${JSON.stringify(params)}`, () => applicantsService(campusId, test.id, params))
   const rows = useMemo(() => list.data?.applicants ?? [], [list.data])
   const papersByClass = useMemo(() => new Map(test.classes.map((c) => [c.id, c.papers])), [test])
+  // the roll slip design chosen in Cards & certificates → Printouts (null = built-in)
+  const slipTpl = usePrintDesign(campusId, 'roll_slip')
+  const printSlips = () => printer.print(slipTpl.design
+    ? <CardPrint design={slipTpl.design} cards={rows.map((a) => ({ key: a.id, data: rollSlipData(slipTpl.common, test, a, papersByClass.get(a.classGroupId) ?? []) }))} />
+    : <RollSlipsPrint test={test} applicants={rows} papersByClass={papersByClass} titleUrl={branding.titleUrl} />, 'portrait')
   const canRegister = can('create', 'EntryTestApplicant') && test.status === 'open'
   const canEdit = can('update', 'EntryTestApplicant')
   const canFee = can('collectFee', 'EntryTestApplicant') && test.feeAmount > 0
@@ -61,7 +69,7 @@ export default function ApplicantsTab({ campusId, test, reload, can, printer, br
             </Button>
           )}
           <Button type="button" size="sm" variant="outline" disabled={!rows.length}
-            onClick={() => printer.print(<RollSlipsPrint test={test} applicants={rows} papersByClass={papersByClass} titleUrl={branding.titleUrl} />, 'portrait')}>
+            onClick={printSlips}>
             <Printer className="mr-1 size-3.5" />Roll slips ({rows.length})
           </Button>
           {canRegister && <Button type="button" size="sm" onClick={() => setEditing({})}><Plus className="mr-1 size-3.5" />Register applicant</Button>}

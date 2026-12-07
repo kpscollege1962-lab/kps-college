@@ -30,7 +30,21 @@ export const SIZES = [
 export const sizeKey = (size) => SIZES.find((s) => Math.abs(s.w - size.w) < 0.5 && Math.abs(s.h - size.h) < 0.5)?.key ?? 'custom'
 export const isCardSize = (size) => Math.max(size.w, size.h) < 100
 
-export const KINDS = { id_card: 'ID card', certificate: 'Certificate', other: 'Other' }
+export const KINDS = {
+  id_card: 'ID card', certificate: 'Certificate', other: 'Other',
+  admit_card: 'Admit card', result_card: 'Result card (DMC)', fee_card: 'Fee card', roll_slip: 'Roll number slip',
+}
+// issued to people (Issue cards) vs designs for a printout made elsewhere (Printouts tab)
+export const ISSUED_KINDS = ['id_card', 'certificate', 'other']
+export const PRINTOUT_KINDS = ['admit_card', 'result_card', 'fee_card', 'roll_slip']
+export const isPrintoutKind = (kind) => PRINTOUT_KINDS.includes(kind)
+// where each printout is printed from (shown on the Printouts tab)
+export const PRINTOUTS = {
+  admit_card: { label: 'Admit card', where: 'Examination → Roll numbers & admit cards, and the student\'s My exams' },
+  result_card: { label: 'Result card (DMC)', where: 'Examination → Results & DMCs, and the student\'s My exams' },
+  fee_card: { label: 'Fee card', where: 'Fees → Collect fee (one student) and Challans (a whole class)' },
+  roll_slip: { label: 'Roll number slip', where: 'Entry tests → Applicants' },
+}
 export const AUDIENCES = { student: 'Students', staff: 'Staff', any: 'Students or staff' }
 
 export const PT_TO_MM = 25.4 / 72
@@ -54,11 +68,21 @@ export const newShape = (shape = 'rect', over = {}) => ({
 export const newImage = (src = '/kps-logo.png', over = {}) => ({ ...base(5, 5, 20, 20), type: 'image', src, fit: 'contain', ...over })
 export const newPhoto = (over = {}) => ({ ...base(5, 5, 22, 27), type: 'photo', fit: 'cover', stroke: KPS.indigo, strokeWidth: 0.4, radius: 1.5, ...over })
 export const newQr = (over = {}) => ({ ...base(5, 5, 16, 16), type: 'qr', fill: '#ffffff', color: '#000000', ...over })
+// a list filled from the printout (papers, subject marks, fee months …); columns from TABLE_SOURCES
+export const newTable = (source, columns, over = {}) => ({
+  ...base(5, 5, 100, 40),
+  type: 'table',
+  table: {
+    source, columns, font: 'sans', size: 9, color: '#111827', headFill: '#e8eaf6', headColor: KPS.ink,
+    border: '#334155', borderWidth: 0.2, stripe: '', rowHeight: 0, total: false, totalLabel: 'Total', ...(over.table ?? {}),
+  },
+  ...Object.fromEntries(Object.entries(over).filter(([k]) => k !== 'table')),
+})
 
 export const blankSide = (color = '#ffffff') => ({ background: { color, image: '', imageFit: 'cover', imageOpacity: 1 }, elements: [] })
 export const blankDesign = (w = 85.6, h = 54) => ({ size: { w, h }, sides: [blankSide()] })
 
-export const ELEMENT_LABEL = { text: 'Text', image: 'Picture', photo: 'Photo', shape: 'Shape', qr: 'QR code' }
+export const ELEMENT_LABEL = { text: 'Text', image: 'Picture', photo: 'Photo', shape: 'Shape', qr: 'QR code', table: 'Table' }
 export const elementTitle = (e) => e.name || (e.type === 'text' ? (e.text?.content || 'Text').replace(/\s+/g, ' ').slice(0, 28) : e.type === 'shape' ? ({ rect: 'Box', ellipse: 'Circle', line: 'Line' })[e.shape] : ELEMENT_LABEL[e.type])
 
 // deep copy (designs are plain JSON)
@@ -101,6 +125,7 @@ export const resizeDesign = (design, w, h) => {
         ...e,
         x: round1(e.x * rx), y: round1(e.y * ry), w: round1(e.w * rx), h: e.type === 'shape' && e.shape === 'line' ? e.h : round1(e.h * ry),
         ...(e.text ? { text: { ...e.text, size: round1(e.text.size * rt) } } : {}),
+        ...(e.table ? { table: { ...e.table, size: round1(e.table.size * rt), rowHeight: round1((e.table.rowHeight ?? 0) * ry) } } : {}),
       })),
     })),
   }

@@ -4,6 +4,7 @@ const { readFeeSettings, saveFeeSettings } = require('../services/feeSettings.se
 const { listConcessions, createConcession, updateConcession } = require('../services/concessions.service');
 const { searchStudents, studentAccount } = require('../services/feeCollection.service');
 const { defaulters, collection, monthSummary } = require('../services/feeReports.service');
+const { feeCards } = require('../services/feeCards.service');
 const { waiveFine, getChallanDetail } = require('../services/feeChallans.service');
 const { voidPayment } = require('../services/feePayments.service');
 
@@ -24,7 +25,8 @@ module.exports = {
     if (!me) throw new ApiError(404, 'Student not found');
     let withStudentId = null;
     if (d.mode === 'join') {
-      const other = d.withEnrollmentId && await Enrollment.findOne({ where: { id: d.withEnrollmentId, campus_id: campusOf(req) } });
+      // the brother / sister may be at either campus (same session)
+      const other = d.withEnrollmentId && await Enrollment.findOne({ where: { id: d.withEnrollmentId, session_id: me.session_id } });
       if (!other) throw new ApiError(422, 'Choose the brother / sister to join');
       withStudentId = other.student_id;
     }
@@ -56,8 +58,8 @@ module.exports = {
   },
 
   searchStudents: async (req, res) => {
-    const { sessionId, q } = matchedData(req, { locations: ['query'] });
-    res.json(ApiResponse.success('Students', { students: await searchStudents({ campusId: campusOf(req), sessionId, q }) }));
+    const { sessionId, q, allCampuses } = matchedData(req, { locations: ['query'] });
+    res.json(ApiResponse.success('Students', { students: await searchStudents({ campusId: campusOf(req), sessionId, q, allCampuses }) }));
   },
   studentAccount: async (req, res) => {
     const { sessionId } = matchedData(req, { locations: ['query'] });
@@ -65,6 +67,11 @@ module.exports = {
     res.json(ApiResponse.success('Student fee account', await studentAccount({ campusId: campusOf(req), sessionId, enrollmentId })));
   },
 
+  // fee cards (Cards & certificates → Printouts → Fee card design)
+  feeCards: async (req, res) => {
+    const q = matchedData(req, { locations: ['query'] });
+    res.json(ApiResponse.success('Fee cards', await feeCards({ campusId: campusOf(req), ...q })));
+  },
   defaulters: async (req, res) => {
     const q = matchedData(req, { locations: ['query'] });
     res.json(ApiResponse.success('Defaulters', await defaulters({ campusId: campusOf(req), ...q })));

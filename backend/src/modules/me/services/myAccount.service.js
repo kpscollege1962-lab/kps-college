@@ -6,6 +6,7 @@ const {
 } = require('../../../models');
 const ApiError = require('../../../utils/ApiError');
 const { saveAccountPhoto } = require('../../../utils/personPhoto');
+const { saveStaffDetails } = require('../../staff/services/staff.service');
 
 const SALT_ROUNDS = parseInt(process.env.BCRYPT_SALT_ROUNDS) || 12;
 const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
@@ -88,6 +89,56 @@ const updateMyContact = async (userId, { email, phone }) => {
   return getMyUser(userId);
 };
 
+// ── Settings: a staff member edits their own details ──────────────────────────────
+// Name, CNIC, gender, date of birth, father name, initials, marital status, address, email,
+// phones and qualifications (the office's employment details are not touched). Staff only: an
+// account without a staff record (students, admin-only accounts) gets 403.
+// The login account is kept in step: first / last name, gender, email, phone (the primary
+// phone) and the username when it is the old CNIC (teachers sign in with their CNIC).
+const splitName = (fullName) => {
+  const [firstName, ...rest] = String(fullName ?? '').trim().split(/\s+/);
+  return { firstName, lastName: rest.join(' ') || firstName };
+};
+
+const updateMyStaffDetails = async (userId, data) => {
+  const user = await User.findByPk(userId);
+  if (!user) throw new ApiError(404, 'Your account was not found');
+  const staff = await Staff.findOne({ where: { user_id: userId } });
+  if (!staff) throw new ApiError(403, 'Only staff members can edit their details here');
+
+  const nextEmail = data.email !== undefined ? (data.email || null) : undefined;
+  if (nextEmail) {
+    const taken = await User.findOne({ where: { email: nextEmail, id: { [Op.ne]: userId } } });
+    if (taken) throw new ApiError(409, 'This email is already used by another account');
+  }
+
+  const oldCnic = staff.cnic;
+  const moveUsername = data.cnic !== undefined && data.cnic !== oldCnic && user.username === oldCnic;
+  if (moveUsername) {
+    const taken = await User.findOne({ where: { username: data.cnic, id: { [Op.ne]: userId } } });
+    if (taken) throw new ApiError(409, 'This CNIC is already used to sign in by another account');
+  }
+
+  await saveStaffDetails(staff.id, { ...data, ...(nextEmail !== undefined && { email: nextEmail }) }, {
+    afterSave: async (saved, transaction) => {
+      const { firstName, lastName } = splitName(saved.getDataValue('full_name'));
+      const primary = await StaffPhone.findOne({
+        where: { staff_id: saved.id }, order: [['is_primary', 'DESC'], ['id', 'ASC']], transaction,
+      });
+      await user.update({
+        first_name: firstName,
+        last_name: lastName,
+        gender: saved.gender,
+        ...(nextEmail !== undefined && { email: nextEmail }),
+        ...(data.phones !== undefined && { phone: primary?.phone ?? null }),
+        ...(moveUsername && { username: data.cnic }),
+      }, { transaction });
+    },
+  });
+
+  return { user: await getMyUser(userId), usernameChanged: moveUsername };
+};
+
 // ── Settings: profile photo ─────────────────────────────────────────────────────
 const updateMyPhoto = async (userId, file) => {
   if (!file) throw new ApiError(422, 'Choose a photo to upload');
@@ -115,4 +166,6 @@ const updateMyAppearance = async (userId, { theme, style, palette }) => {
   return user.appearance;
 };
 
-module.exports = { getMyUser, getMyProfile, updateMyContact, updateMyPhoto, changeMyPassword, updateMyAppearance };
+module.exports = {
+  getMyUser, getMyProfile, updateMyContact, updateMyStaffDetails, updateMyPhoto, changeMyPassword, updateMyAppearance,
+};

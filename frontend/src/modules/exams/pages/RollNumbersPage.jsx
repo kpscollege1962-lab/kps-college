@@ -14,6 +14,9 @@ import { useFeeQuery } from '@/modules/fees/hooks/useFeeQuery'
 import { candidatesService, rollNumbersService, setRollNumberService } from '../services/exams.service'
 import { Empty } from '../components/Bits'
 import { AdmitCardsPrint } from '../components/PrintSheets'
+import CardPrint from '@/modules/cards/components/CardPrint'
+import { usePrintDesign } from '@/modules/cards/hooks/usePrintDesign'
+import { admitCardData } from '@/modules/cards/utils/printoutData'
 
 const LEVELS = [
   { value: 'pre_primary', label: 'Pre-Primary' }, { value: 'primary', label: 'Primary' }, { value: 'middle', label: 'Middle' },
@@ -25,6 +28,8 @@ const levelLabel = (v) => LEVELS.find((l) => l.value === v)?.label ?? v
 // number (generated in class order, editable), and admit cards printed two per page.
 export default function RollNumbersPage() {
   const { campusId, exam, canManage, printer, branding } = useOutletContext()
+  // the admit card design chosen in Cards & certificates → Printouts (null = built-in)
+  const admitTpl = usePrintDesign(campusId, 'admit_card')
   const [params, setParams] = useSearchParams()
   const [genOpen, setGenOpen] = useState(false)
   const [q, setQ] = useState('')
@@ -64,6 +69,10 @@ export default function RollNumbersPage() {
   // prints the admit cards of the students shown (filters + search), or of one student
   const printCards = (list = shown) => {
     if (list.some((r) => !r.rollNo)) toast.warning(list.length === 1 ? 'This student has no roll number yet' : 'Some students have no roll number yet')
+    if (admitTpl.design) {
+      printer.print(<CardPrint design={admitTpl.design} cards={list.map((c) => ({ key: c.enrollmentId, data: admitCardData(admitTpl.common, exam, c, papersByClass.get(c.classGroupId) ?? []) }))} />)
+      return
+    }
     printer.print(<AdmitCardsPrint exam={exam} candidates={list} papersByClass={papersByClass} titleUrl={branding.titleUrl} />, 'portrait')
   }
 

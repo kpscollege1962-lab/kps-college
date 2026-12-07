@@ -1,7 +1,7 @@
 import { useRef } from 'react'
 import {
   AlignCenter, AlignJustify, AlignLeft, AlignRight, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart,
-  ArrowDownToLine, ArrowUpToLine, Bold, ChevronDown, ChevronUp, Copy, Italic, Lock, Trash2, Underline, Unlock, Upload,
+  ArrowDownToLine, ArrowUpToLine, Bold, ChevronDown, ChevronUp, Copy, Italic, Lock, Plus, Trash2, Underline, Unlock, Upload, X,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -10,6 +10,7 @@ import { Switch } from '@/components/ui/switch'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { FONTS, KPS, SIZES, elementTitle, resizeDesign, sizeKey, updateSide } from '../../utils/design'
 import { ColorField, Field, Num, Section, Seg, Toggle } from './Controls'
+import { TABLE_SOURCES } from '../../utils/fields'
 
 const PICTURES = [
   { value: '/kps-logo.png', label: 'School crest' },
@@ -56,6 +57,90 @@ function PicturePicker({ label, value, onChange, onUpload, allowNone }) {
       </Select>
       <UploadButton onUpload={onUpload} onDone={onChange} />
     </Field>
+  )
+}
+
+// ── a table (printouts): which list, its columns, how it looks ──
+function TableSettings({ el, set }) {
+  const t = el.table
+  const src = TABLE_SOURCES[t.source] ?? TABLE_SOURCES.papers
+  const options = [...Object.entries(src.columns), ['blank', 'Empty column (signature …)']]
+  const setT = (patch, group) => set({ table: { ...t, ...patch } }, group)
+  const setCol = (i, patch, group) => setT({ columns: t.columns.map((c, j) => (j === i ? { ...c, ...patch } : c)) }, group)
+  const moveCol = (i, d) => {
+    const list = [...t.columns]
+    const j = i + d
+    if (j < 0 || j >= list.length) return
+    ;[list[i], list[j]] = [list[j], list[i]]
+    setT({ columns: list })
+  }
+  const unused = options.find(([k]) => k !== 'blank' && !t.columns.some((c) => c.key === k))
+  return (
+    <>
+      <Section title="Table">
+        <p className="text-[11px] text-muted-foreground">One row per {({ papers: 'paper of the date sheet', marks: 'subject', months: 'month of the session', subjects: 'test subject' })[t.source]}, filled when it is printed. Too many rows for the box: they shrink to fit.</p>
+        <Field label="Columns (heading, width)">
+          <div className="space-y-1.5">
+            {t.columns.map((c, i) => (
+              <div key={i} className="space-y-1 rounded-md border p-1.5">
+                <div className="flex items-center gap-1">
+                  <Select value={c.key} onValueChange={(v) => setCol(i, { key: v, label: v === 'blank' ? (c.label || 'Signature') : src.columns[v] })}>
+                    <SelectTrigger className="h-7 min-w-0 flex-1 text-xs"><SelectValue>{(v) => (v === 'blank' ? 'Empty column' : src.columns[v] ?? v)}</SelectValue></SelectTrigger>
+                    <SelectContent>{options.map(([k, l]) => <SelectItem key={k} value={k}>{l}</SelectItem>)}</SelectContent>
+                  </Select>
+                  <Button size="icon-xs" variant="ghost" onClick={() => moveCol(i, -1)} disabled={i === 0} title="Move left"><ChevronUp /></Button>
+                  <Button size="icon-xs" variant="ghost" onClick={() => moveCol(i, 1)} disabled={i === t.columns.length - 1} title="Move right"><ChevronDown /></Button>
+                  <Button size="icon-xs" variant="ghost" className="text-destructive" disabled={t.columns.length < 2} onClick={() => setT({ columns: t.columns.filter((_, j) => j !== i) })} title="Remove column"><X /></Button>
+                </div>
+                <div className="flex items-center gap-1">
+                  <Input className="h-7 min-w-0 flex-1 px-2 text-xs" value={c.label} maxLength={60} placeholder="Heading" onChange={(e) => setCol(i, { label: e.target.value }, `col${i}`)} />
+                  <Input type="number" className="h-7 w-14 px-1.5 text-xs" value={c.width} min={1} max={100} title="Width (shares of the table)"
+                    onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v) && v >= 1) setCol(i, { width: Math.min(100, v) }, `colw${i}`) }} />
+                  <Seg value={c.align} onChange={(v) => setCol(i, { align: v })} options={[
+                    { value: 'left', icon: AlignLeft, title: 'Left' }, { value: 'center', icon: AlignCenter, title: 'Centre' }, { value: 'right', icon: AlignRight, title: 'Right' },
+                  ]} />
+                </div>
+              </div>
+            ))}
+          </div>
+        </Field>
+        {t.columns.length < 12 && (
+          <Button size="sm" variant="outline" className="h-7 w-full text-xs" onClick={() => {
+            const [key, label] = unused ?? ['blank', 'Signature']
+            setT({ columns: [...t.columns, { key, label: key === 'blank' ? 'Signature' : label, width: 12, align: 'center' }] })
+          }}><Plus /> Add a column</Button>
+        )}
+        <label className="flex items-center justify-between gap-2 text-xs">
+          <span>Total row <span className="block text-[11px] text-muted-foreground">{src.total ? 'sums at the bottom' : 'not used by this list'}</span></span>
+          <Switch checked={t.total} onCheckedChange={(v) => setT({ total: v })} />
+        </label>
+        {t.total && (
+          <Field label="Total row label">
+            <Input className="h-7 text-xs" value={t.totalLabel} maxLength={40} onChange={(e) => setT({ totalLabel: e.target.value }, 'tlabel')} />
+          </Field>
+        )}
+      </Section>
+      <Section title="Table look">
+        <div className="grid grid-cols-2 gap-2">
+          <Field label="Font" className="col-span-2">
+            <Select value={t.font} onValueChange={(v) => setT({ font: v })}>
+              <SelectTrigger className="h-7 text-xs"><SelectValue>{(v) => FONTS.find((f) => f.key === v)?.label}</SelectValue></SelectTrigger>
+              <SelectContent>{FONTS.map((f) => <SelectItem key={f.key} value={f.key}><span style={{ fontFamily: f.css }}>{f.label}</span></SelectItem>)}</SelectContent>
+            </Select>
+          </Field>
+          <Num label="Text size" suffix="pt" value={t.size} step={0.5} min={3} max={40} onChange={(v) => setT({ size: v }, 'tsize')} />
+          <Num label="Row height" suffix="mm, 0 = auto" value={t.rowHeight ?? 0} step={0.5} min={0} max={40} onChange={(v) => setT({ rowHeight: v }, 'trow')} />
+        </div>
+        <ColorField label="Text colour" value={t.color} onChange={(v) => setT({ color: v }, 'tcol')} />
+        <ColorField label="Heading background" value={t.headFill} allowNone onChange={(v) => setT({ headFill: v }, 'thf')} />
+        <ColorField label="Heading text" value={t.headColor} onChange={(v) => setT({ headColor: v }, 'thc')} swatches={false} />
+        <ColorField label="Every other row" value={t.stripe} allowNone onChange={(v) => setT({ stripe: v }, 'tstr')} />
+        <div className="grid grid-cols-2 gap-2">
+          <Num label="Lines" suffix="mm" value={t.borderWidth} step={0.1} min={0} max={3} onChange={(v) => setT({ borderWidth: v }, 'tbw')} />
+        </div>
+        <ColorField label="Line colour" value={t.border} onChange={(v) => setT({ border: v }, 'tbc')} swatches={false} />
+      </Section>
+    </>
   )
 }
 
@@ -183,6 +268,8 @@ export function ElementInspector({ el, set, onRemove, onDuplicate, onOrder, fiel
           <ColorField label="Background" value={el.fill} onChange={(v) => set({ fill: v }, 'fill')} swatches={false} />
         </Section>
       )}
+
+      {el.type === 'table' && <TableSettings el={el} set={set} />}
 
       {el.type !== 'qr' && (
         <Section title={isLine ? 'Line' : 'Fill and border'}>

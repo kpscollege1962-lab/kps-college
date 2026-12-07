@@ -1,6 +1,6 @@
 const { Op } = require('sequelize');
 const {
-  sequelize, FeeChallan, Enrollment, Student, StudentContact, GuardianStudent, ClassGroup, Section,
+  sequelize, FeeChallan, Enrollment, Student, StudentContact, GuardianStudent, ClassGroup, Section, Campus,
 } = require('../../../models');
 const ApiError = require('../../../utils/ApiError');
 const { money, OPEN, getFeeSettings, fineDueOn, localToday } = require('../utils/feeMath');
@@ -14,6 +14,10 @@ const { listChallans } = require('./feeChallans.service');
 // child is never put in a family. On a family challan the month's challans of the siblings share a
 // family number (FM-000123): printed together with a family total, and a family payment pays
 // every child's challan.
+// Families cross the campuses (a brother at the Male campus, a sister at the Female campus): the
+// match looks at every campus, one family number covers both campuses' challans, and either
+// counter receives the family payment (each child's share goes into that child's own campus
+// accounts).
 
 const digits = (v) => String(v ?? '').replace(/\D/g, '');
 
@@ -68,71 +72,111 @@ const groupStudents = (students) => {
 
 // Puts the siblings of one month on family challans (mode 'family') or back on separate ones
 // ('separate'). Only open challans (unpaid / part paid) of that month; a paid one keeps its state.
+// The match runs over every campus (a family can have children at both); 'separate' only takes
+// THIS campus's challans out (a family left with one child is ended). A family keeps the number it
+// already has, so challans printed before still match.
 const setFamilyChallans = async ({ campusId, sessionId, month, year, mode }) => {
   const challans = await FeeChallan.findAll({
-    where: { campus_id: campusId, session_id: sessionId, month, year, status: { [Op.in]: OPEN } },
+    where: { session_id: sessionId, month, year, status: { [Op.in]: OPEN } },
     include: [{
       model: Enrollment, as: 'enrollment', required: true, attributes: ['id', 'student_id'],
       include: [STUDENT_FAMILY_INCLUDE],
     }],
   });
   await withGuardianLinks([...new Map(challans.map((c) => [c.enrollment.student.id, c.enrollment.student])).values()]);
+  const mine = (c) => c.campus_id === campusId;
+
   if (mode === 'separate') {
-    const ids = challans.filter((c) => c.family_no).map((c) => c.id);
-    if (ids.length) await FeeChallan.update({ family_no: null }, { where: { id: ids } });
+    const ids = challans.filter((c) => mine(c) && c.family_no).map((c) => c.id);
+    let ended = [];
+    await sequelize.transaction(async (transaction) => {
+      if (ids.length) await FeeChallan.update({ family_no: null }, { where: { id: ids }, transaction });
+      // families of the other campus left with a single child are ended too
+      const left = new Map();
+      for (const c of challans) if (c.family_no && !ids.includes(c.id)) left.set(c.family_no, [...(left.get(c.family_no) ?? []), c.id]);
+      ended = [...left.values()].filter((x) => x.length === 1).flat();
+      if (ended.length) await FeeChallan.update({ family_no: null }, { where: { id: ended }, transaction });
+    });
     return { families: 0, challans: 0, separated: ids.length };
   }
+
   const byStudent = new Map();
   for (const c of challans) {
     const st = c.enrollment.student;
     if (!byStudent.has(st.id)) byStudent.set(st.id, { student: st, challans: [] });
     byStudent.get(st.id).challans.push(c);
   }
-  const groups = groupStudents([...byStudent.values()].map((v) => v.student));
+  // only families with a child of this campus are touched
+  const groups = groupStudents([...byStudent.values()].map((v) => v.student))
+    .filter((g) => g.some((sid) => byStudent.get(sid).challans.some(mine)));
   let inFamilies = 0;
   await sequelize.transaction(async (transaction) => {
     for (const g of groups) {
       const members = g.flatMap((sid) => byStudent.get(sid).challans);
-      const familyNo = `FM-${String(Math.min(...members.map((c) => c.id))).padStart(6, '0')}`;
+      const kept = members.map((c) => c.family_no).filter(Boolean).sort();
+      const familyNo = kept[0] ?? `FM-${String(Math.min(...members.map((c) => c.id))).padStart(6, '0')}`;
       await FeeChallan.update({ family_no: familyNo }, { where: { id: members.map((c) => c.id) }, transaction });
-      inFamilies += members.length;
+      inFamilies += members.filter(mine).length;
     }
-    // challans of children with no sibling this month are separate
+    // this campus's challans of children with no sibling this month are separate
     const grouped = new Set(groups.flat());
-    const alone = [...byStudent.values()].filter((v) => !grouped.has(v.student.id)).flatMap((v) => v.challans).filter((c) => c.family_no).map((c) => c.id);
+    const alone = [...byStudent.values()].filter((v) => !grouped.has(v.student.id)).flatMap((v) => v.challans)
+      .filter((c) => mine(c) && c.family_no).map((c) => c.id);
     if (alone.length) await FeeChallan.update({ family_no: null }, { where: { id: alone }, transaction });
   });
   return { families: groups.length, challans: inFamilies };
 };
 
-// The challans of one family (any status but cancelled), with the family's balance.
+const campusNames = async (ids) => {
+  const rows = ids.length ? await Campus.findAll({ where: { id: ids }, attributes: ['id', 'name'], raw: true }) : [];
+  return new Map(rows.map((c) => [c.id, c.name]));
+};
+
+// The challans of one family (any status but cancelled), on every campus, with the family's
+// balance. The family must have a challan at `campusId` (the counter asking). Each challan carries
+// its campus; this campus's children come first.
 const familyAccount = async ({ campusId, sessionId, familyNo }) => {
   if (!sessionId) throw new ApiError(422, 'sessionId is required');
-  const { data } = await listChallans({ campusId, sessionId, familyNo, limit: 50 });
-  const live = data.filter((c) => c.status !== 'cancelled');
+  const campusIds = (await FeeChallan.findAll({
+    where: { session_id: sessionId, family_no: familyNo }, attributes: ['campus_id'], group: ['campus_id'], raw: true,
+  })).map((r) => r.campus_id);
+  if (!campusIds.includes(campusId)) throw new ApiError(404, 'Family challan not found');
+  const names = await campusNames(campusIds);
+  const lists = await Promise.all(campusIds.map((id) => listChallans({ campusId: id, sessionId, familyNo, limit: 50 })));
+  const live = lists.flatMap((l, n) => l.data.map((c) => ({ ...c, campusId: campusIds[n], campusName: names.get(campusIds[n]) ?? null })))
+    .filter((c) => c.status !== 'cancelled')
+    .sort((a, b) => Number(b.campusId === campusId) - Number(a.campusId === campusId));
   if (!live.length) throw new ApiError(404, 'Family challan not found');
   return {
     familyNo,
+    campusId,
     challans: live,
+    otherCampuses: campusIds.filter((id) => id !== campusId).map((id) => ({ id, name: names.get(id) ?? null })),
     total: money(live.reduce((s, c) => s + c.total, 0)),
     paid: money(live.reduce((s, c) => s + c.paid, 0)),
     balance: money(live.reduce((s, c) => s + c.balance + (c.pendingFine ?? 0), 0)),
   };
 };
 
-// One payment for the whole family: shared over the children's open challans, the earliest due
-// first, each up to what it owes (its late fine included). A receipt per child.
+// One payment for the whole family, received at `campusId`'s counter: shared over the children's
+// open challans on every campus, the earliest due first, each up to what it owes (its late fine
+// included). A receipt per child. A child of another campus is paid into THAT campus's accounts
+// (its default cash / bank account); the chosen account is used for this campus's children.
 const payFamily = async ({ campusId, sessionId, familyNo, amount, paymentDate, method, referenceNo, receivedBy, notes, accountId }) => {
   if (!sessionId) throw new ApiError(422, 'sessionId is required');
-  const settings = await getFeeSettings(campusId);
+  const here = await FeeChallan.count({ where: { campus_id: campusId, session_id: sessionId, family_no: familyNo } });
+  if (!here) throw new ApiError(404, 'Family challan not found');
   const today = localToday();
   const open = await FeeChallan.findAll({
-    where: { campus_id: campusId, session_id: sessionId, family_no: familyNo, status: { [Op.in]: OPEN } },
+    where: { session_id: sessionId, family_no: familyNo, status: { [Op.in]: OPEN } },
     include: [{ association: 'items' }],
     order: [['due_date', 'ASC'], ['id', 'ASC']],
   });
   if (!open.length) throw new ApiError(409, 'Nothing is owed on this family challan');
-  const owedOf = (c) => money(money(c.total_amount) - money(c.paid_amount) + fineDueOn(c, c.items, settings, today));
+  const settingsOf = new Map();
+  for (const id of new Set(open.map((c) => c.campus_id))) settingsOf.set(id, await getFeeSettings(id));
+  const names = await campusNames([...new Set([campusId, ...open.map((c) => c.campus_id)])]);
+  const owedOf = (c) => money(money(c.total_amount) - money(c.paid_amount) + fineDueOn(c, c.items, settingsOf.get(c.campus_id), today));
   const owed = money(open.reduce((s, c) => s + owedOf(c), 0));
   let left = money(amount);
   if (left <= 0) throw new ApiError(422, 'Enter an amount');
@@ -142,31 +186,42 @@ const payFamily = async ({ campusId, sessionId, familyNo, amount, paymentDate, m
     if (left <= 0) break;
     const pay = Math.min(left, owedOf(c));
     if (pay <= 0) continue;
-    const r = await recordPayment({ challanId: c.id, campusId, amount: pay, paymentDate, method, referenceNo, receivedBy, notes: notes || `Family ${familyNo}`, accountId });
-    receipts.push({ challanId: c.id, challanNo: c.challan_no, paymentId: r.paymentId, amount: pay, receiptNo: r.challan?.payments?.find((p) => p.id === r.paymentId)?.receiptNo ?? null });
+    const other = c.campus_id !== campusId;
+    const note = notes || `Family ${familyNo}${other ? `, received at ${names.get(campusId) ?? 'the other campus'}` : ''}`;
+    const r = await recordPayment({
+      challanId: c.id, campusId: c.campus_id, amount: pay, paymentDate, method, referenceNo, receivedBy,
+      notes: note, accountId: other ? undefined : accountId,
+    });
+    receipts.push({
+      challanId: c.id, challanNo: c.challan_no, paymentId: r.paymentId, amount: pay, campusId: c.campus_id, campusName: names.get(c.campus_id) ?? null,
+      receiptNo: r.challan?.payments?.find((p) => p.id === r.paymentId)?.receiptNo ?? null,
+    });
     left = money(left - pay);
   }
   return { receipts, account: await familyAccount({ campusId, sessionId, familyNo }) };
 };
 
-// The brothers / sisters of one student (active this session, same campus), as matched now.
+// The brothers / sisters of one student (active this session, on ANY campus), as matched now.
 const siblingsOf = async ({ campusId, sessionId, enrollmentId }) => {
   if (!sessionId) throw new ApiError(422, 'sessionId is required');
   const enrollments = await Enrollment.findAll({
-    where: { campus_id: campusId, session_id: sessionId, status: 'active' },
-    attributes: ['id', 'student_id', 'class_group_id', 'section_id'],
+    where: { session_id: sessionId, status: 'active' },
+    attributes: ['id', 'student_id', 'campus_id', 'class_group_id', 'section_id'],
     include: [STUDENT_FAMILY_INCLUDE, { model: ClassGroup, as: 'classGroup', attributes: ['id', 'name'] }, { model: Section, as: 'section', attributes: ['id', 'name'] }],
   });
-  const me = enrollments.find((e) => e.id === enrollmentId);
+  const me = enrollments.find((e) => e.id === enrollmentId && e.campus_id === campusId);
   if (!me) throw new ApiError(404, 'Student not found in this session');
   await withGuardianLinks(enrollments.map((e) => e.student));
   const group = groupStudents(enrollments.map((e) => e.student)).find((g) => g.includes(me.student.id)) ?? [me.student.id];
+  const found = enrollments.filter((e) => group.includes(e.student.id) && e.id !== me.id);
+  const names = await campusNames([...new Set(found.map((e) => e.campus_id))]);
   return {
     familyCode: me.student.fee_family_code ?? null,
-    siblings: enrollments.filter((e) => group.includes(e.student.id) && e.id !== me.id).map((e) => ({
+    siblings: found.map((e) => ({
       enrollmentId: e.id, studentId: e.student.id, fullName: e.student.full_name, grNo: e.student.gr_no,
       className: e.classGroup?.name, sectionName: e.section?.name, familyCode: e.student.fee_family_code ?? null,
-    })),
+      campusId: e.campus_id, campusName: names.get(e.campus_id) ?? null, otherCampus: e.campus_id !== campusId,
+    })).sort((a, b) => Number(a.otherCampus) - Number(b.otherCampus)),
   };
 };
 

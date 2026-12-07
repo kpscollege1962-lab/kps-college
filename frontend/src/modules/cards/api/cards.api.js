@@ -27,6 +27,11 @@ export const withdrawIssueApi = (campusId, id, reason)    => api.post(`${base(ca
 export const reissueApi      = (campusId, id)             => api.post(`${base(campusId)}/issues/${id}/reissue`)
 export const updateItemApi   = (campusId, id, itemId, body) => api.patch(`${base(campusId)}/issues/${id}/items/${itemId}`, body)
 
+// printouts: the design each printout uses (admit card, result card, fee card, roll slip)
+export const usesApi        = (campusId)                  => api.get(`${base(campusId)}/uses`)
+export const setUseApi      = (campusId, purpose, templateId) => api.put(`${base(campusId)}/uses/${purpose}`, { templateId })
+export const printDesignApi = (campusId, purpose)         => api.get(`${base(campusId)}/print-design/${purpose}`)
+
 // own cards; public check
 export const myCardsApi = () => api.get('/me/cards')
 export const verifyApi  = (code) => api.get(`/public/cards/${encodeURIComponent(code)}`)

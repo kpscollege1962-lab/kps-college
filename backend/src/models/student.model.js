@@ -59,6 +59,15 @@ module.exports = (sequelize) => {
       type: DataTypes.TEXT,
       allowNull: true,
     },
+    // contact emails (step 23): the student's own and the father's. Not the login account's email.
+    email: {
+      type: DataTypes.STRING(150),
+      allowNull: true,
+    },
+    father_email: {
+      type: DataTypes.STRING(150),
+      allowNull: true,
+    },
     admission_date: {
       type: DataTypes.DATEONLY,
       allowNull: true,

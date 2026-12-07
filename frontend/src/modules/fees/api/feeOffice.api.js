@@ -26,6 +26,8 @@ export const voidPaymentApi        = (campusId, id, paymentId, data) =>
   api.post(`${c(campusId)}/fee-challans/${id}/payments/${paymentId}/void`, data)
 
 // Reports
+// fee cards: { sessionId, classGroupId?, sectionId?, enrollmentId? }
+export const feeCardsApi = (campusId, params) => api.get(`${c(campusId)}/fee-reports/fee-cards`, { params })
 export const feeDefaultersApi   = (campusId, params) => api.get(`${c(campusId)}/fee-reports/defaulters`, { params })
 export const feeCollectionApi   = (campusId, params) => api.get(`${c(campusId)}/fee-reports/collection`, { params })
 export const feeMonthSummaryApi = (campusId, params) => api.get(`${c(campusId)}/fee-reports/month`, { params })
@@ -40,3 +42,8 @@ export const setFamilyApi = (campusId, enrollmentId, data) => api.put(`${c(campu
 // Opening balance (old unpaid fee per student, added to the next challan as previous dues)
 export const listOpeningBalancesApi = (campusId, params) => api.get(`${c(campusId)}/fee-opening-balances`, { params })
 export const saveOpeningBalancesApi = (campusId, data)   => api.put(`${c(campusId)}/fee-opening-balances`, data)
+
+// Student fees: a student's own amount for a fee head (transport by route etc.)
+export const listStudentFeesApi   = (campusId, params) => api.get(`${c(campusId)}/student-fees`, { params })
+export const studentFeeSummaryApi = (campusId, params) => api.get(`${c(campusId)}/student-fees/summary`, { params })
+export const saveStudentFeesApi   = (campusId, data)   => api.put(`${c(campusId)}/student-fees`, data)

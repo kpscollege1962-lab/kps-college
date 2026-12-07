@@ -5,7 +5,8 @@ import { cn } from '@/lib/utils'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useFeeCampus } from '@/modules/fees/hooks/useFeeCampus'
 
-// Portal → Cards & certificates (admins; Principal views): Templates, Issue cards, Issued.
+// Portal → Cards & certificates (admins; Principal views): Templates, Issue cards, Issued, Printouts
+// (which design the admit card / DMC / fee card / roll slip printouts use).
 // Campus: the admin's own / Super Admin's Working campus, else picked (?campus= in the address).
 export default function CardsLayout() {
   const ability = useAbility(AbilityContext)
@@ -26,6 +27,7 @@ export default function CardsLayout() {
     { to: '/portal/cards', label: 'Templates', end: true },
     canIssue && { to: '/portal/cards/issue', label: 'Issue cards' },
     { to: '/portal/cards/issued', label: 'Issued' },
+    { to: '/portal/cards/printouts', label: 'Printouts' },
   ].filter(Boolean)
 
   const context = { campusId, canDesign, canIssue, withCampus }
@@ -37,7 +39,7 @@ export default function CardsLayout() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Cards &amp; certificates</h1>
-          <p className="mt-0.5 text-sm text-muted-foreground">Design ID cards and certificates, issue them to students or staff; everyone downloads their own from the portal.</p>
+          <p className="mt-0.5 text-sm text-muted-foreground">Design ID cards and certificates and issue them, or design the admit cards, result cards, fee cards and roll number slips the software prints.</p>
         </div>
         {canPick && campuses.length > 0 && (
           <Select value={campusId ? String(campusId) : ''} onValueChange={(v) => pickCampus(v)}>

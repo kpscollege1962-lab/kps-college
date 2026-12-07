@@ -32,6 +32,7 @@ import VoidPaymentDialog from '../components/VoidPaymentDialog'
 import ChallanSheet from '../components/ChallanSheet'
 import ReceiptSheet from '../components/ReceiptSheet'
 import { usePrintJob } from '../components/FeePrint'
+import { useFeeCards } from '../hooks/useFeeCards'
 
 // Fees → Collect fee: the counter. Find a student, see what they owe, receive a payment (receipt
 // printed), print the challan, waive a late fine, cancel a challan or void a receipt. The student
@@ -49,6 +50,7 @@ export default function FeeCollectPage() {
   const settings = useFeeQuery(`${campusId}|settings`, () => getFeeSettingsService(campusId))
   const branding = useCampusPrintBranding(campusId)
   const { print, portal } = usePrintJob()
+  const feeCards = useFeeCards(campusId)
 
   const [paying, setPaying] = useState(null)
   const [payingFamily, setPayingFamily] = useState(null)
@@ -217,6 +219,10 @@ export default function FeeCollectPage() {
                   {rupees(acc.totals.balance)}
                 </p>
                 <p className="text-[11px] text-muted-foreground">Paid this session {rupees(acc.totals.paid)}</p>
+                <Button type="button" size="xs" variant="outline" className="mt-2" disabled={feeCards.busy}
+                  onClick={() => feeCards.printFeeCards(print, { sessionId, enrollmentId })} title="The session's fees month by month (design: Cards & certificates → Printouts)">
+                  <Printer className="mr-1 size-3" />Fee card
+                </Button>
               </div>
             </div>
 

@@ -3,8 +3,13 @@ module.exports = (db) => {
     Campus, AcademicSession, ClassGroup, Section, Subject, Enrollment, User,
     Exam, ExamPaper, ExamAwardList, ExamMark, ExamCandidate, ExamPaperFile,
     CourseChapter, ExamSyllabus, QuestionBankItem, ExamQuestionPaper,
-    EntryTest, EntryTestPaper, EntryTestApplicant, EntryTestMark, Student,
+    EntryTest, EntryTestPaper, EntryTestApplicant, EntryTestMark, Student, SchoolExam,
   } = db;
+
+  // School exams (both campuses): one exam per campus linked by school_exam_id
+  SchoolExam.hasMany(Exam, { foreignKey: 'school_exam_id', as: 'exams' });
+  SchoolExam.belongsTo(AcademicSession, { foreignKey: 'session_id', as: 'session' });
+  Exam.belongsTo(SchoolExam, { foreignKey: 'school_exam_id', as: 'schoolExam' });
 
   Exam.belongsTo(Campus, { foreignKey: 'campus_id', as: 'campus' });
   Exam.belongsTo(AcademicSession, { foreignKey: 'session_id', as: 'session' });

@@ -19,7 +19,7 @@ import { useClasses } from '@/modules/classes/hooks/useClasses'
 import { useCampusPrintBranding } from '@/modules/timetable/hooks/useCampusPrintBranding'
 import { useFeeQuery } from '../hooks/useFeeQuery'
 import {
-  feeMonthSummaryService, listFeeChallansService, generateFeeChallansService, getFeeSettingsService,
+  feeMonthSummaryService, listFeeChallansService, generateFeeChallansService, getFeeSettingsService, studentFeeSummaryService,
 } from '../services/feeOffice.service'
 import { MONTH_NAMES, rupees } from '../utils/feeFormat'
 import { listFeeHeadsService } from '../services/feeHeads.service'
@@ -28,6 +28,8 @@ import { listAccountsService } from '@/modules/finance/services/finance.service'
 import FamilyChallanSheet from '../components/FamilyChallanSheet'
 import ChallanSheet from '../components/ChallanSheet'
 import { usePrintJob } from '../components/FeePrint'
+import { useFeeCards } from '../hooks/useFeeCards'
+import SchoolGenerateDialog from '../components/SchoolGenerateDialog'
 import { StatusBadge } from './FeeCollectPage'
 
 const STATUS_FILTERS = [
@@ -43,65 +45,34 @@ const STATUS_FILTERS = [
 // status), generate the month's challans (whole campus or one class) and print them.
 // URL: month, year, class (classGroupId-sectionId), status.
 export default function FeeChallansPage() {
-  const { campusId, sessionId, campusQuery } = useOutletContext()
+  const ctx = useOutletContext()
+  if (ctx.campusId === 'all') return <SchoolChallans sessionId={ctx.sessionId} campuses={ctx.campuses ?? []} />
+  return <CampusChallans campusId={ctx.campusId} sessionId={ctx.sessionId} campusQuery={ctx.campusQuery} />
+}
+
+// "Both campuses": the month / year / status filters and one Generate for the school, then each
+// campus's summary and challans (printed on its own letterhead).
+function SchoolChallans({ sessionId, campuses }) {
   const ability = useAbility(AbilityContext)
-  const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const now = new Date()
   const month = Number(params.get('month')) || now.getMonth() + 1
   const year = Number(params.get('year')) || now.getFullYear()
-  const classKey = params.get('class') || ''
   const status = params.get('status') || 'all'
-  const [classGroupId, sectionId] = classKey.split('-').map(Number)
-
+  const [generating, setGenerating] = useState(false)
+  const [stamp, setStamp] = useState(0)
   const update = (changes) => {
     const next = new URLSearchParams(params)
     for (const [k, v] of Object.entries(changes)) {
       if (v == null || v === '' || v === 'all') next.delete(k)
       else next.set(k, String(v))
     }
+    next.set('campus', 'all')
     setParams(next, { replace: true })
   }
-
-  const summary = useFeeQuery(`${campusId}|${sessionId}|${month}|${year}`,
-    () => feeMonthSummaryService(campusId, { sessionId, month, year }))
-  const list = useFeeQuery(`${campusId}|${sessionId}|${month}|${year}|${classKey}|${status}`,
-    () => listFeeChallansService(campusId, {
-      sessionId, month, year, limit: 100,
-      ...(classGroupId ? { classGroupId } : {}), ...(sectionId ? { sectionId } : {}),
-      ...(status !== 'all' ? { status } : {}),
-    }))
-  const settings = useFeeQuery(`${campusId}|settings`, () => getFeeSettingsService(campusId))
-  const branding = useCampusPrintBranding(campusId)
-  const { print, portal } = usePrintJob()
-  const [generating, setGenerating] = useState(false)
-
-  const s = summary.data
-  const rows = list.data?.data ?? []
   const years = [year - 1, year, year + 1]
-
-  // Brothers / sisters on a family challan print together on one sheet; the rest one each.
-  const printAll = () => {
-    const live = rows.filter((c) => c.status !== 'cancelled')
-    const families = new Map()
-    for (const c of live) if (c.familyNo) families.set(c.familyNo, [...(families.get(c.familyNo) ?? []), c])
-    const done = new Set()
-    const sheets = []
-    for (const c of live) {
-      if (c.familyNo && families.get(c.familyNo).length > 1) {
-        if (done.has(c.familyNo)) continue
-        done.add(c.familyNo)
-        sheets.push(<FamilyChallanSheet key={c.familyNo} challans={families.get(c.familyNo)} settings={settings.data?.settings} titleUrl={branding.titleUrl} />)
-      } else {
-        sheets.push(<ChallanSheet key={c.id} challan={c} settings={settings.data?.settings} titleUrl={branding.titleUrl} />)
-      }
-    }
-    print(<>{sheets}</>, 'landscape')
-  }
-
   return (
-    <div className="space-y-4">
-      {/* Filters */}
+    <div className="space-y-6">
       <div className="flex flex-wrap items-end gap-2">
         <Field label="Month">
           <Select value={String(month)} onValueChange={(v) => update({ month: v })}>
@@ -121,12 +92,122 @@ export default function FeeChallansPage() {
             <SelectContent>{STATUS_FILTERS.map((f) => <SelectItem key={f.value} value={f.value}>{f.label}</SelectItem>)}</SelectContent>
           </Select>
         </Field>
+        {ability.can('create', 'FeeChallan') && (
+          <Button type="button" size="sm" className="ml-auto" onClick={() => setGenerating(true)}>
+            <FilePlus2 className="mr-1.5 size-3.5" />Generate challans: both campuses
+          </Button>
+        )}
+      </div>
+      {campuses.map((c) => (
+        <section key={`${c.id}-${stamp}`} className="space-y-3 rounded-2xl border border-border p-3">
+          <CampusChallans campusId={c.id} sessionId={sessionId} campusQuery={`?campus=${c.id}`} school={{ name: c.name }} />
+        </section>
+      ))}
+      <SchoolGenerateDialog open={generating} onOpenChange={setGenerating} campuses={campuses} sessionId={sessionId}
+        month={month} year={year} onDone={() => setStamp((n) => n + 1)} />
+    </div>
+  )
+}
+
+// One campus's month: summary, challans, print, fee cards and (alone) Generate. `school` = shown
+// inside "Both campuses" (campus heading instead of the filters; Generate is the school's).
+function CampusChallans({ campusId, sessionId, campusQuery, school = null }) {
+  const ability = useAbility(AbilityContext)
+  const navigate = useNavigate()
+  const [params, setParams] = useSearchParams()
+  const now = new Date()
+  const month = Number(params.get('month')) || now.getMonth() + 1
+  const year = Number(params.get('year')) || now.getFullYear()
+  const status = params.get('status') || 'all'
+
+  const update = (changes) => {
+    const next = new URLSearchParams(params)
+    for (const [k, v] of Object.entries(changes)) {
+      if (v == null || v === '' || v === 'all') next.delete(k)
+      else next.set(k, String(v))
+    }
+    setParams(next, { replace: true })
+  }
+
+  const summary = useFeeQuery(`${campusId}|${sessionId}|${month}|${year}`,
+    () => feeMonthSummaryService(campusId, { sessionId, month, year }))
+  // the picked class (classGroupId-sectionId); in "Both campuses" only the campus it belongs to filters by it
+  const wantedClass = params.get('class') || ''
+  const classKey = !school || summary.data?.rows?.some((r) => `${r.classGroupId}-${r.sectionId}` === wantedClass) ? wantedClass : ''
+  const [classGroupId, sectionId] = classKey.split('-').map(Number)
+  const list = useFeeQuery(`${campusId}|${sessionId}|${month}|${year}|${classKey}|${status}`,
+    () => listFeeChallansService(campusId, {
+      sessionId, month, year, limit: 100,
+      ...(classGroupId ? { classGroupId } : {}), ...(sectionId ? { sectionId } : {}),
+      ...(status !== 'all' ? { status } : {}),
+    }))
+  const settings = useFeeQuery(`${campusId}|settings`, () => getFeeSettingsService(campusId))
+  const branding = useCampusPrintBranding(campusId)
+  const { print, portal } = usePrintJob()
+  // fee cards of the class / section picked below (none picked = the whole campus)
+  const feeCards = useFeeCards(campusId)
+  const [generating, setGenerating] = useState(false)
+
+  const s = summary.data
+  const rows = list.data?.data ?? []
+  const years = [year - 1, year, year + 1]
+
+  // Brothers / sisters on a family challan print together on one sheet; the rest one each.
+  const printAll = () => {
+    const live = rows.filter((c) => c.status !== 'cancelled')
+    const families = new Map()
+    for (const c of live) if (c.familyNo) families.set(c.familyNo, [...(families.get(c.familyNo) ?? []), c])
+    // brothers / sisters at the other campus print on the same family sheet
+    for (const o of list.data?.familyOthers ?? []) if (families.has(o.familyNo)) families.get(o.familyNo).push(o)
+    const done = new Set()
+    const sheets = []
+    for (const c of live) {
+      if (c.familyNo && families.get(c.familyNo).length > 1) {
+        if (done.has(c.familyNo)) continue
+        done.add(c.familyNo)
+        sheets.push(<FamilyChallanSheet key={c.familyNo} challans={families.get(c.familyNo)} settings={settings.data?.settings} titleUrl={branding.titleUrl} />)
+      } else {
+        sheets.push(<ChallanSheet key={c.id} challan={c} settings={settings.data?.settings} titleUrl={branding.titleUrl} />)
+      }
+    }
+    print(<>{sheets}</>, 'landscape')
+  }
+
+  return (
+    <div className="space-y-4">
+      {/* Filters */}
+      <div className="flex flex-wrap items-end gap-2">
+        {school ? <h2 className="self-center text-base font-semibold">{school.name}</h2> : (<>
+        <Field label="Month">
+          <Select value={String(month)} onValueChange={(v) => update({ month: v })}>
+            <SelectTrigger className="h-8 w-36"><SelectValue>{(v) => MONTH_NAMES[Number(v) - 1]}</SelectValue></SelectTrigger>
+            <SelectContent>{MONTH_NAMES.map((m, i) => <SelectItem key={m} value={String(i + 1)}>{m}</SelectItem>)}</SelectContent>
+          </Select>
+        </Field>
+        <Field label="Year">
+          <Select value={String(year)} onValueChange={(v) => update({ year: v })}>
+            <SelectTrigger className="h-8 w-24"><SelectValue>{(v) => v}</SelectValue></SelectTrigger>
+            <SelectContent>{years.map((y) => <SelectItem key={y} value={String(y)}>{y}</SelectItem>)}</SelectContent>
+          </Select>
+        </Field>
+        <Field label="Status">
+          <Select value={status} onValueChange={(v) => update({ status: v })}>
+            <SelectTrigger className="h-8 w-44"><SelectValue>{(v) => STATUS_FILTERS.find((f) => f.value === v)?.label}</SelectValue></SelectTrigger>
+            <SelectContent>{STATUS_FILTERS.map((f) => <SelectItem key={f.value} value={f.value}>{f.label}</SelectItem>)}</SelectContent>
+          </Select>
+        </Field>
+        </>)}
         {classKey && <Button type="button" size="sm" variant="ghost" onClick={() => update({ class: null })}>All classes</Button>}
         <div className="ml-auto flex gap-2">
           <Button type="button" size="sm" variant="outline" onClick={printAll} disabled={!rows.length || !settings.data}>
             <Printer className="mr-1.5 size-3.5" />Print {rows.length ? `(${rows.filter((c) => c.status !== 'cancelled').length})` : ''}
           </Button>
-          {ability.can('create', 'FeeChallan') && (
+          <Button type="button" size="sm" variant="outline" disabled={feeCards.busy}
+            title="The session's fees month by month, one card per student (design: Cards & certificates → Printouts)"
+            onClick={() => feeCards.printFeeCards(print, { sessionId, ...(classGroupId ? { classGroupId } : {}), ...(sectionId ? { sectionId } : {}) })}>
+            <Printer className="mr-1.5 size-3.5" />Fee cards{classKey ? '' : ' (whole campus)'}
+          </Button>
+          {!school && ability.can('create', 'FeeChallan') && (
             <Button type="button" size="sm" onClick={() => setGenerating(true)}>
               <FilePlus2 className="mr-1.5 size-3.5" />Generate challans
             </Button>
@@ -294,7 +375,12 @@ function GenerateDialog({ open, onOpenChange, campusId, sessionId, month: initia
     const marked = bankAccounts.filter((a) => a.onChallan)
     setForm((f) => ({ ...f, banks: (marked.length ? marked : bankAccounts.slice(0, 1)).map((a) => a.id) }))
   }
-  if (form && !form.heads && heads.length) setForm((f) => ({ ...f, heads: heads.filter((h) => h.category === 'fees' && h.frequency !== 'yearly').map((h) => h.id) }))
+  // Student fees: heads some students have their own amount for (transport by route...) are ticked too
+  const ownQ = useFeeQuery(open ? `${campusId}|${sessionId}|student-fees-summary` : null, () => studentFeeSummaryService(campusId, { sessionId }))
+  const ownBy = new Map((ownQ.data?.heads ?? []).map((x) => [x.feeHeadId, x]))
+  if (form && !form.heads && heads.length && (ownQ.data || ownQ.error)) {
+    setForm((f) => ({ ...f, heads: heads.filter((h) => (h.category === 'fees' && h.frequency !== 'yearly') || ownBy.get(h.id)?.charged).map((h) => h.id) }))
+  }
   // one class picked: show its amounts
   const oneClass = form?.classIds.length === 1 ? form.classIds[0] : null
   const setupQ = useFeeQuery(open && oneClass ? `${campusId}|${sessionId}|fee-setup|${oneClass}|gen` : null,
@@ -440,7 +526,10 @@ function GenerateDialog({ open, onOpenChange, campusId, sessionId, month: initia
                   {heads.filter((h) => h.category === cat).map((h) => (
                     <div key={h.id} className="flex items-center gap-2 py-0.5 text-sm">
                       <Checkbox checked={picked.includes(h.id)} onCheckedChange={() => toggleHead(h.id)} />
-                      <span className="flex-1">{h.name}{h.frequency === 'yearly' && <span className="ml-1 text-[11px] text-muted-foreground">(once a year)</span>}</span>
+                      <span className="flex-1">
+                        {h.name}{h.frequency === 'yearly' && <span className="ml-1 text-[11px] text-muted-foreground">(once a year)</span>}
+                        {ownBy.get(h.id)?.students > 0 && <span className="block text-[11px] text-muted-foreground">{ownBy.get(h.id).students} student(s) have their own amount</span>}
+                      </span>
                       <Input type="number" min="0" step="any" className="h-7 w-28 text-right" placeholder="Rs"
                         value={amountShown(h)} onChange={(e) => setAmount(h, e.target.value)} />
                     </div>
