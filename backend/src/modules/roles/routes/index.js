@@ -4,11 +4,11 @@ const { getAbilities } = require('../controllers/roles.controller');
 
 const router = Router();
 
-// GET /roles/abilities?roleId=:roleId&campusId=:campusId
-// Returns serialized CASL ability.rules for a specific role context.
-// roleId is required. campusId is optional — omit for global roles.
-// loadAbility is intentionally NOT used here — the controller calls
-// defineAbilityFor directly to scope to a single selected role.
+// GET /roles/abilities?campusId=:campusId[&roleId=:roleId]
+// Returns serialized CASL ability.rules: without roleId every role the account holds at that
+// campus (and its global roles) merged; with roleId that one role only.
+// campusId is optional — omit for global roles.
+// loadAbility is intentionally NOT used here — the controller calls defineAbilityFor directly.
 router.get('/abilities', authenticate, getAbilities);
 
 module.exports = router;

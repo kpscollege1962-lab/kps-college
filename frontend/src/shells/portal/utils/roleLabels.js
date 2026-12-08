@@ -21,7 +21,11 @@ export const roleLabel = (roleName) =>
     .join(' ')
 
 
+// "Teacher · Accountant": every role of the workspace, main role first.
+export const rolesLabel = (context) =>
+  (context?.roleNames ?? [context?.roleName]).filter(Boolean).map(roleLabel).join(' · ')
+
 export const contextLabels = (context) =>
   context.layer === 'campus'
-    ? { primary: roleLabel(context.roleName), secondary: context.campusName ?? `Campus #${context.campusId}` }
-    : { primary: roleLabel(context.roleName), secondary: 'All campuses' }
+    ? { primary: rolesLabel(context), secondary: context.campusName ?? `Campus #${context.campusId}` }
+    : { primary: rolesLabel(context), secondary: 'All campuses' }

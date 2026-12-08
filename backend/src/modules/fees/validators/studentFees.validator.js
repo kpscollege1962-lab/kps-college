@@ -1,4 +1,4 @@
-const { query, body } = require('express-validator');
+const { query, body, param } = require('express-validator');
 
 const listRules = [
   query('sessionId').isInt({ min: 1 }).withMessage('sessionId is required').toInt(),
@@ -16,4 +16,16 @@ const saveRules = [
   body('items.*.note').optional({ values: 'null' }).isString().isLength({ max: 120 }),
 ];
 const summaryRules = [query('sessionId').isInt({ min: 1 }).withMessage('sessionId is required').toInt()];
-module.exports = { listRules, saveRules, summaryRules };
+const oneRules = [
+  param('enrollmentId').isInt({ min: 1 }).toInt(),
+  query('sessionId').isInt({ min: 1 }).withMessage('sessionId is required').toInt(),
+];
+const saveOneRules = [
+  param('enrollmentId').isInt({ min: 1 }).toInt(),
+  body('sessionId').isInt({ min: 1 }).withMessage('sessionId is required').toInt(),
+  body('items').isArray({ min: 1, max: 100 }).withMessage('items must be a list'),
+  body('items.*.feeHeadId').isInt({ min: 1 }).toInt(),
+  body('items.*.amount').optional({ values: 'null' }).isFloat({ min: 0, max: 10000000 }).withMessage('Amount must be 0 or more').toFloat(),
+  body('items.*.note').optional({ values: 'null' }).isString().isLength({ max: 120 }),
+];
+module.exports = { listRules, saveRules, summaryRules, oneRules, saveOneRules };

@@ -52,6 +52,7 @@ const definePayrollRun = require('./payrollRun.model');
 const definePayslip = require('./payslip.model');
 const defineHomework           = require('./homework.model');
 const defineHomeworkSubmission = require('./homeworkSubmission.model');
+const defineHomeworkDayQuote   = require('./homeworkDayQuote.model');
 const defineRotaDay            = require('./rotaDay.model');
 const defineRotaAbsence        = require('./rotaAbsence.model');
 const defineRotaEntry          = require('./rotaEntry.model');
@@ -134,6 +135,7 @@ const PayrollRun = definePayrollRun(sequelize);
 const Payslip = definePayslip(sequelize);
 const Homework           = defineHomework(sequelize);
 const HomeworkSubmission = defineHomeworkSubmission(sequelize);
+const HomeworkDayQuote   = defineHomeworkDayQuote(sequelize);
 const RotaDay            = defineRotaDay(sequelize);
 const RotaAbsence        = defineRotaAbsence(sequelize);
 const RotaEntry          = defineRotaEntry(sequelize);
@@ -218,6 +220,7 @@ const db = {
   Payslip,
   Homework,
   HomeworkSubmission,
+  HomeworkDayQuote,
   RotaDay,
   RotaAbsence,
   RotaEntry,

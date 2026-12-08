@@ -3,7 +3,8 @@ import { persistReducer } from 'redux-persist'
 import sessionStorage from 'redux-persist/lib/storage/session'
 import { roleContextExtraReducers } from './roleContext.reducers'
 
-// activeRole: { roleId, roleName, layer, campusId, campusName }
+// activeRole: the workspace { roleId, roleName (main role), roleNames (every role, main first),
+//   layer, campusId, campusName, merged } (see utils/workspace.js): all the account's roles at one campus.
 // rules: serialized CASL ability.rules from backend.
 //   Plain JSON array — stored here because Ability objects
 //   are class instances and cannot be persisted in Redux.

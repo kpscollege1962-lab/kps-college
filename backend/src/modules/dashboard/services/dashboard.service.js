@@ -122,15 +122,15 @@ const teacherDashboard = async (userId, campusId) => {
   const days = [];
   for (let d = from; d <= today; d = addDays(d, 1)) {
     if (new Date(`${d}T12:00:00`).getDay() === 0) continue; // Sunday
-    days.push({ date: d, classwork: 0, homework: 0 });
+    days.push({ date: d, classwork: 0, homework: 0, special: 0 });
   }
   for (const h of posted) {
     const row = days.find((x) => x.date === String(h.assigned_date).slice(0, 10));
     if (row) row[h.type] += 1;
   }
 
-  // hand-ins for that homework, per class + section + subject: handed in / expected
-  const hws = posted.filter((h) => h.type === 'homework');
+  // hand-ins for that homework (and special assignments), per class + section + subject: handed in / expected
+  const hws = posted.filter((h) => h.type === 'homework' || h.type === 'special');
   const [subs, sizes, toCheck] = await Promise.all([
     hws.length ? HomeworkSubmission.findAll({ where: { homework_id: hws.map((h) => h.id) }, attributes: ['homework_id'], raw: true }) : [],
     hws.length ? Enrollment.findAll({

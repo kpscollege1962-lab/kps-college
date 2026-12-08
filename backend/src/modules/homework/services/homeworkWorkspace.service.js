@@ -6,8 +6,8 @@ const ApiError = require('../../../utils/ApiError');
 const { getMyStaffRecord } = require('../../teacher/utils/myStaff');
 const { subjectsForTeacher } = require('../../teacher/utils/slotSubjects');
 const { issuedCoverFor, issuedCoveredFrom } = require('../../rota/services/rotaEffects.service');
-
-const TYPE_LABEL = { classwork: 'Classwork', homework: 'Homework' };
+const { localToday } = require('../../rota/utils/localDate');
+const { DAILY_TYPES, TYPE_LABEL } = require('../utils/homeworkTypes');
 
 const day = (value) => String(value).slice(0, 10);
 const nameOf = (info) => [info.className, info.sectionName, info.subjectName].filter(Boolean).join(' ');
@@ -66,13 +66,19 @@ const listClassReport = async ({ campusId, sessionId, classGroupId, sectionId })
 
 
 const createHomeworkBatch = async ({
-  campusId, userId, sessionId, assignedDate, dueDate, classwork, homework, targets,
+  campusId, userId, sessionId, assignedDate, dueDate, classwork, homework, special, targets,
 }) => {
-  const texts = { classwork: (classwork ?? '').trim(), homework: (homework ?? '').trim() };
+  const texts = {
+    classwork: (classwork ?? '').trim(), homework: (homework ?? '').trim(), special: (special ?? '').trim(),
+  };
   const types = Object.keys(texts).filter((type) => texts[type]);
   if (!types.length) throw new ApiError(422, 'Enter classwork, homework or both');
   if (day(dueDate) < day(assignedDate)) {
     throw new ApiError(422, 'Due date cannot be before the assigned date');
+  }
+  // A special assignment is given today or on a later day, never on a past day.
+  if (texts.special && day(assignedDate) < localToday()) {
+    throw new ApiError(422, 'A special assignment cannot be given on a past date');
   }
   if (texts.classwork && day(dueDate) !== day(assignedDate)) {
     throw new ApiError(422, 'Classwork is for the same day: its due date must be the assigned date');
@@ -153,13 +159,16 @@ const createHomeworkBatch = async ({
     }
   }
 
-  const existing = await Homework.findAll({
+  // One classwork and one homework per class + subject a day. Special assignments are never
+  // limited: a teacher may give several.
+  const dailyTypes = types.filter((type) => DAILY_TYPES.includes(type));
+  const existing = !dailyTypes.length ? [] : await Homework.findAll({
     where: {
       campus_id: campusId,
       session_id: sessionId,
       staff_id: staff.id,
       assigned_date: assignedDate,
-      type: { [Op.in]: types },
+      type: { [Op.in]: dailyTypes },
       [Op.or]: [...unique.values()].map((t) => ({
         class_group_id: t.classGroupId, section_id: t.sectionId, subject_id: t.subjectId,
       })),

@@ -19,7 +19,7 @@ const createRules = [
   body('classGroupId').isInt({ min: 1 }).withMessage('classGroupId is required'),
   body('sectionId').isInt({ min: 1 }).withMessage('sectionId is required'),
   body('subjectId').isInt({ min: 1 }).withMessage('subjectId is required'),
-  body('type').isIn(['homework', 'classwork']).withMessage('type must be homework or classwork'),
+  body('type').isIn(['homework', 'classwork', 'special']).withMessage('type must be homework, classwork or special'),
   body('title').trim().notEmpty().withMessage('Title is required').isLength({ max: 200 }),
   body('description').optional({ values: 'falsy' }).trim(),
   body('assignedDate').isISO8601().withMessage('A valid assignedDate is required'),
@@ -28,7 +28,7 @@ const createRules = [
 
 const updateRules = [
   ...homeworkIdParamRules,
-  body('type').optional().isIn(['homework', 'classwork']).withMessage('type must be homework or classwork'),
+  body('type').optional().isIn(['homework', 'classwork', 'special']).withMessage('type must be homework, classwork or special'),
   body('title').optional({ values: 'falsy' }).trim().notEmpty().isLength({ max: 200 }),
   body('description').optional({ values: 'falsy' }).trim(),
   body('assignedDate').optional().isISO8601().withMessage('assignedDate must be a valid date'),

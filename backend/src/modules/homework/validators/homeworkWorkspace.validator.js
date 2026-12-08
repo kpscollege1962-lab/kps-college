@@ -26,6 +26,8 @@ const batchRules = [
     .isLength({ max: 5000 }).withMessage('Classwork is too long'),
   body('homework').optional({ values: 'falsy' }).isString().trim()
     .isLength({ max: 5000 }).withMessage('Homework is too long'),
+  body('special').optional({ values: 'falsy' }).isString().trim()
+    .isLength({ max: 5000 }).withMessage('Special assignment is too long'),
   body('targets').isArray({ min: 1, max: 60 }).withMessage('Choose at least one class and subject'),
   body('targets.*.classGroupId').isInt({ min: 1 }),
   body('targets.*.sectionId').isInt({ min: 1 }),

@@ -47,3 +47,6 @@ export const saveOpeningBalancesApi = (campusId, data)   => api.put(`${c(campusI
 export const listStudentFeesApi   = (campusId, params) => api.get(`${c(campusId)}/student-fees`, { params })
 export const studentFeeSummaryApi = (campusId, params) => api.get(`${c(campusId)}/student-fees/summary`, { params })
 export const saveStudentFeesApi   = (campusId, data)   => api.put(`${c(campusId)}/student-fees`, data)
+// one student: every fee head with the class amount and the student's own amount
+export const studentOwnFeesApi     = (campusId, enrollmentId, params) => api.get(`${c(campusId)}/student-fees/student/${enrollmentId}`, { params })
+export const saveStudentOwnFeesApi = (campusId, enrollmentId, data)   => api.put(`${c(campusId)}/student-fees/student/${enrollmentId}`, data)

@@ -59,7 +59,7 @@ export default function RecentlyDeletedList({ rows, loading, error, saving, onRe
                 <span className="text-sm font-medium">
                   <RichText text={joinParts(classLabelText(row.classGroup?.name, row.section?.name), row.subject?.name)} ordinal />
                 </span>
-                <Badge variant="outline" className="text-xs capitalize">{row.type}</Badge>
+                <Badge variant="outline" className="text-xs capitalize">{row.type === 'special' ? 'Special assignment' : row.type}</Badge>
                 {row.submissionCount > 0 && (
                   <Badge variant="outline" className="text-xs">{row.submissionCount} submission{row.submissionCount === 1 ? '' : 's'}</Badge>
                 )}

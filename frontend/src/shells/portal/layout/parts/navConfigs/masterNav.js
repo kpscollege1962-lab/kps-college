@@ -2,6 +2,7 @@ import {
   LayoutDashboard, GraduationCap, Landmark, ClipboardCheck, User, Settings, Globe, IdCard,
 } from 'lucide-react'
 import ROLES from '@/constants/roles'
+import { roleLabel } from '@/shells/portal/utils/roleLabels'
 
 const {
   SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN, PRINCIPAL, TEACHER,
@@ -254,7 +255,30 @@ const pageFor = (entry, roleName) => {
   return entry.page
 }
 
-const toItem = (entry, roleName) => {
+// An account's roles at a campus work together: an entry shows when ANY of its roles sees it,
+// and opens the page of the first of them (main role first) that has a real page for it.
+const roleFor = (entry, roleNames) => roleNames.find((r) => pageFor(entry, r)) ?? roleNames[0]
+
+// Another role of the account opens a DIFFERENT page for the same entry (Classes: class
+// management for a Campus Admin, Manage classes for a teacher): that page gets an entry of its
+// own, "Classes (Teacher)", so nothing a role has is lost.
+const extraItems = (entry, roleNames, mainPage) => {
+  const seen = new Set([mainPage])
+  const out = []
+  for (const r of roleNames) {
+    const page = pageFor(entry, r)
+    if (!page || seen.has(page)) continue
+    seen.add(page)
+    out.push({
+      type: 'item', id: `${entry.id}--${r}`, title: `${entry.title} (${roleLabel(r)})`, icon: entry.icon,
+      path: page, soon: false, noHighlight: !!entry.noHighlight?.includes(r),
+    })
+  }
+  return out
+}
+
+const toItem = (entry, roleNames) => {
+  const roleName = roleFor(entry, roleNames)
   const page = pageFor(entry, roleName)
   return {
     type: 'item',
@@ -268,35 +292,41 @@ const toItem = (entry, roleName) => {
 }
 
 
-const resolveEntries = (entries, roleName) => {
+// roleNames: the roles that see this level (a group's items only count the roles that see the group).
+const resolveEntries = (entries, roleNames) => {
   const out = []
   for (const entry of entries) {
     if (entry.type === 'divider') {
       out.push({ type: 'divider', id: entry.id })
-    } else if (!visibleTo(entry, roleName)) {
       continue
-    } else if (entry.type === 'group') {
-      const items = resolveEntries(entry.items, roleName)
+    }
+    const seeing = roleNames.filter((r) => visibleTo(entry, r))
+    if (!seeing.length) continue
+    if (entry.type === 'group') {
+      const opensPath = pageFor(entry, roleFor(entry, seeing))
+      const items = [...extraItems(entry, seeing, opensPath), ...resolveEntries(entry.items, seeing)]
       if (!items.length) continue // empty groups are dropped
       if (entry.collapseWhenSingle && items.length === 1 && items[0].type === 'item') {
         out.push({ ...items[0], icon: entry.icon, ...(entry.keepTitleWhenSingle && { title: entry.title }) })
       } else {
-        out.push({ type: 'group', id: entry.id, title: entry.title, icon: entry.icon, items, opensPath: pageFor(entry, roleName) })
+        out.push({ type: 'group', id: entry.id, title: entry.title, icon: entry.icon, items, opensPath })
       }
     } else {
-      out.push(toItem(entry, roleName))
+      const item = toItem(entry, seeing)
+      out.push(item, ...extraItems(entry, seeing, item.soon ? null : item.path))
     }
   }
   return out
 }
 
-// The menu for one role: [{ type: 'item' | 'group' | 'divider', ... }]; groups can hold groups.
+// The menu for the workspace (every role of the account at its campus, main role first):
+// [{ type: 'item' | 'group' | 'divider', ... }]; groups can hold groups.
 export const resolveNavTree = (activeRole) => {
-  const roleName = activeRole?.roleName
-  if (!roleName) return []
+  const roleNames = activeRole?.roleNames ?? (activeRole?.roleName ? [activeRole.roleName] : [])
+  if (!roleNames.length) return []
 
   // no divider at the very start, the very end, or twice in a row
-  return resolveEntries(MASTER_NAV, roleName).filter(
+  return resolveEntries(MASTER_NAV, roleNames).filter(
     (e, i, all) => e.type !== 'divider' || (i > 0 && i < all.length - 1 && all[i - 1].type !== 'divider')
   )
 }

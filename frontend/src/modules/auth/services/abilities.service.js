@@ -1,8 +1,8 @@
 import { handleApiCall } from '@/lib/apiUtils'
 import { fetchAbilitiesApi } from '../api/abilities.api'
 
-export const fetchAbilitiesService = (roleId, campusId) =>
+export const fetchAbilitiesService = (campusId) =>
   handleApiCall(
-    () => fetchAbilitiesApi(roleId, campusId),
+    () => fetchAbilitiesApi(campusId),
     'Failed to load workspace abilities'
   )

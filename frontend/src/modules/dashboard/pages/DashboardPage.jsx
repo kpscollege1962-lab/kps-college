@@ -12,18 +12,34 @@ const OFFICE = [['read', 'AttendanceReports'], ['read', 'FinanceReports'], ['man
 
 // Home for every role: a row of figure tiles + ONE row of graphs.
 // Office: their campus, or the whole school for School Admin / Super Admin without a Working campus.
+// An account with an office role AND the teacher role (roles work together) sees the office
+// dashboard, then its own classes under "My classes".
+const NOT_OFFICE = [ROLES.TEACHER, ROLES.STUDENT, ROLES.GUARDIAN]
+
 export default function DashboardPage() {
   const ability = useAbility(AbilityContext)
-  const { activeRole } = useRoleContext()
+  const { activeRole, roleNames, hasRole } = useRoleContext()
   const { activeSession } = useSessionContext()
   const role = activeRole?.roleName
   const global = [ROLES.SUPER_ADMIN, ROLES.SCHOOL_ADMIN].includes(role)
   const scope = role === ROLES.SCHOOL_ADMIN || (global && !activeRole?.campusId) ? 'all' : activeRole?.campusId
-  const isOffice = role !== ROLES.TEACHER && role !== ROLES.STUDENT && OFFICE.some(([a, s]) => ability.can(a, s)) && scope
+  const isOffice = roleNames.some((r) => !NOT_OFFICE.includes(r)) && OFFICE.some(([a, s]) => ability.can(a, s)) && scope
+  const isTeacher = hasRole(ROLES.TEACHER) && activeRole?.campusId
 
   let body
   if (role === ROLES.STUDENT) body = <StudentDashboard />
-  else if (role === ROLES.TEACHER && activeRole?.campusId) body = <TeacherDashboard campusId={activeRole.campusId} />
+  else if (isOffice && isTeacher) {
+    body = (
+      <div className="space-y-6">
+        <OfficeDashboard scope={scope} finance={ability.can('read', 'FinanceReports')} />
+        <section className="space-y-3">
+          <h2 className="text-base font-semibold">My classes</h2>
+          <TeacherDashboard campusId={activeRole.campusId} />
+        </section>
+      </div>
+    )
+  }
+  else if (isTeacher) body = <TeacherDashboard campusId={activeRole.campusId} />
   else if (isOffice) body = <OfficeDashboard scope={scope} finance={ability.can('read', 'FinanceReports')} />
   else {
     body = (

@@ -165,6 +165,11 @@ const subjectLine = (item) => (
   <>
     <span className="font-semibold">{item.subject?.name ?? 'Subject'}</span>
     {item.teacher && <span className="text-muted-foreground"> · <RichText text={item.teacher} /></span>}
+    {item.type === 'special' && (
+      <span className="ml-2 rounded-full bg-violet-100 px-2 py-0.5 text-[11px] font-medium text-violet-800 dark:bg-violet-950/50 dark:text-violet-300">
+        Special assignment
+      </span>
+    )}
   </>
 )
 
@@ -207,8 +212,8 @@ function AllWork({ data, onChanged }) {
       if (!byDay.has(item.assignedDate)) byDay.set(item.assignedDate, new Map())
       const bySubject = byDay.get(item.assignedDate)
       const k = `${item.subject?.id}-${item.teacher}`
-      if (!bySubject.has(k)) bySubject.set(k, { key: k, first: item, classwork: [], homework: [] })
-      bySubject.get(k)[item.type].push(item)
+      if (!bySubject.has(k)) bySubject.set(k, { key: k, first: item, classwork: [], homework: [], special: [] })
+      bySubject.get(k)[item.type]?.push(item)
     }
     return [...byDay.entries()].map(([date, subjects]) => ({ date, subjects: [...subjects.values()] }))
   }, [data.items])
@@ -235,8 +240,8 @@ function AllWork({ data, onChanged }) {
                       <WorkText item={item} />
                     </Row>
                   ))}
-                  {s.homework.map((item) => (
-                    <Row key={item.id} label="Home work">
+                  {[...s.homework, ...s.special].map((item) => (
+                    <Row key={item.id} label={item.type === 'special' ? 'Special' : 'Home work'}>
                       <div className="flex flex-wrap items-center gap-2 text-xs">
                         <span className={cn('font-medium', item.state === 'overdue' ? 'text-red-600 dark:text-red-400' : 'text-muted-foreground')}>
                           {dueText(item.dueDate, data.today)}

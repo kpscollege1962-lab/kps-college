@@ -165,7 +165,7 @@ function ProfileHeader({ user, name, activeRole, onSaved }) {
         <div className="min-w-0 flex-1">
           <p className="text-lg font-semibold">{name}</p>
           <p className="text-sm text-muted-foreground">
-            {[roleText(activeRole?.roleName), activeRole?.campusName].filter(Boolean).join(' · ')}
+            {[...(activeRole?.roleNames ?? [activeRole?.roleName]).map(roleText), activeRole?.campusName].filter(Boolean).join(' · ')}
           </p>
           <p className="text-xs text-muted-foreground">
             Username: <span className="font-mono">{user.username}</span>

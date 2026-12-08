@@ -44,10 +44,12 @@ export const buildSheetBoxes = (view, assignments) => {
         teacher: a.postedBy?.full_name ?? '',
         classwork: [],
         homework: [],
+        special: [],
       })
     }
     const box = byKey.get(key)
     if (a.type === 'classwork') box.classwork.push(a)
+    else if (a.type === 'special') box.special.push(a)
     else box.homework.push(a)
   }
 

@@ -19,7 +19,7 @@ import { classLabelText } from '@/modules/homework/utils/labels'
 import { assignedRangeParams, assignedRangeText, isReversedRange } from '@/modules/homework/utils/dateRange'
 import DeleteConfirmDialog from '@/modules/classes/components/DeleteConfirmDialog'
 import EditAssignmentDialog from '@/modules/my-classes/components/EditAssignmentDialog'
-import { groupAssignmentBoxes } from '@/modules/my-classes/utils/assignmentBoxes'
+import { boxRecords, groupAssignmentBoxes } from '@/modules/my-classes/utils/assignmentBoxes'
 import { useAssignmentsOverview } from '../hooks/useAssignmentsOverview'
 import { useCampusList } from '../hooks/useCampusList'
 import { useAdminAssignmentActions } from '../hooks/useAdminAssignmentActions'
@@ -39,6 +39,7 @@ const TYPES = [
   { value: 'all',       label: 'All' },
   { value: 'homework',  label: 'Homework' },
   { value: 'classwork', label: 'Classwork' },
+  { value: 'special',   label: 'Special' },
 ]
 const NOUN = { teacher: 'teachers', subject: 'subjects', class: 'classes' }
 const ALL = 'all'
@@ -303,7 +304,7 @@ export default function AssignmentsPage() {
   })
 
   const boxOf = (record) => boxes.find((b) =>
-    [...b.records.classwork, ...b.records.homework].some((r) => r.id === record.id)
+    boxRecords(b).some((r) => r.id === record.id)
   ) ?? null
 
   const afterChange = () => {

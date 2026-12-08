@@ -1,6 +1,6 @@
 const { Op } = require('sequelize');
 const {
-  User, Role, Campus, UserGlobalRole, UserRoleCampus, Staff, Student, Enrollment, ClassGroup, Section, AcademicSession,
+  sequelize, User, Role, Campus, UserGlobalRole, UserRoleCampus, Staff, Student, Enrollment, ClassGroup, Section, AcademicSession,
 } = require('../../../models');
 const bcrypt = require('bcryptjs');
 const ApiError = require('../../../utils/ApiError');
@@ -142,17 +142,37 @@ const roleOptions = async () => {
   };
 };
 
-const addRole = async ({ userId, role, campusId }) => {
+// One campus (campusId), or allCampuses = the role at every campus (campuses that already
+// have it are left as they are). The person's roles at a campus work together (one sidebar).
+const addRole = async ({ userId, role, campusId, allCampuses = false }) => {
   await findUser(userId);
   if (!ASSIGNABLE.includes(role)) throw new ApiError(422, 'This role cannot be given here');
   const r = await Role.findOne({ where: { name: role, layer: 'campus' } });
   if (!r) throw new ApiError(422, 'Role not found');
-  if (!(await Campus.findByPk(campusId))) throw new ApiError(422, 'Campus not found');
-  const existing = await UserRoleCampus.findOne({ where: { user_id: userId, role_id: r.id, campus_id: campusId } });
-  if (existing?.is_active) throw new ApiError(409, 'This account already has that role at that campus');
-  if (existing) await existing.update({ is_active: 1 });
-  else await UserRoleCampus.create({ user_id: userId, role_id: r.id, campus_id: campusId, is_active: 1 });
-  return { ok: true };
+  let campusIds;
+  if (allCampuses) {
+    campusIds = (await Campus.findAll({ attributes: ['id'], order: [['id', 'ASC']] })).map((c) => c.id);
+  } else {
+    if (!campusId) throw new ApiError(422, 'Choose a campus');
+    if (!(await Campus.findByPk(campusId))) throw new ApiError(422, 'Campus not found');
+    campusIds = [campusId];
+  }
+  let given = 0;
+  await sequelize.transaction(async (transaction) => { // every campus, or none
+    for (const id of campusIds) {
+      const existing = await UserRoleCampus.findOne({ where: { user_id: userId, role_id: r.id, campus_id: id }, transaction });
+      if (existing?.is_active) continue;
+      if (existing) await existing.update({ is_active: 1 }, { transaction });
+      else await UserRoleCampus.create({ user_id: userId, role_id: r.id, campus_id: id, is_active: 1 }, { transaction });
+      given += 1;
+    }
+  });
+  if (!given) {
+    throw new ApiError(409, allCampuses
+      ? 'This account already has that role at every campus'
+      : 'This account already has that role at that campus');
+  }
+  return { ok: true, given };
 };
 
 const removeRole = async ({ userId, assignmentId }) => {

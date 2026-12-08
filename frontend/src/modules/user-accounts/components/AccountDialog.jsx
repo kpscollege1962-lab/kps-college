@@ -18,6 +18,32 @@ const NOT_REMOVABLE = ['STUDENT', 'GUARDIAN', 'SUPER_ADMIN', 'SCHOOL_ADMIN']
 // Users' profile → click an account. Everyone allowed to see the list sees the login details;
 // Super Admin (canChange) also changes the username, sets a new password (shown once, passwords
 // are stored encrypted and can never be read back) and gives / removes campus roles.
+const ALL = 'all'
+
+// One chip per role and campus; the same role at EVERY campus is one chip ("Both campuses").
+const roleChips = (roles, campuses, everyCampus) => {
+  const chips = []
+  const byRole = new Map()
+  roles.forEach((r, i) => {
+    if (!r.assignmentId || !r.campusId) {
+      chips.push({ key: `g${i}`, label: r.label, campus: r.campusName ?? '', items: [], removable: false })
+      return
+    }
+    if (!byRole.has(r.role)) byRole.set(r.role, [])
+    byRole.get(r.role).push(r)
+  })
+  for (const items of byRole.values()) {
+    const removable = !NOT_REMOVABLE.includes(items[0].role)
+    const atAll = everyCampus && campuses.every((c) => items.some((r) => r.campusId === c.id))
+    if (atAll) {
+      chips.push({ key: `all-${items[0].role}`, label: items[0].label, campus: everyCampus, items, removable })
+    } else {
+      for (const r of items) chips.push({ key: String(r.assignmentId), label: r.label, campus: r.campusName ?? '', items: [r], removable })
+    }
+  }
+  return chips
+}
+
 export default function AccountDialog({ account, onClose, onChanged, canChange }) {
   const u = account
   const opts = useFeeQuery(u && canChange ? 'user-role-options' : null, () => roleOptionsService())
@@ -49,8 +75,19 @@ export default function AccountDialog({ account, onClose, onChanged, canChange }
     if (r) { setShown(r.data.password); setPassword('') }
   }
   const campusId = newRole.campusId || String(campuses[0]?.id ?? '')
-  const add = () => run('add', () => addRoleService(u.id, { role: newRole.role, campusId: Number(campusId) }), 'Role given')
-  const remove = (r) => run(`rm${r.assignmentId}`, () => removeRoleService(u.id, r.assignmentId), 'Role removed')
+  const everyCampus = campuses.length > 1 ? (campuses.length === 2 ? 'Both campuses' : 'All campuses') : null
+  const add = () => run('add', () => addRoleService(u.id, campusId === ALL
+    ? { role: newRole.role, allCampuses: true }
+    : { role: newRole.role, campusId: Number(campusId) }), 'Role given')
+  // a chip can stand for the same role at every campus: take it away at each of them
+  const remove = (chip) => run(`rm${chip.key}`, async () => {
+    for (const r of chip.items) {
+      const res = await removeRoleService(u.id, r.assignmentId)
+      if (!res.success) return res
+    }
+    return { success: true }
+  }, 'Role removed')
+  const chips = roleChips(u.roles, campuses, everyCampus)
   const copy = (text) => navigator.clipboard?.writeText(text).then(() => toast.success('Copied'))
 
   return (
@@ -135,11 +172,12 @@ export default function AccountDialog({ account, onClose, onChanged, canChange }
         <section className="space-y-2 rounded-xl border border-border p-3">
           <p className="text-sm font-semibold">Roles</p>
           <div className="flex flex-wrap gap-1.5">
-            {u.roles.map((r, i) => (
-              <span key={r.assignmentId ?? `g${i}`} className="flex items-center gap-1 rounded-md bg-muted px-2 py-0.5 text-xs">
-                {r.label}{r.campusName ? ` · ${r.campusName}` : ''}
-                {canChange && r.assignmentId && !NOT_REMOVABLE.includes(r.role) && (
-                  <button type="button" title="Remove this role" disabled={busy === `rm${r.assignmentId}`} onClick={() => remove(r)} className="text-muted-foreground hover:text-destructive">
+            {chips.map((chip) => (
+              <span key={chip.key} className="flex items-center gap-1 rounded-md bg-muted px-2 py-0.5 text-xs">
+                {chip.label}{chip.campus ? ` · ${chip.campus}` : ''}
+                {canChange && chip.removable && (
+                  <button type="button" title={chip.items.length > 1 ? `Remove this role at ${chip.campus.toLowerCase()}` : 'Remove this role'}
+                    disabled={busy === `rm${chip.key}`} onClick={() => remove(chip)} className="text-muted-foreground hover:text-destructive">
                     <X className="size-3" />
                   </button>
                 )}
@@ -159,8 +197,11 @@ export default function AccountDialog({ account, onClose, onChanged, canChange }
               <div className="space-y-1">
                 <Label className="text-xs">at campus</Label>
                 <Select value={campusId} onValueChange={(v) => setNewRole((x) => ({ ...x, campusId: v }))}>
-                  <SelectTrigger className="h-8 w-40"><SelectValue>{(v) => campuses.find((c) => String(c.id) === v)?.name ?? 'Campus'}</SelectValue></SelectTrigger>
-                  <SelectContent>{campuses.map((c) => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}</SelectContent>
+                  <SelectTrigger className="h-8 w-40"><SelectValue>{(v) => (v === ALL ? everyCampus : campuses.find((c) => String(c.id) === v)?.name ?? 'Campus')}</SelectValue></SelectTrigger>
+                  <SelectContent>
+                    {campuses.map((c) => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}
+                    {everyCampus && <SelectItem value={ALL}>{everyCampus}</SelectItem>}
+                  </SelectContent>
                 </Select>
               </div>
               <Button size="sm" disabled={busy === 'add' || !campusId} onClick={add}>Give role</Button>
@@ -168,9 +209,9 @@ export default function AccountDialog({ account, onClose, onChanged, canChange }
           )}
           {canChange && (
             <p className="text-[11px] text-muted-foreground">
-              Each role is a workspace of the SAME account (same username and password). With more than one role the person picks one on
-              &ldquo;Select your workspace&rdquo; after signing in (e.g. &ldquo;Campus Admin · Male Campus&rdquo; opens the campus admin
-              screens), and can change it any time from the role box at the top of the sidebar (Switch workspace). A new role shows the next time the app is opened.
+              Roles are added to the SAME account (same username and password) and work together: the sidebar shows the entries of every
+              role at that campus (e.g. Teacher + Accountant = the classes and the fee office), with nothing to switch. A role given at
+              {everyCampus ? ` ${everyCampus.toLowerCase()}` : ' more than one campus'} adds a campus picker to the person&apos;s sidebar. A new role shows the next time the app is opened.
             </p>
           )}
         </section>

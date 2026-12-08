@@ -19,6 +19,12 @@ import { useRoleContext } from '@/modules/auth/hooks/useRoleContext'
 import { useFeeQuery } from '@/modules/fees/hooks/useFeeQuery'
 import { usePrintJob } from '@/modules/fees/components/FeePrint'
 import * as svc from '../services/schoolExams.service'
+import { getExamService } from '../services/exams.service'
+import { AdmitCardsPrint } from '../components/PrintSheets'
+import CardPrint from '@/modules/cards/components/CardPrint'
+import { printDesignService } from '@/modules/cards/services/cards.service'
+import { admitCardData } from '@/modules/cards/utils/printoutData'
+import { getSheetBrandingService } from '@/modules/homework/services/sheetBranding.service'
 
 const STATUSES = [
   { value: 'draft', label: 'Draft' }, { value: 'scheduled', label: 'Scheduled' },
@@ -206,6 +212,34 @@ function RollNumbersTab({ id, levels }) {
     setStamp((n) => n + 1)
   }
   const cands = (q.data?.candidates ?? []).filter((c) => show === 'all' || String(c.level) === show)
+  const { print, portal } = usePrintJob()
+  const [printing, setPrinting] = useState(false)
+  // Admit cards (roll no slips) of the students shown, BOTH campuses in one print: each campus's
+  // cards with its own exam papers, letterhead and admit card design (Cards → Printouts).
+  const printAdmitCards = async () => {
+    if (cands.some((c) => !c.rollNo)) toast.warning('Some students have no roll number yet')
+    setPrinting(true)
+    const byExam = new Map()
+    for (const c of cands) {
+      if (!byExam.has(c.examId)) byExam.set(c.examId, { campusId: c.campusId, campusName: c.campusName, list: [] })
+      byExam.get(c.examId).list.push(c)
+    }
+    const blocks = []
+    for (const [examId, g] of byExam) {
+      const [ex, design, brand] = await Promise.all([
+        getExamService(g.campusId, examId), printDesignService(g.campusId, 'admit_card'), getSheetBrandingService(g.campusId),
+      ])
+      if (!ex.success) { setPrinting(false); toast.error(`${g.campusName}: ${ex.message}`); return }
+      const exam = ex.data.exam
+      const papersByClass = new Map((exam.classes ?? []).map((c) => [c.id, c.papers]))
+      const tpl = design.success ? design.data : null
+      blocks.push(tpl?.design
+        ? <CardPrint key={examId} design={tpl.design} cards={g.list.map((c) => ({ key: `${examId}-${c.enrollmentId}`, data: admitCardData(tpl.common ?? {}, exam, c, papersByClass.get(c.classGroupId) ?? []) }))} />
+        : <AdmitCardsPrint key={examId} exam={exam} candidates={g.list} papersByClass={papersByClass} titleUrl={brand.success ? brand.data.branding?.titleUrl : null} />)
+    }
+    setPrinting(false)
+    print(<>{blocks}</>, 'portrait')
+  }
   const levelLabel = (v) => (v === 'all' ? 'All classes' : levelText(levels.find((l) => String(l.level) === v) ?? { classes: [] }))
   return (
     <div className="space-y-3">
@@ -231,7 +265,7 @@ function RollNumbersTab({ id, levels }) {
               </SelectContent>
             </Select>
           </div>
-          <label className="flex h-9 items-center gap-2 text-sm"><Switch checked={opts.overwrite} onCheckedChange={(v) => setOpts((o) => ({ ...o, overwrite: v }))} />Number again (else only missing)</label>
+          <label className="flex h-9 items-center gap-2 text-sm"><Switch checked={opts.overwrite} onCheckedChange={(v) => setOpts((o) => ({ ...o, overwrite: v }))} /><span>Renumber everyone <span className="text-muted-foreground">(off = only students without a roll no.)</span></span></label>
           <Button type="button" disabled={busy} onClick={give}>{busy ? 'Working…' : 'Give roll numbers (both campuses)'}</Button>
         </div>
       )}
@@ -245,7 +279,11 @@ function RollNumbersTab({ id, levels }) {
           </SelectContent>
         </Select>
         <span className="text-muted-foreground">{cands.length} student(s) · {cands.filter((c) => c.rollNo).length} with a roll number</span>
+        <Button type="button" size="sm" variant="outline" className="ml-auto" disabled={!cands.length || printing} onClick={printAdmitCards}>
+          <Printer className="mr-1 size-3.5" />{printing ? 'Preparing…' : `Print admit cards (${cands.length})`}
+        </Button>
       </div>
+      {portal}
       {q.loading && <Skeleton className="h-48 w-full rounded-2xl" />}
       {q.error && <Alert variant="destructive"><AlertDescription>{q.error}</AlertDescription></Alert>}
       {cands.length > 0 && (

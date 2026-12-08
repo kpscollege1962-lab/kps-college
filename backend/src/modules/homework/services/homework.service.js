@@ -151,11 +151,12 @@ const getDeletedHomework = async (homeworkId, campusId) => {
 
 // ── Restore a soft-deleted assignment ───────────────────────────────────────
 // Refused (409) when a live assignment of the same kind already exists for that class,
-// section, subject and assigned date, so a restore never doubles up a day.
+// section, subject and assigned date, so a restore never doubles up a day (not for special ones).
 const restoreHomework = async (homeworkId, campusId) => {
   const homework = await getDeletedHomework(homeworkId, campusId);
 
-  const clash = await Homework.findOne({
+  // Special assignments may be several a day, so they never clash.
+  const clash = homework.type === 'special' ? null : await Homework.findOne({
     where: {
       campus_id:      homework.campus_id,
       session_id:     homework.session_id,

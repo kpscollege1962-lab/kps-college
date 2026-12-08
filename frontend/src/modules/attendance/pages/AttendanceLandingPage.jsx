@@ -9,10 +9,10 @@ import TeacherAttendanceHome from './TeacherAttendanceHome'
 // daily overview; a teacher is taken to the Attendance tab of the class they are form master of.
 export default function AttendanceLandingPage() {
   const ability = useAbility(AbilityContext)
-  const { activeRole } = useRoleContext()
+  const { hasRole } = useRoleContext()
 
   if (ability.can('read', 'AttendanceReports')) return <AdminAttendancePage />
-  if (activeRole?.roleName === ROLES.TEACHER) return <TeacherAttendanceHome />
+  if (hasRole(ROLES.TEACHER)) return <TeacherAttendanceHome />
   return (
     <div className="rounded-2xl border border-dashed border-border py-14 text-center text-sm text-muted-foreground">
       Attendance is not available for this account yet.

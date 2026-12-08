@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
-import { Plus } from 'lucide-react'
+import { ClipboardList, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -15,6 +15,7 @@ import { listMyAssignmentsService } from '../services/teacherWorkspace.service'
 import { useMyAssignments } from '../hooks/useMyAssignments'
 import { groupAssignmentBoxes } from '../utils/assignmentBoxes'
 import PostAssignmentForm from './PostAssignmentForm'
+import SpecialAssignmentForm from './SpecialAssignmentForm'
 import AssignmentBox from './AssignmentBox'
 import EditAssignmentDialog from './EditAssignmentDialog'
 import SubmissionsDialog from '@/modules/homework/components/SubmissionsDialog'
@@ -53,6 +54,8 @@ export default function AssignmentsSection({ campusId, sessionId, targets, timet
 
   const [showForm, setShowForm] = useState(false)
   const [formError, setFormError] = useState(null)
+  const [showSpecial, setShowSpecial] = useState(false) // the special assignment form
+  const [specialError, setSpecialError] = useState(null)
   const [existing, setExisting] = useState({ date: null, keys: new Set() })
   const [editTarget, setEditTarget] = useState(null)
   const [deleteTarget, setDeleteTarget] = useState(null)
@@ -76,6 +79,7 @@ export default function AssignmentsSection({ campusId, sessionId, targets, timet
   )
 
   // Which class + subject already have classwork or homework for TODAY (whatever the due date).
+  // Special assignments do not count: they never stop the day's posting.
   const today = toLocalDateString()
   const loadExisting = useCallback(async () => {
     if (!campusId || !sessionId) return
@@ -85,7 +89,7 @@ export default function AssignmentsSection({ campusId, sessionId, targets, timet
       date,
       keys: new Set(
         result.success
-          ? result.data.assignments.map((a) => `${a.class_group_id}-${a.section_id}-${a.subject_id}`)
+          ? result.data.assignments.filter((a) => a.type !== 'special').map((a) => `${a.class_group_id}-${a.section_id}-${a.subject_id}`)
           : []
       ),
     })
@@ -119,7 +123,35 @@ export default function AssignmentsSection({ campusId, sessionId, targets, timet
 
   const togglePostForm = () => {
     setFormError(null)
+    setShowSpecial(false)
     setShowForm((open) => !open)
+  }
+
+  const toggleSpecial = () => {
+    setSpecialError(null)
+    setShowForm(false)
+    setShowSpecial((open) => !open)
+  }
+
+  const handleSpecial = async ({ assignedDate, dueDate, special }) => {
+    setSpecialError(null)
+    if (!selectedTarget) return setSpecialError('Select a class and subject in the filter first.')
+    const result = await createBatch({
+      assignedDate,
+      dueDate,
+      special,
+      targets: [{
+        classGroupId: selectedTarget.classGroupId,
+        sectionId: selectedTarget.sectionId,
+        subjectId: selectedTarget.subjectId,
+      }],
+    })
+    if (!result.success) return setSpecialError(result.message)
+    toast.success('Special assignment given')
+    setShowSpecial(false)
+    const shown = { ...draft, assignedDate, dueDate: assignedDate } // show the day it was given
+    setDraft(shown)
+    setApplied(shown)
   }
 
   const afterChange = () => {
@@ -214,9 +246,22 @@ export default function AssignmentsSection({ campusId, sessionId, targets, timet
         </div>
         <Button type="button" variant="outline" className="h-9" onClick={() => setApplied({ ...draft })}>View</Button>
 
-        {(actions || canOfferPost) && (
+        {(actions || canOfferPost || !noTargets) && (
           <div className="flex flex-wrap items-end gap-2 sm:ml-auto">
             {actions}
+            {!noTargets && (
+              <Button
+                type="button"
+                variant="outline"
+                className="h-9"
+                onClick={toggleSpecial}
+                disabled={timetableLoading || !selectedTarget}
+                title={selectedTarget ? 'A longer assignment with its own assigned and due date' : 'Select a class and subject in the filter first'}
+              >
+                <ClipboardList className="mr-1.5 size-3.5" />
+                Special Assignment
+              </Button>
+            )}
             {canOfferPost && (
               <Button
                 type="button"
@@ -253,6 +298,17 @@ export default function AssignmentsSection({ campusId, sessionId, targets, timet
           error={formError}
           onSubmit={handleSave}
           onCancel={() => setShowForm(false)}
+        />
+      )}
+
+      {showSpecial && selectedTarget && (
+        <SpecialAssignmentForm
+          classLabel={selectedTarget.classLabel}
+          subjectName={selectedTarget.subjectName}
+          saving={saving}
+          error={specialError}
+          onSubmit={handleSpecial}
+          onCancel={() => setShowSpecial(false)}
         />
       )}
 
@@ -316,7 +372,9 @@ export default function AssignmentsSection({ campusId, sessionId, targets, timet
         open={!!deleteTarget}
         onOpenChange={(open) => { if (!open) setDeleteTarget(null) }}
         title="Delete assignment"
-        description="The classwork and homework in this box will be permanently removed."
+        description={deleteTarget?.special
+          ? 'This special assignment will be removed.'
+          : 'The classwork and homework in this box will be removed.'}
         onConfirm={async () => {
           setDeleting(true)
           const result = await removeBox(deleteTarget)

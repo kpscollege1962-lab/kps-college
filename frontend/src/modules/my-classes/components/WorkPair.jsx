@@ -30,7 +30,9 @@ function Work({ label, records }) {
   )
 }
 
-export default function WorkPair({ classwork = [], homework = [] }) {
+// A special assignment box shows only its own text (no classwork / homework rows).
+export default function WorkPair({ classwork = [], homework = [], special = [] }) {
+  if (special.length > 0) return <Work label="Special:" records={special} />
   const stacked = isLong(classwork) || isLong(homework)
   return (
     <div

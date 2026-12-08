@@ -15,8 +15,15 @@ const WATERMARK_OPACITY = 0.15
 
 const cleanQuote = (q) => String(q ?? '').trim().replace(/^["“”]+|["“”]+$/g, '').trim()
 
+// A special assignment runs over several days, so its line ends with the due date.
+const dueText = (a) => {
+  if (a.type !== 'special' || !a.due_date) return ''
+  const d = parseLocalDate(a.due_date)
+  return ` (Due: ${WEEKDAYS[d.getDay()].slice(0, 3)} ${d.getDate()} ${MONTHS[d.getMonth()]})`
+}
+
 const itemText = (a, index, count) => {
-  const text = a.description?.trim() || (a.attachment_url ? 'See attached file' : '—')
+  const text = (a.description?.trim() || (a.attachment_url ? 'See attached file' : '—')) + dueText(a)
   return count > 1 ? `${index + 1}. ${text}` : text
 }
 
@@ -33,7 +40,8 @@ function WorkRow({ label, items }) {
   )
 }
 
-function ClassBox({ title, classwork, homework }) {
+// SA (special assignment) only shows when there is one, so ordinary sheets stay as they were.
+function ClassBox({ title, classwork, homework, special = [] }) {
   return (
     <div className="break-inside-avoid border-[3px] border-black">
       <div className="border-b border-black py-1 text-center text-xs font-bold uppercase tracking-wide">
@@ -41,6 +49,7 @@ function ClassBox({ title, classwork, homework }) {
       </div>
       <WorkRow label="CW" items={classwork} />
       <WorkRow label="HW" items={homework} />
+      {special.length > 0 && <WorkRow label="SA" items={special} />}
     </div>
   )
 }
@@ -116,7 +125,7 @@ const HomeworkSheet = forwardRef(function HomeworkSheet(
 
       <div className="mt-4 space-y-3">
         {boxes.map((box) => (
-          <ClassBox key={box.key} title={box.title} classwork={box.classwork} homework={box.homework} />
+          <ClassBox key={box.key} title={box.title} classwork={box.classwork} homework={box.homework} special={box.special} />
         ))}
       </div>
 

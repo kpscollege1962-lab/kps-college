@@ -9,7 +9,6 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Label } from '@/components/ui/label'
-import { Input } from '@/components/ui/input'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -23,7 +22,6 @@ import {
 } from '../services/feeOffice.service'
 import { MONTH_NAMES, rupees } from '../utils/feeFormat'
 import { listFeeHeadsService } from '../services/feeHeads.service'
-import { getClassFeeSetupService, assignFeesToClassesService } from '../services/classFeeAssignment.service'
 import { listAccountsService } from '@/modules/finance/services/finance.service'
 import FamilyChallanSheet from '../components/FamilyChallanSheet'
 import ChallanSheet from '../components/ChallanSheet'
@@ -346,9 +344,9 @@ function Stat({ label, value, sub, tone }) {
   )
 }
 
-// Generate one month's challans: the classes, and the FEE HEADS charged this time with their
-// amounts (set here; saved for those classes, so next month starts from them). Heads not ticked
-// are not on this month's challans. Safe to run again: students who already have that month's
+// Generate one month's challans: the classes, and the FEE HEADS charged this time (ticks only:
+// the amounts always come from Fee setup and Fees → Student fees). Heads not ticked are not on
+// this month's challans. Safe to run again: students who already have that month's
 // challan are skipped.
 // p = year * 12 + month index → "Dec 2026"
 const periodText = (p) => `${MONTH_NAMES[p % 12].slice(0, 3)} ${Math.floor(p / 12)}`
@@ -366,7 +364,7 @@ function GenerateDialog({ open, onOpenChange, campusId, sessionId, month: initia
   const openKey = open ? `${initialMonth}-${initialYear}` : null
   if (openKey && formFor !== openKey) {
     setFormFor(openKey)
-    setForm({ periods: [initialYear * 12 + initialMonth - 1], classIds: [], siblings: 'separate', heads: null, amounts: {}, touched: [] })
+    setForm({ periods: [initialYear * 12 + initialMonth - 1], classIds: [], siblings: 'separate', heads: null })
   }
   if (!open && formFor !== null) setFormFor(null)
   // ticked heads: monthly "fees" heads by default
@@ -381,31 +379,18 @@ function GenerateDialog({ open, onOpenChange, campusId, sessionId, month: initia
   if (form && !form.heads && heads.length && (ownQ.data || ownQ.error)) {
     setForm((f) => ({ ...f, heads: heads.filter((h) => (h.category === 'fees' && h.frequency !== 'yearly') || ownBy.get(h.id)?.charged).map((h) => h.id) }))
   }
-  // one class picked: show its amounts
-  const oneClass = form?.classIds.length === 1 ? form.classIds[0] : null
-  const setupQ = useFeeQuery(open && oneClass ? `${campusId}|${sessionId}|fee-setup|${oneClass}|gen` : null,
-    () => getClassFeeSetupService(campusId, oneClass, { sessionId }))
-  const setupAmount = new Map(['fees', 'facilities', 'fines'].flatMap((c) => (setupQ.data?.setup?.[c] ?? []).map((x) => [x.feeHeadId, x.amount])))
   const [saving, setSaving] = useState(false)
   if (!form) return null
 
   const set = (p) => setForm((f) => ({ ...f, ...p }))
   const toggleClass = (id) => set({ classIds: form.classIds.includes(id) ? form.classIds.filter((x) => x !== id) : [...form.classIds, id] })
   const toggleHead = (id) => set({ heads: (form.heads ?? []).includes(id) ? form.heads.filter((x) => x !== id) : [...(form.heads ?? []), id] })
-  const amountShown = (h) => (form.touched.includes(h.id) ? form.amounts[h.id] ?? '' : oneClass && setupAmount.get(h.id) != null ? String(setupAmount.get(h.id)) : '')
-  const setAmount = (h, v) => set({ amounts: { ...form.amounts, [h.id]: v }, touched: form.touched.includes(h.id) ? form.touched : [...form.touched, h.id], heads: (form.heads ?? []).includes(h.id) ? form.heads : [...(form.heads ?? []), h.id] })
   const allClasses = form.classIds.length === 0 || form.classIds.length === classes.length
   const picked = form.heads ?? []
 
   const submit = async () => {
     setSaving(true)
     const ids = allClasses ? classes.map((c) => c.id) : form.classIds
-    // amounts typed here are saved for the chosen classes first
-    const items = form.touched.map((id) => ({ feeHeadId: id, amount: form.amounts[id] === '' ? 0 : Number(form.amounts[id]) }))
-    if (items.length) {
-      const saved = await assignFeesToClassesService(campusId, { sessionId, classGroupIds: ids, items })
-      if (!saved.success) { setSaving(false); toast.error(saved.message); return }
-    }
     // several months: one after the other, oldest first (an unpaid earlier month is carried into the next)
     const r = { created: 0, skippedExisting: 0, skippedNoStructure: 0, carried: 0, siblings: { families: 0 } }
     const done = []
@@ -449,7 +434,7 @@ function GenerateDialog({ open, onOpenChange, campusId, sessionId, month: initia
         <DialogHeader>
           <DialogTitle>Generate challans</DialogTitle>
           <DialogDescription>
-            Choose the classes and tick the fee heads to charge for the ticked months. Amounts typed here are saved for those classes.
+            Choose the classes and tick the fee heads to charge for the ticked months. The amounts come from Fee setup and each student's own amounts.
             Unpaid earlier challans are carried in as arrears; students who already have a month&apos;s challan are skipped for that month.
           </DialogDescription>
         </DialogHeader>
@@ -516,7 +501,7 @@ function GenerateDialog({ open, onOpenChange, campusId, sessionId, month: initia
           </div>
           <div className="space-y-1">
             <p className="text-xs font-medium text-muted-foreground">
-              Fee heads to charge{oneClass ? ' (amounts of this class)' : form.classIds.length > 1 || allClasses ? ' (blank amount = each class keeps its own)' : ''}
+              Fee heads to charge this time <span className="font-normal">(amounts as set in Fee setup and Student fees)</span>
             </p>
             {headsQ.loading && <Skeleton className="h-40 w-full" />}
             <div className="divide-y divide-border rounded-lg border border-border">
@@ -530,8 +515,6 @@ function GenerateDialog({ open, onOpenChange, campusId, sessionId, month: initia
                         {h.name}{h.frequency === 'yearly' && <span className="ml-1 text-[11px] text-muted-foreground">(once a year)</span>}
                         {ownBy.get(h.id)?.students > 0 && <span className="block text-[11px] text-muted-foreground">{ownBy.get(h.id).students} student(s) have their own amount</span>}
                       </span>
-                      <Input type="number" min="0" step="any" className="h-7 w-28 text-right" placeholder="Rs"
-                        value={amountShown(h)} onChange={(e) => setAmount(h, e.target.value)} />
                     </div>
                   ))}
                 </div>

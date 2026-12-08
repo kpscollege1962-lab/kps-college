@@ -20,7 +20,7 @@ module.exports = {
   roleOptions: async (_req, res) => res.json(ApiResponse.success('Role options', await s.roleOptions())),
   addRole: async (req, res) => {
     const d = matchedData(req);
-    res.json(ApiResponse.success('Role given', await s.addRole({ userId: d.userId, role: d.role, campusId: d.campusId })));
+    res.json(ApiResponse.success('Role given', await s.addRole({ userId: d.userId, role: d.role, campusId: d.campusId, allCampuses: d.allCampuses })));
   },
   removeRole: async (req, res) => {
     const d = matchedData(req);

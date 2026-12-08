@@ -37,6 +37,8 @@ const STEPS = [
   ['21', 'Student fees: own amount per fee head', 'addStep21.js'],
   ['22', 'School exams: one exam for both campuses', 'addStep22.js'],
   ['23', 'Student and father email on the student record', 'addStep23.js'],
+  ['24', 'Special assignments and the quote of the day on assignment sheets', 'addStep24.js'],
+  ['25', 'The same role at more than one campus', 'addStep25.js'],
 ];
 
 const backendDir = path.resolve(__dirname, '..', '..');

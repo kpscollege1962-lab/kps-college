@@ -1,6 +1,6 @@
 const { matchedData } = require('express-validator');
 const ApiResponse = require('../../../utils/ApiResponse');
-const { listStudentFees, saveStudentFees, studentFeeSummary } = require('../services/studentFees.service');
+const { listStudentFees, saveStudentFees, studentFeeSummary, studentFeesOf, saveStudentFeesOf } = require('../services/studentFees.service');
 
 const campusOf = (req) => parseInt(req.params.campusId);
 
@@ -19,5 +19,15 @@ module.exports = {
     const items = (req.body.items ?? []).map((i, n) => ({ ...d.items[n], amount: i.amount === null ? null : d.items[n].amount }));
     const r = await saveStudentFees({ campusId: campusOf(req), sessionId: d.sessionId, feeHeadId: d.feeHeadId, items, userId: req.user.id });
     res.json(ApiResponse.success('Student fees saved', r));
+  },
+  one: async (req, res) => {
+    const d = matchedData(req, { locations: ['query', 'params'] });
+    res.json(ApiResponse.success('Student fees', await studentFeesOf({ campusId: campusOf(req), ...d })));
+  },
+  saveOne: async (req, res) => {
+    const d = matchedData(req, { locations: ['body', 'params'] });
+    const items = (req.body.items ?? []).map((i, n) => ({ ...d.items[n], amount: i.amount === null ? null : d.items[n].amount }));
+    const r = await saveStudentFeesOf({ campusId: campusOf(req), sessionId: d.sessionId, enrollmentId: d.enrollmentId, items, userId: req.user.id });
+    res.json(ApiResponse.success('Saved', r));
   },
 };

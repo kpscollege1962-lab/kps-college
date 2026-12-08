@@ -3,6 +3,7 @@ const ApiResponse = require('../../../utils/ApiResponse');
 const { listMyAssignments, listClassReport, createHomeworkBatch } = require('../services/homeworkWorkspace.service');
 const { assertFormMaster } = require('../../teacher/utils/formMaster');
 const { submissionCounts } = require('../services/homeworkSubmission.service');
+const { HAND_IN_TYPES } = require('../utils/homeworkTypes');
 
 const toInt = (value) => (value !== undefined && value !== null && value !== '' ? parseInt(value) : undefined);
 
@@ -21,10 +22,11 @@ const mineCtrl = async (req, res) => {
     sectionId:    toInt(q.sectionId),
     subjectId:    toInt(q.subjectId),
   });
-  // Hand-in counts for homework rows (the "Hand-ins" button on the teacher's boxes).
-  const counts = await submissionCounts(assignments.filter((a) => a.type === 'homework').map((a) => a.id));
+  // Hand-in counts for homework and special assignment rows (the "Hand-ins" button on the boxes).
+  const handedIn = (a) => HAND_IN_TYPES.includes(a.type);
+  const counts = await submissionCounts(assignments.filter(handedIn).map((a) => a.id));
   for (const a of assignments) {
-    if (a.type === 'homework') a.setDataValue('handIns', counts.get(a.id) ?? { submitted: 0, checked: 0 });
+    if (handedIn(a)) a.setDataValue('handIns', counts.get(a.id) ?? { submitted: 0, checked: 0 });
   }
   res.json(ApiResponse.success('Assignments fetched', { assignments }));
 };
@@ -54,6 +56,7 @@ const batchCtrl = async (req, res) => {
     dueDate:      body.dueDate,
     classwork:    body.classwork,
     homework:     body.homework,
+    special:      body.special,
     targets: body.targets.map((t) => ({
       classGroupId: parseInt(t.classGroupId),
       sectionId:    parseInt(t.sectionId),

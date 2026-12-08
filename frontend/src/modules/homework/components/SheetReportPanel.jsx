@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, Download, Printer, Shuffle } from 'lucide-react'
+import { toast } from 'sonner'
+import { useAbility } from '@casl/react'
+import { ChevronLeft, ChevronRight, Download, Printer, Save, Shuffle } from 'lucide-react'
+import { AbilityContext } from '@/casl/AbilityProvider'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -7,7 +10,8 @@ import { Textarea } from '@/components/ui/textarea'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { toLocalDateString } from '@/lib/dateUtils'
-import { DEFAULT_QUOTE, pickRandomQuote } from '../constants/quotes'
+import { DEFAULT_QUOTE } from '../constants/quotes'
+import { useDayQuote } from '../hooks/useDayQuote'
 import { downloadNodeAsJpg, safeFileName } from '../utils/exportJpg'
 import { useSheetBranding } from '../hooks/useSheetBranding'
 import HomeworkSheet from './HomeworkSheet'
@@ -24,6 +28,9 @@ const openingDay = (assignments) => {
 // Moved out of SheetReportDialog so it can also sit inline on a page.
 // Date and Due date work like the page's View: the sheet shows the work ASSIGNED from Date to
 // Due date (inclusive). Both open on the same day (see openingDay).
+// Quote: ONE quote a day for both campuses, saved on the server (useDayQuote) and printed on
+// every proforma of that day (the Assigned Date). The office (update HomeworkOverview) can change
+// it and Save; "Generate" takes the next quote in the order (odd numbers first, then even).
 //   active:   true while it is on screen (was the dialog's `open`).
 //   onClose:  the Close button.
 //   Footer:   the element that wraps the buttons (DialogFooter in the dialog).
@@ -37,16 +44,41 @@ export default function SheetReportPanel({
   const [date, setDate]       = useState(() => toLocalDateString())
   const [dueDate, setDueDate] = useState(() => toLocalDateString())
   const [datesSet, setDatesSet] = useState(false) // opening day chosen for this showing
-  const [quote, setQuote]     = useState(DEFAULT_QUOTE)
+  const [quoteEdit, setQuoteEdit] = useState({ date: null, text: '' }) // typed, not saved yet
+  const [savingQuote, setSavingQuote] = useState(false)
   const [fit, setFit]         = useState({ scale: 1, overflow: false })
   const [exporting, setExporting]     = useState(false)
   const [exportError, setExportError] = useState(null)
 
   const branding = useSheetBranding(campusId, active)
+  const ability = useAbility(AbilityContext)
+  const canSaveQuote = editableQuote && ability.can('update', 'HomeworkOverview')
+  const dayQuote = useDayQuote(date, active)
+  const savedQuote = dayQuote.data?.quote ?? DEFAULT_QUOTE
+  const quoteEdited = editableQuote && quoteEdit.date === date
+  const quote = quoteEdited ? quoteEdit.text : savedQuote
+  const setQuote = (text) => setQuoteEdit({ date, text })
+
+  // "Generate": the next quote in the order after the one shown.
+  const nextQuote = () => {
+    const sequence = dayQuote.data?.sequence ?? []
+    if (!sequence.length) return
+    const at = sequence.findIndex((q) => q.text === quote)
+    const from = at === -1 ? sequence.findIndex((q) => q.no === dayQuote.data?.quoteNo) : at
+    setQuote(sequence[(from + 1) % sequence.length].text)
+  }
+
+  const saveQuote = async () => {
+    setSavingQuote(true)
+    const result = await dayQuote.save(quote)
+    setSavingQuote(false)
+    if (!result.success) { toast.error(result.message); return }
+    setQuoteEdit({ date: null, text: '' })
+    toast.success('Quote saved: every assignment sheet of this day (both campuses) uses it')
+  }
 
   useEffect(() => {
     if (!active) { setDatesSet(false); return }
-    setQuote(DEFAULT_QUOTE)
     setExportError(null)
   }, [active])
 
@@ -80,7 +112,7 @@ export default function SheetReportPanel({
   const nextDay = (dueDate || date) ? workDays.find((d) => d > (dueDate || date)) ?? null : null
   const goToDay = (day) => { setDate(day); setDueDate(day) }
 
-  const canPrint = !loading && !error && forPeriod.length > 0
+  const canPrint = !loading && !error && forPeriod.length > 0 && !dayQuote.loading
 
   const sheetProps = {
     label,
@@ -90,7 +122,7 @@ export default function SheetReportPanel({
     assignments: forPeriod,
     titleUrl: branding.titleUrl,
     watermarkUrl: branding.watermarkUrl,
-    ...(editableQuote && { quote }),
+    quote,
   }
 
   const handleDownload = async () => {
@@ -147,10 +179,20 @@ export default function SheetReportPanel({
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
                 <Label htmlFor="report-quote">Quote</Label>
-                <Button type="button" size="sm" variant="ghost" onClick={() => setQuote((q) => pickRandomQuote(q))}>
-                  <Shuffle className="size-3.5 mr-1.5" />
-                  Generate
-                </Button>
+                <div className="flex items-center gap-1">
+                  <Button type="button" size="sm" variant="ghost" onClick={nextQuote} disabled={dayQuote.loading || !dayQuote.data}
+                    title="The next quote in the order (odd numbers first, then even)">
+                    <Shuffle className="size-3.5 mr-1.5" />
+                    Generate
+                  </Button>
+                  {canSaveQuote && (
+                    <Button type="button" size="sm" variant="outline" onClick={saveQuote}
+                      disabled={!quoteEdited || quote.trim() === savedQuote.trim() || savingQuote || !date}>
+                      <Save className="size-3.5 mr-1.5" />
+                      {savingQuote ? 'Saving…' : 'Save quote'}
+                    </Button>
+                  )}
+                </div>
               </div>
               <Textarea
                 id="report-quote"
@@ -158,8 +200,16 @@ export default function SheetReportPanel({
                 rows={2}
                 value={quote}
                 onChange={(e) => setQuote(e.target.value)}
+                disabled={dayQuote.loading}
                 placeholder="Type your own quote, or leave empty to print without one"
               />
+              <p className="text-xs text-muted-foreground">
+                {quoteEdited && quote.trim() !== savedQuote.trim()
+                  ? (canSaveQuote
+                    ? 'Not saved yet: press Save quote so every sheet of this day (both campuses) uses it.'
+                    : 'Only this print uses it (the office saves the quote of the day).')
+                  : 'The quote of this day: every assignment sheet of this day, on both campuses, uses it.'}
+              </p>
             </div>
           )}
 

@@ -47,3 +47,5 @@ export const saveOpeningBalancesService = (campusId, data)   => call(() => a.sav
 export const listStudentFeesService   = (campusId, params) => call(() => a.listStudentFeesApi(campusId, params), 'Failed to load student fees')
 export const studentFeeSummaryService = (campusId, params) => call(() => a.studentFeeSummaryApi(campusId, params), 'Failed to load student fees')
 export const saveStudentFeesService   = (campusId, data)   => call(() => a.saveStudentFeesApi(campusId, data), 'Failed to save student fees')
+export const studentOwnFeesService     = (campusId, enrollmentId, params) => call(() => a.studentOwnFeesApi(campusId, enrollmentId, params), 'Failed to load the student\'s fees')
+export const saveStudentOwnFeesService = (campusId, enrollmentId, data)   => call(() => a.saveStudentOwnFeesApi(campusId, enrollmentId, data), 'Failed to save the student\'s fees')

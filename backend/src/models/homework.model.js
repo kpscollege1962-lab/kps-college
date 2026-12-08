@@ -43,7 +43,8 @@ module.exports = (sequelize) => {
       onUpdate: 'CASCADE',
     },
     type: {
-      type: DataTypes.ENUM('homework', 'classwork'),
+      type: DataTypes.ENUM('homework', 'classwork', 'special'),
+      comment: "special = a longer assignment with its own assigned and due date (step 24)",
       allowNull: false,
       defaultValue: 'homework',
     },

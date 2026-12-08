@@ -428,3 +428,39 @@ node src/scripts/addStep23.js --apply    # backup, then the columns
 ```
 
 (or everything at once: `npm run db:migrate`, then `npm run db:migrate:apply`). Safe to re-run.
+
+## 24. Special assignments and the quote of the day on assignment sheets
+
+**Script:** `backend/src/scripts/addStep24.js`
+
+No existing data is changed:
+- `homeworks.type` gets a third kind `'special'` (ENUM homework | classwork | special): a special
+  assignment with its own assigned and due date, given by the teacher besides the day's
+  classwork and homework. Students hand it in like homework.
+- new table `homework_day_quotes` (quote_date unique, quote, quote_no, set_by_user_id): ONE quote
+  per day for both campuses, printed on every assignment sheet of that day.
+
+```
+node src/scripts/addStep24.js            # dry run
+node src/scripts/addStep24.js --apply    # backup, then the column change and the table
+```
+
+(or everything at once: `npm run db:migrate`, then `npm run db:migrate:apply`). Safe to re-run.
+
+## 25. The same role at more than one campus
+
+**Script:** `backend/src/scripts/addStep25.js`
+
+`user_role_campuses` had an extra UNIQUE key on (user_id, role_id), added long ago by Sequelize
+for the many-to-many association. It allowed a person to hold a role at ONE campus only (giving
+"Accountant" at the second campus failed). The key is dropped; the table's own key
+`uq_user_role_campus` (user_id, role_id, campus_id) stays, so a role is still given once per campus.
+No data is changed.
+
+```
+node src/scripts/addStep25.js            # dry run
+node src/scripts/addStep25.js --apply    # backup, then the key is dropped
+```
+
+(or everything at once: `npm run db:migrate`, then `npm run db:migrate:apply`). Safe to re-run.
+After deploying, everyone signs in once more (open sessions are moved to the new workspace by themselves).

@@ -120,4 +120,65 @@ const studentFeeSummary = async ({ campusId, sessionId }) => {
   return { heads: [...by.values()] };
 };
 
-module.exports = { listStudentFees, saveStudentFees, studentFeeSummary };
+// One student (Collect fee → the student's account): every active fee head of the campus with the
+// class (or section) amount and the student's own amount.
+const enrollmentOf = async (campusId, sessionId, enrollmentId) => {
+  const e = await Enrollment.findOne({ where: { id: enrollmentId, campus_id: campusId, session_id: sessionId }, attributes: ['id', 'class_group_id', 'section_id'] });
+  if (!e) throw new ApiError(404, 'Student not found at this campus in this session');
+  return e;
+};
+
+const studentFeesOf = async ({ campusId, sessionId, enrollmentId }) => {
+  const e = await enrollmentOf(campusId, sessionId, enrollmentId);
+  const [heads, structures, own] = await Promise.all([
+    FeeHead.findAll({ where: { campus_id: campusId, is_active: true }, order: [['category', 'ASC'], ['name', 'ASC']] }),
+    FeeStructure.findAll({ where: { campus_id: campusId, session_id: sessionId, class_group_id: e.class_group_id } }),
+    StudentFeeItem.findAll({ where: { enrollment_id: e.id } }),
+  ]);
+  const ownBy = new Map(own.map((o) => [o.fee_head_id, o]));
+  return {
+    enrollmentId: e.id,
+    heads: heads.map((h) => {
+      const sec = structures.find((x) => x.fee_head_id === h.id && x.section_id === e.section_id && e.section_id !== null);
+      const cls = structures.find((x) => x.fee_head_id === h.id && x.section_id === null);
+      const st = sec ?? cls;
+      const o = ownBy.get(h.id);
+      return {
+        feeHeadId: h.id, name: h.name, category: h.category, frequency: h.frequency,
+        classAmount: st ? money(st.amount) : null,
+        ownAmount: o ? money(o.amount) : null,
+        note: o?.note ?? '',
+      };
+    }),
+  };
+};
+
+// items: [{ feeHeadId, amount (null = back to the class amount; 0 = not charged), note }]
+const saveStudentFeesOf = async ({ campusId, sessionId, enrollmentId, items, userId }) => {
+  const e = await enrollmentOf(campusId, sessionId, enrollmentId);
+  if (!items?.length) throw new ApiError(422, 'Nothing to save');
+  const headIds = [...new Set(items.map((i) => i.feeHeadId))];
+  const valid = await FeeHead.count({ where: { id: { [Op.in]: headIds }, campus_id: campusId } });
+  if (valid !== headIds.length) throw new ApiError(422, 'A fee head does not belong to this campus');
+  let saved = 0;
+  let cleared = 0;
+  await sequelize.transaction(async (transaction) => {
+    for (const i of items) {
+      const where = { enrollment_id: e.id, fee_head_id: i.feeHeadId };
+      const row = await StudentFeeItem.findOne({ where, transaction });
+      if (i.amount === null || i.amount === undefined || i.amount === '') {
+        if (row) { await row.destroy({ transaction }); cleared += 1; }
+        continue;
+      }
+      const amount = money(Number(i.amount));
+      if (!(amount >= 0)) throw new ApiError(422, 'An amount cannot be negative');
+      const values = { amount, note: i.note?.trim() || null, updated_by: userId };
+      if (row) await row.update(values, { transaction });
+      else await StudentFeeItem.create({ ...where, ...values, campus_id: campusId, session_id: sessionId }, { transaction });
+      saved += 1;
+    }
+  });
+  return { saved, cleared, ...(await studentFeesOf({ campusId, sessionId, enrollmentId })) };
+};
+
+module.exports = { listStudentFees, saveStudentFees, studentFeeSummary, studentFeesOf, saveStudentFeesOf };

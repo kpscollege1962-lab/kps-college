@@ -4,6 +4,7 @@ const ApiError = require('../../../utils/ApiError');
 const { uploadBufferToCloudinary, deleteFromCloudinary } = require('../../../utils/cloudinaryUpload');
 const { getMyActiveEnrollment } = require('../../me/services/myFees.service');
 const { localToday } = require('../../rota/utils/localDate');
+const { HAND_IN_TYPES } = require('../utils/homeworkTypes');
 
 // Student side of assignments. Identity is the access control: the student, class and section
 // always come from req.user.id (the active enrollment), never from the client.
@@ -33,7 +34,7 @@ const submissionDto = (s, dueDate) => (s ? {
 
 // Where a homework item stands for the student, today.
 const stateFor = (hw, submission, today) => {
-  if (hw.type !== 'homework') return 'classwork';
+  if (!HAND_IN_TYPES.includes(hw.type)) return 'classwork';
   if (submission?.status === 'done') return 'checked';
   if (submission) return 'submitted';
   return day(hw.due_date) < today ? 'overdue' : 'todo';
@@ -48,7 +49,7 @@ const itemDto = (hw, submission, today) => ({
   assignedDate: day(hw.assigned_date),
   dueDate: day(hw.due_date),
   attachment: hw.attachment_url ? { url: hw.attachment_url, name: hw.attachment_original_name } : null,
-  canSubmit: hw.type === 'homework' && submission?.status !== 'done',
+  canSubmit: HAND_IN_TYPES.includes(hw.type) && submission?.status !== 'done',
   state: stateFor(hw, submission, today),
   submission: submissionDto(submission, hw.due_date),
 });
@@ -91,7 +92,7 @@ const listMyHomework = async (userId, { view = 'all', from, to, subjectId } = {}
 
   let range = null;
   if (view === 'todo') {
-    where.type = 'homework';
+    where.type = { [Op.in]: HAND_IN_TYPES };
     where.due_date = { [Op.gte]: addDays(today, -30) };
   } else {
     const end = to && ISO.test(to) ? to : today;
@@ -137,7 +138,7 @@ const listMyHomework = async (userId, { view = 'all', from, to, subjectId } = {}
 // due today, overdue (last 30 days), handed in and waiting, checked.
 const mySummary = async (enrollment, sessionId, today) => {
   const hws = await Homework.findAll({
-    where: { ...classWhere(enrollment, sessionId), type: 'homework', due_date: { [Op.gte]: addDays(today, -30) } },
+    where: { ...classWhere(enrollment, sessionId), type: { [Op.in]: HAND_IN_TYPES }, due_date: { [Op.gte]: addDays(today, -30) } },
     attributes: ['id', 'type', 'due_date'],
   });
   const subs = await mySubmissions(enrollment.id, hws.map((h) => h.id));
@@ -168,7 +169,7 @@ const submitMyHomework = async (userId, homeworkId, file) => {
   if (!file) throw new ApiError(422, 'Choose a file (photo, PDF or Word) to hand in');
   const { enrollment, sessionId } = await loadContext(userId);
   const hw = await findMyHomework(enrollment, sessionId, homeworkId);
-  if (hw.type !== 'homework') throw new ApiError(422, 'Classwork is done in class: there is nothing to hand in');
+  if (!HAND_IN_TYPES.includes(hw.type)) throw new ApiError(422, 'Classwork is done in class: there is nothing to hand in');
 
   const existing = await HomeworkSubmission.findOne({ where: { homework_id: hw.id, enrollment_id: enrollment.id } });
   if (existing?.status === 'done') {

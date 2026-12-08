@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from 'react'
 import { updateHomeworkService, deleteHomeworkService } from '@/modules/homework/services/homework.service'
 import { listMyAssignmentsService, createAssignmentBatchService } from '../services/teacherWorkspace.service'
-import { joinRecordTexts } from '../utils/assignmentBoxes'
+import { boxRecords, joinRecordTexts } from '../utils/assignmentBoxes'
 
 const TYPES = ['classwork', 'homework']
 
@@ -31,9 +31,28 @@ export const useMyAssignments = (campusId, sessionId) => {
     return result
   }, [campusId, sessionId])
 
-  const saveBoxEdit = useCallback(async ({ box, classwork, homework }) => {
+  const saveBoxEdit = useCallback(async ({ box, classwork, homework, special = '', dueDate }) => {
     setSaving(true)
     try {
+      // A special assignment box: its text and due date (its extra records are joined into the first).
+      if (box.special) {
+        const [first, ...extra] = box.records.special
+        const next = special.trim()
+        if (!first || !next) return { success: false, message: 'Enter the special assignment' }
+        if (next !== joinRecordTexts(box.records.special) || dueDate !== box.dueDate) {
+          const formData = new FormData()
+          formData.append('description', next)
+          if (dueDate && dueDate !== box.dueDate) formData.append('dueDate', dueDate)
+          const updated = await updateHomeworkService(campusId, first.id, formData)
+          if (!updated.success) return updated
+        }
+        for (const record of extra) {
+          const result = await deleteHomeworkService(campusId, record.id)
+          if (!result.success) return result
+        }
+        return { success: true }
+      }
+
       const texts = { classwork: classwork.trim(), homework: homework.trim() }
 
       for (const type of TYPES) {
@@ -79,7 +98,7 @@ export const useMyAssignments = (campusId, sessionId) => {
   }, [campusId, sessionId])
 
   const removeBox = useCallback(async (box) => {
-    for (const record of [...box.records.classwork, ...box.records.homework]) {
+    for (const record of boxRecords(box)) {
       const result = await deleteHomeworkService(campusId, record.id)
       if (!result.success) return result
     }

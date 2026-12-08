@@ -1,5 +1,5 @@
 import { mapAsyncReducers } from '@/app/store/store.utils'
-import { selectRoleThunk } from './roleContext.thunks'
+import { openWorkspaceThunk } from './roleContext.thunks'
 import { logoutThunk } from './auth.thunks'
 
 const statusTemplate = { loading: false, success: null, message: '' }
@@ -13,11 +13,14 @@ export const roleContextExtraReducers = (builder) => {
     state.selectStatus  = { ...statusTemplate }
   })
 
-  mapAsyncReducers(builder, selectRoleThunk, 'selectStatus', {
+  mapAsyncReducers(builder, openWorkspaceThunk, 'selectStatus', {
     onFulfilled: (state, action) => {
-      state.activeRole    = action.payload.context
+      const next = action.payload.context
+      // a Super Admin keeps the Working campus when the workspace is refreshed
+      const keepCampus = next.layer === 'global' && state.activeRole?.layer === 'global'
+      state.activeRole    = next
       state.rules         = action.payload.rules
-      state.workingCampus = null 
+      if (!keepCampus) state.workingCampus = null
     },
   })
 }

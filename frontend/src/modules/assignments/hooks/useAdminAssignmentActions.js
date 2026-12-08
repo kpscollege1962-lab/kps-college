@@ -1,11 +1,11 @@
 import { useCallback, useState } from 'react'
-import { joinRecordTexts } from '@/modules/my-classes/utils/assignmentBoxes'
+import { boxRecords, joinRecordTexts } from '@/modules/my-classes/utils/assignmentBoxes'
 import {
   adminUpdateAssignmentService, adminDeleteAssignmentService,
   adminRestoreAssignmentService, adminPurgeAssignmentService,
 } from '../services/assignments.service'
 
-const TYPES = ['classwork', 'homework']
+const TYPES = ['classwork', 'homework', 'special']
 
 // Admin changes to teachers' assignments. A "box" is one teacher's classwork + homework for one
 // class, subject and pair of dates (see groupAssignmentBoxes with byTeacher).
@@ -20,8 +20,8 @@ export const useAdminAssignmentActions = (campusId) => {
 
   // Same rules as the teacher's edit: an emptied field removes (soft-deletes) that work, and
   // several records of one kind are joined into the first one. Dates apply to the whole box.
-  const saveBox = useCallback(({ box, classwork, homework, assignedDate, dueDate }) => run(async () => {
-    const texts = { classwork: classwork.trim(), homework: homework.trim() }
+  const saveBox = useCallback(({ box, classwork, homework, special = '', assignedDate, dueDate }) => run(async () => {
+    const texts = { classwork: classwork.trim(), homework: homework.trim(), special: special.trim() }
     const datesChanged = assignedDate !== box.assignedDate || dueDate !== box.dueDate
     const dates = { assignedDate, dueDate }
 
@@ -60,7 +60,7 @@ export const useAdminAssignmentActions = (campusId) => {
 
   // A whole box: its classwork and homework (soft delete; each can be restored).
   const deleteBox = useCallback((box) => run(async () => {
-    for (const r of [...box.records.classwork, ...box.records.homework]) {
+    for (const r of boxRecords(box)) {
       const result = await adminDeleteAssignmentService(campusId, r.id)
       if (!result.success) return result
     }

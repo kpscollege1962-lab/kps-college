@@ -27,6 +27,7 @@ import UnpaidList from '../components/UnpaidList'
 import MultiPayPanel from '../components/MultiPayPanel'
 import StudentsPayTable, { ClassWiseFeeSheet } from '../components/StudentsPayTable'
 import SiblingsCard from '../components/SiblingsCard'
+import OwnFeesCard from '../components/OwnFeesCard'
 import PaymentDialog from '../components/PaymentDialog'
 import VoidPaymentDialog from '../components/VoidPaymentDialog'
 import ChallanSheet from '../components/ChallanSheet'
@@ -226,6 +227,7 @@ export default function FeeCollectPage() {
               </div>
             </div>
 
+            <OwnFeesCard campusId={campusId} sessionId={sessionId} enrollmentId={enrollmentId} studentName={acc.student.fullName} />
             <SiblingsCard campusId={campusId} sessionId={sessionId} enrollmentId={enrollmentId} onOpen={(id) => pick({ enrollmentId: id })} />
 
             {/* Several challans paid at once: owed, paid amount, balance */}

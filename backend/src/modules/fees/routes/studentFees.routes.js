@@ -13,5 +13,8 @@ const guard = (action, subject, rules = []) => [authenticate, loadAbility, ...ru
 router.get('/', ...guard('read', 'FeeStructure', v.listRules), ctrl.list);
 router.get('/summary', ...guard('read', 'FeeStructure', v.summaryRules), ctrl.summary);
 router.put('/', ...guard('manage', 'FeeStructure', v.saveRules), ctrl.save);
+// one student: every fee head with the class amount and the student's own amount (Collect fee)
+router.get('/student/:enrollmentId', ...guard('read', 'FeeStructure', v.oneRules), ctrl.one);
+router.put('/student/:enrollmentId', ...guard('manage', 'FeeStructure', v.saveOneRules), ctrl.saveOne);
 
 module.exports = router;

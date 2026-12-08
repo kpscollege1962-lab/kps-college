@@ -24,7 +24,10 @@ router.get('/role-options', ...superOnly(), c.roleOptions);
 router.patch('/:userId/username', ...superOnly(userParam, body('username').isString().trim().isLength({ min: 3, max: 50 }).withMessage('Username: 3 to 50 characters')), c.setUsername);
 router.post('/:userId/password', ...superOnly(userParam, body('mode').isIn(['set', 'dob']),
   body('password').optional({ values: 'falsy' }).isString().isLength({ min: 8, max: 100 }).withMessage('The password needs at least 8 characters')), c.resetPassword);
-router.post('/:userId/roles', ...superOnly(userParam, body('role').isString().isLength({ max: 30 }), body('campusId').isInt({ min: 1 }).toInt()), c.addRole);
+// campusId = one campus, or allCampuses: true = the same role at every campus.
+router.post('/:userId/roles', ...superOnly(userParam, body('role').isString().isLength({ max: 30 }),
+  body('campusId').optional({ values: 'null' }).isInt({ min: 1 }).toInt(),
+  body('allCampuses').optional().isBoolean().toBoolean()), c.addRole);
 router.delete('/:userId/roles/:assignmentId', ...superOnly(userParam, param('assignmentId').isInt({ min: 1 }).toInt()), c.removeRole);
 // Photo of the account (a staff member / student behind it gets it on their own record too).
 router.post('/:userId/photo', ...superOnly(userParam), photoUpload, c.savePhoto);

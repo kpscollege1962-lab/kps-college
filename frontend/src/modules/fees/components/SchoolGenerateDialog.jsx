@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -12,7 +11,6 @@ import { classNameText } from '@/modules/homework/utils/labels'
 import { listClassesService } from '@/modules/classes/services/classes.service'
 import { useFeeQuery } from '../hooks/useFeeQuery'
 import { listFeeHeadsService } from '../services/feeHeads.service'
-import { assignFeesToClassesService } from '../services/classFeeAssignment.service'
 import { generateFeeChallansService, studentFeeSummaryService } from '../services/feeOffice.service'
 import { MONTH_NAMES } from '../utils/feeFormat'
 
@@ -38,8 +36,8 @@ const loadSchool = async (campuses, sessionId) => {
 
 // Fees → Challans → "Both campuses" → Generate: one month (or more) for BOTH campuses at once.
 // Classes are chosen by LEVEL (class 3 of each campus), fee heads by NAME (each campus has its own
-// heads with the same names). Amounts typed here are saved for the chosen classes of each campus
-// first. Each campus prints its own bank accounts (Cash & bank → "Print on fee challans").
+// heads with the same names); ticks only: the amounts come from each campus's Fee setup and
+// Student fees. Each campus prints its own bank accounts (Cash & bank → "Print on fee challans").
 export default function SchoolGenerateDialog({ open, onOpenChange, campuses, sessionId, month, year, onDone }) {
   const ids = campuses.map((c) => c.id).join(',')
   const q = useFeeQuery(open && campuses.length ? `school-gen|${ids}|${sessionId}` : null, () => loadSchool(campuses, sessionId))
@@ -49,7 +47,7 @@ export default function SchoolGenerateDialog({ open, onOpenChange, campuses, ses
   const openKey = open ? `${month}-${year}` : null
   if (openKey && formFor !== openKey) {
     setFormFor(openKey)
-    setForm({ periods: [year * 12 + month - 1], levels: [], heads: null, amounts: {}, siblings: 'separate' })
+    setForm({ periods: [year * 12 + month - 1], levels: [], heads: null, siblings: 'separate' })
   }
   if (!open && formFor !== null) setFormFor(null)
 
@@ -96,13 +94,6 @@ export default function SchoolGenerateDialog({ open, onOpenChange, campuses, ses
       if (!classIds.length) continue
       const headIds = c.heads.filter((h) => picked.includes(keyOf(h.name))).map((h) => h.id)
       if (!headIds.length) { lines.push(`${c.name}: none of the ticked fee heads`); continue }
-      const items = c.heads
-        .filter((h) => form.amounts[keyOf(h.name)] !== undefined && form.amounts[keyOf(h.name)] !== '')
-        .map((h) => ({ feeHeadId: h.id, amount: Number(form.amounts[keyOf(h.name)]) || 0 }))
-      if (items.length) {
-        const saved = await assignFeesToClassesService(c.id, { sessionId, classGroupIds: classIds, items })
-        if (!saved.success) { lines.push(`${c.name}: ${saved.message}`); continue }
-      }
       const r = { created: 0, skippedExisting: 0, skippedNoStructure: 0, carried: 0 }
       let failed = null
       for (const p of chosen) {
@@ -129,8 +120,8 @@ export default function SchoolGenerateDialog({ open, onOpenChange, campuses, ses
         <DialogHeader>
           <DialogTitle>Generate challans: both campuses</DialogTitle>
           <DialogDescription>
-            Classes by level and fee heads by name, for every campus. Amounts typed here are saved for those classes on each campus
-            (blank = each class keeps its own). Each campus prints its own bank account (Cash &amp; bank).
+            Classes by level and fee heads by name, for every campus. Amounts come from each campus&apos;s Fee setup and Student fees.
+            Each campus prints its own bank account (Cash &amp; bank).
           </DialogDescription>
         </DialogHeader>
         {q.loading && <Skeleton className="h-64 w-full" />}
@@ -179,7 +170,7 @@ export default function SchoolGenerateDialog({ open, onOpenChange, campuses, ses
               </div>
             </div>
             <div className="space-y-1">
-              <p className="text-xs font-medium text-muted-foreground">Fee heads to charge (blank amount = each class keeps its own)</p>
+              <p className="text-xs font-medium text-muted-foreground">Fee heads to charge this time <span className="font-normal">(amounts as set in Fee setup and Student fees)</span></p>
               <div className="divide-y divide-border rounded-lg border border-border">
                 {['fees', 'facilities', 'fines'].map((cat) => headList.filter((h) => h.category === cat).length > 0 && (
                   <div key={cat} className="px-3 py-2">
@@ -192,9 +183,6 @@ export default function SchoolGenerateDialog({ open, onOpenChange, campuses, ses
                           {h.campuses.length < school.length && <span className="block text-[11px] text-amber-700 dark:text-amber-400">Only at {school.filter((c) => h.campuses.includes(c.id)).map((c) => c.name).join(', ')}</span>}
                           {h.own > 0 && <span className="block text-[11px] text-muted-foreground">{h.own} student(s) have their own amount</span>}
                         </span>
-                        <Input type="number" min="0" step="any" className="h-7 w-28 text-right" placeholder="Rs"
-                          value={form.amounts[h.key] ?? ''}
-                          onChange={(e) => set({ amounts: { ...form.amounts, [h.key]: e.target.value }, heads: picked.includes(h.key) ? picked : [...picked, h.key] })} />
                       </div>
                     ))}
                   </div>
