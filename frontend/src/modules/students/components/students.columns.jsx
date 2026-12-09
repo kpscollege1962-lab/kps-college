@@ -11,9 +11,15 @@ const muted = <span className="text-muted-foreground">—</span>
 // view 'current': + Class column (current class, section, class no).
 // view 'register': + the register's admission no / class of admission / entry date (one register
 // chosen) or every register the student is in (all registers).
-const extraColumns = (view, register) => {
+const extraColumns = (view, register, showCampus) => {
   if (view === 'current') {
-    return [{
+    const campus = showCampus ? [{
+      id: 'current_campus',
+      header: 'Campus',
+      enableSorting: false,
+      cell: ({ row }) => row.original.current?.campusName ?? muted,
+    }] : []
+    return [...campus, {
       id: 'current_class',
       header: 'Class',
       enableSorting: false,
@@ -54,7 +60,8 @@ const extraColumns = (view, register) => {
 }
 
 
-export function getStudentColumns({ page, limit, view = 'current', register = '' }) {
+// showCampus: both campuses listed together (Super Admin / School Admin): + Campus column
+export function getStudentColumns({ page, limit, view = 'current', register = '', showCampus = false }) {
   const cols = [
     {
       id: 'index',
@@ -163,6 +170,6 @@ export function getStudentColumns({ page, limit, view = 'current', register = ''
     },
   ]
   const at = cols.findIndex((c) => c.id === 'name') + 1
-  cols.splice(at, 0, ...extraColumns(view, register))
+  cols.splice(at, 0, ...extraColumns(view, register, showCampus))
   return cols
 }

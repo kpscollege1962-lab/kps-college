@@ -49,7 +49,7 @@ const listAccounts = async ({ search, role, campusId, status, campusOnly = false
 
   let rows = users.map((u) => {
     const roles = [
-      ...globals.filter((g) => g.user_id === u.id).map((g) => ({ role: g.role?.name, label: ROLE_LABEL[g.role?.name] ?? g.role?.name, campusId: null, campusName: 'All campuses' })),
+      ...globals.filter((g) => g.user_id === u.id).map((g) => ({ globalAssignmentId: g.id, role: g.role?.name, label: ROLE_LABEL[g.role?.name] ?? g.role?.name, campusId: null, campusName: 'All campuses' })),
       ...campusRoles.filter((r) => r.user_id === u.id).map((r) => ({ assignmentId: r.id, role: r.role?.name, label: ROLE_LABEL[r.role?.name] ?? r.role?.name, campusId: r.campus_id, campusName: r.campus?.name })),
     ];
     const st = staff.find((s) => s.user_id === u.id);
@@ -82,10 +82,31 @@ const listAccounts = async ({ search, role, campusId, status, campusOnly = false
   };
 };
 
-const setActive = async ({ userId, isActive, actorId }) => {
+// ── Who may change an account ──────────────────────────────────────────────────
+// Super Admin: every account. School Admin (manage User too): every account EXCEPT the admin
+// accounts (an account holding Super Admin or School Admin), and never the School Admin role.
+
+const GLOBAL_ASSIGNABLE = ['SCHOOL_ADMIN'];
+
+const globalRoleNames = async (userId) => (await UserGlobalRole.findAll({
+  where: { user_id: userId, is_active: 1 }, include: [{ model: Role, as: 'role', attributes: ['name'] }],
+})).map((g) => g.role?.name).filter(Boolean);
+
+// { id, isSuper } of the signed-in person
+const actorOf = async (userId) => ({ id: userId, isSuper: (await globalRoleNames(userId)).includes('SUPER_ADMIN') });
+
+const assertMayChange = async (actor, userId) => {
+  if (actor?.isSuper) return;
+  if ((await globalRoleNames(userId)).length) {
+    throw new ApiError(403, 'Only the Super Admin can change an admin account (Super Admin / School Admin)');
+  }
+};
+
+const setActive = async ({ userId, isActive, actorId, actor }) => {
   if (userId === actorId && !isActive) throw new ApiError(422, 'You cannot switch off your own account');
   const u = await User.findByPk(userId);
   if (!u) throw new ApiError(404, 'Account not found');
+  await assertMayChange(actor, userId);
   await u.update({ is_active: isActive });
   return { id: u.id, isActive: Boolean(u.is_active) };
 };
@@ -93,14 +114,15 @@ const setActive = async ({ userId, isActive, actorId }) => {
 // ── Super Admin: username, password, roles ─────────────────────────────────────
 // Passwords are stored encrypted (one-way): nobody can read one back, only set a new one.
 
-const findUser = async (userId) => {
-  const u = await User.findByPk(userId);
+const findUser = async (userId, transaction) => {
+  const u = await User.findByPk(userId, { transaction });
   if (!u) throw new ApiError(404, 'Account not found');
   return u;
 };
 
-const setUsername = async ({ userId, username }) => {
+const setUsername = async ({ userId, username, actor }) => {
   const u = await findUser(userId);
+  await assertMayChange(actor, userId);
   const clean = String(username).trim();
   if (clean.length < 3) throw new ApiError(422, 'The username needs at least 3 characters');
   const taken = await User.findOne({ where: { username: clean, id: { [Op.ne]: userId } } });
@@ -112,8 +134,9 @@ const setUsername = async ({ userId, username }) => {
 // mode 'set' = the password typed by Super Admin; 'dob' = back to the first-login password, the
 // person's date of birth as DDMMYYYY (students / staff). The new password is returned ONCE so it
 // can be given to the person.
-const resetPassword = async ({ userId, mode, password }) => {
+const resetPassword = async ({ userId, mode, password, actor }) => {
   const u = await findUser(userId);
+  await assertMayChange(actor, userId);
   let next = password;
   if (mode === 'dob') {
     const person = (await Staff.findOne({ where: { user_id: userId }, attributes: ['date_of_birth'] }))
@@ -131,21 +154,52 @@ const resetPassword = async ({ userId, mode, password }) => {
 // Campus roles Super Admin can give (students / guardians get theirs from admission).
 const ASSIGNABLE = ['CAMPUS_ADMIN', 'PRINCIPAL', 'TEACHER', 'EXAM_CONTROLLER', 'ACCOUNTANT', 'RECEPTIONIST'];
 
-const roleOptions = async () => {
-  const [roles, campuses] = await Promise.all([
+// roles: campus roles (given at a campus); globalRoles: School Admin, only for the Super Admin.
+const roleOptions = async ({ actor } = {}) => {
+  const [roles, globals, campuses] = await Promise.all([
     Role.findAll({ where: { name: ASSIGNABLE, layer: 'campus', is_active: 1 }, attributes: ['id', 'name'] }),
+    actor?.isSuper ? Role.findAll({ where: { name: GLOBAL_ASSIGNABLE, layer: 'global', is_active: 1 }, attributes: ['name'] }) : [],
     Campus.findAll({ attributes: ['id', 'name'], order: [['id', 'ASC']] }),
   ]);
   return {
     roles: ASSIGNABLE.filter((n) => roles.some((r) => r.name === n)).map((n) => ({ value: n, label: ROLE_LABEL[n] })),
+    globalRoles: GLOBAL_ASSIGNABLE.filter((n) => globals.some((r) => r.name === n)).map((n) => ({ value: n, label: ROLE_LABEL[n] })),
     campuses: campuses.map((c) => ({ id: c.id, name: c.name })),
+    isSuper: Boolean(actor?.isSuper),
   };
+};
+
+// School Admin (a role for the whole school, no campus): Super Admin only. While an account holds
+// it, the account works as School Admin (its campus roles are not used).
+const giveGlobalRole = async ({ userId, role, actor, transaction }) => {
+  if (!actor?.isSuper) throw new ApiError(403, 'Only the Super Admin can give the School Admin role');
+  if (!GLOBAL_ASSIGNABLE.includes(role)) throw new ApiError(422, 'This role cannot be given here');
+  const r = await Role.findOne({ where: { name: role, layer: 'global' }, transaction });
+  if (!r) throw new ApiError(422, 'Role not found');
+  const held = await UserGlobalRole.findAll({ where: { user_id: userId, is_active: 1 }, include: [{ model: Role, as: 'role', attributes: ['name'] }], transaction });
+  if (held.some((g) => g.role?.name === 'SUPER_ADMIN')) throw new ApiError(422, 'This is the Super Admin account: it already has every right');
+  if (held.some((g) => g.role_id === r.id)) throw new ApiError(409, `This account is already ${ROLE_LABEL[role]}`);
+  const existing = await UserGlobalRole.findOne({ where: { user_id: userId, role_id: r.id }, transaction });
+  if (existing) await existing.update({ is_active: 1 }, { transaction });
+  else await UserGlobalRole.create({ user_id: userId, role_id: r.id, is_active: 1 }, { transaction });
+  return { ok: true, given: 1 };
+};
+
+const removeGlobalRole = async ({ userId, assignmentId, actor }) => {
+  if (!actor?.isSuper) throw new ApiError(403, 'Only the Super Admin can take the School Admin role away');
+  const a = await UserGlobalRole.findOne({ where: { id: assignmentId, user_id: userId, is_active: 1 }, include: [{ model: Role, as: 'role', attributes: ['name'] }] });
+  if (!a) throw new ApiError(404, 'Role not found on this account');
+  if (!GLOBAL_ASSIGNABLE.includes(a.role?.name)) throw new ApiError(422, 'The Super Admin role cannot be removed here');
+  await a.update({ is_active: 0 });
+  return { ok: true };
 };
 
 // One campus (campusId), or allCampuses = the role at every campus (campuses that already
 // have it are left as they are). The person's roles at a campus work together (one sidebar).
-const addRole = async ({ userId, role, campusId, allCampuses = false }) => {
-  await findUser(userId);
+const addRole = async ({ userId, role, campusId, allCampuses = false, actor, transaction: outer }) => {
+  await findUser(userId, outer);
+  if (GLOBAL_ASSIGNABLE.includes(role)) return giveGlobalRole({ userId, role, actor, transaction: outer });
+  if (!outer) await assertMayChange(actor, userId);
   if (!ASSIGNABLE.includes(role)) throw new ApiError(422, 'This role cannot be given here');
   const r = await Role.findOne({ where: { name: role, layer: 'campus' } });
   if (!r) throw new ApiError(422, 'Role not found');
@@ -158,7 +212,7 @@ const addRole = async ({ userId, role, campusId, allCampuses = false }) => {
     campusIds = [campusId];
   }
   let given = 0;
-  await sequelize.transaction(async (transaction) => { // every campus, or none
+  const work = async (transaction) => { // every campus, or none
     for (const id of campusIds) {
       const existing = await UserRoleCampus.findOne({ where: { user_id: userId, role_id: r.id, campus_id: id }, transaction });
       if (existing?.is_active) continue;
@@ -166,7 +220,8 @@ const addRole = async ({ userId, role, campusId, allCampuses = false }) => {
       else await UserRoleCampus.create({ user_id: userId, role_id: r.id, campus_id: id, is_active: 1 }, { transaction });
       given += 1;
     }
-  });
+  };
+  if (outer) await work(outer); else await sequelize.transaction(work);
   if (!given) {
     throw new ApiError(409, allCampuses
       ? 'This account already has that role at every campus'
@@ -175,7 +230,8 @@ const addRole = async ({ userId, role, campusId, allCampuses = false }) => {
   return { ok: true, given };
 };
 
-const removeRole = async ({ userId, assignmentId }) => {
+const removeRole = async ({ userId, assignmentId, actor }) => {
+  await assertMayChange(actor, userId);
   const a = await UserRoleCampus.findOne({ where: { id: assignmentId, user_id: userId, is_active: 1 }, include: [{ model: Role, as: 'role', attributes: ['name'] }] });
   if (!a) throw new ApiError(404, 'Role not found on this account');
   if (!ASSIGNABLE.includes(a.role?.name)) throw new ApiError(422, 'A student / guardian role cannot be removed here');
@@ -183,4 +239,31 @@ const removeRole = async ({ userId, assignmentId }) => {
   return { ok: true };
 };
 
-module.exports = { listAccounts, setActive, setUsername, resetPassword, roleOptions, addRole, removeRole };
+// ── New login account (an office account: no staff / student record behind it) ──
+// Super Admin: School Admin or a campus role; School Admin: campus roles only. The password is
+// typed (or generated on the page) and returned ONCE so it can be given to the person.
+const createAccount = async ({ firstName, lastName, gender, username, password, email, phone, role, campusId, allCampuses, actor }) => {
+  const clean = String(username).trim();
+  if (clean.length < 3) throw new ApiError(422, 'The username needs at least 3 characters');
+  if (!password || String(password).length < 8) throw new ApiError(422, 'The password needs at least 8 characters');
+  if (![...ASSIGNABLE, ...GLOBAL_ASSIGNABLE].includes(role)) throw new ApiError(422, 'Choose a role');
+  if (GLOBAL_ASSIGNABLE.includes(role) && !actor?.isSuper) throw new ApiError(403, 'Only the Super Admin can create a School Admin account');
+  if (await User.findOne({ where: { username: clean }, paranoid: false })) throw new ApiError(409, 'This username is already used by another account');
+  const mail = email ? String(email).trim().toLowerCase() : null;
+  if (mail && await User.findOne({ where: { email: mail }, paranoid: false })) throw new ApiError(409, 'This email is already used by another account');
+  const hash = await bcrypt.hash(String(password), SALT_ROUNDS);
+  const user = await sequelize.transaction(async (transaction) => {
+    const u = await User.create({
+      first_name: String(firstName).trim(), last_name: String(lastName ?? '').trim(), gender: gender || null,
+      username: clean, email: mail, phone: phone ? String(phone).trim() : null, password_hash: hash, is_active: 1,
+    }, { transaction });
+    await addRole({ userId: u.id, role, campusId, allCampuses, actor, transaction });
+    return u;
+  });
+  return { id: user.id, username: user.username, password: String(password) };
+};
+
+module.exports = {
+  listAccounts, setActive, setUsername, resetPassword, roleOptions, addRole, removeRole, removeGlobalRole,
+  createAccount, actorOf, assertMayChange,
+};

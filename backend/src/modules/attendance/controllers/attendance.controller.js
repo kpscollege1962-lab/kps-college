@@ -2,7 +2,7 @@ const { matchedData } = require('express-validator');
 const ApiResponse = require('../../../utils/ApiResponse');
 const {
   getMySections, getOrCreateSession, saveRecords, submitSession, reopenSession, updateRemarks,
-  getRegister, saveRegister,
+  getRegister, saveRegister, getMonthly,
 } = require('../services/attendance.service');
 
 // ── GET /register ────────────────────────────────────────────────────────────────
@@ -12,6 +12,14 @@ const getRegisterCtrl = async (req, res) => {
   const { sectionId, date } = matchedData(req, { locations: ['query'] });
   const register = await getRegister({ ability: req.ability, userId: req.user.id, campusId, sectionId, date });
   res.json(ApiResponse.success('Attendance loaded', register));
+};
+
+// ── GET /monthly ─── one class, one month (form master or office readers)
+const getMonthlyCtrl = async (req, res) => {
+  const { campusId } = req.params;
+  const { sectionId, month } = matchedData(req, { locations: ['query'] });
+  const record = await getMonthly({ ability: req.ability, userId: req.user.id, campusId, sectionId, month });
+  res.json(ApiResponse.success('Monthly attendance loaded', record));
 };
 
 // ── PUT /register ────────────────────────────────────────────────────────────────
@@ -85,5 +93,5 @@ const updateRemarksCtrl = async (req, res) => {
 
 module.exports = {
   getMySectionsCtrl, getOrCreateSessionCtrl, saveRecordsCtrl, submitSessionCtrl, reopenSessionCtrl, updateRemarksCtrl,
-  getRegisterCtrl, saveRegisterCtrl,
+  getRegisterCtrl, saveRegisterCtrl, getMonthlyCtrl,
 };

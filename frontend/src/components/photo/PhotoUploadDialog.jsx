@@ -1,30 +1,36 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { ImagePlus, Loader2, Trash2, Wand2 } from 'lucide-react'
+import { ImagePlus, Loader2, Move, Trash2, Wand2, ZoomIn } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { Label } from '@/components/ui/label'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
-import { PHOTO_BACKGROUNDS, backgroundOf, canvasToFile, onBackground, preparePhoto } from '@/lib/photoTools'
+import {
+  MAX_ZOOM, PASSPORT_PX, PHOTO_BACKGROUNDS, backgroundOf, canvasToFile, clampFrame, cropPassport, defaultFrame, drawFrame,
+  fullFrameWidth, onBackground, preparePhoto, zoomFrame,
+} from '@/lib/photoTools'
 
 // the background colour last chosen in this browser (doing many photos one after another)
 const BG_KEY = 'photo.background'
 const savedBg = () => { try { return backgroundOf(localStorage.getItem(BG_KEY)).key } catch { return 'white' } }
 
-// Choose a photo → (background removed and made white or light blue, on by default) → preview → Save.
+// Choose a photo → (background removed and made white or light blue, on by default) → framed to the
+// passport shape (35 × 45 mm; drag to place the face, slider to zoom) → Save. Every saved photo is
+// 420 × 540 pixels, so it looks the same on every printout.
 // onSave(file) uploads it and returns { success, message }; onRemove() (optional) deletes the photo.
 export default function PhotoUploadDialog({ open, onOpenChange, title = 'Photo', name, currentUrl, onSave, onRemove, successMessage = 'Photo saved' }) {
   const inputRef = useRef(null)
   const [file, setFile] = useState(null)
   const [prepared, setPrepared] = useState(null) // { original, alpha, error }
+  const [frame, setFrame] = useState(null) // the passport-shaped part kept (photoTools)
   const [removeBg, setRemoveBg] = useState(true)
   const [bg, setBg] = useState(savedBg)
   const pickBg = (key) => { setBg(key); try { localStorage.setItem(BG_KEY, key) } catch { /* private mode */ } }
   const [working, setWorking] = useState(false)
   const [busy, setBusy] = useState(false)
 
-  const reset = () => { setFile(null); setPrepared(null); setRemoveBg(true); setWorking(false); setBusy(false) }
+  const reset = () => { setFile(null); setPrepared(null); setFrame(null); setRemoveBg(true); setWorking(false); setBusy(false) }
   const change = (o) => { if (busy) return; if (!o) reset(); onOpenChange(o) }
 
   const pick = async (f) => {
@@ -32,10 +38,12 @@ export default function PhotoUploadDialog({ open, onOpenChange, title = 'Photo',
     if (!/^image\//.test(f.type)) { toast.error('Choose a picture (JPG, PNG or WebP)'); return }
     setFile(f)
     setPrepared(null)
+    setFrame(null)
     setWorking(true)
     try {
       const r = await preparePhoto(f, { removeBackground: removeBg })
       setPrepared(r)
+      setFrame(defaultFrame(r.original, r.alpha))
       if (r.error) toast.warning(`${r.error}. The original picture will be saved.`)
     } catch (err) {
       toast.error(err?.message || 'This picture could not be opened')
@@ -64,10 +72,14 @@ export default function PhotoUploadDialog({ open, onOpenChange, title = 'Photo',
   )
   const chosen = prepared ? (removeBg && painted ? painted : prepared.original) : null
 
+  const W = prepared?.original.width ?? 1
+  const H = prepared?.original.height ?? 1
+  const zoom = frame ? fullFrameWidth(W, H) / frame.w : 1
+
   const save = async () => {
-    if (!chosen) return
+    if (!chosen || !frame) return
     setBusy(true)
-    const r = await onSave(await canvasToFile(chosen, 'photo.jpg'))
+    const r = await onSave(await canvasToFile(cropPassport(chosen, frame), 'photo.jpg'))
     setBusy(false)
     if (!r?.success) { toast.error(r?.message || 'The photo could not be saved'); return }
     toast.success(successMessage)
@@ -91,7 +103,7 @@ export default function PhotoUploadDialog({ open, onOpenChange, title = 'Photo',
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>
-            {name ? <>{name}: </> : null}a clear front photo (face and shoulders). The background is made plain (white or light blue) for cards and roll number slips.
+            {name ? <>{name}: </> : null}a clear front photo (face and shoulders). It is saved as a passport photo (35 × 45 mm) with a plain background (white or blue).
           </DialogDescription>
         </DialogHeader>
 
@@ -99,12 +111,33 @@ export default function PhotoUploadDialog({ open, onOpenChange, title = 'Photo',
           <Preview label={prepared ? 'Picked' : 'Now'}>
             {prepared ? <CanvasImg canvas={prepared.original} /> : currentUrl ? <img src={currentUrl} alt="" className="size-full object-contain" /> : <span className="text-xs text-muted-foreground">No photo</span>}
           </Preview>
-          <Preview label={removeBg ? `${background.label} background` : 'Will be saved'}>
+          <Preview label={`Passport photo${removeBg ? ` · ${background.label}` : ''}`}>
             {working ? (
               <span className="flex flex-col items-center gap-2 text-xs text-muted-foreground"><Loader2 className="size-6 animate-spin" /> Removing background…</span>
-            ) : chosen ? <CanvasImg canvas={chosen} /> : <span className="px-3 text-center text-xs text-muted-foreground">Choose a photo to see it here</span>}
+            ) : chosen && frame ? (
+              <FrameView canvas={chosen} frame={frame} onFrame={setFrame} />
+            ) : <span className="px-3 text-center text-xs text-muted-foreground">Choose a photo to see it here</span>}
           </Preview>
         </div>
+        {chosen && frame && !working && (
+          <div className="flex items-center gap-3 text-sm">
+            <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground"><Move className="size-3.5" /> Drag the photo to place the face</span>
+            <ZoomIn className="ml-auto size-4 shrink-0 text-muted-foreground" />
+            <input
+              type="range"
+              aria-label="Zoom"
+              min={1}
+              max={MAX_ZOOM}
+              step={0.01}
+              value={zoom}
+              disabled={busy}
+              onChange={(e) => setFrame((f) => zoomFrame(W, H, f, Number(e.target.value)))}
+              className="w-40 accent-primary"
+            />
+            <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-xs" disabled={busy}
+              onClick={() => setFrame(defaultFrame(prepared.original, prepared.alpha))}>Reset</Button>
+          </div>
+        )}
 
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Button type="button" variant="outline" disabled={working || busy} onClick={() => inputRef.current?.click()}>
@@ -160,10 +193,40 @@ function Preview({ label, children }) {
   return (
     <div className="space-y-1">
       <p className="text-xs font-medium text-muted-foreground">{label}</p>
-      <div className="flex aspect-[3/4] items-center justify-center overflow-hidden rounded-xl border border-border bg-[repeating-conic-gradient(#f1f5f9_0_25%,#fff_0_50%)] bg-[length:16px_16px]">
+      <div className="flex aspect-[7/9] items-center justify-center overflow-hidden rounded-xl border border-border bg-[repeating-conic-gradient(#f1f5f9_0_25%,#fff_0_50%)] bg-[length:16px_16px]">
         {children}
       </div>
     </div>
+  )
+}
+
+// the framed passport photo, drawn live; drag it to move the frame
+function FrameView({ canvas, frame, onFrame }) {
+  const ref = useRef(null)
+  const drag = useRef(null)
+  useEffect(() => { if (ref.current) drawFrame(ref.current, canvas, frame) }, [canvas, frame])
+  const down = (e) => {
+    e.currentTarget.setPointerCapture(e.pointerId)
+    drag.current = { px: e.clientX, py: e.clientY, frame }
+  }
+  const move = (e) => {
+    const d = drag.current
+    if (!d) return
+    const k = d.frame.w / e.currentTarget.clientWidth // screen pixels → picture pixels
+    onFrame(clampFrame(canvas.width, canvas.height, { ...d.frame, x: d.frame.x - (e.clientX - d.px) * k, y: d.frame.y - (e.clientY - d.py) * k }))
+  }
+  const up = () => { drag.current = null }
+  return (
+    <canvas
+      ref={ref}
+      width={PASSPORT_PX.w}
+      height={PASSPORT_PX.h}
+      className="size-full cursor-grab touch-none active:cursor-grabbing"
+      onPointerDown={down}
+      onPointerMove={move}
+      onPointerUp={up}
+      onPointerCancel={up}
+    />
   )
 }
 

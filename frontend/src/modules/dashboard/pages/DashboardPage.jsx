@@ -3,6 +3,8 @@ import { AbilityContext } from '@/casl/AbilityProvider'
 import ROLES from '@/constants/roles'
 import { useRoleContext } from '@/modules/auth/hooks/useRoleContext'
 import { useSessionContext } from '@/shells/portal/hooks/useSessionContext'
+import { useCampusScope } from '@/shells/portal/hooks/useCampusScope'
+import CampusFilter from '@/shells/portal/components/CampusFilter'
 import OfficeDashboard from '../components/OfficeDashboard'
 import TeacherDashboard from '../components/TeacherDashboard'
 import StudentDashboard from '../components/StudentDashboard'
@@ -11,7 +13,7 @@ import StudentDashboard from '../components/StudentDashboard'
 const OFFICE = [['read', 'AttendanceReports'], ['read', 'FinanceReports'], ['manage', 'Exam'], ['read', 'EntryTest'], ['read', 'Student']]
 
 // Home for every role: a row of figure tiles + ONE row of graphs.
-// Office: their campus, or the whole school for School Admin / Super Admin without a Working campus.
+// Office: their campus; Super Admin / School Admin: both campuses together (default) or one (filter).
 // An account with an office role AND the teacher role (roles work together) sees the office
 // dashboard, then its own classes under "My classes".
 const NOT_OFFICE = [ROLES.TEACHER, ROLES.STUDENT, ROLES.GUARDIAN]
@@ -21,8 +23,8 @@ export default function DashboardPage() {
   const { activeRole, roleNames, hasRole } = useRoleContext()
   const { activeSession } = useSessionContext()
   const role = activeRole?.roleName
-  const global = [ROLES.SUPER_ADMIN, ROLES.SCHOOL_ADMIN].includes(role)
-  const scope = role === ROLES.SCHOOL_ADMIN || (global && !activeRole?.campusId) ? 'all' : activeRole?.campusId
+  const campus = useCampusScope({ allowAll: true, defaultAll: true })
+  const scope = campus.isAll ? 'all' : campus.campusId
   const isOffice = roleNames.some((r) => !NOT_OFFICE.includes(r)) && OFFICE.some(([a, s]) => ability.can(a, s)) && scope
   const isTeacher = hasRole(ROLES.TEACHER) && activeRole?.campusId
 
@@ -51,11 +53,14 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
       <div>
         <h1 className="text-xl font-bold text-foreground">Dashboard</h1>
         <p className="text-xs text-muted-foreground">
-          {[activeSession?.name, scope === 'all' ? 'All campuses' : activeRole?.campusName].filter(Boolean).join(' — ')}
+          {[activeSession?.name, scope === 'all' ? 'Both campuses' : campus.canPick ? campus.campusName(scope) : activeRole?.campusName].filter(Boolean).join(' — ')}
         </p>
+      </div>
+      {isOffice && <CampusFilter scope={campus} />}
       </div>
       {body}
     </div>

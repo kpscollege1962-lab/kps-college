@@ -16,7 +16,7 @@ import { personService, templateService, templatesService, updateTemplateService
 import { useCardSample } from '../hooks/useCardSample'
 import { useDesignHistory } from '../hooks/useDesignHistory'
 import {
-  AUDIENCES, KINDS, PX_PER_MM, addElement, blankSide, clone, isCardSize, isPrintoutKind, moveElement, newImage, newPhoto, newQr, newShape,
+  AUDIENCES, KINDS, PX_PER_MM, addElement, blankSide, clone, isCardSize, isPrintoutKind, moveElement, newImage, newPhoto, newQr, newShape, passportBox,
   newTable, newText, removeElement, round1, uid, updateElement,
 } from '../utils/design'
 import { SOURCE_OF_KIND, columnsFor, fieldsFor } from '../utils/fields'
@@ -107,7 +107,7 @@ function Designer({ tpl, campusId, readOnly, canShare, canIssue, onBack, onIssue
     let el
     if (kind === 'text') el = newText('Your text', { w: round1(40 * k), h: round1(8 * k), text: { size: round1((small ? 8 : 9 * k * 1.4)) } })
     else if (kind === 'field') el = newText(`{${src}}`, { w: round1(40 * k), h: round1(7 * k), text: { size: round1(small ? 7 : 9 * k * 1.4), weight: 600 } })
-    else if (kind === 'photo') el = newPhoto({ w: round1(22 * k), h: round1(27 * k) })
+    else if (kind === 'photo') el = newPhoto(passportBox(design.size)) // passport size (35 × 45 mm), smaller cards: same shape
     else if (kind === 'qr') el = newQr({ w: round1(16 * k), h: round1(16 * k) })
     else if (kind === 'table') {
       const source = tableSource ?? 'papers'
@@ -346,6 +346,7 @@ function Designer({ tpl, campusId, readOnly, canShare, canIssue, onBack, onIssue
                 fieldGroups={fieldGroups}
                 textRef={textRef}
                 onUpload={upload}
+                cardSize={design.size}
               />
             ) : (
               <CardInspector design={design} side={side} change={change} onUpload={upload} onAddBack={addBack} onRemoveBack={removeBack} />

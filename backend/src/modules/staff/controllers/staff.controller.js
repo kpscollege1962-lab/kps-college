@@ -8,7 +8,7 @@ const { listStaff, getStaffById, createStaff, updateStaff, searchEligibleStaff }
 const listCtrl = async (req, res) => {
   const { campusId, search, isActive, page, limit } = matchedData(req, { locations: ['query'] });
   const result = await listStaff({
-    campusId: parseInt(campusId),
+    campusId: campusId ? parseInt(campusId) : null,
     search,
     isActive,
     page:  page  ? parseInt(page)  : 1,

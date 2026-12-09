@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useParams, useOutletContext } from 'react-router'
-import { useRoleContext } from '@/modules/auth/hooks/useRoleContext'
+import { useCampusScope } from '@/shells/portal/hooks/useCampusScope'
 import { Pencil } from 'lucide-react'
 import { updateStaffService } from '../services/staff.service'
 import StaffDialog from '../components/StaffDialog'
@@ -12,7 +12,7 @@ import { Can } from '@/casl/AbilityProvider'
 
 export default function StaffProfilePage() {
   const { staffId } = useParams()
-  const { activeRole } = useRoleContext()
+  const { campusId } = useCampusScope() // Super Admin: the campus of the list row / last picked
   const { staff, fetchStaff } = useOutletContext()
 
   const parsedStaffId  = parseInt(staffId)
@@ -25,7 +25,7 @@ export default function StaffProfilePage() {
   const handleEditSubmit = async (data) => {
     setSaving(true)
     setFormError(null)
-    const result = await updateStaffService(activeRole.campusId, parsedStaffId, data)
+    const result = await updateStaffService(campusId, parsedStaffId, data)
     setSaving(false)
     if (result.success) {
       setEditOpen(false)

@@ -2,7 +2,8 @@ import { useEffect, useState, useCallback } from 'react'
 import { useAbility } from '@casl/react'
 import { AbilityContext } from '@/casl/AbilityProvider'
 import { DragDropProvider, DragOverlay } from '@dnd-kit/react'
-import { useRoleContext } from '@/modules/auth/hooks/useRoleContext'
+import { useCampusScope } from '@/shells/portal/hooks/useCampusScope'
+import CampusFilter from '@/shells/portal/components/CampusFilter'
 import { useSessionContext } from '@/shells/portal/hooks/useSessionContext'
 import { toast } from 'sonner'
 import {
@@ -30,9 +31,15 @@ import { useRota } from '@/modules/rota/hooks/useRota'
 import RotaPanel from '@/modules/rota/components/RotaPanel'
 import RotaSheet from '@/modules/rota/components/RotaSheet'
 
+// Super Admin / School Admin pick the campus (filter in the header); everyone else: their own.
+// The page starts afresh on each campus (key), so nothing of one campus is ever saved on another.
 export default function TimetablePage() {
-  const { activeRole } = useRoleContext()
-  const campusId = activeRole.campusId
+  const scope = useCampusScope()
+  if (!scope.campusId) return <p className="py-10 text-center text-sm text-muted-foreground">Loading campuses…</p>
+  return <TimetableWorkspace key={scope.campusId} campusId={scope.campusId} campusFilter={<CampusFilter scope={scope} />} />
+}
+
+function TimetableWorkspace({ campusId, campusFilter }) {
 
   const { activeSession } = useSessionContext()
   const sessionId = activeSession?.id ?? null
@@ -391,6 +398,7 @@ export default function TimetablePage() {
           onAnchorChange={setAnchorTime}
           onAnchorBlur={(config) => handleIntervalBlur(config)}
           canManage={canManage}
+          campusFilter={campusFilter}
         />
 
         {rotaOpen && canManageRota && (

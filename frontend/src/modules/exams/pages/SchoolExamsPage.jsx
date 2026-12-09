@@ -16,6 +16,7 @@ import RichText from '@/modules/homework/components/RichText'
 import { classLabelText, classNameText } from '@/modules/homework/utils/labels'
 import { useSessionContext } from '@/shells/portal/hooks/useSessionContext'
 import { useRoleContext } from '@/modules/auth/hooks/useRoleContext'
+import { useCampusScope } from '@/shells/portal/hooks/useCampusScope'
 import { useFeeQuery } from '@/modules/fees/hooks/useFeeQuery'
 import { usePrintJob } from '@/modules/fees/components/FeePrint'
 import * as svc from '../services/schoolExams.service'
@@ -61,6 +62,7 @@ export default function SchoolExamsPage() {
 
 function SchoolExam({ id, tab, level, update }) {
   const { activeRole } = useRoleContext()
+  const campusScope = useCampusScope() // back to the campus last worked on
   const [stamp, setStamp] = useState(0)
   const q = useFeeQuery(`school-exam-levels|${id}|${stamp}`, () => svc.schoolLevelsService(id))
   const reload = () => setStamp((n) => n + 1)
@@ -68,7 +70,7 @@ function SchoolExam({ id, tab, level, update }) {
   if (q.error) return <Alert variant="destructive"><AlertDescription>{q.error}</AlertDescription></Alert>
   const data = q.data
   const se = data.schoolExam
-  const back = se.exams.find((e) => String(e.campusId) === String(activeRole?.campusId)) ?? se.exams[0]
+  const back = se.exams.find((e) => String(e.campusId) === String(campusScope.campusId ?? activeRole?.campusId)) ?? se.exams[0]
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-start gap-3">

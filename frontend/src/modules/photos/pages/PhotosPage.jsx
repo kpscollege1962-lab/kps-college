@@ -43,13 +43,11 @@ export default function PhotosPage() {
     setParams(next, { replace: true })
   }
 
-  const query = tab === 'staff' ? { kind: 'staff' } : {
-    kind: 'students',
-    classGroupId: classId !== ALL ? classId : undefined,
-    sectionId: sectionId !== ALL ? sectionId : undefined,
-  }
-  const key = campusId ? `${campusId}|photos|${JSON.stringify(query)}` : null
-  const list = useFeeQuery(key, () => photosService(campusId, query))
+  // The whole campus loads once per tab; level / class / section / search filter it here. (Asking
+  // the server per class reloaded the list, and the class menu, which comes with it, emptied
+  // for a moment, so the picked class did not stay chosen.)
+  const key = campusId ? `${campusId}|photos|${tab}` : null
+  const list = useFeeQuery(key, () => photosService(campusId, { kind: tab }))
 
   const [selected, setSelected] = useState(null)
   const [chain, setChain] = useState(false)
@@ -63,7 +61,10 @@ export default function PhotosPage() {
   const levelIds = new Set(levelClasses.map((c) => c.id))
 
   const needle = q.trim().toLowerCase()
-  const all = (list.data?.rows ?? []).filter((r) => (tab === 'staff' || level === ALL || levelIds.has(r.classGroupId))
+  const all = (list.data?.rows ?? []).filter((r) => (tab === 'staff' || (
+    (level === ALL || levelIds.has(r.classGroupId))
+    && (classId === ALL || String(r.classGroupId) === classId)
+    && (sectionId === ALL || String(r.sectionId) === sectionId)))
     && (!needle || [r.name, r.fatherName, r.code].some((v) => String(v ?? '').toLowerCase().includes(needle))))
   const withPhoto = all.filter((r) => r.photoUrl).length
   const rows = missingOnly ? all.filter((r) => !r.photoUrl) : all

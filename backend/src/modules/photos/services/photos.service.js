@@ -74,6 +74,7 @@ const listPhotos = async ({ campusId, kind = 'students', classGroupId, sectionId
       code: e.student.gr_no,
       classNo: e.class_no,
       classGroupId: e.class_group_id,
+      sectionId: e.section_id,
       className: e.classGroup?.name ?? null,
       sectionName: e.section?.name ?? null,
       photoUrl: e.student.photo_url,

@@ -5,16 +5,17 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import { useRoleContext } from '@/modules/auth/hooks/useRoleContext'
+import { useCampusScope } from '@/shells/portal/hooks/useCampusScope'
+import CampusFilter from '@/shells/portal/components/CampusFilter'
 import { useSessionContext } from '@/shells/portal/hooks/useSessionContext'
 import { useClassTeacherAssignments } from '../hooks/useClassTeacherAssignments'
 import StaffAssignPopover from '../components/StaffAssignPopover'
 
 export default function ClassTeacherAssignmentsPage() {
-  const { activeRole }   = useRoleContext()
+  const scope            = useCampusScope() // Super Admin / School Admin: the campus filter
   const { activeSession } = useSessionContext()
 
-  const campusId  = activeRole?.campusId
+  const campusId  = scope.campusId
   const sessionId = activeSession?.id
 
   const {
@@ -60,12 +61,15 @@ export default function ClassTeacherAssignmentsPage() {
             )}
           </p>
         </div>
-        {!isEmpty && (
-          <Button size="sm" variant="outline" onClick={() => fetchAssignments()} disabled={loading}>
-            <RefreshCw className="size-3.5 mr-1.5" />
-            Refresh
-          </Button>
-        )}
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <CampusFilter scope={scope} />
+          {!isEmpty && (
+            <Button size="sm" variant="outline" onClick={() => fetchAssignments()} disabled={loading}>
+              <RefreshCw className="size-3.5 mr-1.5" />
+              Refresh
+            </Button>
+          )}
+        </div>
       </div>
 
       {/* Loading skeletons */}

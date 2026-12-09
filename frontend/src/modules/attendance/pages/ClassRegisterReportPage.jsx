@@ -7,7 +7,7 @@ import { DatePicker } from '@/components/ui/date-picker'
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select'
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table'
 import { useSessionContext } from '@/shells/portal/hooks/useSessionContext'
-import { useRoleContext } from '@/modules/auth/hooks/useRoleContext'
+import { useCampusScope } from '@/shells/portal/hooks/useCampusScope'
 import { useClassRegisterReport } from '../hooks/useClassRegisterReport'
 import '../styles/attendance-report-print.css'
 
@@ -20,8 +20,7 @@ const STATUS_CODE = {
 
 export default function ClassRegisterReportPage() {
   const { activeSession } = useSessionContext()
-  const { activeRole } = useRoleContext()
-  const campusId = activeRole?.campusId
+  const { campusId } = useCampusScope() // Super Admin / School Admin: the filter in ReportsLayout
 
   const {
     sections, sectionsLoading, report, generated, loading, error, fetchSections, generateReport, monthGroups,

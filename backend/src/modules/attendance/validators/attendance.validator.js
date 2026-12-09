@@ -36,6 +36,14 @@ const getOrCreateSessionRules = [
 
 // ── GET /register  and  PUT /register (one class on one date) ─────────────────────
 
+const monthlyRules = [
+  query('sectionId')
+    .notEmpty().withMessage('Class is required')
+    .isInt({ min: 1 }).withMessage('Class must be a valid identifier'),
+  query('month')
+    .matches(/^\d{4}-(0[1-9]|1[0-2])$/).withMessage('Month must look like 2026-12'),
+];
+
 const getRegisterRules = [
   query('sectionId')
     .notEmpty().withMessage('Class is required')
@@ -130,5 +138,5 @@ const updateRemarksRules = [
 
 module.exports = {
   getMySectionsRules, getOrCreateSessionRules, saveRecordsRules, submitSessionRules, reopenSessionRules, updateRemarksRules,
-  getRegisterRules, saveRegisterRules,
+  getRegisterRules, saveRegisterRules, monthlyRules,
 };

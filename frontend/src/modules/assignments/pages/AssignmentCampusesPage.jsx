@@ -5,19 +5,17 @@ import { useAbility } from '@casl/react'
 import { AbilityContext } from '@/casl/AbilityProvider'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import ROLES from '@/constants/roles'
-import { useRoleContext } from '@/modules/auth/hooks/useRoleContext'
+import { useCampusScope } from '@/shells/portal/hooks/useCampusScope'
 import { useCampusList } from '../hooks/useCampusList'
 
 export default function AssignmentCampusesPage() {
   const ability = useAbility(AbilityContext)
   const canView = ability.can('read', 'HomeworkOverview')
   const { campuses, loading, error, fetchCampuses } = useCampusList()
-  const { activeRole } = useRoleContext()
-
-  // Campus Admin and Principal belong to one campus, and Super Admin works in the Working
-  // campus picked in the sidebar: they go straight to it. School Admin chooses here.
-  const ownCampusId = activeRole?.roleName !== ROLES.SCHOOL_ADMIN ? activeRole?.campusId : null
+  // Campus Admin and Principal go straight to their campus; Super Admin / School Admin to the
+  // campus they last worked on (or the first one) and switch campus on the page itself.
+  const scope = useCampusScope()
+  const ownCampusId = scope.campusId
 
   useEffect(() => {
     if (canView && !ownCampusId) fetchCampuses()

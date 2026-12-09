@@ -1,9 +1,11 @@
 const { body, param, query } = require('express-validator');
 
 // ── GET /staff ─────────────────────────────────────────────────────────────────
+// campusId missing = every campus (only global accounts get past requirePermission then: with no
+// campus, loadAbility gives a campus role none of its campus rights)
 const listRules = [
   query('campusId')
-    .notEmpty().withMessage('Campus ID is required')
+    .optional()
     .isInt({ min: 1 }).withMessage('Invalid campus ID'),
   query('search')
     .optional()

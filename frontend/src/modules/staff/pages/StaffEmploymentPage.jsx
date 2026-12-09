@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useParams, useOutletContext } from 'react-router'
-import { useRoleContext } from '@/modules/auth/hooks/useRoleContext'
+import { useCampusScope } from '@/shells/portal/hooks/useCampusScope'
 import { Pencil } from 'lucide-react'
 import { updateStaffPostingService } from '../services/staff.service'
 import { DatePicker } from '@/components/ui/date-picker'
@@ -17,7 +17,7 @@ import { Field } from '../components/StaffField'
 
 export default function StaffEmploymentPage() {
   const { staffId }    = useParams()
-  const { activeRole } = useRoleContext()
+  const { campusId } = useCampusScope() // Super Admin: the campus of the list row / last picked
   const { staff, fetchStaff } = useOutletContext()
 
   const posting = staff.postings?.[0]
@@ -68,7 +68,7 @@ export default function StaffEmploymentPage() {
     if (form.joining_date)        payload.joining_date = form.joining_date
 
     const result = await updateStaffPostingService(
-      activeRole.campusId,
+      campusId,
       parseInt(staffId),
       payload
     )

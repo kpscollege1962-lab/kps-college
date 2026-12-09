@@ -57,6 +57,7 @@ export const FIELD_GROUPS = [
       { key: 'exam_roll_no', label: 'Exam roll no', sample: '501' },
       { key: 'exam_from', label: 'First paper date', sample: '01/03/2027' },
       { key: 'exam_to', label: 'Last paper date', sample: '10/03/2027' },
+      { key: 'exam_rules', label: 'Rules & regulations', sample: '1. Bring this admit card to every paper.\n2. Reach the hall 15 minutes before the paper.\n3. Mobile phones are not allowed.' },
     ],
   },
   {

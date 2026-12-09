@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Switch } from '@/components/ui/switch'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { FONTS, KPS, SIZES, elementTitle, resizeDesign, sizeKey, updateSide } from '../../utils/design'
+import { FONTS, KPS, SIZES, elementTitle, passportBox, resizeDesign, sizeKey, updateSide } from '../../utils/design'
 import { ColorField, Field, Num, Section, Seg, Toggle } from './Controls'
 import { TABLE_SOURCES } from '../../utils/fields'
 
@@ -145,7 +145,7 @@ function TableSettings({ el, set }) {
 }
 
 // ── the chosen element ──
-export function ElementInspector({ el, set, onRemove, onDuplicate, onOrder, fieldGroups, textRef, onUpload }) {
+export function ElementInspector({ el, set, onRemove, onDuplicate, onOrder, fieldGroups, textRef, onUpload, cardSize }) {
   const t = el.text
   const isLine = el.type === 'shape' && el.shape === 'line'
   // where the cursor was in the text box (the box loses focus when the list opens)
@@ -255,7 +255,16 @@ export function ElementInspector({ el, set, onRemove, onDuplicate, onOrder, fiel
       )}
       {el.type === 'photo' && (
         <Section title="Photo">
-          <p className="text-[11px] text-muted-foreground">Each person&apos;s own photo goes here (Profile → Photos).</p>
+          <p className="text-[11px] text-muted-foreground">Each person&apos;s own photo goes here (Profile → Photos). Photos are passport size: 35 × 45 mm.</p>
+          {(() => {
+            const box = passportBox(cardSize)
+            const exact = Math.abs(el.w - box.w) < 0.05 && Math.abs(el.h - box.h) < 0.05
+            return (
+              <Button type="button" size="sm" variant="outline" className="h-7 w-full text-xs" disabled={exact} onClick={() => set({ w: box.w, h: box.h })}>
+                {exact ? 'Passport size' : `Make passport size (${box.w} × ${box.h} mm)`}
+              </Button>
+            )
+          })()}
           <Field label="Fit">
             <Seg value={el.fit} onChange={(v) => set({ fit: v })} options={[{ value: 'cover', label: 'Fill the box' }, { value: 'contain', label: 'Whole photo' }]} />
           </Field>

@@ -6,7 +6,8 @@ import { DataTable } from '@/components/ui/data-table'
 import { getStudentColumns } from '../components/students.columns'
 import { Pagination } from '@/components/ui/pagination'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import { useRoleContext } from '@/modules/auth/hooks/useRoleContext'
+import { useCampusScope } from '@/shells/portal/hooks/useCampusScope'
+import CampusFilter from '@/shells/portal/components/CampusFilter'
 import { useSessionContext } from '@/shells/portal/hooks/useSessionContext'
 import { useClasses } from '@/modules/classes/hooks/useClasses'
 import StudentsFilters from '../components/StudentsFilters'
@@ -34,13 +35,14 @@ export default function StudentsPage() {
   const [formFieldErrors, setFormFieldErrors] = useState({})
 
   const [search, setSearch]   = useState('')
-  // Current students (this session, working campus) by default; or the admission registers.
+  // Current students (this session) by default; or the admission registers. Super Admin / School
+  // Admin: both campuses together (Campus column) or one campus (then also the class filter).
   const [filters, setFilters] = useState({ view: 'current', level: '', classId: '', sectionId: '', register: '' })
   const searchRef             = useRef('')
   const isFirstRender         = useRef(true)
-  const { activeRole } = useRoleContext()
+  const scope = useCampusScope({ allowAll: true, defaultAll: true })
   const { activeSession } = useSessionContext()
-  const campusId = activeRole?.campusId ?? null
+  const campusId = scope.campusId // null = both campuses
   const sessionId = activeSession?.id ?? null
   const { classes, fetchClasses } = useClasses(campusId, sessionId)
 
@@ -98,7 +100,12 @@ export default function StudentsPage() {
     }
   }
 
-  const columns = getStudentColumns({ page, limit, view: filters.view, register: filters.register })
+  const columns = getStudentColumns({ page, limit, view: filters.view, register: filters.register, showCampus: scope.isAll })
+  // another campus: its own classes, so the class / section filters start empty
+  const changeCampus = (v) => {
+    setFilters((f) => ({ ...f, classId: '', sectionId: '' }))
+    scope.setCampus(v)
+  }
 
   return (
     <div className="space-y-6">
@@ -110,7 +117,12 @@ export default function StudentsPage() {
         onRefresh={() => fetchStudents({ search: search || undefined, ...paramsOf(filters, sessionId, campusId), page: 1 })}
         search={search}
         onSearchChange={setSearch}
-        filters={<StudentsFilters f={filters} onChange={changeFilters} classes={classes} classesAvailable={Boolean(campusId)} />}
+        filters={(
+          <>
+            {filters.view === 'current' && <CampusFilter scope={scope} onChange={changeCampus} className="h-7 w-44" />}
+            <StudentsFilters f={filters} onChange={changeFilters} classes={classes} classesAvailable={Boolean(campusId)} />
+          </>
+        )}
       />
 
       <StudentDialog

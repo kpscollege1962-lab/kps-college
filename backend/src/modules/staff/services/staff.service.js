@@ -1,5 +1,5 @@
 const { Op, literal } = require('sequelize');
-const { sequelize, Staff, StaffPhone, StaffQualification, StaffPosting } = require('../../../models');
+const { sequelize, Staff, StaffPhone, StaffQualification, StaffPosting, Campus } = require('../../../models');
 const ApiError = require('../../../utils/ApiError');
 const { createStaffPosting } = require('./staffPosting.service');
 
@@ -34,8 +34,11 @@ const resolvePrimaryFlags = (phones) => {
 
 // ── List ───────────────────────────────────────────────────────────────────────
 
+// campusId null = staff posted at any campus (Super Admin: both campuses together); each posting
+// then carries its campus name.
 const listStaff = async ({ campusId, search, isActive, page = 1, limit = 20 }) => {
   const staffWhere = {};
+  const atCampus = campusId ? `AND \`staff_postings\`.\`campus_id\` = ${parseInt(campusId)}` : '';
 
   if (search) {
     staffWhere[Op.or] = [
@@ -44,13 +47,13 @@ const listStaff = async ({ campusId, search, isActive, page = 1, limit = 20 }) =
       literal(`EXISTS (
         SELECT 1 FROM \`staff_postings\`
         WHERE \`staff_postings\`.\`staff_id\` = \`Staff\`.\`id\`
-          AND \`staff_postings\`.\`campus_id\` = ${parseInt(campusId)}
+          ${atCampus}
           AND \`staff_postings\`.\`employee_no\` LIKE ${sequelize.escape('%' + search + '%')}
       )`),
     ];
   }
 
-  const postingWhere = { campus_id: campusId };
+  const postingWhere = campusId ? { campus_id: campusId } : {};
   if (isActive !== undefined) {
     postingWhere.is_active = parseInt(isActive);
   }
@@ -65,6 +68,7 @@ const listStaff = async ({ campusId, search, isActive, page = 1, limit = 20 }) =
         as:       'postings',
         where:    postingWhere,
         required: true,
+        ...(campusId ? {} : { include: [{ model: Campus, as: 'campus', attributes: ['id', 'name'] }] }),
       },
       {
         model:    StaffPhone,

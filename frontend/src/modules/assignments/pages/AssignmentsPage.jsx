@@ -11,8 +11,8 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import ROLES from '@/constants/roles'
 import { useRoleContext } from '@/modules/auth/hooks/useRoleContext'
+import { rememberCampus } from '@/shells/portal/hooks/useCampusScope'
 import { useSessionContext } from '@/shells/portal/hooks/useSessionContext'
 import { toLocalDateString } from '@/lib/dateUtils'
 import { classLabelText } from '@/modules/homework/utils/labels'
@@ -114,7 +114,6 @@ export default function AssignmentsPage() {
   const canRestore = ability.can('restore', 'HomeworkOverview')
 
   const { activeRole } = useRoleContext()
-  const roleName = activeRole?.roleName
   const { activeSession } = useSessionContext()
   const sessionId = activeSession?.id
 
@@ -160,9 +159,11 @@ export default function AssignmentsPage() {
     setSearchParams(next, options)
   }, [searchParams, setSearchParams])
 
-  // ── Which campus: own campus for campus roles, the Working campus for Super Admin ──
-  const fixedCampusId = roleName !== ROLES.SCHOOL_ADMIN ? activeRole?.campusId : null
+  // ── Which campus: own campus for campus roles; Super Admin / School Admin switch here ──
+  const global = activeRole?.layer === 'global'
+  const fixedCampusId = global ? null : activeRole?.campusId
   const wrongCampus = Boolean(fixedCampusId && fixedCampusId !== campusId)
+  useEffect(() => { if (global && campusId) rememberCampus(campusId) }, [global, campusId])
 
   // ── Loading ──────────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -335,11 +336,6 @@ export default function AssignmentsPage() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          {roleName === ROLES.SCHOOL_ADMIN || !fixedCampusId ? (
-            <Link to="/portal/assignments" className="text-muted-foreground hover:text-foreground">
-              <ArrowLeft className="size-4" />
-            </Link>
-          ) : null}
           <div>
             <h1 className="text-2xl font-bold tracking-tight">
               {campusName ? `${campusName} assignments` : 'Assignments'}
@@ -354,7 +350,7 @@ export default function AssignmentsPage() {
           </div>
         </div>
 
-        {roleName === ROLES.SCHOOL_ADMIN && campuses.length > 1 && (
+        {global && campuses.length > 1 && (
           <div className="w-52">
             <Select value={String(campusId)} onValueChange={(v) => navigate(`/portal/assignments/${v}${location.search}`)}>
               <SelectTrigger className="w-full" aria-label="Campus">

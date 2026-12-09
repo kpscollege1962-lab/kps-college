@@ -1,5 +1,5 @@
 const { Op } = require('sequelize');
-const { Student, StudentContact, StudentRegisterEntry, ClassGroup, Section, Enrollment, sequelize } = require('../../../models');
+const { Student, StudentContact, StudentRegisterEntry, ClassGroup, Section, Enrollment, Campus, sequelize } = require('../../../models');
 const ApiError = require('../../../utils/ApiError');
 const { createEnrollment } = require('../../enrollments/services/enrollments.service');
 const { upsertRegisterEntry } = require('./registerEntries.service');
@@ -80,6 +80,8 @@ const listCurrentStudents = async ({ search, sessionId, campusId, academicLevel,
     include: [{ model: StudentContact, as: 'contacts', required: false }],
   }) : [];
   const byId = new Map(students.map((s) => [s.id, s]));
+  // the campus of each row (both campuses listed together for Super Admin / School Admin)
+  const campusNames = new Map((await Campus.findAll({ attributes: ['id', 'name'], raw: true })).map((c) => [c.id, c.name]));
   const data = rows.map((e) => {
     const s = byId.get(e.student_id);
     if (!s) return null;
@@ -92,6 +94,8 @@ const listCurrentStudents = async ({ search, sessionId, campusId, academicLevel,
         academicLevel: e.classGroup?.academic_level ?? null,
         sectionName: e.section?.name ?? null,
         classNo: e.class_no,
+        campusId: e.campus_id,
+        campusName: campusNames.get(e.campus_id) ?? null,
       },
     };
   }).filter(Boolean);

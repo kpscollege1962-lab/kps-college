@@ -4,7 +4,6 @@ import { toast } from 'sonner'
 import { Building2, Globe, ChevronDown, Check, Loader2 } from 'lucide-react'
 import { useRoleContext } from '@/modules/auth/hooks/useRoleContext'
 import { contextLabels } from '@/shells/portal/utils/roleLabels'
-import WorkingCampusPicker from './WorkingCampusPicker'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -18,11 +17,10 @@ import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip
 // Shows the signed-in account's workspace: ALL its roles together ("Teacher · Accountant") and
 // the campus. There is no switching between roles: the sidebar already has every role's entries.
 // A person with roles at both campuses gets a campus picker (the roles of that campus open).
-// A Super Admin also gets the "Working campus" picker underneath.
+// Super Admin / School Admin: no campus here; every campus page has its own campus filter.
 export default function SidebarContext({ collapsed }) {
   const navigate = useNavigate()
-  // baseRole = the real workspace (activeRole may carry the Super Admin's picked campus)
-  const { baseRole: activeRole, myCampuses, openWorkspace, canPickCampus } = useRoleContext()
+  const { activeRole, myCampuses, openWorkspace } = useRoleContext()
   const [switching, setSwitching] = useState(false)
 
   if (!activeRole) return null
@@ -97,7 +95,6 @@ export default function SidebarContext({ collapsed }) {
           </TooltipContent>
         </Tooltip>
         {campusPicker}
-        {canPickCampus && <WorkingCampusPicker collapsed />}
       </div>
     )
   }
@@ -115,7 +112,6 @@ export default function SidebarContext({ collapsed }) {
         </div>
       </div>
       {campusPicker}
-      {canPickCampus && <WorkingCampusPicker />}
     </div>
   )
 }

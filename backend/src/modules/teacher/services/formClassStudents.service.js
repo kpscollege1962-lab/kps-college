@@ -1,6 +1,7 @@
 const { AcademicSession, Enrollment, Student, StudentContact } = require('../../../models');
 const ApiError = require('../../../utils/ApiError');
 const { listMyFormMasterClasses } = require('../utils/formMaster');
+const { savePersonPhoto, removePersonPhoto } = require('../../../utils/personPhoto');
 const { updateStudent, getStudentById } = require('../../students/services/students.service');
 
 // Class in-charge (= form master, the Period 1 teacher of a class + section) keeps the contact
@@ -49,9 +50,9 @@ const listFormClassStudents = async (userId, { campusId, classGroupId, sectionId
   });
 };
 
-const updateFormClassStudent = async (userId, studentId, campusId, data) => {
-  const locked = LOCKED.filter((k) => data[k] !== undefined);
-  if (locked.length) throw new ApiError(403, 'Name, father name and date of birth are changed by the school office only');
+// The student must be actively enrolled at that campus in the active session, in a class + section
+// the user is the in-charge of (404 / 403 otherwise).
+const assertStudentOfMyClass = async (userId, studentId, campusId) => {
   const sessionId = await activeSessionId();
   const enrollment = await Enrollment.findOne({
     where: { student_id: studentId, campus_id: campusId, session_id: sessionId, status: 'active' },
@@ -59,10 +60,34 @@ const updateFormClassStudent = async (userId, studentId, campusId, data) => {
   });
   if (!enrollment) throw new ApiError(404, 'Student not found in this campus');
   await assertInCharge(userId, campusId, enrollment.class_group_id, enrollment.section_id);
+};
+
+const updateFormClassStudent = async (userId, studentId, campusId, data) => {
+  const locked = LOCKED.filter((k) => data[k] !== undefined);
+  if (locked.length) throw new ApiError(403, 'Name, father name and date of birth are changed by the school office only');
+  await assertStudentOfMyClass(userId, studentId, campusId);
   const allowed = {};
   for (const k of EDITABLE) if (data[k] !== undefined) allowed[k] = data[k];
   await updateStudent(studentId, allowed);
   return studentDto(await getStudentById(studentId));
 };
 
-module.exports = { listFormClassStudents, updateFormClassStudent, EDITABLE };
+// Passport photo of a student of the in-charge's class (the browser has already set the background).
+// Saved on the student like the office's Photos page (also the linked account's picture).
+const saveFormClassPhoto = async (userId, studentId, campusId, file) => {
+  await assertStudentOfMyClass(userId, studentId, campusId);
+  const student = await Student.findByPk(studentId);
+  await savePersonPhoto(student, file, 'students');
+  return { photoUrl: student.photo_url };
+};
+
+const removeFormClassPhoto = async (userId, studentId, campusId) => {
+  await assertStudentOfMyClass(userId, studentId, campusId);
+  const student = await Student.findByPk(studentId);
+  await removePersonPhoto(student);
+  return { photoUrl: null };
+};
+
+module.exports = {
+  listFormClassStudents, updateFormClassStudent, saveFormClassPhoto, removeFormClassPhoto, EDITABLE,
+};

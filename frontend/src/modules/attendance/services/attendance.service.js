@@ -8,7 +8,11 @@ import {
   updateRemarksApi,
   getRegisterApi,
   saveRegisterApi,
+  getMonthlyApi,
 } from '../api/attendance.api'
+
+export const getMonthlyService = (campusId, params) =>
+  handleApiCall(() => getMonthlyApi(campusId, params), 'Failed to load the monthly record')
 
 export const getMySectionsService = (campusId, sessionId, date) =>
   handleApiCall(() => getMySectionsApi(campusId, sessionId, date), 'Failed to fetch sections')

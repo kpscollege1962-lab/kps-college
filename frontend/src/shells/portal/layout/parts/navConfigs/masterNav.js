@@ -39,6 +39,8 @@ const examPages = (path, roles, extra = {}) => ({ ...Object.fromEntries(roles.ma
  *                  just that entry instead of a one-item group
  *   keepTitleWhenSingle  (group, with collapseWhenSingle) the single entry keeps the GROUP's title
  *   opens   (group) id of the entry that opens by itself when the group is clicked open
+ *   superOnly  only the Super Admin (school / campus settings, website text): School Admin
+ *           sees everything else exactly like the Super Admin (see `asRole`)
  *
  * An entry with no real page for a role opens "yet to be implemented".
  * When a feature gets built, give its entry a `page` (and `live` if needed). Nothing else changes.
@@ -206,7 +208,7 @@ export const MASTER_NAV = [
     items: [
       { id: 'website-announcements', title: 'Announcements', page: '/portal/website/announcements', roles: [SUPER_ADMIN, SCHOOL_ADMIN] },
       { id: 'website-gallery', title: 'Gallery', page: '/portal/website/gallery', roles: [SUPER_ADMIN, SCHOOL_ADMIN] },
-      { id: 'website-content', title: 'Page content', page: '/portal/website/content', roles: [SUPER_ADMIN] },
+      { id: 'website-content', title: 'Page content', page: '/portal/website/content', roles: [SUPER_ADMIN], superOnly: true },
     ],
   },
 
@@ -235,20 +237,31 @@ export const MASTER_NAV = [
     items: [
       { id: 'account-settings', title: 'Account settings', page: '/portal/account' },
       { id: 'school-settings', title: 'School settings', pages: { [SUPER_ADMIN]: '/portal/settings' },
-        roles: [SUPER_ADMIN, SCHOOL_ADMIN] },
+        roles: [SUPER_ADMIN], superOnly: true },
       // Super Admin: also the campus list (add / edit campuses) as a "Campuses" tab on this page.
       { id: 'campus-settings', title: 'Campus settings',
         pages: { [SUPER_ADMIN]: '/portal/campus-settings', [CAMPUS_ADMIN]: '/portal/campus-settings' },
-        roles: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN] },
+        roles: [SUPER_ADMIN, CAMPUS_ADMIN], superOnly: true },
       { id: 'sessions', title: 'Sessions', page: '/portal/academic-sessions', roles: [SUPER_ADMIN, SCHOOL_ADMIN] },
     ],
   },
 ]
 
-const visibleTo = (entry, roleName) =>
-  (!entry.roles || entry.roles.includes(roleName)) && !entry.hideFor?.includes(roleName)
+// School Admin has every right except the school / campus settings (and code / database): in the
+// menu it is the Super Admin, minus the `superOnly` entries (null = does not see it).
+const asRole = (entry, roleName) => {
+  if (roleName !== SCHOOL_ADMIN) return roleName
+  return entry.superOnly ? null : SUPER_ADMIN
+}
 
-const pageFor = (entry, roleName) => {
+const visibleTo = (entry, name) => {
+  const roleName = asRole(entry, name)
+  return Boolean(roleName) && (!entry.roles || entry.roles.includes(roleName)) && !entry.hideFor?.includes(roleName)
+}
+
+const pageFor = (entry, name) => {
+  const roleName = asRole(entry, name)
+  if (!roleName) return null
   if (entry.pages) return entry.pages[roleName] ?? null
   if (!entry.page) return null
   if (entry.live && !entry.live.includes(roleName)) return null

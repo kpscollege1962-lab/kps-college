@@ -14,4 +14,14 @@ const updateStudent = async (req, res) => {
   res.json(ApiResponse.success('Student details saved', student));
 };
 
-module.exports = { listStudents, updateStudent };
+const savePhoto = async (req, res) => {
+  const { studentId, campusId } = matchedData(req, { locations: ['params', 'query'] });
+  res.json(ApiResponse.success('Photo saved', await svc.saveFormClassPhoto(req.user.id, studentId, campusId, req.file)));
+};
+
+const removePhoto = async (req, res) => {
+  const { studentId, campusId } = matchedData(req, { locations: ['params', 'query'] });
+  res.json(ApiResponse.success('Photo removed', await svc.removeFormClassPhoto(req.user.id, studentId, campusId)));
+};
+
+module.exports = { listStudents, updateStudent, savePhoto, removePhoto };

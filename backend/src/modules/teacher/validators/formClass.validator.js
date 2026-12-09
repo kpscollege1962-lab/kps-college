@@ -1,4 +1,4 @@
-const { query, body } = require('express-validator');
+const { query, body, param } = require('express-validator');
 const { updateRules } = require('../../students/validators/students.validator');
 
 const listRules = [
@@ -13,4 +13,10 @@ const updateStudentRules = [
   ...updateRules,
 ];
 
-module.exports = { listRules, updateStudentRules };
+// Photo (multipart field "photo"): campusId in the query, as the body is read after these rules.
+const photoRules = [
+  param('studentId').isInt({ min: 1 }).toInt(),
+  query('campusId').isInt({ min: 1 }).withMessage('campusId is required').toInt(),
+];
+
+module.exports = { listRules, updateStudentRules, photoRules };

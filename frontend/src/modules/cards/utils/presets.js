@@ -60,7 +60,7 @@ const studentCard = () => ({
       ...crestBadge(3, 3, 11),
       T('{school_name}', 15.5, 2.6, 36, 7.4, { size: 6.4, weight: 800, color: '#ffffff', upper: true, lineHeight: 1.05, fit: true }),
       T('{campus_name}', 15.5, 10, 36, 3.6, { size: 5.2, color: '#bae6fd', weight: 600 }),
-      PHOTO(15, 16, 24, 29, { stroke: '#ffffff', strokeWidth: 0.9, radius: 2 }),
+      PHOTO(15.35, 15.5, 23.3, 30, { stroke: '#ffffff', strokeWidth: 0.9, radius: 2 }),
       T('STUDENT CARD', 2, 18, 11, 3.6, { size: 3.6, weight: 800, color: '#ffffff', spacing: 6 }),
       T('{name}', 2.5, 46.5, 49, 6.2, { size: 9, weight: 800, color: KPS.ink, align: 'center', fit: true }),
       T('Class {class}', 2.5, 52.6, 49, 4, { size: 7, weight: 700, color: KPS.indigo, align: 'center' }),
@@ -94,7 +94,7 @@ const staffCard = () => ({
       R(0, 0, 28, 54, GRAD_V),
       O(-12, 34, 30, 30, 'rgba(255,255,255,0.07)'),
       ...crestBadge(9, 3, 10),
-      PHOTO(4, 15.5, 20, 25, { stroke: '#ffffff', strokeWidth: 0.7, radius: 1.5 }),
+      PHOTO(4.3, 15.5, 19.4, 25, { stroke: '#ffffff', strokeWidth: 0.7, radius: 1.5 }),
       T('{role}', 3, 43.5, 22, 4.6, { size: 5.8, weight: 800, color: '#ffffff', align: 'center', upper: true, fit: true }, { fill: KPS.sky, radius: 2.3 }),
       T('{school_name}', 31, 2.6, 52, 6, { size: 7.2, weight: 800, color: KPS.deep, upper: true, fit: true, font: 'display' }),
       T('{campus_name} · STAFF CARD', 31, 8.6, 52, 3.6, { size: 5.2, weight: 700, color: '#0284c7', spacing: 8 }),
@@ -238,7 +238,8 @@ const appreciationCertificate = () => ({
 // ── Printouts (chosen in the Printouts tab; filled by the page that prints them) ──
 const sign = (x, y, w, label, size = 7) => [L(x, y, w, '#334155', 0.25), T(label, x, y + 0.8, w, 4.5, { size, align: 'center', color: '#334155' })]
 
-// Admit card: half A4 (two per page), the exam's papers in a table
+// Admit card: half A4 (two per page), passport photo (35 × 45 mm), the exam's papers in a table and
+// the date sheet's rules & regulations beside it
 const admitCard = () => ({
   size: { w: 210, h: 148 },
   sides: [side('#ffffff', [
@@ -249,9 +250,12 @@ const admitCard = () => ({
     T('Admit card · {exam_name}', 50, 28.5, 110, 7, { size: 10, weight: 700, color: '#ffffff', align: 'center', upper: true, spacing: 6, fit: true }),
     ...rows([['Roll No.', '{exam_roll_no}'], ['Name', '{name}'], ["Father's name", '{father_name}']], { x: 10, y: 39, step: 7.5, lw: 24, vw: 48, size: 9, h: 6, rule: '#cbd5e1' }),
     ...rows([['Class', '{class}'], ['GR No.', '{gr_no}'], ['Date of birth', '{dob}']], { x: 86, y: 39, step: 7.5, lw: 22, vw: 42, size: 9, h: 6, rule: '#cbd5e1' }),
-    ...rows([['Address', '{address}']], { x: 10, y: 61.5, step: 7.5, lw: 24, vw: 140, size: 9, h: 6, rule: '#cbd5e1' }),
-    PHOTO(171, 38, 28, 33, { stroke: KPS.deep, strokeWidth: 0.4, radius: 1 }),
-    TABLE('papers', 10, 73, 190, 54, [['date', 16], ['day', 16], ['subject', 40], ['time', 22], ['blank', 16, 'Invigilator']], { size: 9 }),
+    ...rows([['Address', '{address}']], { x: 10, y: 61.5, step: 7.5, lw: 24, vw: 126, size: 9, h: 6, rule: '#cbd5e1' }),
+    PHOTO(165, 37, 35, 45, { stroke: KPS.deep, strokeWidth: 0.4, radius: 1 }),
+    TABLE('papers', 10, 85, 114, 45, [['date', 16], ['day', 14], ['subject', 36], ['time', 24], ['blank', 18, 'Invigilator']], { size: 8.5 }),
+    R(127, 85, 73, 45, '', { stroke: KPS.deep, strokeWidth: 0.25, radius: 1 }),
+    T('Rules & regulations', 129, 86, 69, 4.5, { size: 7.5, weight: 700, color: KPS.deep, upper: true, spacing: 2 }),
+    T('{exam_rules}', 129, 91, 69, 38, { size: 7, valign: 'top', color: '#1f2937', lineHeight: 1.25, fit: true }),
     ...sign(14, 134, 46, 'Controller of Examinations'),
     T('Bring this card to every paper.', 64, 134.5, 82, 4.5, { size: 7, color: '#64748b', italic: true, align: 'center' }),
     ...sign(150, 134, 46, 'Principal'),
@@ -268,9 +272,9 @@ const resultCard = () => ({
     T('Detailed Marks Certificate', 12, 39, 186, 9, { size: 17, weight: 700, color: KPS.ink, align: 'center', font: 'display', spacing: 3 }),
     T('{exam_name} · Session {session}', 12, 48.5, 186, 6, { size: 10, align: 'center', color: '#475569', weight: 600 }),
     ...rows([['Name', '{name}'], ["Father's name", '{father_name}'], ['Class', '{class}']], { x: 14, y: 60, step: 8, lw: 28, vw: 60, size: 10, h: 6, rule: '#cbd5e1' }),
-    ...rows([['Roll No.', '{exam_roll_no}'], ['GR No.', '{gr_no}'], ['Date of birth', '{dob}']], { x: 106, y: 60, step: 8, lw: 26, vw: 36, size: 10, h: 6, rule: '#cbd5e1' }),
-    PHOTO(172, 56, 25, 31, { stroke: KPS.deep, strokeWidth: 0.4, radius: 1 }),
-    TABLE('marks', 14, 92, 182, 82, [['subject', 34], ['total_marks', 14], ['pass_marks', 14], ['obtained', 15], ['grade', 10], ['status', 13]], { size: 10, rowHeight: 8.5, total: true, stripe: '#f8fafc' }),
+    ...rows([['Roll No.', '{exam_roll_no}'], ['GR No.', '{gr_no}'], ['Date of birth', '{dob}']], { x: 106, y: 60, step: 8, lw: 26, vw: 28, size: 10, h: 6, rule: '#cbd5e1' }),
+    PHOTO(163, 56, 35, 45, { stroke: KPS.deep, strokeWidth: 0.4, radius: 1 }),
+    TABLE('marks', 14, 105, 182, 70, [['subject', 34], ['total_marks', 14], ['pass_marks', 14], ['obtained', 15], ['grade', 10], ['status', 13]], { size: 10, rowHeight: 8.5, total: true, stripe: '#f8fafc' }),
     ...rows([['Percentage', '{percentage}'], ['Grade', '{grade} {grade_remark}'], ['Result', '{result}']], { x: 14, y: 180, step: 8, lw: 28, vw: 60, size: 10, h: 6 }),
     ...rows([['Position in section', '{section_position}'], ['Position in class', '{class_position}']], { x: 106, y: 180, step: 8, lw: 38, vw: 52, size: 10, h: 6 }),
     R(14, 206, 182, 24, '', { stroke: '#334155', strokeWidth: 0.3, radius: 1 }),
@@ -294,12 +298,11 @@ const feeCard = () => ({
     T('{campus_name} · {campus_phone}', 26, 11.5, 122, 5, { size: 7.5, color: '#e0f2fe', fit: true }),
     T('Fee card', 148, 3.5, 56, 8, { size: 15, weight: 800, color: '#ffffff', align: 'right', upper: true, spacing: 6 }),
     T('Session {session}', 148, 12, 56, 5, { size: 8, color: '#e0f2fe', align: 'right' }),
-    PHOTO(6, 25, 18, 22, { stroke: KPS.indigo, strokeWidth: 0.3, radius: 1 }),
-    ...rows([['Name', '{name}'], ["Father's name", '{father_name}']], { x: 28, y: 25, step: 7, lw: 22, vw: 60, size: 8.5, h: 5.5, rule: '#cbd5e1' }),
-    ...rows([['Class', '{class}'], ['GR No.', '{gr_no}']], { x: 114, y: 25, step: 7, lw: 15, vw: 30, size: 8.5, h: 5.5, rule: '#cbd5e1' }),
-    ...rows([['Roll No.', '{roll_no}'], ['Phone', '{phone}']], { x: 162, y: 25, step: 7, lw: 14, vw: 28, size: 8.5, h: 5.5, rule: '#cbd5e1' }),
-    T('Charged {fee_charged} · Paid {fee_paid} · Owed now {fee_balance}', 28, 40, 176, 5, { size: 8, weight: 600, color: KPS.indigo }),
-    TABLE('months', 6, 48.5, 198, 88, [
+    PHOTO(6, 25, 35, 45, { stroke: KPS.indigo, strokeWidth: 0.3, radius: 1 }),
+    ...rows([['Name', '{name}'], ["Father's name", '{father_name}'], ['Phone', '{phone}']], { x: 45, y: 26, step: 7, lw: 22, vw: 58, size: 8.5, h: 5.5, rule: '#cbd5e1' }),
+    ...rows([['Class', '{class}'], ['GR No.', '{gr_no}'], ['Roll No.', '{roll_no}']], { x: 130, y: 26, step: 7, lw: 16, vw: 58, size: 8.5, h: 5.5, rule: '#cbd5e1' }),
+    T('Charged {fee_charged} · Paid {fee_paid} · Owed now {fee_balance}', 45, 50, 159, 5, { size: 8, weight: 600, color: KPS.indigo }),
+    TABLE('months', 6, 73, 198, 64, [
       ['month', 12], ['fee', 10], ['concession', 11], ['fine', 8], ['total', 10], ['paid', 10], ['paid_on', 12], ['receipt_no', 13], ['balance', 10], ['blank', 12, 'Signature'],
     ], { size: 8.5, total: true, stripe: '#f8fafc' }),
     T('Keep this card safe. Pay each month by the due date printed on the challan.', 6, 140, 140, 5, { size: 7, color: '#64748b', italic: true }),
@@ -318,7 +321,7 @@ const rollSlip = () => ({
       ['Roll No.', '{test_roll_no}'], ['Form No.', '{form_no}'], ['Name', '{name}'], ["Father's name", '{father_name}'],
       ['Class applied for', '{class_applied}'], ['Test date', '{test_date} {test_time}'], ['Venue', '{venue}'],
     ], { x: 12, y: 38, step: 6.8, lw: 34, vw: 110, size: 9, h: 5.5, rule: '#cbd5e1' }),
-    PHOTO(170, 38, 28, 34, { stroke: '#111827', strokeWidth: 0.4 }),
+    PHOTO(165, 36, 35, 45, { stroke: '#111827', strokeWidth: 0.4 }),
     TABLE('subjects', 12, 89, 110, 30, [['subject', 60], ['total_marks', 40]], { size: 9, total: true }),
     T('{instructions}', 128, 89, 72, 30, { size: 7.5, valign: 'top', color: '#334155' }),
     ...sign(14, 133, 46, 'Admissions office'),

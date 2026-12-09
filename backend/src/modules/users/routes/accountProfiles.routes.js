@@ -17,7 +17,8 @@ router.get('/',
   query('campusId').optional({ values: 'falsy' }).isInt({ min: 1 }).toInt(),
   query('status').optional({ values: 'falsy' }).isIn(['active', 'inactive']),
   validate, requirePermission('read', 'User'), c.list);
-// Super Admin only (manage User): username, password reset, campus roles.
+// manage User (Super Admin; School Admin too, but never on admin accounts: checked in the
+// service): username, password reset, roles, photo, new accounts.
 const superOnly = (...rules) => [authenticate, loadAbility, ...rules, validate, requirePermission('manage', 'User')];
 const userParam = param('userId').isInt({ min: 1 }).toInt();
 router.get('/role-options', ...superOnly(), c.roleOptions);
@@ -28,6 +29,21 @@ router.post('/:userId/password', ...superOnly(userParam, body('mode').isIn(['set
 router.post('/:userId/roles', ...superOnly(userParam, body('role').isString().isLength({ max: 30 }),
   body('campusId').optional({ values: 'null' }).isInt({ min: 1 }).toInt(),
   body('allCampuses').optional().isBoolean().toBoolean()), c.addRole);
+// School Admin role (no campus): Super Admin only (checked in the service)
+router.delete('/:userId/global-roles/:assignmentId', ...superOnly(userParam, param('assignmentId').isInt({ min: 1 }).toInt()), c.removeGlobalRole);
+// New office account: name, username, password, role (School Admin: Super Admin only) + campus
+router.post('/', ...superOnly(
+  body('firstName').isString().trim().isLength({ min: 1, max: 80 }).withMessage('First name: 1 to 80 characters'),
+  body('lastName').optional({ values: 'falsy' }).isString().trim().isLength({ max: 80 }),
+  body('gender').optional({ values: 'falsy' }).isIn(['male', 'female']),
+  body('username').isString().trim().isLength({ min: 3, max: 50 }).withMessage('Username: 3 to 50 characters')
+    .matches(/^[A-Za-z0-9._@-]+$/).withMessage('Username: letters, numbers and . _ - @ only (no spaces)'),
+  body('password').isString().isLength({ min: 8, max: 100 }).withMessage('The password needs at least 8 characters'),
+  body('email').optional({ values: 'falsy' }).isEmail().withMessage('Email is not valid').isLength({ max: 150 }),
+  body('phone').optional({ values: 'falsy' }).isString().trim().isLength({ max: 20 }),
+  body('role').isString().isLength({ min: 1, max: 30 }).withMessage('Choose a role'),
+  body('campusId').optional({ values: 'null' }).isInt({ min: 1 }).toInt(),
+  body('allCampuses').optional().isBoolean().toBoolean()), c.create);
 router.delete('/:userId/roles/:assignmentId', ...superOnly(userParam, param('assignmentId').isInt({ min: 1 }).toInt()), c.removeRole);
 // Photo of the account (a staff member / student behind it gets it on their own record too).
 router.post('/:userId/photo', ...superOnly(userParam), photoUpload, c.savePhoto);

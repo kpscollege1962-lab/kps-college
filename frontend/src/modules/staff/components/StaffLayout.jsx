@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { useParams, Link, Outlet, NavLink } from 'react-router'
 import { ArrowLeft } from 'lucide-react'
-import { useRoleContext } from '@/modules/auth/hooks/useRoleContext'
+import { useCampusScope } from '@/shells/portal/hooks/useCampusScope'
 import { useStaffMember } from '../hooks/useStaffMember'
 import { saveStaffPhotoService, removeStaffPhotoService } from '../services/staff.service'
 import ProfilePhoto from '@/components/photo/ProfilePhoto'
@@ -15,10 +15,10 @@ import { cn } from '@/lib/utils'
 
 export default function StaffLayout() {
   const { staffId } = useParams()
-  const { activeRole } = useRoleContext()
+  const { campusId } = useCampusScope() // Super Admin: the campus of the list row / last picked
   const parsedStaffId  = parseInt(staffId)
 
-  const { staff, loading, error, fetchStaff } = useStaffMember(activeRole.campusId, parsedStaffId)
+  const { staff, loading, error, fetchStaff } = useStaffMember(campusId, parsedStaffId)
   const ability = useAbility(AbilityContext)
 
   useEffect(() => {
@@ -92,8 +92,8 @@ export default function StaffLayout() {
           url={staff.photo_url}
           name={staff.full_name}
           canEdit={ability.can('update', 'Staff')}
-          onSave={(file) => saveStaffPhotoService(activeRole.campusId, staff.id, file)}
-          onRemove={() => removeStaffPhotoService(activeRole.campusId, staff.id)}
+          onSave={(file) => saveStaffPhotoService(campusId, staff.id, file)}
+          onRemove={() => removeStaffPhotoService(campusId, staff.id)}
           onChanged={fetchStaff}
         />
         <div>

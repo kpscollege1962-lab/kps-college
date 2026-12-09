@@ -21,6 +21,8 @@ export default function StaffHeader({
   onSearchChange,
   statusFilter,
   onStatusChange,
+  campusFilter,
+  addNote,
 }) {
   return (
     <div className="flex flex-wrap items-start justify-between gap-3">
@@ -31,6 +33,7 @@ export default function StaffHeader({
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
+        {campusFilter}
         <div className="relative">
           <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground pointer-events-none" />
           <Input
@@ -59,12 +62,17 @@ export default function StaffHeader({
           <TooltipContent side="left">Refresh</TooltipContent>
         </Tooltip>
         <Can I="create" a="Staff">
-          <Button size="sm" variant="outline" onClick={onAddExistingClick}>
-            Add Existing Staff
-          </Button>
-          <Button size="sm" onClick={onAddClick}>
-            Add New Staff
-          </Button>
+          {/* staff are added to one campus: with both campuses shown, pick one first */}
+          {addNote ? <span className="text-xs text-muted-foreground">{addNote}</span> : (
+            <>
+              <Button size="sm" variant="outline" onClick={onAddExistingClick}>
+                Add Existing Staff
+              </Button>
+              <Button size="sm" onClick={onAddClick}>
+                Add New Staff
+              </Button>
+            </>
+          )}
         </Can>
       </div>
     </div>

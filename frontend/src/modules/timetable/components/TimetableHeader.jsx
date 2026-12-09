@@ -8,7 +8,7 @@ import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip
 export default function TimetableHeader({
   loading, onRefresh,
   anchorTime, onAnchorChange, onAnchorBlur,
-  canManage,
+  canManage, campusFilter,
 }) {
   const navigate = useNavigate()
 
@@ -20,7 +20,8 @@ export default function TimetableHeader({
           {loading ? 'Loading…' : 'Manage campus periods and class schedules'}
         </p>
       </div>
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center justify-end gap-3">
+        {campusFilter}
         {canManage && (
           <div className="flex items-center gap-2">
             <Label className="text-xs text-muted-foreground whitespace-nowrap">

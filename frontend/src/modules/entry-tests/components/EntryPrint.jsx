@@ -35,8 +35,8 @@ export function RollSlipsPrint({ test, applicants, papersByClass, titleUrl }) {
                   {test.venue && <><span>Venue</span><span>{test.venue}</span></>}
                 </div>
                 {a.photoUrl
-                  ? <img src={a.photoUrl} alt="" className="h-[30mm] w-[25mm] border border-black object-cover" />
-                  : <div className="flex h-[30mm] w-[25mm] items-center justify-center border border-black text-[10px] text-gray-500">Photo</div>}
+                  ? <img src={a.photoUrl} alt="" className="h-[45mm] w-[35mm] shrink-0 border border-black object-cover" />
+                  : <div className="flex h-[45mm] w-[35mm] shrink-0 items-center justify-center border border-black text-[10px] text-gray-500">Photo</div>}
               </div>
               {(papersByClass.get(a.classGroupId) ?? []).length > 0 && (
                 <p className="mt-2 text-[11px]">Subjects: {(papersByClass.get(a.classGroupId) ?? []).map((p) => `${p.subject} (${p.totalMarks})`).join(', ')}</p>

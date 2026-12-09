@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import { useAbility } from '@casl/react'
-import { Search } from 'lucide-react'
+import { Plus, Search } from 'lucide-react'
 import { AbilityContext } from '@/casl/AbilityProvider'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -16,6 +16,7 @@ import { useFeeQuery } from '@/modules/fees/hooks/useFeeQuery'
 import { useCampusList } from '@/modules/assignments/hooks/useCampusList'
 import { useRoleContext } from '@/modules/auth/hooks/useRoleContext'
 import AccountDialog from '../components/AccountDialog'
+import NewAccountDialog from '../components/NewAccountDialog'
 import { listAccountsService, listCampusAccountsService, setAccountActiveService } from '../services/userAccounts.service'
 
 const when = (d) => (d ? new Date(d).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'Never')
@@ -23,12 +24,18 @@ const when = (d) => (d ? new Date(d).toLocaleString('en-GB', { day: 'numeric', m
 // Profile → Users' profile: every login account (staff, students, admins): who it belongs to, its
 // roles and campuses, active or switched off, last sign-in. Super Admin can switch an account off
 // (it can no longer sign in) or on again. URL: q, role, campus, status.
+// manage User (Super Admin, School Admin): new accounts, username / password / roles / photo; the
+// admin accounts (Super Admin / School Admin) only by the Super Admin.
 export default function UserAccountsPage() {
   const ability = useAbility(AbilityContext)
   const canChange = ability.can('manage', 'User')
   const [params, setParams] = useSearchParams()
   // a campus account (Campus Admin) sees its own campus's accounts only
-  const { baseRole } = useRoleContext()
+  const { baseRole, roleNames } = useRoleContext()
+  const isSuper = roleNames.includes('SUPER_ADMIN')
+  const isAdminAccount = (u) => u.roles.some((r) => r.role === 'SUPER_ADMIN' || r.role === 'SCHOOL_ADMIN')
+  const mayEdit = (u) => canChange && (isSuper || !isAdminAccount(u))
+  const [creating, setCreating] = useState(false)
   const ownCampus = baseRole?.layer === 'campus' ? baseRole.campusId : null
   const { campuses, fetchCampuses } = useCampusList()
   useEffect(() => { if (!ownCampus) fetchCampuses() }, [fetchCampuses, ownCampus])
@@ -60,9 +67,12 @@ export default function UserAccountsPage() {
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">Users&apos; profile</h1>
-        <p className="mt-0.5 text-sm text-muted-foreground">Every login account: who it belongs to, its roles, and when it last signed in.</p>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Users&apos; profile</h1>
+          <p className="mt-0.5 text-sm text-muted-foreground">Every login account: who it belongs to, its roles, and when it last signed in.</p>
+        </div>
+        {canChange && <Button size="sm" onClick={() => setCreating(true)}><Plus className="size-4" /> New account</Button>}
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <form className="flex items-center gap-1" onSubmit={(e) => { e.preventDefault(); set({ q: text.trim() }) }}>
@@ -123,7 +133,7 @@ export default function UserAccountsPage() {
                     </span>
                   </td>
                   <td className="px-3 py-2 text-right">
-                    {canChange && (
+                    {mayEdit(u) && (
                       <Button type="button" size="xs" variant={u.isActive ? 'ghost' : 'outline'} disabled={busy === u.id} onClick={(e) => { e.stopPropagation(); toggle(u) }}>
                         {u.isActive ? 'Switch off' : 'Switch on'}
                       </Button>
@@ -137,10 +147,12 @@ export default function UserAccountsPage() {
       )}
       <AccountDialog
         account={data?.accounts.find((a) => a.id === openId) ?? null}
-        canChange={canChange}
+        canChange={Boolean(openId) && mayEdit(data?.accounts.find((a) => a.id === openId) ?? { roles: [] })}
+        isSuper={isSuper}
         onClose={() => setOpenId(null)}
         onChanged={() => q.reload()}
       />
+      <NewAccountDialog open={creating} onClose={() => setCreating(false)} onCreated={() => q.reload()} />
     </div>
   )
 }

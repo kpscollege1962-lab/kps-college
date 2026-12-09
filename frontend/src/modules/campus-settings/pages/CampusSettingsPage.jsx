@@ -9,12 +9,12 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import { useRoleContext } from '@/modules/auth/hooks/useRoleContext'
+import { useCampusScope } from '@/shells/portal/hooks/useCampusScope'
+import CampusFilter from '@/shells/portal/components/CampusFilter'
 import { useCampusSettings } from '../hooks/useCampusSettings'
 import CampusSettingsForm from '../components/CampusSettingsForm'
 
-function CampusSettingsBody() {
-  const { activeRole } = useRoleContext()
+function CampusSettingsBody({ campusId, campusFilter }) {
 
   const { settings, loading, error, saving, saveError, fetchSettings, updateSettings } =
     useCampusSettings()
@@ -23,16 +23,16 @@ function CampusSettingsBody() {
   const [formFieldErrors, setFormFieldErrors] = useState({})
 
   useEffect(() => {
-    fetchSettings(activeRole.campusId)
+    fetchSettings(campusId)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleFormSubmit = async (data) => {
-    const result = await updateSettings(activeRole.campusId, data)
+    const result = await updateSettings(campusId, data)
 
     if (result.success) {
       setFormError(null)
       setFormFieldErrors({})
-      fetchSettings(activeRole.campusId)
+      fetchSettings(campusId)
     } else {
       setFormError(result.message)
       const fe = result.data?.errors?.fieldErrors ?? result.data?.fieldErrors ?? {}
@@ -52,9 +52,10 @@ function CampusSettingsBody() {
           </p>
         </div>
         <div className="flex items-center gap-2">
+          {campusFilter}
           <Tooltip>
             <TooltipTrigger>
-              <Button size="icon-sm" variant="ghost" onClick={() => fetchSettings(activeRole.campusId)} disabled={loading}>
+              <Button size="icon-sm" variant="ghost" onClick={() => fetchSettings(campusId)} disabled={loading}>
                 <RefreshCw className={loading ? 'animate-spin' : ''} />
               </Button>
             </TooltipTrigger>
@@ -111,20 +112,24 @@ function CampusSettingsBody() {
 
 // Settings → Campus settings.
 //   Who can manage campuses (Super Admin): two tabs, "Campuses" (the campus list: add / edit)
-//   and "<Working campus> settings". The tab is in the URL (?tab=campuses).
-//   Everyone else (Campus Admin): just their campus's settings, as before.
+//   and "Campus settings" (with the campus filter). The tab is in the URL (?tab=campuses).
+//   Everyone else (Campus Admin): just their campus's settings, as before. The settings form starts
+//   afresh on each campus (key), so one campus's values are never saved on another.
 export default function CampusSettingsPage() {
   const ability = useAbility(AbilityContext)
-  const { activeRole } = useRoleContext()
+  const scope = useCampusScope()
   const [searchParams, setSearchParams] = useSearchParams()
   const canManageCampuses = ability.can('update', 'Campus')
+  const body = scope.campusId
+    ? <CampusSettingsBody key={scope.campusId} campusId={scope.campusId} campusFilter={<CampusFilter scope={scope} />} />
+    : <p className="py-10 text-center text-sm text-muted-foreground">Loading campuses…</p>
 
-  if (!canManageCampuses) return <CampusSettingsBody />
+  if (!canManageCampuses) return body
 
   const tab = searchParams.get('tab') === 'campuses' ? 'campuses' : 'settings'
   const tabs = [
     { value: 'campuses', label: 'Campuses' },
-    { value: 'settings', label: activeRole?.campusName ? `${activeRole.campusName} settings` : 'Campus settings' },
+    { value: 'settings', label: 'Campus settings' },
   ]
 
   return (
@@ -146,7 +151,7 @@ export default function CampusSettingsPage() {
           </button>
         ))}
       </div>
-      {tab === 'campuses' ? <CampusesPage /> : <CampusSettingsBody key={activeRole?.campusId} />}
+      {tab === 'campuses' ? <CampusesPage /> : body}
     </div>
   )
 }

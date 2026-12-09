@@ -1,5 +1,6 @@
 import { useEffect, useState, useRef } from 'react'
-import { useRoleContext } from '@/modules/auth/hooks/useRoleContext'
+import { useCampusScope } from '@/shells/portal/hooks/useCampusScope'
+import CampusFilter from '@/shells/portal/components/CampusFilter'
 import { useStaff } from '../hooks/useStaff'
 import StaffHeader from '../components/StaffHeader'
 import StaffDialog from '../components/StaffDialog'
@@ -16,8 +17,15 @@ import {
   DialogDescription,
 } from '@/components/ui/dialog'
 
+// Super Admin: both campuses together (Campus column) or one campus. Staff are added to ONE
+// campus, so the Add buttons wait until a campus is picked. The list starts afresh per choice (key).
 export default function StaffPage() {
-  const { activeRole } = useRoleContext()
+  const scope = useCampusScope({ allowAll: true, defaultAll: true })
+  if (!scope.value) return <p className="py-10 text-center text-sm text-muted-foreground">Loading campuses…</p>
+  return <StaffList key={scope.value} scope={scope} />
+}
+
+function StaffList({ scope }) {
 
   const {
     staff,
@@ -30,7 +38,7 @@ export default function StaffPage() {
     fetchStaff,
     createStaff,
     addExistingStaff,
-  } = useStaff(activeRole.campusId)
+  } = useStaff(scope.campusId)
 
   const [staffDialog, setStaffDialog]         = useState({ open: false, data: null })
   const [formError, setFormError]             = useState(null)
@@ -158,7 +166,7 @@ export default function StaffPage() {
 
   // ─────────────────────────────────────────────────────────────────────────────
 
-  const columns = getStaffColumns({ page, limit })
+  const columns = getStaffColumns({ page, limit, showCampus: scope.isAll })
 
   return (
     <div className="space-y-6">
@@ -173,6 +181,8 @@ export default function StaffPage() {
         onSearchChange={setSearch}
         statusFilter={statusFilter}
         onStatusChange={handleStatusChange}
+        campusFilter={<CampusFilter scope={scope} className="h-7 w-44" />}
+        addNote={scope.isAll ? 'Pick a campus to add staff' : null}
       />
 
       <StaffDialog
@@ -195,7 +205,7 @@ export default function StaffPage() {
             </DialogDescription>
           </DialogHeader>
           <AddExistingStaffForm
-            campusId={activeRole.campusId}
+            campusId={scope.campusId}
             onSubmit={handleExistingFormSubmit}
             onCancel={() => setExistingDialog(false)}
             saving={saving}

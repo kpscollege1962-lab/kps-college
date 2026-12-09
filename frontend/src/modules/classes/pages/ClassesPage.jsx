@@ -4,7 +4,8 @@ import { Can } from '@/casl/AbilityProvider'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import { useRoleContext } from '@/modules/auth/hooks/useRoleContext'
+import { useCampusScope } from '@/shells/portal/hooks/useCampusScope'
+import CampusFilter from '@/shells/portal/components/CampusFilter'
 import { useSessionContext } from '@/shells/portal/hooks/useSessionContext'
 import { useClasses } from '../hooks/useClasses'
 import ClassCard from '../components/ClassCard'
@@ -13,10 +14,10 @@ import SeedDefaultsDialog from '../components/SeedDefaultsDialog'
 import CloneSessionDialog from '../components/CloneSessionDialog'
 
 export default function ClassesPage() {
-  const { activeRole }              = useRoleContext()
+  const scope                       = useCampusScope() // Super Admin / School Admin: the campus filter
   const { activeSession, sessions } = useSessionContext()
 
-  const campusId  = activeRole?.campusId
+  const campusId  = scope.campusId
   const sessionId = activeSession?.id
 
   const {
@@ -92,6 +93,8 @@ export default function ClassesPage() {
               : `${total} class${total !== 1 ? 'es' : ''} this session`}
           </p>
         </div>
+        <div className="flex flex-wrap items-center justify-end gap-2">
+        <CampusFilter scope={scope} />
         {!isEmpty && (
           <div className="flex items-center gap-2">
             <Button
@@ -111,6 +114,7 @@ export default function ClassesPage() {
             </Can>
           </div>
         )}
+        </div>
       </div>
 
       {/* Loading skeletons */}

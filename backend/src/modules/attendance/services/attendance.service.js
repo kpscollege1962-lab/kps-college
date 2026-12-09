@@ -577,7 +577,101 @@ const updateRemarks = async ({ campusId, recordId, remarks }) => {
   return record;
 };
 
+// ── Monthly record of one class ──────────────────────────────────────────────────
+// The class's form master (own Period 1; a rota cover does not count) and the office readers see a
+// month of its registers: a column per day that has a register (drafts flagged), the mark of each
+// student, their totals and attendance % = (present + late) / days marked. Reads only.
+const STATUSES = ['present', 'absent', 'late', 'leave'];
+const emptyTotals = () => ({ present: 0, absent: 0, late: 0, leave: 0 });
+const percentOf = (t) => {
+  const marked = t.present + t.absent + t.late + t.leave;
+  return marked ? Math.round(((t.present + t.late) / marked) * 100) : null;
+};
+
+const getMonthly = async ({ ability, userId, campusId, sectionId, month }) => {
+  const campusIdInt = parseInt(campusId);
+  const section = await loadSection(campusIdInt, sectionId);
+  const office = isUnrestricted(ability, 'read', 'Attendance') || ability.can('read', 'AttendanceReports');
+  if (!office && !(await isMyFormMasterClass(userId, campusIdInt, section.classGroup.id, section.id))) {
+    throw new ApiError(403, 'Only the form master (Period 1 teacher) of this class can see its attendance record');
+  }
+
+  const [y, m] = month.split('-').map(Number);
+  const first = `${month}-01`;
+  const last = `${month}-${String(new Date(y, m, 0).getDate()).padStart(2, '0')}`;
+  const [registers, enrollments] = await Promise.all([
+    AttendanceSession.findAll({
+      where: {
+        campus_id: campusIdInt, session_id: section.classGroup.session_id, section_id: section.id,
+        date: { [Op.between]: [first, last] },
+      },
+      attributes: ['id', 'date', 'status'],
+      order: [['date', 'ASC']],
+    }),
+    Enrollment.findAll({
+      where: { section_id: section.id, status: 'active' },
+      attributes: ['id', 'class_no', 'student_id'],
+      include: [{ model: Student, as: 'student', required: true, attributes: ['id', 'full_name', 'gr_no', 'gender', 'father_name'] }],
+      order: [['class_no', 'ASC'], ['id', 'ASC']],
+    }),
+  ]);
+  const records = registers.length
+    ? await AttendanceRecord.findAll({
+      where: { attendance_session_id: registers.map((r) => r.id) },
+      attributes: ['attendance_session_id', 'student_id', 'status', 'remarks'],
+      raw: true,
+    })
+    : [];
+
+  const dateOf = new Map(registers.map((r) => [r.id, dayOf(r.date)]));
+  const days = registers.map((r) => ({ date: dayOf(r.date), status: r.status, totals: emptyTotals() }));
+  const dayAt = new Map(days.map((d) => [d.date, d]));
+  const marksOf = new Map();
+  for (const r of records) {
+    if (!STATUSES.includes(r.status)) continue;
+    const date = dateOf.get(r.attendance_session_id);
+    if (!marksOf.has(r.student_id)) marksOf.set(r.student_id, {});
+    marksOf.get(r.student_id)[date] = r.remarks ? { status: r.status, remarks: r.remarks } : { status: r.status };
+  }
+
+  const students = enrollments.map((e) => {
+    const marks = marksOf.get(e.student_id) ?? {};
+    const totals = emptyTotals();
+    for (const [date, mark] of Object.entries(marks)) {
+      totals[mark.status] += 1;
+      const day = dayAt.get(date);
+      if (day) day.totals[mark.status] += 1;
+    }
+    return {
+      studentId: e.student_id,
+      classNo: e.class_no,
+      grNo: e.student.gr_no,
+      name: e.student.full_name,
+      fatherName: e.student.father_name,
+      marks,
+      totals,
+      percent: percentOf(totals),
+    };
+  });
+
+  const totals = emptyTotals();
+  for (const s of students) for (const k of STATUSES) totals[k] += s.totals[k];
+  const academic = section.classGroup.session;
+  return {
+    class: {
+      classGroupId: section.classGroup.id, className: section.classGroup.name, sectionId: section.id, sectionName: section.name,
+    },
+    session: academic ? { id: academic.id, name: academic.name, startDate: dayOf(academic.start_date), endDate: dayOf(academic.end_date) } : null,
+    month,
+    today: localToday(),
+    days,
+    students,
+    totals,
+    percent: percentOf(totals),
+  };
+};
+
 module.exports = {
   getMySections, getOrCreateSession, saveRecords, submitSession, reopenSession, updateRemarks,
-  getRegister, saveRegister,
+  getRegister, saveRegister, getMonthly,
 };

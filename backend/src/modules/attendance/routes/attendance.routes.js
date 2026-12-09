@@ -5,11 +5,11 @@ const requirePermission = require('../../../middlewares/requirePermission');
 const validate = require('../../../middlewares/validate');
 const {
   getMySectionsRules, getOrCreateSessionRules, saveRecordsRules, submitSessionRules, reopenSessionRules, updateRemarksRules,
-  getRegisterRules, saveRegisterRules,
+  getRegisterRules, saveRegisterRules, monthlyRules,
 } = require('../validators/attendance.validator');
 const {
   getMySectionsCtrl, getOrCreateSessionCtrl, saveRecordsCtrl, submitSessionCtrl, reopenSessionCtrl, updateRemarksCtrl,
-  getRegisterCtrl, saveRegisterCtrl,
+  getRegisterCtrl, saveRegisterCtrl, getMonthlyCtrl,
 } = require('../controllers/attendance.controller');
 
 const router = Router({ mergeParams: true });
@@ -27,6 +27,13 @@ router.get('/register',
   getRegisterRules, validate,
   requirePermission('read', 'Attendance'),
   getRegisterCtrl);
+
+// One class, one month (P / A / L / Lv per day, totals, %): its form master or the office.
+router.get('/monthly',
+  authenticate, loadAbility,
+  monthlyRules, validate,
+  requirePermission('read', 'Attendance'),
+  getMonthlyCtrl);
 
 router.put('/register',
   authenticate, loadAbility,

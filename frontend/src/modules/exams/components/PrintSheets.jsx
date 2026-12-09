@@ -148,10 +148,26 @@ function PaperTable({ papers }) {
   )
 }
 
+// the exam's "Rules & regulations" (written once on the date sheet) as lines; own numbers dropped
+const examRuleLines = (exam) => String(exam?.datesheetRules ?? '').split('\n')
+  .map((l) => l.trim().replace(/^\d{1,2}\s*[.)-]\s*/, '')).filter(Boolean)
+
+function AdmitRules({ rules, columns }) {
+  return (
+    <div className="rounded-[1mm] px-2 py-1" style={{ border: `0.6px solid ${INK}` }}>
+      <p className="text-[10px] font-bold uppercase tracking-wide" style={{ color: INK }}>Rules &amp; regulations</p>
+      <ol className={`list-decimal pl-4 text-[9.5px] leading-snug ${columns ? 'columns-2 gap-6' : ''}`}>
+        {rules.map((l, i) => <li key={i} dir="auto" className="break-inside-avoid">{l}</li>)}
+      </ol>
+    </div>
+  )
+}
+
 function AdmitCard({ exam, c, papers, titleUrl }) {
-  // many papers: two tables side by side so none is cut off
+  // many papers: two tables side by side so none is cut off (the rules then go underneath)
   const split = papers.length > 7
   const half = Math.ceil(papers.length / 2)
+  const rules = examRuleLines(exam)
   const dob = c.student.dateOfBirth ? new Date(`${c.student.dateOfBirth}T00:00`).toLocaleDateString('en-GB') : '—'
   return (
     <div className="rounded-[3mm] p-[1.2mm]" style={{ height: '136mm', border: `2.5px solid ${INK}` }}>
@@ -173,15 +189,26 @@ function AdmitCard({ exam, c, papers, titleUrl }) {
             <Detail label="Date of birth">{dob}</Detail>
             <Detail label="Address" wide>{c.student.address ?? '—'}</Detail>
           </div>
-          <div className="flex h-[30mm] w-[25mm] shrink-0 items-center justify-center overflow-hidden rounded-[1mm] bg-white text-[10px] text-gray-500" style={{ border: `1px solid ${INK}` }}>
+          <div className="flex h-[45mm] w-[35mm] shrink-0 items-center justify-center overflow-hidden rounded-[1mm] bg-white text-[10px] text-gray-500" style={{ border: `1px solid ${INK}` }}>
             {c.student.photoUrl ? <img src={c.student.photoUrl} alt="" className="h-full w-full object-cover" /> : 'Photo'}
           </div>
         </div>
 
-        <div className={`mt-2.5 ${split ? 'grid grid-cols-2 items-start gap-3' : ''}`}>
-          {split ? <><PaperTable papers={papers.slice(0, half)} /><PaperTable papers={papers.slice(half)} /></> : <PaperTable papers={papers} />}
-        </div>
-        {exam.instructions && <p className="mt-1.5 whitespace-pre-line text-[10px] leading-tight">{exam.instructions}</p>}
+        {split ? (
+          <>
+            <div className="mt-2.5 grid grid-cols-2 items-start gap-3">
+              <PaperTable papers={papers.slice(0, half)} /><PaperTable papers={papers.slice(half)} />
+            </div>
+            {rules.length > 0 && <div className="mt-1.5"><AdmitRules rules={rules} columns={rules.length > 2} /></div>}
+          </>
+        ) : (
+          <div className={`mt-2.5 ${rules.length ? 'grid grid-cols-[1fr_74mm] items-start gap-3' : ''}`}>
+            <PaperTable papers={papers} />
+            {rules.length > 0 && <AdmitRules rules={rules} />}
+          </div>
+        )}
+        {/* the short admit card instructions on one line: the bigger photo and the rules take the room */}
+        {exam.instructions && <p className="mt-1.5 text-[9.5px] italic leading-tight">{exam.instructions.split('\n').map((l) => l.trim()).filter(Boolean).join(' · ')}</p>}
 
         <div className="mt-auto flex justify-between pt-3 text-[10px]">
           <span className="w-36 border-t border-black pt-0.5 text-center">Controller of Examinations</span>
@@ -293,7 +320,7 @@ export function DmcPrint({ exam, rows, classInfo, titleUrl, watermarkUrl, sizesO
             <span>Date of birth: <b>{r.student.dateOfBirth ? new Date(`${r.student.dateOfBirth}T00:00`).toLocaleDateString('en-GB') : '—'}</b></span>
           </div>
           {r.student.photoUrl && (
-            <img src={r.student.photoUrl} alt="" className="h-[30mm] w-[25mm] shrink-0 border border-black bg-white object-cover" />
+            <img src={r.student.photoUrl} alt="" className="h-[45mm] w-[35mm] shrink-0 border border-black bg-white object-cover" />
           )}
           </div>
           <table className="w-full border-collapse text-sm">

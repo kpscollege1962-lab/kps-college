@@ -34,6 +34,9 @@ export const admitCardData = (common, exam, c, papers = []) => {
     exam_roll_no: text(c.rollNo),
     exam_from: dmy(list[0]?.date),
     exam_to: dmy(list[list.length - 1]?.date),
+    // the date sheet's Rules & regulations, numbered, one per line
+    exam_rules: String(exam?.datesheetRules ?? '').split('\n').map((l) => l.trim().replace(/^\d{1,2}\s*[.)-]\s*/, '')).filter(Boolean)
+      .map((l, i) => `${i + 1}. ${l}`).join('\n'),
     _rows: {
       papers: list.map((p) => {
         const range = timeRange(p.startTime, p.durationMinutes)

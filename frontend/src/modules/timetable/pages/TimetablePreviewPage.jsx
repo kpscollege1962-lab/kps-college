@@ -2,7 +2,8 @@ import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router'
 import { ArrowLeft, RefreshCw, Printer } from 'lucide-react'
 import { toast } from 'sonner'
-import { useRoleContext } from '@/modules/auth/hooks/useRoleContext'
+import { useCampusScope } from '@/shells/portal/hooks/useCampusScope'
+import CampusFilter from '@/shells/portal/components/CampusFilter'
 import { useSessionContext } from '@/shells/portal/hooks/useSessionContext'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
@@ -27,11 +28,16 @@ const ErrorState = ({ message }) => (
   <p className="text-center text-sm text-muted-foreground py-12">{message}</p>
 )
 
+// Super Admin / School Admin pick the campus (filter in the header); everyone else: their own.
+// The page starts afresh on each campus (key), so nothing of one campus is ever saved on another.
 export default function TimetablePreviewPage() {
-  const navigate = useNavigate()
+  const scope = useCampusScope()
+  if (!scope.campusId) return <p className="py-10 text-center text-sm text-muted-foreground">Loading campuses…</p>
+  return <TimetablePreview key={scope.campusId} campusId={scope.campusId} campusFilter={<CampusFilter scope={scope} />} />
+}
 
-  const { activeRole } = useRoleContext()
-  const campusId = activeRole.campusId
+function TimetablePreview({ campusId, campusFilter }) {
+  const navigate = useNavigate()
 
   const { activeSession } = useSessionContext()
   const sessionId = activeSession?.id ?? null
@@ -100,6 +106,7 @@ console.log('Branding:', {
           </div>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
+          {campusFilter}
           <Button variant="ghost" size="icon-sm" onClick={handleRefresh}>
             <RefreshCw className="h-4 w-4" />
           </Button>

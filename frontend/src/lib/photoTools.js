@@ -174,3 +174,73 @@ export const canvasToFile = async (canvas, name = 'photo.jpg') => {
   const blob = await canvasToJpeg(canvas)
   return new File([blob], name, { type: 'image/jpeg' })
 }
+
+// ── Passport framing ─────────────────────────────────────────────────────────────────────────────
+// Every saved photo has the passport shape, 35 × 45 mm (420 × 540 pixels), so it looks the same on
+// every admit card, DMC, slip and card. frame = { x, y, w } in the picture's pixels (its height is
+// w / PASSPORT_RATIO): the part that is kept.
+export const PASSPORT_RATIO = 35 / 45
+export const PASSPORT_PX = { w: 420, h: 540 }
+export const MAX_ZOOM = 4
+
+// the widest passport-shaped frame that fits the picture (zoom 1)
+export const fullFrameWidth = (W, H) => Math.min(W, H * PASSPORT_RATIO)
+
+export const clampFrame = (W, H, f) => {
+  const full = fullFrameWidth(W, H)
+  const w = Math.max(full / MAX_ZOOM, Math.min(full, f.w))
+  const h = w / PASSPORT_RATIO
+  return { w, x: Math.min(Math.max(0, f.x), W - w), y: Math.min(Math.max(0, f.y), H - h) }
+}
+
+// change the zoom (1 = whole frame) around the frame's middle
+export const zoomFrame = (W, H, f, zoom) => {
+  const w = fullFrameWidth(W, H) / zoom
+  const cx = f.x + f.w / 2
+  const cy = f.y + f.w / PASSPORT_RATIO / 2
+  return clampFrame(W, H, { w, x: cx - w / 2, y: cy - w / PASSPORT_RATIO / 2 })
+}
+
+// First framing: as big as fits; over the person (head near the top) when the cut-out found one,
+// else the middle, a little above centre.
+export const defaultFrame = (canvas, alpha) => {
+  const W = canvas.width
+  const H = canvas.height
+  const w = fullFrameWidth(W, H)
+  const h = w / PASSPORT_RATIO
+  let cx = W / 2
+  let top = (H - h) * 0.25
+  if (alpha) {
+    let minX = W
+    let maxX = -1
+    let minY = H
+    for (let y = 0; y < H; y += 2) {
+      for (let x = 0; x < W; x += 2) {
+        if (alpha[y * W + x] > 0.5) {
+          if (x < minX) minX = x
+          if (x > maxX) maxX = x
+          if (y < minY) minY = y
+        }
+      }
+    }
+    if (maxX >= 0) { cx = (minX + maxX) / 2; top = minY - h * 0.08 }
+  }
+  return clampFrame(W, H, { w, x: cx - w / 2, y: top })
+}
+
+// draw the framed part at passport size (white behind, in case)
+export const drawFrame = (target, canvas, frame) => {
+  const ctx = target.getContext('2d')
+  ctx.fillStyle = '#ffffff'
+  ctx.fillRect(0, 0, target.width, target.height)
+  ctx.imageSmoothingQuality = 'high'
+  ctx.drawImage(canvas, frame.x, frame.y, frame.w, frame.w / PASSPORT_RATIO, 0, 0, target.width, target.height)
+  return target
+}
+
+export const cropPassport = (canvas, frame) => {
+  const out = document.createElement('canvas')
+  out.width = PASSPORT_PX.w
+  out.height = PASSPORT_PX.h
+  return drawFrame(out, canvas, frame)
+}

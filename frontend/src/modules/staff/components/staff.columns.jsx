@@ -3,7 +3,15 @@ import { Badge } from '@/components/ui/badge'
 import { formatDate } from '@/lib/dateUtils'
 import { Link } from 'react-router'
 
-export function getStaffColumns({ page, limit }) {
+// showCampus: both campuses listed together (Super Admin): + Campus column; the name opens the
+// person on their (first) campus.
+export function getStaffColumns({ page, limit, showCampus = false }) {
+  const campusCol = showCampus ? [{
+    id: 'campus',
+    header: 'Campus',
+    enableSorting: false,
+    cell: ({ row }) => (row.original.postings ?? []).map((p) => p.campus?.name).filter(Boolean).join(', ') || <span className="text-muted-foreground">—</span>,
+  }] : []
   return [
     {
       id: 'index',
@@ -24,7 +32,7 @@ export function getStaffColumns({ page, limit }) {
         const { full_name, photo_url } = row.original // already "Mr. NAME" / "Miss NAME" from the server
         return (
           <Link
-            to={`/portal/staff/${row.original.id}`}
+            to={`/portal/staff/${row.original.id}${showCampus && row.original.postings?.[0] ? `?campus=${row.original.postings[0].campus_id}` : ''}`}
             className="flex items-center gap-2 font-medium hover:underline"
           >
             <PersonPhoto url={photo_url} name={full_name} className="size-8 text-[10px]" rounded="rounded-full" />
@@ -49,6 +57,7 @@ export function getStaffColumns({ page, limit }) {
         )
       },
     },
+    ...campusCol,
     {
       id: 'gender',
       header: 'Gender',

@@ -11,7 +11,7 @@ import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover
 import { Textarea } from '@/components/ui/textarea'
 import { Can } from '@/casl/AbilityProvider'
 import { useSessionContext } from '@/shells/portal/hooks/useSessionContext'
-import { useRoleContext } from '@/modules/auth/hooks/useRoleContext'
+import { useCampusScope } from '@/shells/portal/hooks/useCampusScope'
 import { useStatusListReport } from '../hooks/useStatusListReport'
 import '../styles/attendance-report-print.css'
 
@@ -122,8 +122,7 @@ const RemarksCell = ({ record, onSave }) => {
 
 export default function StatusListReportPage() {
   const { activeSession } = useSessionContext()
-  const { activeRole } = useRoleContext()
-  const campusId = activeRole?.campusId
+  const { campusId } = useCampusScope() // Super Admin / School Admin: the filter in ReportsLayout
 
   const {
     records, loading, error, generated, generateReport, updateRecordRemarks,

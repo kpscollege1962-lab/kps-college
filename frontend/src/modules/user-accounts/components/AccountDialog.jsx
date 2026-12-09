@@ -9,7 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useFeeQuery } from '@/modules/fees/hooks/useFeeQuery'
 import ProfilePhoto from '@/components/photo/ProfilePhoto'
 import {
-  roleOptionsService, setUsernameService, resetPasswordService, addRoleService, removeRoleService,
+  roleOptionsService, setUsernameService, resetPasswordService, addRoleService, removeRoleService, removeGlobalRoleService,
   saveAccountPhotoService, removeAccountPhotoService,
 } from '../services/userAccounts.service'
 
@@ -17,7 +17,9 @@ const NOT_REMOVABLE = ['STUDENT', 'GUARDIAN', 'SUPER_ADMIN', 'SCHOOL_ADMIN']
 
 // Users' profile → click an account. Everyone allowed to see the list sees the login details;
 // Super Admin (canChange) also changes the username, sets a new password (shown once, passwords
-// are stored encrypted and can never be read back) and gives / removes campus roles.
+// are stored encrypted and can never be read back) and gives / removes campus roles. School Admin
+// does the same on every account except the admin accounts; only Super Admin gives / takes the
+// School Admin role (the whole school, no campus).
 const ALL = 'all'
 
 // One chip per role and campus; the same role at EVERY campus is one chip ("Both campuses").
@@ -26,7 +28,9 @@ const roleChips = (roles, campuses, everyCampus) => {
   const byRole = new Map()
   roles.forEach((r, i) => {
     if (!r.assignmentId || !r.campusId) {
-      chips.push({ key: `g${i}`, label: r.label, campus: r.campusName ?? '', items: [], removable: false })
+      // School Admin (global): only Super Admin removes it (isSuper is checked where it is drawn)
+      chips.push({ key: `g${i}`, label: r.label, campus: r.campusName ?? '', items: r.globalAssignmentId ? [r] : [],
+        removable: r.role === 'SCHOOL_ADMIN' && Boolean(r.globalAssignmentId), global: true })
       return
     }
     if (!byRole.has(r.role)) byRole.set(r.role, [])
@@ -44,10 +48,11 @@ const roleChips = (roles, campuses, everyCampus) => {
   return chips
 }
 
-export default function AccountDialog({ account, onClose, onChanged, canChange }) {
+export default function AccountDialog({ account, onClose, onChanged, canChange, isSuper = false }) {
   const u = account
   const opts = useFeeQuery(u && canChange ? 'user-role-options' : null, () => roleOptionsService())
-  const roles = opts.data?.roles ?? []
+  const globalRoles = opts.data?.globalRoles ?? []
+  const roles = [...globalRoles, ...(opts.data?.roles ?? [])]
   const campuses = opts.data?.campuses ?? []
   const [username, setUsername] = useState(u?.username ?? '')
   const [usernameFor, setUsernameFor] = useState(u)
@@ -76,13 +81,15 @@ export default function AccountDialog({ account, onClose, onChanged, canChange }
   }
   const campusId = newRole.campusId || String(campuses[0]?.id ?? '')
   const everyCampus = campuses.length > 1 ? (campuses.length === 2 ? 'Both campuses' : 'All campuses') : null
-  const add = () => run('add', () => addRoleService(u.id, campusId === ALL
+  const isGlobal = globalRoles.some((r) => r.value === newRole.role)
+  const isAdminAccount = u.roles.some((r) => !r.campusId && (r.role === 'SUPER_ADMIN' || r.role === 'SCHOOL_ADMIN'))
+  const add = () => run('add', () => addRoleService(u.id, isGlobal ? { role: newRole.role } : campusId === ALL
     ? { role: newRole.role, allCampuses: true }
     : { role: newRole.role, campusId: Number(campusId) }), 'Role given')
   // a chip can stand for the same role at every campus: take it away at each of them
   const remove = (chip) => run(`rm${chip.key}`, async () => {
     for (const r of chip.items) {
-      const res = await removeRoleService(u.id, r.assignmentId)
+      const res = chip.global ? await removeGlobalRoleService(u.id, r.globalAssignmentId) : await removeRoleService(u.id, r.assignmentId)
       if (!res.success) return res
     }
     return { success: true }
@@ -175,7 +182,7 @@ export default function AccountDialog({ account, onClose, onChanged, canChange }
             {chips.map((chip) => (
               <span key={chip.key} className="flex items-center gap-1 rounded-md bg-muted px-2 py-0.5 text-xs">
                 {chip.label}{chip.campus ? ` · ${chip.campus}` : ''}
-                {canChange && chip.removable && (
+                {canChange && chip.removable && (!chip.global || isSuper) && (
                   <button type="button" title={chip.items.length > 1 ? `Remove this role at ${chip.campus.toLowerCase()}` : 'Remove this role'}
                     disabled={busy === `rm${chip.key}`} onClick={() => remove(chip)} className="text-muted-foreground hover:text-destructive">
                     <X className="size-3" />
@@ -194,7 +201,7 @@ export default function AccountDialog({ account, onClose, onChanged, canChange }
                   <SelectContent>{roles.map((r) => <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>)}</SelectContent>
                 </Select>
               </div>
-              <div className="space-y-1">
+              {!isGlobal && <div className="space-y-1">
                 <Label className="text-xs">at campus</Label>
                 <Select value={campusId} onValueChange={(v) => setNewRole((x) => ({ ...x, campusId: v }))}>
                   <SelectTrigger className="h-8 w-40"><SelectValue>{(v) => (v === ALL ? everyCampus : campuses.find((c) => String(c.id) === v)?.name ?? 'Campus')}</SelectValue></SelectTrigger>
@@ -203,9 +210,19 @@ export default function AccountDialog({ account, onClose, onChanged, canChange }
                     {everyCampus && <SelectItem value={ALL}>{everyCampus}</SelectItem>}
                   </SelectContent>
                 </Select>
-              </div>
-              <Button size="sm" disabled={busy === 'add' || !campusId} onClick={add}>Give role</Button>
+              </div>}
+              <Button size="sm" disabled={busy === 'add' || (!isGlobal && !campusId)} onClick={add}>Give role</Button>
             </div>
+          )}
+          {canChange && isGlobal && (
+            <p className="rounded-lg bg-amber-50 p-2 text-[11px] text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+              School Admin = the whole school (both campuses), every right except adding / changing campuses, the school and campus
+              settings and the website page text. While the account is School Admin it works as School Admin: its campus roles
+              (e.g. Teacher) are not used until the School Admin role is removed again.
+            </p>
+          )}
+          {!canChange && isAdminAccount && (
+            <p className="text-[11px] text-muted-foreground">An admin account: only the Super Admin can change it.</p>
           )}
           {canChange && (
             <p className="text-[11px] text-muted-foreground">

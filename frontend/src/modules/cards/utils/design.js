@@ -66,7 +66,13 @@ export const newShape = (shape = 'rect', over = {}) => ({
   type: 'shape', shape, fill: shape === 'line' ? KPS.indigo : '#dbeafe', ...over,
 })
 export const newImage = (src = '/kps-logo.png', over = {}) => ({ ...base(5, 5, 20, 20), type: 'image', src, fit: 'contain', ...over })
-export const newPhoto = (over = {}) => ({ ...base(5, 5, 22, 27), type: 'photo', fit: 'cover', stroke: KPS.indigo, strokeWidth: 0.4, radius: 1.5, ...over })
+// passport photo: 35 × 45 mm (cards smaller than that get the same shape, as big as fits)
+export const PASSPORT = { w: 35, h: 45 }
+export const passportBox = (size) => {
+  const k = Math.min(1, ((size?.w ?? 210) - 10) / PASSPORT.w, ((size?.h ?? 297) - 10) / PASSPORT.h)
+  return { w: Math.round(PASSPORT.w * k * 10) / 10, h: Math.round(PASSPORT.h * k * 10) / 10 }
+}
+export const newPhoto = (over = {}) => ({ ...base(5, 5, PASSPORT.w, PASSPORT.h), type: 'photo', fit: 'cover', stroke: KPS.indigo, strokeWidth: 0.4, radius: 1.5, ...over })
 export const newQr = (over = {}) => ({ ...base(5, 5, 16, 16), type: 'qr', fill: '#ffffff', color: '#000000', ...over })
 // a list filled from the printout (papers, subject marks, fee months …); columns from TABLE_SOURCES
 export const newTable = (source, columns, over = {}) => ({

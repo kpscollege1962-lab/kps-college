@@ -4,6 +4,7 @@ import {
   createCampusService,
   updateCampusService,
 } from '../services/campuses.service'
+import { refreshCampusList } from '@/shells/portal/hooks/useCampusScope'
 
 export const useCampuses = () => {
   const [campuses, setCampuses] = useState([])
@@ -46,6 +47,7 @@ export const useCampuses = () => {
     setSaving(false)
 
     if (result.success) {
+      refreshCampusList() // the campus filters of the other pages load the new list
       await fetchCampuses(lastParamsRef.current)
     } else {
       setSaveError(result.message)
@@ -63,6 +65,7 @@ export const useCampuses = () => {
     setSaving(false)
 
     if (result.success) {
+      refreshCampusList() // the campus filters of the other pages load the new list
       await fetchCampuses(lastParamsRef.current)
     } else {
       setSaveError(result.message)
