@@ -3,11 +3,18 @@ const authenticate      = require('../../../middlewares/authenticate');
 const loadAbility       = require('../../../middlewares/loadAbility');
 const requirePermission = require('../../../middlewares/requirePermission');
 const validate          = require('../../../middlewares/validate');
-const { getSetupRules, assignRules, bulkAssignRules } = require('../validators/classFeeAssignment.validator');
+const { getSetupRules, campusSetupRules, assignRules, bulkAssignRules } = require('../validators/classFeeAssignment.validator');
 const ctrl = require('../controllers/classFeeAssignment.controller');
 
 // Mounted at /campuses/:campusId/fee-class-setup/:classGroupId
 const router = Router({ mergeParams: true });
+
+// every class of the campus: fee heads + each class's saved amounts
+router.get('/',
+  authenticate, loadAbility,
+  campusSetupRules, validate,
+  requirePermission('manage', 'FeeStructure'),
+  ctrl.getCampusSetup);
 
 router.get('/:classGroupId',
   authenticate, loadAbility,

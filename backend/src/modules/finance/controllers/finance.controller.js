@@ -6,6 +6,7 @@ const ledger = require('../services/ledger.service');
 const expenses = require('../services/expenses.service');
 const payroll = require('../services/payroll.service');
 const reports = require('../services/financeReports.service');
+const { isGlobalUser } = require('../../../utils/globalRole');
 
 const campusOf = (req) => parseInt(req.params.campusId);
 const q = (req) => matchedData(req, { locations: ['query'] });
@@ -16,8 +17,9 @@ const ok = (res, message, data, status = 200) => res.status(status).json(ApiResp
 module.exports = {
   // ── accounts / ledger
   accounts: async (req, res) => ok(res, 'Accounts', { accounts: await ledger.listAccounts({ campusId: campusOf(req) }) }),
-  createAccount: async (req, res) => ok(res, 'Account added', { account: await ledger.createAccount({ campusId: campusOf(req), ...b(req) }) }, 201),
-  updateAccount: async (req, res) => ok(res, 'Account saved', { account: await ledger.updateAccount({ campusId: campusOf(req), accountId: p(req).accountId, data: b(req) }) }),
+  // shared = a bank account for all campuses: only Super Admin / School Admin add or change one
+  createAccount: async (req, res) => ok(res, 'Account added', { account: await ledger.createAccount({ campusId: campusOf(req), ...b(req), canShare: await isGlobalUser(req.user.id) }) }, 201),
+  updateAccount: async (req, res) => ok(res, 'Account saved', { account: await ledger.updateAccount({ campusId: campusOf(req), accountId: p(req).accountId, data: b(req), canShare: await isGlobalUser(req.user.id) }) }),
   dayBook: async (req, res) => ok(res, 'Day book', await ledger.dayBook({ campusId: campusOf(req), ...q(req) })),
   income: async (req, res) => {
     await ledger.addOtherIncome({ campusId: campusOf(req), ...b(req), userId: req.user.id });

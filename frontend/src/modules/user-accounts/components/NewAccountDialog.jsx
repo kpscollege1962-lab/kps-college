@@ -20,7 +20,7 @@ const makePassword = () => {
   return `${pick(letters, 1).toUpperCase()}${pick(letters, 4)}-${pick(digits, 4)}`
 }
 
-const EMPTY = { firstName: '', lastName: '', gender: NONE, username: '', password: '', email: '', phone: '', role: '', campusId: '' }
+const EMPTY = { fullName: '', gender: NONE, username: '', password: '', email: '', phone: '', role: '', campusId: '' }
 
 // Users' profile → "New account": an office login (username + password) with its role. Super Admin
 // may create a School Admin (the whole school, no campus); everyone allowed here creates campus roles
@@ -40,13 +40,13 @@ export default function NewAccountDialog({ open, onClose, onCreated }) {
   const isGlobal = globalRoles.some((r) => r.value === role)
   const campusId = f.campusId || String(campuses[0]?.id ?? '')
   const roleLabel = [...globalRoles, ...campusRoles].find((r) => r.value === role)?.label ?? role
-  const ready = f.firstName.trim() && f.username.trim().length >= 3 && f.password.length >= 8 && role && (isGlobal || campusId)
+  const ready = f.fullName.trim().length >= 2 && f.username.trim().length >= 3 && f.password.length >= 8 && role && (isGlobal || campusId)
 
   const close = () => { setF(EMPTY); setDone(null); onClose() }
   const save = async () => {
     setBusy(true)
     const r = await createAccountService({
-      firstName: f.firstName.trim(), lastName: f.lastName.trim(), gender: f.gender === NONE ? '' : f.gender,
+      fullName: f.fullName.trim().replace(/\s+/g, ' '), gender: f.gender === NONE ? '' : f.gender,
       username: f.username.trim(), password: f.password, email: f.email.trim(), phone: f.phone.trim(), role,
       ...(isGlobal ? {} : campusId === ALL ? { allCampuses: true } : { campusId: Number(campusId) }),
     })
@@ -81,13 +81,9 @@ export default function NewAccountDialog({ open, onClose, onCreated }) {
           </div>
         ) : (
           <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1">
-              <Label htmlFor="na-first" className="text-xs">First name *</Label>
-              <Input id="na-first" className="h-8" maxLength={80} value={f.firstName} onChange={(e) => set({ firstName: e.target.value })} />
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="na-last" className="text-xs">Last name</Label>
-              <Input id="na-last" className="h-8" maxLength={80} value={f.lastName} onChange={(e) => set({ lastName: e.target.value })} />
+            <div className="col-span-2 space-y-1">
+              <Label htmlFor="na-name" className="text-xs">Full name *</Label>
+              <Input id="na-name" className="h-8" maxLength={120} autoComplete="off" value={f.fullName} onChange={(e) => set({ fullName: e.target.value })} />
             </div>
             <div className="space-y-1">
               <Label className="text-xs">Gender (gives Mr. / Miss)</Label>
@@ -117,7 +113,7 @@ export default function NewAccountDialog({ open, onClose, onCreated }) {
             <div className="space-y-1">
               <Label htmlFor="na-pw" className="text-xs">Password * (at least 8)</Label>
               <div className="flex gap-1">
-                <Input id="na-pw" className="h-8 font-mono" type="text" autoComplete="off" maxLength={100} value={f.password}
+                <Input id="na-pw" className="h-8 font-mono" type="text" autoComplete="new-password" maxLength={100} value={f.password}
                   onChange={(e) => set({ password: e.target.value })} />
                 <Button type="button" size="icon-sm" variant="outline" title="Make a password" onClick={() => set({ password: makePassword() })}>
                   <RefreshCw className="size-3.5" />

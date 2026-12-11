@@ -25,7 +25,7 @@ import ReasonDialog from '../components/ReasonDialog'
 // Finance → Cash & bank: every account with its balance, other income, transfers between accounts,
 // and the day book (opening balance, every entry with a running balance, closing balance).
 export default function AccountsPage() {
-  const { campusId } = useOutletContext()
+  const { campusId, canPick } = useOutletContext() // canPick = Super Admin / School Admin
   const ability = useFinanceAbility()
   const [params, setParams] = useSearchParams()
   const month = monthBounds(0)
@@ -70,7 +70,10 @@ export default function AccountsPage() {
           {b.entries.map((e) => (
             <tr key={e.id} className={cn(e.voided && 'text-muted-foreground')}>
               <td className={cn(cell, 'whitespace-nowrap')}>{longDate(e.date)}</td>
-              <td className={cell}>{e.accountName}<CampusTag row={e} /></td>
+              <td className={cell}>
+                {e.accountName}<CampusTag row={e} />
+                {e.rowCampusName && <span className="block text-[11px] text-muted-foreground">for {e.rowCampusName}</span>}
+              </td>
               <td className={cell}>{e.sourceLabel}{e.category && e.sourceType === 'other_income' ? `: ${e.category}` : ''}</td>
               <td className={cell}>
                 <span className={cn(e.voided && 'line-through')}>{e.description}</span>
@@ -125,9 +128,9 @@ export default function AccountsPage() {
             <div className="flex items-start justify-between gap-2">
               <div className="flex items-center gap-2">
                 {a.type === 'cash' ? <Wallet className="size-4 text-muted-foreground" /> : <Landmark className="size-4 text-muted-foreground" />}
-                <span className="font-medium">{a.name}<CampusTag row={a} /></span>
+                <span className="font-medium">{a.name}{a.shared && !a.campusName ? <AllCampusesTag /> : <CampusTag row={a} />}</span>
               </div>
-              {ability.can('update', 'FinanceAccount') && (
+              {ability.can('update', 'FinanceAccount') && (!a.shared || canPick) && (
                 <Button type="button" size="icon-sm" variant="ghost" onClick={() => setDialog({ kind: 'account', account: a })} aria-label="Edit account"><Pencil className="size-3.5" /></Button>
               )}
             </div>
@@ -172,7 +175,7 @@ export default function AccountsPage() {
         ? <Empty>Nothing recorded in these dates. Opening and closing balance {rupees(book.data.opening)}.</Empty>
         : <div className="overflow-x-auto rounded-2xl border border-border bg-card">{bookTable(false)}</div>)}
 
-      {dialog?.kind === 'account' && <AccountDialog campusId={campusId} account={dialog.account} onClose={() => setDialog(null)} onSaved={refresh} />}
+      {dialog?.kind === 'account' && <AccountDialog campusId={campusId} canShare={canPick} account={dialog.account} onClose={() => setDialog(null)} onSaved={refresh} />}
       {dialog?.kind === 'income' && <IncomeDialog campusId={campusId} accounts={active} onClose={() => setDialog(null)} onSaved={refresh} />}
       {dialog?.kind === 'transfer' && <TransferDialog campusId={campusId} accounts={active} onClose={() => setDialog(null)} onSaved={refresh} />}
       <ReasonDialog
@@ -206,8 +209,16 @@ function useSave(onSaved, onClose) {
   return [saving, run]
 }
 
-function AccountDialog({ campusId, account, onClose, onSaved }) {
+const AllCampusesTag = () => (
+  <span className="ml-1.5 inline-block rounded bg-primary/10 px-1.5 py-0 align-middle text-[10px] font-medium text-primary">All campuses</span>
+)
+
+// canShare (Super Admin / School Admin): a bank account can be for THIS campus or for ALL campuses.
+// An account for all campuses is offered at every campus (fee challans, payments, expenses,
+// salaries); the admin picks which account to use each time. Money keeps its own campus.
+function AccountDialog({ campusId, account, canShare, onClose, onSaved }) {
   const [form, setForm] = useState(() => ({
+    shared: account?.shared ?? false,
     name: account?.name ?? '', type: account?.type ?? 'bank', bankName: account?.bankName ?? '', accountNo: account?.accountNo ?? '',
     openingBalance: String(account?.openingBalance ?? 0), openingDate: account?.openingDate ?? toLocalDateString(),
     isDefault: account?.isDefault ?? false, isActive: account?.isActive ?? true, onChallan: account?.onChallan ?? false,
@@ -217,7 +228,10 @@ function AccountDialog({ campusId, account, onClose, onSaved }) {
   const submit = (e) => {
     e.preventDefault()
     // a bank account without a title is called by its bank name
-    const body = { ...form, name: form.name.trim() || form.bankName.trim(), openingBalance: Number(form.openingBalance) || 0 }
+    const { shared, ...rest } = form
+    const body = { ...rest, name: form.name.trim() || form.bankName.trim(), openingBalance: Number(form.openingBalance) || 0,
+      ...(!account && shared && form.type === 'bank' ? { shared: true, isDefault: false } : {}) }
+    if (account?.shared) delete body.isDefault
     run(() => (account ? updateAccountService(campusId, account.id, body) : createAccountService(campusId, body)), account ? 'Account saved' : 'Account added')
   }
   return (
@@ -237,6 +251,19 @@ function AccountDialog({ campusId, account, onClose, onSaved }) {
                 </Select>
               </Field>
             )}
+            {form.type === 'bank' && canShare && !account && (
+              <Field label="Use at" className="sm:col-span-2">
+                <div className="flex rounded-lg border border-border p-0.5">
+                  {[[false, 'This campus only'], [true, 'All campuses']].map(([v, label]) => (
+                    <button key={label} type="button" aria-pressed={form.shared === v} onClick={() => set({ shared: v, ...(v ? { isDefault: false } : {}) })}
+                      className={cn('flex-1 rounded-md px-3 py-1 text-sm', form.shared === v ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted')}>
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </Field>
+            )}
+            {account?.shared && <p className="text-xs text-muted-foreground sm:col-span-2">A bank account for all campuses: every campus can use it.</p>}
             {form.type === 'bank' ? (
               <>
                 <Field label="Bank name"><Input value={form.bankName} maxLength={120} onChange={(e) => set({ bankName: e.target.value })} placeholder="e.g. Meezan Bank" autoFocus /></Field>
@@ -248,13 +275,14 @@ function AccountDialog({ campusId, account, onClose, onSaved }) {
             )}
             <Field label="Opening balance (Rs)"><Input type="number" step="any" value={form.openingBalance} onChange={(e) => set({ openingBalance: e.target.value })} /></Field>
             <Field label="Opening date"><Input type="date" value={form.openingDate} onChange={(e) => set({ openingDate: e.target.value })} /></Field>
-            <label className="flex items-center gap-2 text-sm sm:col-span-2"><Switch checked={form.isDefault} onCheckedChange={(v) => set({ isDefault: v })} />Default {form.type} account (fee {form.type === 'cash' ? 'cash' : 'bank / online'} payments go here)</label>
+            {!(form.shared && form.type === 'bank') && <label className="flex items-center gap-2 text-sm sm:col-span-2"><Switch checked={form.isDefault} onCheckedChange={(v) => set({ isDefault: v })} />Default {form.type} account (fee {form.type === 'cash' ? 'cash' : 'bank / online'} payments go here)</label>}
+            {form.shared && form.type === 'bank' && <p className="text-[11px] text-muted-foreground sm:col-span-2">Each campus keeps its own default bank account; this one is used when it is chosen (or when a campus has no bank account of its own).</p>}
             {form.type === 'bank' && <label className="flex items-center gap-2 text-sm sm:col-span-2"><Switch checked={form.onChallan} onCheckedChange={(v) => set({ onChallan: v })} />Print on fee challans (tick one or more bank accounts)</label>}
             {account && <label className="flex items-center gap-2 text-sm sm:col-span-2"><Switch checked={form.isActive} onCheckedChange={(v) => set({ isActive: v })} />In use</label>}
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose} disabled={saving}>Cancel</Button>
-            <Button type="submit" disabled={saving || !form.name.trim()}>{saving ? 'Saving…' : 'Save'}</Button>
+            <Button type="submit" disabled={saving || !(form.name.trim() || (form.type === 'bank' && form.bankName.trim()))}>{saving ? 'Saving…' : 'Save'}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

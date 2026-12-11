@@ -26,6 +26,7 @@ module.exports = {
     day('openingDate').optional(),
     body('isDefault').optional().isBoolean().toBoolean(),
     body('onChallan').optional().isBoolean().toBoolean(),
+    body('shared').optional().isBoolean().toBoolean(), // a bank account for all campuses
   ],
   updateAccount: [
     id('accountId'),

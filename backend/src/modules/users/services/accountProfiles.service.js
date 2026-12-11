@@ -242,7 +242,16 @@ const removeRole = async ({ userId, assignmentId, actor }) => {
 // ── New login account (an office account: no staff / student record behind it) ──
 // Super Admin: School Admin or a campus role; School Admin: campus roles only. The password is
 // typed (or generated on the page) and returned ONCE so it can be given to the person.
-const createAccount = async ({ firstName, lastName, gender, username, password, email, phone, role, campusId, allCampuses, actor }) => {
+// The full name is typed in one box; users keeps first / last name: the last word is the last name.
+const splitName = (full) => {
+  const words = String(full ?? '').trim().split(/\s+/).filter(Boolean);
+  if (words.length < 2) return { first: words[0] ?? '', last: '' };
+  return { first: words.slice(0, -1).join(' ').slice(0, 80), last: words[words.length - 1].slice(0, 80) };
+};
+
+const createAccount = async ({ fullName, gender, username, password, email, phone, role, campusId, allCampuses, actor }) => {
+  const name = splitName(fullName);
+  if (!name.first) throw new ApiError(422, 'Type the full name');
   const clean = String(username).trim();
   if (clean.length < 3) throw new ApiError(422, 'The username needs at least 3 characters');
   if (!password || String(password).length < 8) throw new ApiError(422, 'The password needs at least 8 characters');
@@ -254,7 +263,7 @@ const createAccount = async ({ firstName, lastName, gender, username, password, 
   const hash = await bcrypt.hash(String(password), SALT_ROUNDS);
   const user = await sequelize.transaction(async (transaction) => {
     const u = await User.create({
-      first_name: String(firstName).trim(), last_name: String(lastName ?? '').trim(), gender: gender || null,
+      first_name: name.first, last_name: name.last, gender: gender || null,
       username: clean, email: mail, phone: phone ? String(phone).trim() : null, password_hash: hash, is_active: 1,
     }, { transaction });
     await addRole({ userId: u.id, role, campusId, allCampuses, actor, transaction });

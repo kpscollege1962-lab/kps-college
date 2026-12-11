@@ -33,8 +33,7 @@ router.post('/:userId/roles', ...superOnly(userParam, body('role').isString().is
 router.delete('/:userId/global-roles/:assignmentId', ...superOnly(userParam, param('assignmentId').isInt({ min: 1 }).toInt()), c.removeGlobalRole);
 // New office account: name, username, password, role (School Admin: Super Admin only) + campus
 router.post('/', ...superOnly(
-  body('firstName').isString().trim().isLength({ min: 1, max: 80 }).withMessage('First name: 1 to 80 characters'),
-  body('lastName').optional({ values: 'falsy' }).isString().trim().isLength({ max: 80 }),
+  body('fullName').isString().trim().isLength({ min: 2, max: 120 }).withMessage('Full name: 2 to 120 characters'),
   body('gender').optional({ values: 'falsy' }).isIn(['male', 'female']),
   body('username').isString().trim().isLength({ min: 3, max: 50 }).withMessage('Username: 3 to 50 characters')
     .matches(/^[A-Za-z0-9._@-]+$/).withMessage('Username: letters, numbers and . _ - @ only (no spaces)'),

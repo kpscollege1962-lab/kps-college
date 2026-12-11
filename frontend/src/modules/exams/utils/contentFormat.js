@@ -51,3 +51,12 @@ export const sectionTotal = (s) => {
   return Math.round(marks.slice(0, attempt).reduce((a, b) => a + b, 0) * 100) / 100
 }
 export const paperTotal = (sections) => Math.round(sections.reduce((a, s) => a + sectionTotal(s), 0) * 100) / 100
+
+// Where a question comes from (asked first when a question is written).
+export const QUESTION_SOURCES = [
+  { value: 'slo', label: 'SLO-based', short: 'SLO', hint: 'Tests a student learning outcome (SLO) of the syllabus.',
+    refLabel: 'Which SLO', refPlaceholder: 'e.g. SLO 3.2: Solve simple linear equations' },
+  { value: 'exercise', label: 'Exercise', short: 'Exercise', hint: 'Taken from an exercise of the textbook.',
+    refLabel: 'Which exercise', refPlaceholder: 'e.g. Exercise 4.1, Q 5' },
+]
+export const sourceLabel = (v) => QUESTION_SOURCES.find((x) => x.value === v)?.label ?? 'Not said'

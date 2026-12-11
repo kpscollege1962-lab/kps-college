@@ -255,6 +255,8 @@ const questionDto = (q, actor) => ({
   chapterId: q.chapter_id,
   chapter: q.chapter ? { id: q.chapter.id, number: q.chapter.number, title: q.chapter.title } : null,
   type: q.type,
+  source: q.source ?? null,
+  sourceRef: q.source_ref ?? null,
   text: q.text,
   options: q.options ?? null,
   correctOption: q.correct_option,
@@ -279,6 +281,12 @@ const cleanQuestion = (d) => {
     answer: d.answer ? String(d.answer).trim() || null : null,
     options: null, correct_option: null,
   };
+  // SLO-based or exercise (asked first when a question is written); the SLO / exercise it comes from
+  if (d.source !== undefined) {
+    if (!['slo', 'exercise'].includes(d.source)) throw new ApiError(422, 'Say whether the question is SLO-based or from an exercise');
+    out.source = d.source;
+    out.source_ref = d.sourceRef ? String(d.sourceRef).trim().slice(0, 200) || null : null;
+  }
   if (type === 'mcq') {
     const options = (Array.isArray(d.options) ? d.options : []).map((o) => String(o?.text ?? o ?? '').trim()).filter(Boolean);
     if (options.length < 2 || options.length > 6) throw new ApiError(422, 'An MCQ needs 2 to 6 options');
@@ -308,7 +316,7 @@ const parseJsonField = (v) => {
   try { return JSON.parse(v); } catch { return v; }
 };
 
-const listQuestions = async (campusId, actor, { subjectId, level, chapterId, type, difficulty, q, includeInactive, page = 1, limit = 50 }) => {
+const listQuestions = async (campusId, actor, { subjectId, level, chapterId, type, difficulty, source, q, includeInactive, page = 1, limit = 50 }) => {
   assertScope(await scopeOf(campusId, actor), subjectId, level, false, actor);
   const where = { subject_id: subjectId, class_level: level };
   if (!includeInactive) where.is_active = true;
@@ -316,6 +324,7 @@ const listQuestions = async (campusId, actor, { subjectId, level, chapterId, typ
   else if (chapterId) where.chapter_id = Array.isArray(chapterId) ? chapterId : Number(chapterId);
   if (type) where.type = typeWhere(type);
   if (difficulty) where.difficulty = difficulty;
+  if (source) where.source = source === 'none' ? null : source;
   if (q) where.text = { [Op.like]: `%${q}%` };
   const { rows, count } = await QuestionBankItem.findAndCountAll({
     where,
@@ -358,6 +367,7 @@ const createQuestion = async (campusId, actor, data, file) => {
     const ch = await CourseChapter.findOne({ where: { id: chapterId, subject_id: subjectId, class_level: level } });
     if (!ch) throw new ApiError(422, 'The chapter does not belong to this subject and class');
   }
+  if (!['slo', 'exercise'].includes(data.source)) throw new ApiError(422, 'Say first: SLO-based question or exercise question');
   const values = cleanQuestion({ ...data, options: parseJsonField(data.options) });
   const image = await uploadImage(file);
   const row = await QuestionBankItem.create({
@@ -382,6 +392,7 @@ const updateQuestion = async (campusId, actor, id, data, file) => {
     answer: data.answer !== undefined ? data.answer : q.answer,
     options: data.options !== undefined ? parseJsonField(data.options) : q.options,
     correctOption: data.correctOption !== undefined ? data.correctOption : q.correct_option,
+    ...(data.source !== undefined ? { source: data.source, sourceRef: data.sourceRef } : {}),
   });
   let chapterId = q.chapter_id;
   if (data.chapterId !== undefined) {
@@ -617,12 +628,13 @@ const deleteQuestionPaper = async (campusId, actor, id) => {
 
 // Random questions from the bank for a section ("Pick for me"): by type, chapters, difficulty,
 // leaving out questions already on the paper; least-used questions first, then random.
-const suggestQuestions = async (campusId, actor, id, { type, count = 5, chapterIds = [], difficulty, excludeIds = [] }) => {
+const suggestQuestions = async (campusId, actor, id, { type, count = 5, chapterIds = [], difficulty, source, excludeIds = [] }) => {
   const { paper, exam } = await loadQuestionPaper(campusId, id);
   await paperScopeCheck(campusId, actor, exam, paper, true);
   const where = { subject_id: paper.subject_id, class_level: paper.classGroup.level, is_active: true };
   if (type) where.type = typeWhere(type);
   if (difficulty) where.difficulty = difficulty;
+  if (source) where.source = source === 'none' ? null : source;
   if (chapterIds.length) where.chapter_id = chapterIds;
   if (excludeIds.length) where.id = { [Op.notIn]: excludeIds };
   const pool = await QuestionBankItem.findAll({ where, include: [{ model: CourseChapter, as: 'chapter', attributes: ['id', 'number', 'title'] }] });

@@ -481,7 +481,7 @@ function GenerateDialog({ open, onOpenChange, campusId, sessionId, month: initia
                         onCheckedChange={() => set({ banks: (form.banks ?? []).includes(a.id) ? form.banks.filter((x) => x !== a.id) : [...(form.banks ?? []), a.id] })} />
                       <span className="leading-tight">
                         {a.bankName || a.name}{a.bankName && a.name && a.name !== a.bankName ? `, ${a.name}` : ''}
-                        <span className="block font-mono text-[11px] text-muted-foreground">A/C {a.accountNo || '—'}</span>
+                        <span className="block font-mono text-[11px] text-muted-foreground">A/C {a.accountNo || '—'}{a.shared ? <span className="ml-1.5 font-sans">· for all campuses</span> : null}</span>
                       </span>
                     </label>
                   ))}

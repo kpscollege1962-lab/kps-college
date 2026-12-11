@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { ImagePlus, Plus, Trash2, X } from 'lucide-react'
+import { BookOpenCheck, ImagePlus, ListChecks, Plus, Trash2, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -9,9 +9,11 @@ import { Textarea } from '@/components/ui/textarea'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { createQuestionService, updateQuestionService } from '../services/examContent.service'
-import { DIFFICULTY, OPTION_LETTERS, QUESTION_TYPES, difficultyLabel, typeLabel } from '../utils/contentFormat'
+import { DIFFICULTY, OPTION_LETTERS, QUESTION_SOURCES, QUESTION_TYPES, difficultyLabel, typeLabel } from '../utils/contentFormat'
 
-// Add / edit a question of the bank. MCQ: 2-6 options, tick the right one. True / False: choose
+// Add / edit a question of the bank. A NEW question first asks what it is: SLO-based (a student
+// learning outcome) or an exercise question (from the book); then the form, with the SLO / exercise
+// it comes from (optional). MCQ: 2-6 options, tick the right one. True / False: choose
 // the answer. Others: an answer key / model answer (printed on the answer key, never on the paper).
 // An optional picture (diagram) goes to Cloudinary. Urdu text is fine (shown in the Urdu font).
 export default function QuestionDialog({ target, campusId, subject, chapters, defaultType, defaultChapterId, onClose, onSaved }) {
@@ -25,6 +27,8 @@ export default function QuestionDialog({ target, campusId, subject, chapters, de
     // a section type such as 'objective' is not a question type: start an objective section with MCQ
     const type = target.type ?? (QUESTION_TYPES.some((t) => t.value === defaultType) ? defaultType : 'mcq')
     setForm({
+      source: target.source ?? null, // null on a new question = not chosen yet (the first step)
+      sourceRef: target.sourceRef ?? '',
       type,
       chapterId: target.chapterId ? String(target.chapterId) : defaultChapterId ? String(defaultChapterId) : 'none',
       text: target.text ?? '',
@@ -65,6 +69,7 @@ export default function QuestionDialog({ target, campusId, subject, chapters, de
     const correct = form.type === 'mcq' ? kept.findIndex((o) => o.i === form.correctOption) : form.correctOption
     const fd = new FormData()
     if (isNew) { fd.append('subjectId', String(subject.subjectId)); fd.append('level', String(subject.level)) }
+    if (form.source) { fd.append('source', form.source); fd.append('sourceRef', form.sourceRef.trim()) }
     fd.append('type', form.type)
     fd.append('chapterId', form.chapterId === 'none' ? '' : form.chapterId)
     fd.append('text', form.text.trim())
@@ -86,6 +91,35 @@ export default function QuestionDialog({ target, campusId, subject, chapters, de
 
   const preview = form.image ? URL.createObjectURL(form.image) : form.removeImage ? null : form.imageUrl
 
+  // Step 1 of a new question: SLO-based or exercise?
+  if (isNew && !form.source) {
+    return (
+      <Dialog open onOpenChange={(o) => !o && onClose()}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>New question</DialogTitle>
+            <DialogDescription>{subject?.subject} · class level {subject?.level}. First: what kind of question is it?</DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {QUESTION_SOURCES.map((x) => {
+              const Icon = x.value === 'slo' ? ListChecks : BookOpenCheck
+              return (
+                <button key={x.value} type="button" onClick={() => set({ source: x.value })}
+                  className="flex flex-col items-start gap-1.5 rounded-xl border border-border bg-card p-4 text-left hover:border-primary hover:bg-primary/5">
+                  <Icon className="size-6 text-primary" />
+                  <span className="font-semibold">{x.label}</span>
+                  <span className="text-xs text-muted-foreground">{x.hint}</span>
+                </button>
+              )
+            })}
+          </div>
+          <DialogFooter><Button type="button" variant="outline" onClick={onClose}>Cancel</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
+    )
+  }
+  const sourceInfo = QUESTION_SOURCES.find((x) => x.value === form.source)
+
   return (
     <Dialog open onOpenChange={(o) => !o && !saving && onClose()}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
@@ -94,6 +128,24 @@ export default function QuestionDialog({ target, campusId, subject, chapters, de
             <DialogTitle>{isNew ? 'New question' : 'Edit question'}</DialogTitle>
             <DialogDescription>{subject?.subject} · class level {subject?.level}. Papers already approved keep their own copy.</DialogDescription>
           </DialogHeader>
+          <div className="grid gap-3 sm:grid-cols-[auto_1fr] sm:items-end">
+            <div className="space-y-1.5">
+              <Label>Question from</Label>
+              <div className="flex rounded-lg border border-border p-0.5">
+                {QUESTION_SOURCES.map((x) => (
+                  <button key={x.value} type="button" aria-pressed={form.source === x.value} onClick={() => set({ source: x.value })}
+                    className={cn('rounded-md px-3 py-1 text-sm', form.source === x.value ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted')}>
+                    {x.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="q-ref">{sourceInfo ? sourceInfo.refLabel : 'SLO / exercise'} <span className="font-normal text-muted-foreground">(optional)</span></Label>
+              <Input id="q-ref" dir="auto" maxLength={200} value={form.sourceRef} onChange={(e) => set({ sourceRef: e.target.value })}
+                placeholder={sourceInfo?.refPlaceholder ?? 'Choose SLO-based or Exercise first'} disabled={!form.source} />
+            </div>
+          </div>
           <div className="grid gap-3 sm:grid-cols-4">
             <div className="space-y-1.5 sm:col-span-2">
               <Label>Type</Label>

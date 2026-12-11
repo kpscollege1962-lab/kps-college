@@ -10,10 +10,13 @@ const { money } = require('../../fees/utils/feeMath');
 const campuses = () => Campus.findAll({ where: { is_active: true }, attributes: ['id', 'name'], order: [['id', 'ASC']] });
 const tag = (c) => (row) => ({ ...row, campusId: c.id, campusName: c.name });
 
+// each campus's own accounts, then the bank accounts for all campuses once ("All campuses")
 const allAccounts = async () => {
   const list = await campuses();
   const out = [];
-  for (const c of list) out.push(...(await ledger.listAccounts({ campusId: c.id })).map(tag(c)));
+  for (const c of list) out.push(...(await ledger.listAccounts({ campusId: c.id, ownOnly: true })).map(tag(c)));
+  const shared = (await ledger.listAccounts({ campusIds: [], ownOnly: false })).filter((a) => a.shared);
+  out.push(...shared.map((a) => ({ ...a, campusId: null, campusName: 'All campuses' })));
   return out;
 };
 
@@ -28,6 +31,9 @@ const allDayBook = async ({ from, to }) => {
     opening = money(opening + d.opening);
     entries.push(...d.entries.map(tag(c)));
   }
+  // each campus counted its own rows on the bank accounts for all campuses: add their opening balances once
+  const shared = (await ledger.listAccounts({ campusIds: [] })).filter((a) => a.shared);
+  opening = money(opening + shared.reduce((s, a) => s + a.openingBalance, 0));
   entries.sort((a, b) => String(a.date).localeCompare(String(b.date)) || a.id - b.id);
   let balance = opening;
   let totalIn = 0;

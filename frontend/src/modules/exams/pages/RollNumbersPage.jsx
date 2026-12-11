@@ -14,6 +14,7 @@ import { useFeeQuery } from '@/modules/fees/hooks/useFeeQuery'
 import { candidatesService, rollNumbersService, setRollNumberService } from '../services/exams.service'
 import { createSchoolExamService } from '../services/schoolExams.service'
 import { Empty } from '../components/Bits'
+import { ROLL_MODES } from '../utils/rollModes'
 import { AdmitCardsPrint } from '../components/PrintSheets'
 import CardPrint from '@/modules/cards/components/CardPrint'
 import { usePrintDesign } from '@/modules/cards/hooks/usePrintDesign'
@@ -222,12 +223,6 @@ function RollInput({ campusId, examId, c, onSaved }) {
   )
 }
 
-const MODES = [
-  { value: 'classwise', label: 'Class-wise', hint: 'Each class numbered on its own, the class number in front: class 3 → 301, 302 …' },
-  { value: 'running', label: 'One running number', hint: 'All the classes one after another from the first number.' },
-  { value: 'grno', label: 'GR No. as roll number', hint: "Each student's GR number becomes the roll number." },
-]
-
 // scope: 'all' | 'level:<academic level>' | '<classGroupId>'
 function GenerateDialog({ open, onClose, campusId, exam, without, total, classes, levels = [], counts, onDone }) {
   const [mode, setMode] = useState('classwise')
@@ -261,7 +256,7 @@ function GenerateDialog({ open, onClose, campusId, exam, without, total, classes
         </DialogHeader>
         <div className="space-y-3">
           <div className="space-y-1.5">
-            {MODES.map((m) => (
+            {ROLL_MODES.map((m) => (
               <label key={m.value} className={`flex cursor-pointer gap-2 rounded-lg border px-3 py-2 text-sm ${mode === m.value ? 'border-primary bg-primary/5' : 'border-border'}`}>
                 <input type="radio" name="roll-mode" className="mt-1" checked={mode === m.value} onChange={() => setMode(m.value)} />
                 <span><b>{m.label}</b><span className="block text-xs text-muted-foreground">{m.hint}</span></span>

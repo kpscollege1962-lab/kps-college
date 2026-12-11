@@ -11,7 +11,7 @@ import { createEntryTestService, updateEntryTestService, deleteEntryTestService 
 
 // New / edit an entry (admission) test: the session the children will join, date, time, venue,
 // test fee and pass percentage, slip instructions.
-export default function TestDialog({ target, campusId, sessions, onClose, onSaved }) {
+export default function TestDialog({ target, campusId, campusName, sessions, onClose, onSaved }) {
   const isNew = target && !target.id
   const key = target ? (target.id ?? 'new') : null
   const [form, setForm] = useState(null)
@@ -65,7 +65,7 @@ export default function TestDialog({ target, campusId, sessions, onClose, onSave
       <DialogContent className="sm:max-w-xl">
         <form onSubmit={submit} className="space-y-4">
           <DialogHeader>
-            <DialogTitle>{isNew ? 'New entry test' : 'Edit entry test'}</DialogTitle>
+            <DialogTitle>{isNew ? 'New entry test' : 'Edit entry test'}{campusName ? ` · ${campusName}` : ''}</DialogTitle>
             <DialogDescription>An admission test for children joining the school.</DialogDescription>
           </DialogHeader>
           <div className="grid gap-3 sm:grid-cols-2">

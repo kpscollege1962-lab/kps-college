@@ -27,6 +27,25 @@ const getClassFeeSetup = async ({ campusId, sessionId, classGroupId }) => {
   return grouped;
 };
 
+// Every class of the campus at once (Fee setup → "Set fees for classes"): the fee heads (grouped
+// like getClassFeeSetup, without amounts) and the saved class amounts (section_id NULL).
+// amounts: { [classGroupId]: { [feeHeadId]: amount } }, dueDays: { [classGroupId]: day | null }
+const getCampusFeeSetup = async ({ campusId, sessionId }) => {
+  const [feeHeads, rows] = await Promise.all([
+    FeeHead.findAll({ where: { campus_id: campusId, is_active: true }, order: [['category', 'ASC'], ['name', 'ASC']] }),
+    FeeStructure.findAll({ where: { campus_id: campusId, session_id: sessionId, section_id: null } }),
+  ]);
+  const setup = { fees: [], facilities: [], fines: [] };
+  for (const fh of feeHeads) setup[fh.category]?.push({ feeHeadId: fh.id, name: fh.name, amount: null, dueDay: null });
+  const amounts = {};
+  const dueDays = {};
+  for (const r of rows) {
+    (amounts[r.class_group_id] ??= {})[r.fee_head_id] = parseFloat(r.amount);
+    if (r.due_day && !dueDays[r.class_group_id]) dueDays[r.class_group_id] = r.due_day;
+  }
+  return { setup, amounts, dueDays };
+};
+
 // ── Save class-level fee amounts for one or many classes ─────────────────────
 // Only the amounts that are sent change; every other fee head keeps its amount (exam, sports
 // etc. are set once and stay). amount 0 = that head is no longer charged to the class. Nothing is
@@ -60,4 +79,4 @@ const assignClassFees = async ({ campusId, sessionId, classGroupIds, dueDay, ite
   return { classes: new Set(classGroupIds).size, saved, removed };
 };
 
-module.exports = { getClassFeeSetup, assignClassFees };
+module.exports = { getClassFeeSetup, getCampusFeeSetup, assignClassFees };

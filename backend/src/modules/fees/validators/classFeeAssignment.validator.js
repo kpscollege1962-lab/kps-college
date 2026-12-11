@@ -17,6 +17,10 @@ const itemRules = [
   body('items.*.amount').isFloat({ min: 0, max: 10000000 }).withMessage('Amounts cannot be negative').toFloat(),
 ];
 
+const campusSetupRules = [
+  query('sessionId').isInt({ min: 1 }).withMessage('sessionId is required and must be a positive integer').toInt(),
+];
+
 // one class (URL) or many classes (body.classGroupIds on the collection route)
 const assignRules = [...classGroupIdParamRules, ...itemRules];
 const bulkAssignRules = [
@@ -25,4 +29,4 @@ const bulkAssignRules = [
   ...itemRules,
 ];
 
-module.exports = { classGroupIdParamRules, getSetupRules, assignRules, bulkAssignRules };
+module.exports = { classGroupIdParamRules, getSetupRules, campusSetupRules, assignRules, bulkAssignRules };

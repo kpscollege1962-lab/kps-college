@@ -1,4 +1,6 @@
+const { literal } = require('sequelize');
 const { CampusFeeSettings, Campus, FinanceAccount } = require('../../../models');
+const { usable } = require('../../finance/services/ledger.service');
 const { getFeeSettings, money } = require('../utils/feeMath');
 
 const settingsDto = (s) => ({
@@ -17,7 +19,7 @@ const readFeeSettings = async (campusId) => {
   const [settings, campus, accounts] = await Promise.all([
     getFeeSettings(campusId),
     Campus.findByPk(campusId, { attributes: ['id', 'name', 'address', 'phone'] }),
-    FinanceAccount.findAll({ where: { campus_id: campusId, type: 'bank', is_active: true }, order: [['is_default', 'DESC'], ['id', 'ASC']] }),
+    FinanceAccount.findAll({ where: { ...usable(campusId), type: 'bank', is_active: true }, order: [[literal('campus_id IS NULL'), 'ASC'], ['is_default', 'DESC'], ['id', 'ASC']] }),
   ]);
   const dto = settingsDto(settings);
   // Banks printed on challans: the accounts marked "print on fee challans" in Cash & bank (one or

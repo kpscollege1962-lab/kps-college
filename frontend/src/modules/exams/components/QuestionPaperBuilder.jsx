@@ -22,6 +22,7 @@ import {
 import { DIFFICULTY, REVIEW_STATUS, SECTION_TYPES, difficultyLabel, fitsSection, paperTotal, sectionTotal, sectionTypeLabel, typeLabel } from '../utils/contentFormat'
 import QuestionView from './QuestionView'
 import QuestionDialog from './QuestionDialog'
+import { SourceBadge, SourceFilter } from './QuestionSource'
 import ReturnDialog from './ReturnDialog'
 import { QuestionPaperPrint } from './ContentPrint'
 
@@ -305,11 +306,12 @@ function BankPicker({ campusId, qpId, subject, chapters, syllabusChapterIds, sec
   const [onlySyllabus, setOnlySyllabus] = useState(syllabusChapterIds.length > 0)
   const [type, setType] = useState(section.type || 'all')
   const [difficulty, setDifficulty] = useState('all')
+  const [source, setSource] = useState('all')
   const [count, setCount] = useState('5')
   const [picked, setPicked] = useState([])
   const [suggested, setSuggested] = useState(null)
   const [busy, setBusy] = useState(false)
-  const params = { subjectId: subject.subjectId, level: subject.level, limit: 200, ...(type !== 'all' ? { type } : {}), ...(difficulty !== 'all' ? { difficulty } : {}) }
+  const params = { subjectId: subject.subjectId, level: subject.level, limit: 200, ...(type !== 'all' ? { type } : {}), ...(difficulty !== 'all' ? { difficulty } : {}), ...(source !== 'all' ? { source } : {}) }
   const bank = useFeeQuery(mode === 'bank' ? `${campusId}|qb|${JSON.stringify(params)}` : null, () => questionsService(campusId, params))
   const list = (bank.data?.questions ?? []).filter((x) => !usedIds.has(x.id) && (!onlySyllabus || syllabusChapterIds.includes(x.chapterId)))
   const chapterName = (id) => chapters.find((c) => c.id === id)
@@ -318,6 +320,7 @@ function BankPicker({ campusId, qpId, subject, chapters, syllabusChapterIds, sec
     setBusy(true)
     const result = await suggestQuestionsService(campusId, qpId, {
       type: type !== 'all' ? type : undefined, count: Number(count) || 5, difficulty: difficulty !== 'all' ? difficulty : undefined,
+      source: source !== 'all' ? source : undefined,
       chapterIds: onlySyllabus ? syllabusChapterIds : [], excludeIds: [...usedIds],
     })
     setBusy(false)
@@ -348,6 +351,7 @@ function BankPicker({ campusId, qpId, subject, chapters, syllabusChapterIds, sec
               {DIFFICULTY.map((d) => <SelectItem key={d.value} value={d.value}>{d.label}</SelectItem>)}
             </SelectContent>
           </Select>
+          <SourceFilter value={source} onChange={setSource} />
           <label className="flex items-center gap-2 text-sm">
             <Switch checked={onlySyllabus} disabled={!syllabusChapterIds.length} onCheckedChange={setOnlySyllabus} />
             Only syllabus chapters{!syllabusChapterIds.length ? ' (no syllabus yet)' : ''}
@@ -368,7 +372,8 @@ function BankPicker({ campusId, qpId, subject, chapters, syllabusChapterIds, sec
               {mode === 'bank' && <Checkbox className="mt-0.5" checked={picked.includes(x.id)} onCheckedChange={() => setPicked((p) => (p.includes(x.id) ? p.filter((i) => i !== x.id) : [...p, x.id]))} />}
               <div className="min-w-0 flex-1">
                 <QuestionView q={x} compact />
-                <p className="text-[11px] text-muted-foreground">
+                <p className="flex flex-wrap items-center gap-x-1 text-[11px] text-muted-foreground">
+                  <SourceBadge q={x} />
                   {typeLabel(x.type)} · {x.marks} mark(s) · {difficultyLabel(x.difficulty)}
                   {x.chapterId && chapterName(x.chapterId) ? ` · Ch. ${chapterName(x.chapterId).number}` : ''}
                   {x.timesUsed ? ` · used ${x.timesUsed}×` : ''}

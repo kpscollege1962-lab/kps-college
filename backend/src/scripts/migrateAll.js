@@ -39,6 +39,7 @@ const STEPS = [
   ['23', 'Student and father email on the student record', 'addStep23.js'],
   ['24', 'Special assignments and the quote of the day on assignment sheets', 'addStep24.js'],
   ['25', 'The same role at more than one campus', 'addStep25.js'],
+  ['26', 'Bank accounts for all campuses; SLO-based / exercise questions', 'addStep26.js'],
 ];
 
 const backendDir = path.resolve(__dirname, '..', '..');

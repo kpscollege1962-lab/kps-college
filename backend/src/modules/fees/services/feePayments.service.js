@@ -2,7 +2,7 @@ const { FeeChallan, FeeChallanItem, FeePayment, FinanceAccount, sequelize } = re
 const ApiError = require('../../../utils/ApiError');
 const { money, receiptNoFor, OPEN, statusFor, getFeeSettings, localToday } = require('../utils/feeMath');
 const { applyFineIfDue, getChallanDetail } = require('./feeChallans.service');
-const { defaultAccount, findAccount, postTxn, voidBySource } = require('../../finance/services/ledger.service');
+const { defaultAccount, findAccount, postTxn, voidBySource, usable } = require('../../finance/services/ledger.service');
 
 const lockOpenChallan = async (challanId, campusId, transaction) => {
   // Plain row lock (no join: MariaDB on the school's server has no FOR UPDATE OF).
@@ -42,7 +42,7 @@ const recordPayment = async ({ challanId, campusId, amount, paymentDate, method,
     let account = accountId ? await findAccount(campusId, accountId, transaction) : null;
     if (!account && method && method !== 'cash') {
       for (const b of challan.bank_accounts ?? []) {
-        account = await FinanceAccount.findOne({ where: { id: b.accountId, campus_id: campusId, type: 'bank', is_active: true }, transaction });
+        account = await FinanceAccount.findOne({ where: { id: b.accountId, ...usable(campusId), type: 'bank', is_active: true }, transaction });
         if (account) break;
       }
       if (!account) account = await defaultAccount(campusId, 'bank', transaction);

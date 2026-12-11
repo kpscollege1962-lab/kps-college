@@ -284,12 +284,13 @@ const concessionLines = (feeLines, concessions, headById) => {
 // in Cash & bank (else the default bank). A copy (bank, title, number) is stored on each challan.
 const challanBankSnapshot = async (campusId, bankAccountIds) => {
   const auto = !Array.isArray(bankAccountIds);
-  const where = { campus_id: campusId, type: 'bank', is_active: true };
+  // the campus's own bank accounts and the ones for all campuses (own first)
+  const where = { [Op.or]: [{ campus_id: campusId }, { campus_id: null }], type: 'bank', is_active: true };
   if (!auto) {
     if (!bankAccountIds.length) return [];
     where.id = bankAccountIds;
   }
-  let accounts = await FinanceAccount.findAll({ where, order: [['is_default', 'DESC'], ['id', 'ASC']] });
+  let accounts = await FinanceAccount.findAll({ where, order: [[sequelize.literal('campus_id IS NULL'), 'ASC'], ['is_default', 'DESC'], ['id', 'ASC']] });
   if (!auto && accounts.length !== new Set(bankAccountIds).size) {
     throw new ApiError(422, 'A chosen bank account is not an active bank account of this campus');
   }

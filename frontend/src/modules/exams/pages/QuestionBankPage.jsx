@@ -19,6 +19,7 @@ import { DIFFICULTY, QUESTION_TYPES, difficultyLabel, subjectKey, typeLabel } fr
 import { Empty } from '../components/Bits'
 import SubjectPicker from '../components/SubjectPicker'
 import QuestionDialog from '../components/QuestionDialog'
+import { SourceBadge, SourceFilter } from '../components/QuestionSource'
 import QuestionView from '../components/QuestionView'
 
 // Examination → Question bank: the chapters of each subject's book (per class level, kept from
@@ -57,6 +58,7 @@ function Bank({ campusId, canWrite, subject, chapterParam, typeParam, set }) {
   const chaptersQ = useFeeQuery(`${campusId}|chapters|${subjectKey(subject)}`, () => chaptersService(campusId, { subjectId: subject.subjectId, level: subject.level }))
   const chapters = chaptersQ.data?.chapters ?? []
   const [difficulty, setDifficulty] = useState('all')
+  const [source, setSource] = useState('all')
   const [search, setSearch] = useState('')
   const [q, setQ] = useState('')
   const [editing, setEditing] = useState(null)
@@ -65,6 +67,7 @@ function Bank({ campusId, canWrite, subject, chapterParam, typeParam, set }) {
     ...(chapterParam ? { chapterId: chapterParam } : {}),
     ...(typeParam ? { type: typeParam } : {}),
     ...(difficulty !== 'all' ? { difficulty } : {}),
+    ...(source !== 'all' ? { source } : {}),
     ...(q ? { q } : {}),
   }
   const questionsQ = useFeeQuery(`${campusId}|qb|${JSON.stringify(params)}`, () => questionsService(campusId, params))
@@ -107,6 +110,7 @@ function Bank({ campusId, canWrite, subject, chapterParam, typeParam, set }) {
               {DIFFICULTY.map((d) => <SelectItem key={d.value} value={d.value}>{d.label}</SelectItem>)}
             </SelectContent>
           </Select>
+          <SourceFilter value={source} onChange={setSource} />
           {canWrite && <Button type="button" size="sm" className="ml-auto" onClick={() => setEditing({})}><Plus className="mr-1 size-3.5" />New question</Button>}
         </div>
 
@@ -119,7 +123,8 @@ function Bank({ campusId, canWrite, subject, chapterParam, typeParam, set }) {
               <span className="w-6 shrink-0 pt-0.5 text-right text-xs text-muted-foreground">{i + 1}.</span>
               <div className="min-w-0 flex-1 space-y-1">
                 <QuestionView q={question} showAnswer />
-                <p className="flex flex-wrap gap-x-3 text-[11px] text-muted-foreground">
+                <p className="flex flex-wrap items-center gap-x-3 text-[11px] text-muted-foreground">
+                  <SourceBadge q={question} />
                   <span className="font-medium">{typeLabel(question.type)}</span>
                   <span>{question.marks} mark(s)</span>
                   <span className={DIFFICULTY.find((d) => d.value === question.difficulty)?.className}>{difficultyLabel(question.difficulty)}</span>

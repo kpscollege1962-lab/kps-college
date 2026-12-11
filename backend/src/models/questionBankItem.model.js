@@ -10,6 +10,9 @@ module.exports = (sequelize) => sequelize.define('QuestionBankItem', {
   chapter_id: { type: DataTypes.INTEGER.UNSIGNED, allowNull: true, references: { model: 'course_chapters', key: 'id' }, onDelete: 'SET NULL', onUpdate: 'CASCADE' },
   // matching: options = [{ left, right }] in the right order (printed with column B shuffled)
   type: { type: DataTypes.ENUM('mcq', 'true_false', 'fill_blank', 'matching', 'short', 'long'), allowNull: false },
+  // SLO-based (student learning outcome) or from a book exercise; NULL = written before it was asked (step 26)
+  source: { type: DataTypes.ENUM('slo', 'exercise'), allowNull: true },
+  source_ref: { type: DataTypes.STRING(200), allowNull: true, comment: 'The SLO (e.g. SLO 3.2) or the exercise (e.g. Ex 4.1 Q 5)' },
   text: { type: DataTypes.TEXT, allowNull: false },
   options: { type: DataTypes.JSON, allowNull: true },
   correct_option: { type: DataTypes.TINYINT.UNSIGNED, allowNull: true },

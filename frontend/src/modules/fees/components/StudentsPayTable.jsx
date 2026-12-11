@@ -157,7 +157,7 @@ export default function StudentsPayTable({ campusId, challans, showClass, onDone
             <SelectTrigger className="h-8 w-52"><SelectValue>{(v) => (v === 'auto' ? (form.method === 'cash' ? 'Default cash account' : "Challan's bank account") : accounts.find((x) => String(x.id) === v)?.name ?? 'Account')}</SelectValue></SelectTrigger>
             <SelectContent>
               <SelectItem value="auto">{form.method === 'cash' ? 'Default cash account' : "Challan's bank account (else default bank)"}</SelectItem>
-              {accounts.map((x) => <SelectItem key={x.id} value={String(x.id)}>{x.name}{x.bankName ? ` · ${x.bankName}` : ''} ({x.type})</SelectItem>)}
+              {accounts.map((x) => <SelectItem key={x.id} value={String(x.id)}>{x.name}{x.bankName ? ` · ${x.bankName}` : ''} ({x.type}{x.shared ? ', all campuses' : ''})</SelectItem>)}
             </SelectContent>
           </Select>
         )}

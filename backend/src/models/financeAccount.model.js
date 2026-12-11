@@ -1,12 +1,13 @@
 const { DataTypes } = require('sequelize');
 
-// A place money is kept: a campus's cash in hand or a bank account. Its balance is the opening
+// A place money is kept: a campus's cash in hand or a bank account. campus_id NULL = a bank account
+// for ALL campuses (step 26): every campus can use it; each ledger row keeps its own campus. Its balance is the opening
 // balance plus every non-voided ledger row (finance_transactions). Switched off, never deleted.
 module.exports = (sequelize) => sequelize.define('FinanceAccount', {
   id: { type: DataTypes.INTEGER.UNSIGNED, primaryKey: true, autoIncrement: true },
   campus_id: {
     type: DataTypes.INTEGER.UNSIGNED,
-    allowNull: false,
+    allowNull: true,
     references: { model: 'campuses', key: 'id' },
     onDelete: 'RESTRICT',
     onUpdate: 'CASCADE',

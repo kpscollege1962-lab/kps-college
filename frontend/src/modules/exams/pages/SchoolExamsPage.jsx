@@ -2,16 +2,16 @@ import { useState } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import { useAbility } from '@casl/react'
-import { ArrowLeft, Plus, Printer, Trash2 } from 'lucide-react'
+import { ArrowLeft, Plus, Printer, Trash2, Wand2 } from 'lucide-react'
 import { AbilityContext } from '@/casl/AbilityProvider'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Switch } from '@/components/ui/switch'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import RichText from '@/modules/homework/components/RichText'
 import { classLabelText, classNameText } from '@/modules/homework/utils/labels'
 import { useSessionContext } from '@/shells/portal/hooks/useSessionContext'
@@ -22,6 +22,7 @@ import { usePrintJob } from '@/modules/fees/components/FeePrint'
 import * as svc from '../services/schoolExams.service'
 import { getExamService } from '../services/exams.service'
 import { AdmitCardsPrint } from '../components/PrintSheets'
+import { ROLL_MODES } from '../utils/rollModes'
 import CardPrint from '@/modules/cards/components/CardPrint'
 import { printDesignService } from '@/modules/cards/services/cards.service'
 import { admitCardData } from '@/modules/cards/utils/printoutData'
@@ -199,20 +200,8 @@ function RollNumbersTab({ id, levels }) {
   const canManage = ability.can('manage', 'SchoolExam')
   const [stamp, setStamp] = useState(0)
   const q = useFeeQuery(`school-exam-cands|${id}|${stamp}`, () => svc.schoolCandidatesService(id))
-  const [opts, setOpts] = useState({ mode: 'classwise', start: '1001', level: 'all', overwrite: false })
   const [show, setShow] = useState('all')
-  const [busy, setBusy] = useState(false)
-  const give = async () => {
-    setBusy(true)
-    const r = await svc.schoolRollNumbersService(id, {
-      mode: opts.mode, overwrite: opts.overwrite, ...(opts.mode === 'running' ? { start: Number(opts.start) || 1001 } : {}),
-      ...(opts.level !== 'all' ? { level: Number(opts.level) } : {}),
-    })
-    setBusy(false)
-    if (!r.success) { toast.error(r.message); return }
-    toast.success(r.message + (r.data.clashes?.length ? `: ${r.data.clashes.slice(0, 5).join(', ')}` : ''))
-    setStamp((n) => n + 1)
-  }
+  const [genOpen, setGenOpen] = useState(false)
   const cands = (q.data?.candidates ?? []).filter((c) => show === 'all' || String(c.level) === show)
   const { print, portal } = usePrintJob()
   const [printing, setPrinting] = useState(false)
@@ -245,32 +234,6 @@ function RollNumbersTab({ id, levels }) {
   const levelLabel = (v) => (v === 'all' ? 'All classes' : levelText(levels.find((l) => String(l.level) === v) ?? { classes: [] }))
   return (
     <div className="space-y-3">
-      {canManage && (
-        <div className="flex flex-wrap items-end gap-2 rounded-2xl border border-border bg-card p-3">
-          <div className="space-y-1"><Label className="text-xs">Numbering</Label>
-            <Select value={opts.mode} onValueChange={(v) => setOpts((o) => ({ ...o, mode: v }))}>
-              <SelectTrigger className="w-56"><SelectValue>{(v) => ({ classwise: 'Class-wise (301, 302…)', running: 'Running number', grno: 'GR No.' })[v]}</SelectValue></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="classwise">Class-wise (301, 302…)</SelectItem>
-                <SelectItem value="running">Running number</SelectItem>
-                <SelectItem value="grno">GR No.</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          {opts.mode === 'running' && <div className="space-y-1"><Label className="text-xs">Start at</Label><Input type="number" className="w-28" value={opts.start} onChange={(e) => setOpts((o) => ({ ...o, start: e.target.value }))} /></div>}
-          <div className="space-y-1"><Label className="text-xs">Classes</Label>
-            <Select value={opts.level} onValueChange={(v) => setOpts((o) => ({ ...o, level: v }))}>
-              <SelectTrigger className="w-72"><SelectValue>{levelLabel}</SelectValue></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All classes</SelectItem>
-                {levels.map((l) => <SelectItem key={l.level} value={String(l.level)}>{levelText(l)}</SelectItem>)}
-              </SelectContent>
-            </Select>
-          </div>
-          <label className="flex h-9 items-center gap-2 text-sm"><Switch checked={opts.overwrite} onCheckedChange={(v) => setOpts((o) => ({ ...o, overwrite: v }))} /><span>Renumber everyone <span className="text-muted-foreground">(off = only students without a roll no.)</span></span></label>
-          <Button type="button" disabled={busy} onClick={give}>{busy ? 'Working…' : 'Give roll numbers (both campuses)'}</Button>
-        </div>
-      )}
       <div className="flex items-center gap-2 text-sm">
         <span className="text-muted-foreground">Show</span>
         <Select value={show} onValueChange={setShow}>
@@ -281,11 +244,20 @@ function RollNumbersTab({ id, levels }) {
           </SelectContent>
         </Select>
         <span className="text-muted-foreground">{cands.length} student(s) · {cands.filter((c) => c.rollNo).length} with a roll number</span>
-        <Button type="button" size="sm" variant="outline" className="ml-auto" disabled={!cands.length || printing} onClick={printAdmitCards}>
+        {canManage && (
+          <Button type="button" size="sm" className="ml-auto" disabled={!q.data} onClick={() => setGenOpen(true)}>
+            <Wand2 className="mr-1 size-3.5" />Give roll numbers
+          </Button>
+        )}
+        <Button type="button" size="sm" variant="outline" className={canManage ? '' : 'ml-auto'} disabled={!cands.length || printing} onClick={printAdmitCards}>
           <Printer className="mr-1 size-3.5" />{printing ? 'Preparing…' : `Print admit cards (${cands.length})`}
         </Button>
       </div>
       {portal}
+      {genOpen && (
+        <SchoolRollDialog id={id} levels={levels} all={q.data?.candidates ?? []} prefix={q.data?.schoolExam?.rollPrefix ?? ''} levelLabel={levelLabel}
+          onClose={() => setGenOpen(false)} onDone={() => setStamp((n) => n + 1)} />
+      )}
       {q.loading && <Skeleton className="h-48 w-full rounded-2xl" />}
       {q.error && <Alert variant="destructive"><AlertDescription>{q.error}</AlertDescription></Alert>}
       {cands.length > 0 && (
@@ -310,6 +282,78 @@ function RollNumbersTab({ id, levels }) {
         </div>
       )}
     </div>
+  )
+}
+
+// Same choices as one campus's "Give roll numbers" (RollNumbersPage): numbering, for which classes
+// (all, or one class level = that class on every campus), first number; renumber all or only the
+// students without one. Numbers stay unique across both campuses (server).
+function SchoolRollDialog({ id, levels, all, prefix, levelLabel, onClose, onDone }) {
+  const [mode, setMode] = useState('classwise')
+  const [scope, setScope] = useState('all')
+  const [start, setStart] = useState('1001')
+  const [saving, setSaving] = useState(false)
+  const rows = scope === 'all' ? all : all.filter((c) => String(c.level) === scope)
+  const without = rows.filter((c) => !c.rollNo).length
+  const firstClass = scope === 'all' ? levels[0]?.classes[0]?.name : levels.find((l) => String(l.level) === scope)?.classes[0]?.name
+  const sample = mode === 'grno' ? 'their GR No.' : mode === 'classwise' ? `${prefix}${/^\d+$/.test(firstClass ?? '') ? firstClass : '3'}01` : `${prefix}${start || 1001}`
+  const run = async (overwrite) => {
+    setSaving(true)
+    const r = await svc.schoolRollNumbersService(id, {
+      mode, overwrite, ...(mode === 'running' ? { start: Number(start) || 1001 } : {}),
+      ...(scope !== 'all' ? { level: Number(scope) } : {}),
+    })
+    setSaving(false)
+    if (!r.success) { toast.error(r.message); return }
+    const clashes = r.data.clashes ?? []
+    toast.success(`${r.data.made ?? 0} roll number(s) given (both campuses)`)
+    if (clashes.length) toast.warning(`Already used by another student, left empty: ${clashes.slice(0, 5).join(', ')}${clashes.length > 5 ? ' …' : ''}`)
+    onClose()
+    onDone()
+  }
+  return (
+    <Dialog open onOpenChange={(o) => !o && !saving && onClose()}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Give roll numbers: both campuses</DialogTitle>
+          <DialogDescription>{prefix ? `Numbers start with “${prefix}”. ` : ''}e.g. {sample} · never the same number twice across the campuses</DialogDescription>
+        </DialogHeader>
+        <div className="space-y-3">
+          <div className="space-y-1.5">
+            {ROLL_MODES.map((m) => (
+              <label key={m.value} className={`flex cursor-pointer gap-2 rounded-lg border px-3 py-2 text-sm ${mode === m.value ? 'border-primary bg-primary/5' : 'border-border'}`}>
+                <input type="radio" name="school-roll-mode" className="mt-1" checked={mode === m.value} onChange={() => setMode(m.value)} />
+                <span><b>{m.label}</b><span className="block text-xs text-muted-foreground">{m.hint}</span></span>
+              </label>
+            ))}
+          </div>
+          <div className="flex items-center gap-2 text-sm">
+            <span className="shrink-0">For</span>
+            <Select value={scope} onValueChange={(v) => v && setScope(v)}>
+              <SelectTrigger className="h-8 min-w-0 flex-1 [&_[data-slot=select-value]]:truncate"><SelectValue>{levelLabel}</SelectValue></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All classes</SelectItem>
+                {levels.map((l) => <SelectItem key={l.level} value={String(l.level)}>{levelText(l)}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            {mode === 'running' && (
+              <span className="flex shrink-0 items-center gap-2">
+                <span className="whitespace-nowrap">first number</span>
+                <Input className="h-8 w-24" type="number" min="1" value={start} onChange={(e) => setStart(e.target.value)} />
+              </span>
+            )}
+          </div>
+        </div>
+        <DialogFooter className="gap-2">
+          <Button type="button" variant="outline" disabled={saving || !rows.length} onClick={() => run(true)} title="Gives everyone (in the chosen classes, both campuses) a new number">
+            Renumber {scope === 'all' ? 'all' : 'these classes'} ({rows.length})
+          </Button>
+          <Button type="button" disabled={saving || without === 0} onClick={() => run(false)}>
+            Only students without one ({without})
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }
 

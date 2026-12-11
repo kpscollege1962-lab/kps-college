@@ -131,7 +131,7 @@ export default function PaymentDialog({ open, onOpenChange, campusId, challan, f
                     <SelectItem value="auto">Default {wantType}: {autoAccount?.name ?? '—'}</SelectItem>
                     {accounts.map((acc) => (
                       <SelectItem key={acc.id} value={String(acc.id)}>
-                        {acc.name}{acc.bankName ? ` · ${acc.bankName}` : ''}{acc.accountNo ? ` · ${acc.accountNo}` : ''} ({acc.type})
+                        {acc.name}{acc.bankName ? ` · ${acc.bankName}` : ''}{acc.accountNo ? ` · ${acc.accountNo}` : ''} ({acc.type}{acc.shared ? ', all campuses' : ''})
                       </SelectItem>
                     ))}
                   </SelectContent>

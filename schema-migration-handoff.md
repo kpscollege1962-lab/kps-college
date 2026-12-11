@@ -464,3 +464,21 @@ node src/scripts/addStep25.js --apply    # backup, then the key is dropped
 
 (or everything at once: `npm run db:migrate`, then `npm run db:migrate:apply`). Safe to re-run.
 After deploying, everyone signs in once more (open sessions are moved to the new workspace by themselves).
+
+## 26. Bank accounts for all campuses; SLO-based / exercise questions
+
+**Script:** `backend/src/scripts/addStep26.js`
+
+- `finance_accounts.campus_id` may be NULL: NULL = a bank account for ALL campuses (Cash & bank →
+  "All campuses", added by Super Admin / School Admin). Every campus can use it (fee challans,
+  payments, expenses, salaries); each ledger row still carries the campus the money belongs to.
+- `question_bank.source` ENUM('slo','exercise') NULL and `question_bank.source_ref` VARCHAR(200):
+  whether a question is SLO-based or from a book exercise, and which SLO / exercise. Questions
+  written before stay NULL ("not said").
+
+```
+node src/scripts/addStep26.js            # dry run
+node src/scripts/addStep26.js --apply    # backup, then the column changes
+```
+
+(or everything at once: `npm run db:migrate`, then `npm run db:migrate:apply`). Safe to re-run.
