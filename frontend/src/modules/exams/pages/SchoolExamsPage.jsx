@@ -2,11 +2,12 @@ import { useState } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import { useAbility } from '@casl/react'
-import { ArrowLeft, Plus, Printer, Trash2, Wand2 } from 'lucide-react'
+import { ArrowLeft, Plus, Printer, Trash2, Wand2, X } from 'lucide-react'
 import { AbilityContext } from '@/casl/AbilityProvider'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -203,15 +204,22 @@ function RollNumbersTab({ id, levels }) {
   const [show, setShow] = useState('all')
   const [genOpen, setGenOpen] = useState(false)
   const cands = (q.data?.candidates ?? []).filter((c) => show === 'all' || String(c.level) === show)
+  // ticked students (kept while "Show" changes): print only them
+  const keyOf = (c) => `${c.examId}-${c.enrollmentId}`
+  const [picked, setPicked] = useState(() => new Set())
+  const pickedRows = (q.data?.candidates ?? []).filter((c) => picked.has(keyOf(c)))
+  const allShownPicked = cands.length > 0 && cands.every((c) => picked.has(keyOf(c)))
+  const togglePick = (k) => setPicked((p) => { const n = new Set(p); if (n.has(k)) n.delete(k); else n.add(k); return n })
+  const toggleShown = () => setPicked((p) => { const n = new Set(p); for (const c of cands) { if (allShownPicked) n.delete(keyOf(c)); else n.add(keyOf(c)) } return n })
   const { print, portal } = usePrintJob()
   const [printing, setPrinting] = useState(false)
   // Admit cards (roll no slips) of the students shown, BOTH campuses in one print: each campus's
   // cards with its own exam papers, letterhead and admit card design (Cards → Printouts).
-  const printAdmitCards = async () => {
-    if (cands.some((c) => !c.rollNo)) toast.warning('Some students have no roll number yet')
+  const printAdmitCards = async (list = cands) => {
+    if (list.some((c) => !c.rollNo)) toast.warning('Some students have no roll number yet')
     setPrinting(true)
     const byExam = new Map()
-    for (const c of cands) {
+    for (const c of list) {
       if (!byExam.has(c.examId)) byExam.set(c.examId, { campusId: c.campusId, campusName: c.campusName, list: [] })
       byExam.get(c.examId).list.push(c)
     }
@@ -249,9 +257,21 @@ function RollNumbersTab({ id, levels }) {
             <Wand2 className="mr-1 size-3.5" />Give roll numbers
           </Button>
         )}
-        <Button type="button" size="sm" variant="outline" className={canManage ? '' : 'ml-auto'} disabled={!cands.length || printing} onClick={printAdmitCards}>
-          <Printer className="mr-1 size-3.5" />{printing ? 'Preparing…' : `Print admit cards (${cands.length})`}
-        </Button>
+        {pickedRows.length > 0 ? (
+          <>
+            <Button type="button" size="sm" className={canManage ? '' : 'ml-auto'} disabled={printing} onClick={() => printAdmitCards(pickedRows)}>
+              <Printer className="mr-1 size-3.5" />{printing ? 'Preparing…' : `Print ticked (${pickedRows.length})`}
+            </Button>
+            <Button type="button" size="sm" variant="ghost" className="px-2" onClick={() => setPicked(new Set())} title="Untick everyone">
+              <X className="size-3.5" /><span className="sr-only">Clear the ticks</span>
+            </Button>
+          </>
+        ) : (
+          <Button type="button" size="sm" variant="outline" className={canManage ? '' : 'ml-auto'} disabled={!cands.length || printing} onClick={() => printAdmitCards()}
+            title="Tick students in the list to print only them">
+            <Printer className="mr-1 size-3.5" />{printing ? 'Preparing…' : `Print admit cards (${cands.length})`}
+          </Button>
+        )}
       </div>
       {portal}
       {genOpen && (
@@ -264,12 +284,14 @@ function RollNumbersTab({ id, levels }) {
         <div className="max-h-[60vh] overflow-auto rounded-2xl border border-border bg-card">
           <table className="w-full text-sm">
             <thead className="sticky top-0 bg-card"><tr className="border-b border-border text-left text-xs text-muted-foreground">
+              <th className="w-8 py-2 pl-3"><Checkbox checked={allShownPicked} onCheckedChange={toggleShown} aria-label={allShownPicked ? 'Untick the students shown' : 'Tick every student shown'} /></th>
               <th className="px-3 py-2 font-medium">Roll No</th><th className="px-3 py-2 font-medium">Student</th><th className="px-3 py-2 font-medium">GR No</th>
               <th className="px-3 py-2 font-medium">Class</th><th className="px-3 py-2 font-medium">Campus</th>
             </tr></thead>
             <tbody className="divide-y divide-border">
               {cands.map((c) => (
-                <tr key={`${c.examId}-${c.enrollmentId}`}>
+                <tr key={`${c.examId}-${c.enrollmentId}`} className={picked.has(keyOf(c)) ? 'bg-primary/5' : ''}>
+                  <td className="py-1.5 pl-3"><Checkbox checked={picked.has(keyOf(c))} onCheckedChange={() => togglePick(keyOf(c))} aria-label={`Tick ${c.student?.fullName ?? 'student'} for printing`} /></td>
                   <td className="px-3 py-1.5 font-mono">{c.rollNo ?? <span className="text-muted-foreground">—</span>}</td>
                   <td className="px-3 py-1.5">{c.student?.fullName}</td>
                   <td className="px-3 py-1.5 font-mono text-xs">{c.student?.grNo}</td>

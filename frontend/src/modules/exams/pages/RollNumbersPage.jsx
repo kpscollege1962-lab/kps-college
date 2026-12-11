@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react'
 import { Link, useNavigate, useOutletContext, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
-import { Printer, Search, Wand2 } from 'lucide-react'
+import { Printer, Search, Wand2, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -52,6 +53,8 @@ export default function RollNumbersPage() {
   const [params, setParams] = useSearchParams()
   const [genOpen, setGenOpen] = useState(false)
   const [q, setQ] = useState('')
+  // students ticked for printing: kept while the filters change, so several classes can be picked
+  const [picked, setPicked] = useState(() => new Set())
   const list = useFeeQuery(exam ? `${campusId}|cand|${exam.id}` : null, () => candidatesService(campusId, exam.id, {}))
   const all = useMemo(() => list.data?.candidates ?? [], [list.data])
   const groups = useMemo(() => {
@@ -78,6 +81,15 @@ export default function RollNumbersPage() {
   const shown = needle
     ? rows.filter((c) => [c.student.fullName, c.student.fatherName, c.rollNo, c.student.grNo].some((v) => String(v ?? '').toLowerCase().includes(needle)))
     : rows
+
+  const pickedRows = all.filter((c) => picked.has(c.enrollmentId)) // in roll order
+  const allShownPicked = shown.length > 0 && shown.every((c) => picked.has(c.enrollmentId))
+  const togglePick = (id) => setPicked((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n })
+  const toggleShown = () => setPicked((p) => {
+    const n = new Set(p)
+    for (const c of shown) { if (allShownPicked) n.delete(c.enrollmentId); else n.add(c.enrollmentId) }
+    return n
+  })
 
   if (!exam) return null
   const setGroup = (v) => {
@@ -127,9 +139,20 @@ export default function RollNumbersPage() {
               <Wand2 className="mr-1 size-3.5" />Give roll numbers
             </Button>
           )}
-          <Button type="button" size="sm" variant="outline" disabled={!shown.length} onClick={() => printCards()}>
-            <Printer className="mr-1 size-3.5" />Print admit cards ({shown.length})
-          </Button>
+          {pickedRows.length > 0 ? (
+            <>
+              <Button type="button" size="sm" onClick={() => printCards(pickedRows)} title="Print the admit cards of the ticked students">
+                <Printer className="mr-1 size-3.5" />Print ticked ({pickedRows.length})
+              </Button>
+              <Button type="button" size="sm" variant="ghost" className="px-2" onClick={() => setPicked(new Set())} title="Untick everyone">
+                <X className="size-3.5" /><span className="sr-only">Clear the ticks</span>
+              </Button>
+            </>
+          ) : (
+            <Button type="button" size="sm" variant="outline" disabled={!shown.length} onClick={() => printCards()} title="Tick students in the list to print only them">
+              <Printer className="mr-1 size-3.5" />Print admit cards ({shown.length})
+            </Button>
+          )}
           {bothCampuses && (
             <Link to={`/portal/school-exams?id=${exam.schoolExamId}&tab=roll-numbers`} title="Roll numbers and admit cards of both campuses together"
               className="inline-flex h-8 items-center gap-1 rounded-md border border-primary/40 px-2.5 text-xs font-medium text-primary hover:bg-primary/10">
@@ -155,12 +178,19 @@ export default function RollNumbersPage() {
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border text-left text-xs text-muted-foreground">
+                <th className="w-8 py-2 pl-3">
+                  <Checkbox checked={allShownPicked} onCheckedChange={toggleShown}
+                    aria-label={allShownPicked ? 'Untick the students shown' : 'Tick every student shown'} />
+                </th>
                 {['Roll No.', 'Class', '#', 'Student', "Father's name", 'GR No.', ''].map((h) => <th key={h} className="px-3 py-2 font-medium">{h}</th>)}
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
               {shown.map((c) => (
-                <tr key={c.enrollmentId}>
+                <tr key={c.enrollmentId} className={picked.has(c.enrollmentId) ? 'bg-primary/5' : ''}>
+                  <td className="py-1.5 pl-3">
+                    <Checkbox checked={picked.has(c.enrollmentId)} onCheckedChange={() => togglePick(c.enrollmentId)} aria-label={`Tick ${c.student.fullName} for printing`} />
+                  </td>
                   <td className="px-3 py-1.5">
                     {canManage ? <RollInput campusId={campusId} examId={exam.id} c={c} onSaved={list.reload} /> : <span className="font-mono">{c.rollNo ?? '—'}</span>}
                   </td>

@@ -33,7 +33,7 @@ export default function NewAccountDialog({ open, onClose, onCreated }) {
   const everyCampus = campuses.length > 1 ? (campuses.length === 2 ? 'Both campuses' : 'All campuses') : null
   const [f, setF] = useState(EMPTY)
   const [busy, setBusy] = useState(false)
-  const [done, setDone] = useState(null) // { username, password } shown once
+  const [done, setDone] = useState(null)
   const set = (patch) => setF((x) => ({ ...x, ...patch }))
 
   const role = f.role || globalRoles[0]?.value || campusRoles[0]?.value || ''
