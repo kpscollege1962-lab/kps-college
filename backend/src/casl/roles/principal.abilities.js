@@ -17,4 +17,6 @@ module.exports = (can, _cannot) => {
   can('read', ['ExamContent', 'EntryTest', 'EntryTestApplicant']);
   // Lecture: course content and the lecture log, class / subject / teacher-wise: view only.
   can('read', 'CourseMaterial');
+  // Student portal: notices for the campus, and students' requests (leave, complaints, documents).
+  can('manage', ['Notice', 'StudentRequest']);
 };

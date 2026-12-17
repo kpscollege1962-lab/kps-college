@@ -1,5 +1,6 @@
 const { Router } = require('express');
 const authenticate = require('../../../middlewares/authenticate');
+const notStudentOnly = require('../../../middlewares/notStudentOnly');
 const validate      = require('../../../middlewares/validate');
 const { campusIdParamRules, getTimetableQueryRules } = require('../validators/timetable.validator');
 const ctrl = require('../controllers/timetablePreview.controller');
@@ -8,17 +9,17 @@ const ctrl = require('../controllers/timetablePreview.controller');
 const router = Router({ mergeParams: true });
 
 router.get('/class',
-  authenticate,
+  authenticate, notStudentOnly,
   campusIdParamRules, getTimetableQueryRules, validate,
   ctrl.getClassWisePreview);
 
 router.get('/staff',
-  authenticate,
+  authenticate, notStudentOnly,
   campusIdParamRules, getTimetableQueryRules, validate,
   ctrl.getStaffWisePreview);
 
 router.get('/subject',
-  authenticate,
+  authenticate, notStudentOnly,
   campusIdParamRules, getTimetableQueryRules, validate,
   ctrl.getSubjectWisePreview);
 

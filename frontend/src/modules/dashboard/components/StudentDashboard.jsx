@@ -1,4 +1,7 @@
-import { useNavigate } from 'react-router'
+import { Link, useNavigate } from 'react-router'
+import { Button } from '@/components/ui/button'
+import NoticeCard from '@/modules/requests/components/NoticeCard'
+import { myNoticesService } from '@/modules/requests/services/requests.service'
 import { ChartCard, ChartEmpty, MeterList, SegmentedBar } from '@/components/charts/Charts'
 import { useFeeQuery } from '@/modules/fees/hooks/useFeeQuery'
 import { Stat } from '@/modules/finance/components/Bits'
@@ -12,6 +15,7 @@ import { AttendanceSplitCard, DashError, DashLoading, GraphRow } from './DashPar
 export default function StudentDashboard() {
   const navigate = useNavigate()
   const q = useFeeQuery('student-dashboard', () => studentDashboardService())
+  const notices = useFeeQuery('my-notices', () => myNoticesService())
   if (q.loading) return <DashLoading />
   if (q.error) return <DashError>{q.error}</DashError>
   const d = q.data
@@ -75,6 +79,23 @@ export default function StudentDashboard() {
           )}
         </ChartCard>
       </GraphRow>
+
+      {/* school notices (newest important first) + quick requests */}
+      <section className="space-y-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="text-base font-semibold">Notices</h2>
+          <Link to="/portal/notices" className="text-xs text-primary hover:underline">All notices</Link>
+          <div className="ml-auto flex gap-1">
+            <Button type="button" size="xs" variant="outline" onClick={() => navigate('/portal/my-requests?kind=leave&new=1')}>Apply for leave</Button>
+            <Button type="button" size="xs" variant="outline" onClick={() => navigate('/portal/my-requests?kind=document&new=1')}>Ask for a document</Button>
+            <Button type="button" size="xs" variant="outline" onClick={() => navigate('/portal/my-requests?kind=complaint&new=1')}>Complaint</Button>
+          </div>
+        </div>
+        {notices.data && !notices.data.notices.length && <p className="text-sm text-muted-foreground">No notices right now.</p>}
+        <div className="grid gap-2 md:grid-cols-2">
+          {(notices.data?.notices ?? []).slice(0, 4).map((n) => <NoticeCard key={n.id} notice={n} compact />)}
+        </div>
+      </section>
     </div>
   )
 }

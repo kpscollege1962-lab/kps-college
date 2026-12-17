@@ -1,0 +1,15 @@
+import api from '@/lib/api'
+
+// the signed-in person
+export const myNoticesApi = () => api.get('/me/notices')
+export const myRequestsApi = () => api.get('/me/requests')
+export const createMyRequestApi = (formData) => api.post('/me/requests', formData, { headers: { 'Content-Type': 'multipart/form-data' } })
+export const cancelMyRequestApi = (id) => api.post(`/me/requests/${id}/cancel`)
+
+// office (one campus)
+export const noticesApi = (campusId) => api.get(`/campuses/${campusId}/notices`)
+export const createNoticeApi = (campusId, data) => api.post(`/campuses/${campusId}/notices`, data)
+export const updateNoticeApi = (campusId, id, data) => api.patch(`/campuses/${campusId}/notices/${id}`, data)
+export const deleteNoticeApi = (campusId, id) => api.delete(`/campuses/${campusId}/notices/${id}`)
+export const studentRequestsApi = (campusId, params) => api.get(`/campuses/${campusId}/student-requests`, { params })
+export const answerRequestApi = (campusId, id, data) => api.patch(`/campuses/${campusId}/student-requests/${id}`, data)

@@ -29,4 +29,7 @@ module.exports = (can, _cannot) => {
   can('manage', ['ExamContent', 'EntryTest', 'EntryTestApplicant']); // incl. admit applicants
   // Lecture: every class's course content (upload, chapters, hide, delete / restore), lecture log.
   can('manage', 'CourseMaterial');
+  // Student portal: notices / alerts for the campus, and students' requests (leave, complaints,
+  // documents): answer, approve / reject.
+  can('manage', ['Notice', 'StudentRequest']);
 };

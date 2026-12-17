@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useSearchParams } from 'react-router'
 import { ExternalLink, FileText, Printer } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -18,9 +19,20 @@ import CardPrint from '@/modules/cards/components/CardPrint'
 import { usePrintDesign } from '@/modules/cards/hooks/usePrintDesign'
 import { admitCardData, resultCardData } from '@/modules/cards/utils/printoutData'
 
-// Student → My exams: each exam of their class once the date sheet is out: the date sheet, roll
-// number and admit card (print), papers the school shared, and the result (DMC) once published.
+// Student → My exams: each exam of their class once the date sheet is out. Views (URL `view`, one
+// per sidebar entry): date sheet (default), course articulation (what each paper covers), papers
+// the school shared (model papers…), roll number + admit card + result (DMC) once published.
+const VIEWS = [
+  { value: 'schedule', label: 'Date sheet' },
+  { value: 'syllabus', label: 'Course articulation' },
+  { value: 'papers', label: 'Papers' },
+  { value: 'results', label: 'Roll no. & DMC' },
+]
+
 export default function MyExamsPage() {
+  const [params, setParams] = useSearchParams()
+  const view = VIEWS.some((v) => v.value === params.get('view')) ? params.get('view') : 'schedule'
+  const setView = (v) => { const n = new URLSearchParams(params); if (v === 'schedule') n.delete('view'); else n.set('view', v); setParams(n, { replace: true }) }
   const q = useFeeQuery('my-exams', () => myExamsService())
   const data = q.data
   const printer = usePrintJob()
@@ -34,20 +46,26 @@ export default function MyExamsPage() {
         <h1 className="text-2xl font-bold tracking-tight">My exams</h1>
         <p className="mt-0.5 text-sm text-muted-foreground">
           {data?.classInfo ? <>Class <RichText text={classLabelText(data.classInfo.className, data.classInfo.sectionName)} ordinal /> · </> : null}
-          Date sheets, admit cards and results.
+          Date sheets, course articulation, papers, admit cards and results.
         </p>
+      </div>
+      <div className="flex flex-wrap gap-1">
+        {VIEWS.map((v) => (
+          <Button key={v.value} type="button" size="sm" variant={view === v.value ? 'default' : 'outline'} onClick={() => setView(v.value)}>{v.label}</Button>
+        ))}
       </div>
       {q.loading && <Skeleton className="h-48 w-full rounded-2xl" />}
       {q.error && <Alert variant="destructive"><AlertDescription>{q.error}</AlertDescription></Alert>}
       {data && !data.exams.length && <Empty>No exams yet. The date sheet shows here once the school publishes it.</Empty>}
-      {data?.exams.map((e) => <ExamCard key={e.id} exam={e} data={data} printer={printer} branding={branding} designs={designs} />)}
+      {data?.exams.map((e) => <ExamCard key={`${e.id}-${view}`} view={view} exam={e} data={data} printer={printer} branding={branding} designs={designs} />)}
       {printer.portal}
     </div>
   )
 }
 
-function ExamCard({ exam, data, printer, branding, designs }) {
-  const [showResult, setShowResult] = useState(false)
+function ExamCard({ view, exam, data, printer, branding, designs }) {
+  // Roll no. & DMC view: the result opens by itself once published
+  const [showResult, setShowResult] = useState(view === 'results')
   const today = toLocalDateString()
   const shared = exam.papers.flatMap((p) => p.files.map((f) => ({ ...f, subject: p.subject })))
 
@@ -90,9 +108,43 @@ function ExamCard({ exam, data, printer, branding, designs }) {
         </div>
       </div>
 
-      {showResult && <MyResult examId={exam.id} printer={printer} branding={branding} design={designs.result} />}
+      {exam.resultPublished && showResult && <MyResult examId={exam.id} printer={printer} branding={branding} design={designs.result} />}
+      {view === 'results' && !exam.resultPublished && (
+        <p className="rounded-xl bg-muted/60 px-3 py-2 text-sm text-muted-foreground">The result (DMC) shows here once the school publishes it.{exam.rollNo ? '' : ' Your roll number is not given yet.'}</p>
+      )}
 
-      <div className="overflow-x-auto rounded-xl border border-border">
+      {view === 'syllabus' && (
+        <div className="overflow-x-auto rounded-xl border border-border">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-border text-left text-xs text-muted-foreground">
+                {['Subject', 'Chapters', 'Details'].map((h) => <th key={h} className="px-3 py-2 font-medium">{h}</th>)}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {exam.papers.map((p) => (
+                <tr key={p.id}>
+                  <td className="px-3 py-2 align-top font-medium">{p.subject}</td>
+                  <td className="px-3 py-2 align-top">
+                    {p.syllabus?.chapters?.length
+                      ? p.syllabus.chapters.map((c) => <span key={c.id} className="block">Ch. {c.number}: {c.title}</span>)
+                      : <span className="text-muted-foreground">{p.syllabus ? '—' : 'not announced yet'}</span>}
+                  </td>
+                  <td className="px-3 py-2 align-top text-xs">
+                    {p.syllabus?.details ? <span dir="auto" className="whitespace-pre-wrap"><RichText text={p.syllabus.details} /></span> : null}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {view === 'papers' && !shared.length && (
+        <p className="rounded-xl bg-muted/60 px-3 py-2 text-sm text-muted-foreground">No papers shared for this exam yet (model papers, and question papers / answer keys after the paper).</p>
+      )}
+
+      {view === 'schedule' && <div className="overflow-x-auto rounded-xl border border-border">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-border text-left text-xs text-muted-foreground">
@@ -118,9 +170,9 @@ function ExamCard({ exam, data, printer, branding, designs }) {
             ))}
           </tbody>
         </table>
-      </div>
+      </div>}
 
-      {shared.length > 0 && (
+      {(view === 'schedule' || view === 'papers') && shared.length > 0 && (
         <div className="space-y-1">
           <p className="text-sm font-medium">Papers from the school</p>
           <div className="flex flex-wrap gap-2">

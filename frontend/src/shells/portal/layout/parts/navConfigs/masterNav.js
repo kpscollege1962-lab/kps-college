@@ -1,5 +1,5 @@
 import {
-  LayoutDashboard, GraduationCap, Landmark, ClipboardCheck, User, Settings, Globe, IdCard,
+  LayoutDashboard, GraduationCap, Landmark, ClipboardCheck, User, Settings, Globe, IdCard, Bell,
 } from 'lucide-react'
 import ROLES from '@/constants/roles'
 import { roleLabel } from '@/shells/portal/utils/roleLabels'
@@ -51,6 +51,17 @@ export const MASTER_NAV = [
   { id: 'home', title: 'Home', icon: LayoutDashboard, page: '/portal' },
 
   {
+    // Notices / alerts for everyone (the office also posts them there); students' requests (leave,
+    // complaints, documents): students send them, the office answers.
+    type: 'group', id: 'notices-requests', title: 'Notices & requests', icon: Bell, hideFor: [ROLES.GUARDIAN],
+    items: [
+      { id: 'notices', title: 'Notices', page: '/portal/notices' },
+      { id: 'my-requests', title: 'My requests', page: '/portal/my-requests', roles: [STUDENT] },
+      { id: 'student-requests', title: "Students' requests", page: '/portal/student-requests', roles: [SUPER_ADMIN, CAMPUS_ADMIN, PRINCIPAL, RECEPTIONIST] },
+    ],
+  },
+
+  {
     type: 'group', id: 'academics', title: 'Academics', icon: GraduationCap,
     items: [
             {
@@ -64,7 +75,7 @@ export const MASTER_NAV = [
           // Teachers have their timetable inside Classes (Manage classes), so no entry for them.
           { id: 'timetable', title: 'Timetable',
             // Principal: read-only, including the day's rota rows.
-            pages: { [SUPER_ADMIN]: '/portal/timetable', [CAMPUS_ADMIN]: '/portal/timetable', [PRINCIPAL]: '/portal/timetable', [STUDENT]: '/portal/timetable' },
+            pages: { [SUPER_ADMIN]: '/portal/timetable', [CAMPUS_ADMIN]: '/portal/timetable', [PRINCIPAL]: '/portal/timetable', [STUDENT]: '/portal/my-timetable' },
             hideFor: [TEACHER] },
           // Teachers post homework and classwork inside Classes (Manage classes): no entry for them.
           // Admins and the principal get the Assignments page (view, proformas; admins also edit,
@@ -91,8 +102,7 @@ export const MASTER_NAV = [
           // Home: start teaching (course file / chapter → whiteboard), blank whiteboards, the lecture
           // record. Course content: the PDFs per class + subject (students: their own class's).
           { id: 'lecture-home', title: 'Home',
-            pages: { ...examPages('/portal/lecture', LECTURE_ROLES), [STUDENT]: '/portal/my-course-content' },
-            noHighlight: [STUDENT] },
+            pages: examPages('/portal/lecture', LECTURE_ROLES) }, // students: Course content is their lecture page
           { id: 'course-content', title: 'Course content',
             pages: { ...examPages('/portal/course-content', LECTURE_ROLES), [STUDENT]: '/portal/my-course-content' } },
           // Syllabus: the year's plan per class + subject (chapters by month, approval, progress)
@@ -105,20 +115,21 @@ export const MASTER_NAV = [
 
   {
     type: 'group', id: 'accounts', title: 'Accounts / finance', icon: Landmark,
+    // students: one entry (My fees has its own tabs: all challans, pending, payments made)
+    collapseWhenSingle: true, keepTitleWhenSingle: true,
     items: [
+      { id: 'my-fees', title: 'My fees', page: '/portal/my-fees', roles: [STUDENT] },
       {
         type: 'group', id: 'payments-overview-group', title: 'Overview',
         items: [
           // Students: their own fees. Office: today's collection / the defaulters list.
           { id: 'last-payment', title: 'Detail of the last payment made',
             pages: {
-              [STUDENT]: '/portal/my-fees',
               [SUPER_ADMIN]: '/portal/fees/collection', [SCHOOL_ADMIN]: '/portal/fees/collection',
               [CAMPUS_ADMIN]: '/portal/fees/collection', [ACCOUNTANT]: '/portal/fees/collection', [PRINCIPAL]: '/portal/fees/collection',
             } },
           { id: 'pending-payments', title: 'Pending payments with due date',
             pages: {
-              [STUDENT]: '/portal/my-fees',
               [SUPER_ADMIN]: '/portal/fees/defaulters', [SCHOOL_ADMIN]: '/portal/fees/defaulters',
               [CAMPUS_ADMIN]: '/portal/fees/defaulters', [ACCOUNTANT]: '/portal/fees/defaulters', [PRINCIPAL]: '/portal/fees/defaulters',
             } },
@@ -138,14 +149,15 @@ export const MASTER_NAV = [
 
   {
     type: 'group', id: 'examination', title: 'Examination', icon: ClipboardCheck,
+    // students: one entry, My exams (its tabs: date sheet, course articulation, papers, roll no. & DMC)
+    collapseWhenSingle: true, keepTitleWhenSingle: true,
     items: [
       // Date sheet (students: My exams with their date sheet and admit card).
       { id: 'exam-schedule', title: 'Schedule',
         pages: examPages('/portal/exams/date-sheet', [...EXAM_VIEW, TEACHER], { [STUDENT]: '/portal/my-exams' }) },
       // What each exam paper covers (teachers write, the exam office approves; students see it).
       { id: 'course-articulation', title: 'Course articulation',
-        pages: examPages('/portal/exams/syllabus', [...EXAM_VIEW, TEACHER], { [STUDENT]: '/portal/my-exams' }),
-        noHighlight: [STUDENT] },
+        pages: examPages('/portal/exams/syllabus', [...EXAM_VIEW, TEACHER], ) },
       {
         type: 'group', id: 'papers-group', title: 'Papers',
         items: [
@@ -153,8 +165,7 @@ export const MASTER_NAV = [
           { id: 'question-papers', title: 'Question papers', pages: examPages('/portal/exams/papers/question', [...EXAM_VIEW, TEACHER]) },
           { id: 'answer-papers', title: 'Answer papers', pages: examPages('/portal/exams/papers/answer_key', [...EXAM_VIEW, TEACHER]) },
           { id: 'model-papers', title: 'Model papers',
-            pages: examPages('/portal/exams/papers/model', [...EXAM_VIEW, TEACHER], { [STUDENT]: '/portal/my-exams' }),
-            noHighlight: [STUDENT] },
+            pages: examPages('/portal/exams/papers/model', [...EXAM_VIEW, TEACHER], ) },
         ],
       },
       {
@@ -175,8 +186,7 @@ export const MASTER_NAV = [
         items: [
           // Results and DMCs: office + viewers; a teacher sees the class they are form master of.
           { id: 'dmcs', title: 'DMCs and roll Nos.',
-            pages: examPages('/portal/exams/results', [...EXAM_VIEW, TEACHER], { [STUDENT]: '/portal/my-exams' }),
-            noHighlight: [STUDENT] },
+            pages: examPages('/portal/exams/results', [...EXAM_VIEW, TEACHER], ) },
           { id: 'gazette', title: 'Gazette', pages: examPages('/portal/exams/gazette', EXAM_VIEW) },
           { id: 'evaluation-reports', title: 'Evaluation reports', pages: examPages('/portal/exams/reports', EXAM_VIEW) },
           { id: 'exam-attendance', title: 'Attendance', pages: examPages('/portal/exams/attendance', EXAM_VIEW) },
@@ -197,6 +207,8 @@ export const MASTER_NAV = [
         live: [SUPER_ADMIN, CAMPUS_ADMIN],
         roles: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN, PRINCIPAL] },
       { id: 'users-profile', title: "Users' profile", page: '/portal/users', roles: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN] },
+      // Students: their own details (read only), photo, password (the Settings page).
+      { id: 'my-profile', title: 'My profile', page: '/portal/account', roles: [STUDENT] },
       { id: 'photos', title: 'Photos', page: '/portal/photos', roles: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN] },
     ],
   },
@@ -235,7 +247,8 @@ export const MASTER_NAV = [
     type: 'group', id: 'settings', title: 'Settings', icon: Settings,
     collapseWhenSingle: true, keepTitleWhenSingle: true,
     items: [
-      { id: 'account-settings', title: 'Account settings', page: '/portal/account' },
+      // students reach the same page as Profile → My profile
+      { id: 'account-settings', title: 'Account settings', page: '/portal/account', hideFor: [STUDENT] },
       { id: 'school-settings', title: 'School settings', pages: { [SUPER_ADMIN]: '/portal/settings' },
         roles: [SUPER_ADMIN], superOnly: true },
       // Super Admin: also the campus list (add / edit campuses) as a "Campuses" tab on this page.
@@ -253,6 +266,10 @@ const asRole = (entry, roleName) => {
   if (roleName !== SCHOOL_ADMIN) return roleName
   return entry.superOnly ? null : SUPER_ADMIN
 }
+
+// Roles whose menu shows only real pages: an entry that would open "yet to be implemented" is left
+// out (students see only what they can use).
+const NO_PLACEHOLDERS = [STUDENT]
 
 const visibleTo = (entry, name) => {
   const roleName = asRole(entry, name)
@@ -326,6 +343,7 @@ const resolveEntries = (entries, roleNames) => {
       }
     } else {
       const item = toItem(entry, seeing)
+      if (item.soon && seeing.every((r) => NO_PLACEHOLDERS.includes(r))) continue
       out.push(item, ...extraItems(entry, seeing, item.soon ? null : item.path))
     }
   }

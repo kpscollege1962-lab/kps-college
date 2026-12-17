@@ -81,7 +81,11 @@ export default function RegisterEditor({ campusId, sectionId }) {
   const markRestPresent = () => {
     setMarks((m) => {
       const next = { ...m }
-      for (const s of students) if (!next[s.studentId]?.status) next[s.studentId] = { status: 'present', remarks: '' }
+      // a student with leave approved by the office (Requests) gets Leave, the rest Present
+      for (const s of students) {
+        if (next[s.studentId]?.status) continue
+        next[s.studentId] = s.approvedLeave ? { status: 'leave', remarks: 'Approved leave' } : { status: 'present', remarks: '' }
+      }
       return next
     })
     setDirty(true)
@@ -210,7 +214,15 @@ export default function RegisterEditor({ campusId, sectionId }) {
                         <span className="w-7 shrink-0 text-center font-mono text-xs text-muted-foreground">{s.classNo}</span>
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-sm font-medium">{s.fullName}</p>
-                          <p className="font-mono text-[11px] text-muted-foreground">{s.grNo}</p>
+                          <p className="font-mono text-[11px] text-muted-foreground">
+                            {s.grNo}
+                            {s.approvedLeave && (
+                              <span className="ml-2 rounded bg-sky-100 px-1.5 py-px font-sans text-[10px] font-medium text-sky-800 dark:bg-sky-900/40 dark:text-sky-200"
+                                title={s.approvedLeave.reason ?? ''}>
+                                Leave approved{s.approvedLeave.from !== s.approvedLeave.to ? ` ${s.approvedLeave.from.slice(5)} – ${s.approvedLeave.to.slice(5)}` : ''}
+                              </span>
+                            )}
+                          </p>
                         </div>
                         {editable ? (
                           <div className="flex gap-1" role="radiogroup" aria-label={`Attendance of ${s.fullName}`}>

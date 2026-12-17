@@ -192,7 +192,7 @@ export default function AccountDialog({ account, onClose, onChanged, canChange, 
             ))}
             {!u.roles.length && <span className="text-xs text-muted-foreground">no role</span>}
           </div>
-          {canChange && roles.length > 0 && (
+          {canChange && roles.length > 0 && u.person?.kind !== 'student' && (
             <div className="flex flex-wrap items-end gap-2 pt-1">
               <div className="space-y-1">
                 <Label className="text-xs">Give role</Label>

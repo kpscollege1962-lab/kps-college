@@ -177,6 +177,9 @@ const giveGlobalRole = async ({ userId, role, actor, transaction }) => {
   const r = await Role.findOne({ where: { name: role, layer: 'global' }, transaction });
   if (!r) throw new ApiError(422, 'Role not found');
   const held = await UserGlobalRole.findAll({ where: { user_id: userId, is_active: 1 }, include: [{ model: Role, as: 'role', attributes: ['name'] }], transaction });
+  if (await Student.findOne({ where: { user_id: userId }, attributes: ['id'], transaction })) {
+    throw new ApiError(422, 'This is a student’s account: the School Admin role cannot be given to it');
+  }
   if (held.some((g) => g.role?.name === 'SUPER_ADMIN')) throw new ApiError(422, 'This is the Super Admin account: it already has every right');
   if (held.some((g) => g.role_id === r.id)) throw new ApiError(409, `This account is already ${ROLE_LABEL[role]}`);
   const existing = await UserGlobalRole.findOne({ where: { user_id: userId, role_id: r.id }, transaction });
@@ -200,6 +203,10 @@ const addRole = async ({ userId, role, campusId, allCampuses = false, actor, tra
   await findUser(userId, outer);
   if (GLOBAL_ASSIGNABLE.includes(role)) return giveGlobalRole({ userId, role, actor, transaction: outer });
   if (!outer) await assertMayChange(actor, userId);
+  // a student's login is the student's own: staff roles go on the staff member's account
+  if (await Student.findOne({ where: { user_id: userId }, attributes: ['id'], transaction: outer })) {
+    throw new ApiError(422, 'This is a student’s account: staff roles cannot be given to it');
+  }
   if (!ASSIGNABLE.includes(role)) throw new ApiError(422, 'This role cannot be given here');
   const r = await Role.findOne({ where: { name: role, layer: 'campus' } });
   if (!r) throw new ApiError(422, 'Role not found');

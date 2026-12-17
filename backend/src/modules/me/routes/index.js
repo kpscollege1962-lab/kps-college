@@ -26,6 +26,15 @@ router.use('/homework', require('./myHomework.routes'));
 router.get('/payslips', require('../../../middlewares/authenticate'), require('../../finance/controllers/finance.controller').myPayslips);
 // Own cards & certificates (students, staff): issued and not withdrawn.
 router.get('/cards', require('../../../middlewares/authenticate'), require('../../cards/controllers/cards.controller').myCards);
+// Own class timetable (students): their class + section only
+router.get('/timetable', require('../../../middlewares/authenticate'), async (req, res, next) => {
+  try {
+    const data = await require('../../timetable/services/myClassTimetable.service').myClassTimetable(req.user.id);
+    res.json(require('../../../utils/ApiResponse').success('My timetable', data));
+  } catch (err) { next(err); }
+});
+// Notices meant for me; my requests (students: leave, complaints, documents)
+router.use('/', require('../../requests/routes/requests.routes').meRouter);
 router.use('/', require('./myAccount.routes')); // profile, contact, photo, password
 
 module.exports = router;

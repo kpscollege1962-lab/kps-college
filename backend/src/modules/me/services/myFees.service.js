@@ -23,12 +23,15 @@ const getMyActiveEnrollment = async (userId) => {
 const listMyFeeChallans = async (userId) => {
   const { enrollment, activeSession } = await getMyActiveEnrollment(userId);
 
-  return listChallans({
+  const list = await listChallans({
     campusId: enrollment.campus_id,
     sessionId: activeSession.id,
     enrollmentId: enrollment.id,
     limit: 50,
   });
+  // what the printed challan needs: the campus's name / address, late fine, banks (no secrets)
+  const { readFeeSettings } = require('../../fees/services/feeSettings.service');
+  return { ...list, settings: await readFeeSettings(enrollment.campus_id), campusId: enrollment.campus_id };
 };
 
 module.exports = { getMyActiveEnrollment, listMyFeeChallans };

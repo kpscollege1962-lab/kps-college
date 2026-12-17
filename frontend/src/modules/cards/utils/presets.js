@@ -176,6 +176,50 @@ const leavingCertificate = () => ({
   ])],
 })
 
+// Bonafide / surety: the student is on the rolls now (for a visa, a bank, a scholarship…);
+// the purpose is the person's own line ({extra}).
+const bonafideCertificate = () => ({
+  size: { w: 210, h: 297 },
+  sides: [side(KPS.paper, [
+    ...letterFrame('Bonafide Certificate'),
+    T('This is to certify that {name}, son / daughter of {father_name}, GR No. {gr_no}, is a bonafide student of this institution, studying in class {class} during the session {session}. According to the school record, the date of birth is {dob_long}.\n\nThis certificate is issued on the request of the student / parent for the purpose of: {extra}.',
+      22, 98, 166, 96, { size: 13, color: '#1f2937', align: 'justify', lineHeight: 1.9, font: 'serif', valign: 'top' }),
+    T('Date of issue: {issue_date_long}', 22, 200, 120, 8, { size: 11, color: '#374151', font: 'serif' }),
+    O(92, 222, 26, 26, 'transparent', { stroke: GOLD, strokeWidth: 0.5 }),
+    T('Seal', 92, 231, 26, 8, { size: 9, color: '#a8a29e', align: 'center' }),
+    L(24, 245, 58),
+    T('Office / Clerk', 24, 246.5, 58, 7, { size: 11, color: '#334155', align: 'center', weight: 600 }),
+    L(128, 245, 58),
+    T('Principal', 128, 246.5, 58, 7, { size: 11, color: '#334155', align: 'center', weight: 600 }),
+    QR(178, 252, 16),
+  ])],
+})
+
+// Birth certificate (school record): the date of birth as entered at admission.
+const birthCertificate = () => ({
+  size: { w: 210, h: 297 },
+  sides: [side(KPS.paper, [
+    ...letterFrame('Date of Birth Certificate'),
+    ...rows([
+      ['Name of student', '{name}'],
+      ["Father's name", '{father_name}'],
+      ['GR No.', '{gr_no}'],
+      ['Date of birth (figures)', '{dob}'],
+      ['Date of birth (words)', '{dob_long}'],
+      ['Date of admission', '{admission_date}'],
+      ['Present class', '{class}'],
+    ], { x: 24, y: 98, step: 11.5, lw: 58, vw: 104, size: 11.5, h: 8, labelColor: '#374151', font: 'serif', valueWeight: 700, rule: '#cbd5e1' }),
+    T('Certified that the above date of birth is correct according to the admission register of this institution.',
+      24, 186, 162, 16, { size: 11.5, color: '#1f2937', font: 'serif', lineHeight: 1.6, align: 'justify', valign: 'top' }),
+    T('Date of issue: {issue_date_long}', 24, 204, 120, 8, { size: 11, color: '#374151', font: 'serif' }),
+    L(24, 248, 58),
+    T('Office / Clerk', 24, 249.5, 58, 7, { size: 11, color: '#334155', align: 'center', weight: 600 }),
+    L(128, 248, 58),
+    T('Principal', 128, 249.5, 58, 7, { size: 11, color: '#334155', align: 'center', weight: 600 }),
+    QR(178, 252, 16),
+  ])],
+})
+
 // ── A4 lying: merit / position ───────────────────────────────────────────────
 const corner = (x, y) => R(x, y, 7, 7, GOLD, { rotate: 45 })
 const meritCertificate = () => ({
@@ -336,6 +380,8 @@ export const PRESETS = [
   { key: 'student-card', name: 'Student ID card', kind: 'id_card', audience: 'student', note: 'Standing card, front and back, photo and QR code', make: studentCard },
   { key: 'staff-card', name: 'Staff ID card', kind: 'id_card', audience: 'staff', note: 'Lying card, front and back, role and CNIC', make: staffCard },
   { key: 'character', name: 'Character certificate', kind: 'certificate', audience: 'student', note: 'A4 letter on the campus letterhead', make: characterCertificate },
+  { key: 'bonafide', name: 'Bonafide certificate', kind: 'certificate', audience: 'student', note: 'A4 letter; purpose = the person’s own line', make: bonafideCertificate },
+  { key: 'birth', name: 'Date of birth certificate', kind: 'certificate', audience: 'student', note: 'A4, date of birth from the admission record', make: birthCertificate },
   { key: 'leaving', name: 'School leaving certificate', kind: 'certificate', audience: 'student', note: 'A4, record details; reason = the person’s own line', make: leavingCertificate },
   { key: 'merit', name: 'Merit / position certificate', kind: 'certificate', audience: 'student', note: 'A4 lying, gold; position = the person’s own line', make: meritCertificate },
   { key: 'appreciation', name: 'Certificate of appreciation', kind: 'certificate', audience: 'any', note: 'A4 lying, for students or staff', make: appreciationCertificate },

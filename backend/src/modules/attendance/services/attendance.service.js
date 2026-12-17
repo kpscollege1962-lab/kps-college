@@ -1,4 +1,5 @@
 const { Op, fn, col } = require('sequelize');
+const { approvedLeavesOn } = require('../../requests/services/studentRequests.service');
 const {
   sequelize, Section, ClassGroup, AcademicSession,
   AttendanceSession, AttendanceRecord, Enrollment, Student, StudentContact, User,
@@ -414,6 +415,8 @@ const getRegister = async ({ ability, userId, campusId, sectionId, date }) => {
   const records = attendanceSession
     ? await AttendanceRecord.findAll({ where: { attendance_session_id: attendanceSession.id } })
     : [];
+  // leave the office approved for this day (Requests): the register suggests "Leave" for them
+  const leaves = await approvedLeavesOn(section.id, day);
 
   const state = editState({
     canUpdate: ability.can('update', 'Attendance'),
@@ -447,6 +450,7 @@ const getRegister = async ({ ability, userId, campusId, sectionId, date }) => {
       fatherName: e.student.father_name,
       grNo: e.student.gr_no,
       classNo: e.class_no,
+      approvedLeave: leaves[e.student.id] ?? null,
       ...(withContacts ? {
         contacts: [...(e.student.contacts ?? [])]
           .sort((a, b) => Number(b.is_primary) - Number(a.is_primary))

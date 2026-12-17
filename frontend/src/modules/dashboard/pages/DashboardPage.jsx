@@ -29,7 +29,8 @@ export default function DashboardPage() {
   const isTeacher = hasRole(ROLES.TEACHER) && activeRole?.campusId
 
   let body
-  if (role === ROLES.STUDENT) body = <StudentDashboard />
+  // a student's account is always the student's Home (a staff role on it would be a mistake)
+  if (role === ROLES.STUDENT || hasRole(ROLES.STUDENT)) body = <StudentDashboard />
   else if (isOffice && isTeacher) {
     body = (
       <div className="space-y-6">

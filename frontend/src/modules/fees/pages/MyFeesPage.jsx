@@ -1,14 +1,32 @@
 import { useEffect } from 'react'
+import { useSearchParams } from 'react-router'
+import { Printer } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { Button } from '@/components/ui/button'
+import { useSheetBranding } from '@/modules/homework/hooks/useSheetBranding'
+import { usePrintJob } from '../components/FeePrint'
+import ChallanSheet from '../components/ChallanSheet'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { useMyFeeChallans } from '../hooks/useMyFeeChallans'
 import { CHALLAN_STATUS, longDate, methodLabel, rupees } from '../utils/feeFormat'
 
 // Student → My fees: what is owed now, each challan of the session with its lines and the
-// payments made (receipt numbers). Payments are made at the school / bank.
+// payments made (receipt numbers); an unpaid challan can be printed (3 copies, to pay at the bank).
+// Views (URL `view`, one per sidebar entry): all | pending (to pay, by due date) | paid (payments made).
+const VIEWS = [
+  { value: 'all', label: 'All challans' },
+  { value: 'pending', label: 'Pending payments' },
+  { value: 'paid', label: 'Payments made' },
+]
+
 export default function MyFeesPage() {
-  const { challans, loading, error, fetchMyChallans } = useMyFeeChallans()
+  const { challans, settings, campusId, loading, error, fetchMyChallans } = useMyFeeChallans()
+  const [params, setParams] = useSearchParams()
+  const view = VIEWS.some((v) => v.value === params.get('view')) ? params.get('view') : 'all'
+  const setView = (v) => { const n = new URLSearchParams(params); if (v === 'all') n.delete('view'); else n.set('view', v); setParams(n, { replace: true }) }
+  const printer = usePrintJob()
+  const branding = useSheetBranding(campusId, Boolean(campusId))
 
   useEffect(() => {
     fetchMyChallans()
@@ -17,14 +35,24 @@ export default function MyFeesPage() {
   const live = challans.filter((c) => c.status !== 'cancelled')
   const owed = live.reduce((s, c) => s + (c.balance ?? 0), 0)
   const open = live.find((c) => c.balance > 0)
+  // every payment, newest first (Payments made)
+  const paidList = live.flatMap((c) => c.payments.filter((p) => !p.voided).map((p) => ({ ...p, period: c.period, challanNo: c.challanNo })))
+    .sort((a, b) => String(b.paymentDate).localeCompare(String(a.paymentDate)) || b.id - a.id)
+  const shown = view === 'pending'
+    ? live.filter((c) => c.balance > 0 && c.status !== 'carried').sort((a, b) => String(a.dueDate).localeCompare(String(b.dueDate)))
+    : challans
+  const printChallan = (c) => printer.print(<ChallanSheet challan={c} settings={settings} titleUrl={branding.titleUrl} />, 'landscape')
 
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">My Fees</h1>
         <p className="mt-0.5 text-sm text-muted-foreground">
-          Your fee challans for this session. Pay at the school accounts office or at the bank shown on the challan.
+          Your fee challans for this session. Pay at the school accounts office or at the bank shown on the challan (print it here).
         </p>
+      </div>
+      <div className="flex flex-wrap gap-1">
+        {VIEWS.map((v) => <Button key={v.value} type="button" size="sm" variant={view === v.value ? 'default' : 'outline'} onClick={() => setView(v.value)}>{v.label}</Button>)}
       </div>
 
       {loading && <Skeleton className="h-40 w-full rounded-2xl" />}
@@ -47,8 +75,34 @@ export default function MyFeesPage() {
         <div className="rounded-2xl border border-dashed border-border py-16 text-center text-sm text-muted-foreground">No fee challans yet.</div>
       )}
 
-      <div className="space-y-3">
-        {challans.map((c) => {
+      {view === 'paid' && !loading && !error && (
+        paidList.length ? (
+          <div className="overflow-x-auto rounded-2xl border border-border bg-card">
+            <table className="w-full text-sm">
+              <thead><tr className="border-b border-border text-left text-xs text-muted-foreground">
+                {['Date', 'Amount', 'For', 'How', 'Receipt'].map((h) => <th key={h} className="px-3 py-2 font-medium">{h}</th>)}
+              </tr></thead>
+              <tbody className="divide-y divide-border">
+                {paidList.map((p, i) => (
+                  <tr key={p.id} className={cn(i === 0 && 'bg-emerald-50/60 dark:bg-emerald-950/20')}>
+                    <td className="whitespace-nowrap px-3 py-2">{longDate(p.paymentDate)}{i === 0 && <span className="ml-1.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">last payment</span>}</td>
+                    <td className="px-3 py-2 font-medium tabular-nums">{rupees(p.amount)}</td>
+                    <td className="px-3 py-2">{p.period} <span className="font-mono text-xs text-muted-foreground">{p.challanNo}</span></td>
+                    <td className="px-3 py-2">{methodLabel(p.method)}</td>
+                    <td className="px-3 py-2 font-mono text-xs">{p.receiptNo}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : <div className="rounded-2xl border border-dashed border-border py-12 text-center text-sm text-muted-foreground">No payments yet this session.</div>
+      )}
+      {view === 'pending' && !loading && !error && challans.length > 0 && !shown.length && (
+        <div className="rounded-2xl border border-dashed border-border py-12 text-center text-sm text-muted-foreground">Nothing pending: every challan is paid.</div>
+      )}
+
+      {view !== 'paid' && <div className="space-y-3">
+        {shown.map((c) => {
           const meta = CHALLAN_STATUS[c.isOverdue ? 'overdue' : c.status]
           const payments = c.payments.filter((p) => !p.voided)
           return (
@@ -74,11 +128,17 @@ export default function MyFeesPage() {
                   ))}
                 </div>
               )}
-              <p className="text-xs text-muted-foreground">Due {longDate(c.dueDate)}</p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className={cn('text-xs', c.isOverdue ? 'font-medium text-red-600 dark:text-red-400' : 'text-muted-foreground')}>Due {longDate(c.dueDate)}{c.isOverdue ? ' · overdue' : ''}</p>
+                {c.balance > 0 && c.status !== 'carried' && settings && (
+                  <Button type="button" size="xs" variant="outline" disabled={printer.printing} onClick={() => printChallan(c)}><Printer className="mr-1 size-3.5" />Print challan</Button>
+                )}
+              </div>
             </div>
           )
         })}
-      </div>
+      </div>}
+      {printer.portal}
     </div>
   )
 }

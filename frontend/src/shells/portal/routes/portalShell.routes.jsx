@@ -21,6 +21,10 @@ import AbilityProvider from '@/casl/AbilityProvider'
 import { feeRoutes } from '@/modules/fees/routes/index'
 import MyFeesPage from '@/modules/fees/pages/MyFeesPage'
 import MyHomeworkPage from '@/modules/my-homework/pages/MyHomeworkPage'
+import MyRequestsPage from '@/modules/requests/pages/MyRequestsPage'
+import MyTimetablePage from '@/modules/my-timetable/pages/MyTimetablePage'
+import StudentRequestsPage from '@/modules/requests/pages/StudentRequestsPage'
+import NoticesPage from '@/modules/requests/pages/NoticesPage'
 import { examRoutes } from '@/modules/exams/routes/index'
 import MyExamsPage from '@/modules/exams/pages/MyExamsPage'
 import SchoolExamsPage from '@/modules/exams/pages/SchoolExamsPage'
@@ -91,6 +95,10 @@ export const portalShellRoutes = {
             { path: 'website', children: websiteRoutes },                   // Website (public site content)
             { path: 'cards', children: cardsRoutes },                       // Cards & certificates (admins)
             { path: 'my-cards', element: <MyCardsPage /> },                 // own cards & certificates
+            { path: 'notices', element: <NoticesPage /> },                  // notices / alerts (everyone; office posts)
+            { path: 'my-timetable', element: <MyTimetablePage /> },        // students: own class only
+            { path: 'my-requests', element: <MyRequestsPage /> },           // students: leave, complaints, documents
+            { path: 'student-requests', element: <StudentRequestsPage /> }, // office answers them
             { path: 'soon/:featureId', element: <ComingSoonPage /> },
 // Feature module routes will be added here as they are built
 

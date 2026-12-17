@@ -482,3 +482,22 @@ node src/scripts/addStep26.js --apply    # backup, then the column changes
 ```
 
 (or everything at once: `npm run db:migrate`, then `npm run db:migrate:apply`). Safe to re-run.
+
+## 27. Student portal: notices and requests
+
+**Script:** `backend/src/scripts/addStep27.js`
+
+Two new tables, nothing existing changed:
+- `portal_notices`: notices / alerts inside the portal (title, text, audience everyone | students |
+  staff, one campus or every campus (`campus_id` NULL), optionally one class, from / until dates,
+  important, published).
+- `student_requests`: a student's leave application (from / to dates), complaint, or document
+  request (birth certificate, bonafide, character certificate, duplicate SLC, other), with an
+  optional photo / PDF, the office's status and reply.
+
+```
+node src/scripts/addStep27.js            # dry run
+node src/scripts/addStep27.js --apply    # backup, then the two tables
+```
+
+(or everything at once: `npm run db:migrate`, then `npm run db:migrate:apply`). Safe to re-run.
