@@ -194,7 +194,7 @@ const freshCodes = async (n, transaction) => {
   return [...codes];
 };
 
-const stripSort = ({ _sort, ...rest }) => rest; // eslint-disable-line no-unused-vars
+const stripSort = ({ _sort, _ctx, ...rest }) => rest; // eslint-disable-line no-unused-vars
 
 const issueDto = (i, counts) => ({
   id: i.id,

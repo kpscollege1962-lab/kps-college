@@ -41,6 +41,8 @@ const STEPS = [
   ['25', 'The same role at more than one campus', 'addStep25.js'],
   ['26', 'Bank accounts for all campuses; SLO-based / exercise questions', 'addStep26.js'],
   ['27', 'Student portal: notices and requests (leave, complaints, documents)', 'addStep27.js'],
+  ['28', 'Exam-only papers (typed on a date sheet) stay out of subjects and the timetable', 'addStep28.js'],
+  ['29', 'A personal to-do list (Notices & requests → To do)', 'addStep29.js'],
 ];
 
 const backendDir = path.resolve(__dirname, '..', '..');

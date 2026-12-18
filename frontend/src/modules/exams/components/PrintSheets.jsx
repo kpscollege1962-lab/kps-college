@@ -234,11 +234,11 @@ export function AwardListPrint({ list, titleUrl }) {
         <span>Status: <b>{list.status === 'submitted' ? 'Submitted' : 'Draft'}</b></span>
       </div>
       <table className="w-full border-collapse text-sm">
-        <thead><tr>{['#', 'Roll No.', 'Sheet no.', 'Name', "Father's name", 'Marks', "Student's signature", 'Remarks'].map((h) => <th key={h} className={`${cellB} text-left`}>{h}</th>)}</tr></thead>
+        <thead><tr>{['S.No.', 'Roll No.', 'Sheet no.', 'Name', "Father's name", 'Marks', "Student's signature", 'Remarks'].map((h) => <th key={h} className={`${cellB} text-left`}>{h}</th>)}</tr></thead>
         <tbody>
-          {list.students.map((s) => (
+          {list.students.map((s, i) => (
             <tr key={s.enrollmentId}>
-              <td className={cellB}>{s.classNo}</td>
+              <td className={cellB}>{s.serialNo ?? i + 1}</td>
               <td className={cellB}>{s.rollNo ?? ''}</td>
               <td className={cellB}>{s.answerSheetNo ?? ''}</td>
               <td className={cellB}>{s.student.fullName}</td>

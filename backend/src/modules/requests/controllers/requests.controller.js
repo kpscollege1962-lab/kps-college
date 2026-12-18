@@ -2,6 +2,7 @@ const { matchedData } = require('express-validator');
 const ApiResponse = require('../../../utils/ApiResponse');
 const notices = require('../services/notices.service');
 const reqs = require('../services/studentRequests.service');
+const todos = require('../services/todos.service');
 const { isGlobalUser } = require('../../../utils/globalRole');
 
 const campusOf = (req) => parseInt(req.params.campusId);
@@ -29,5 +30,10 @@ module.exports = {
   myNotices: async (req, res) => ok(res, 'Notices', await notices.myNotices(req.user.id)),
   myRequests: async (req, res) => ok(res, 'My requests', await reqs.myRequests(req.user.id)),
   createMine: async (req, res) => ok(res, 'Request sent', { request: await reqs.createMyRequest(req.user.id, b(req), req.file) }, 201),
+  // my own to-do list
+  todos: async (req, res) => ok(res, 'To do', await todos.listTodos(req.user.id)),
+  createTodo: async (req, res) => ok(res, 'Task added', { todo: await todos.createTodo(req.user.id, b(req)) }, 201),
+  updateTodo: async (req, res) => ok(res, 'Task saved', { todo: await todos.updateTodo(req.user.id, p(req).todoId, b(req)) }),
+  deleteTodo: async (req, res) => ok(res, 'Task removed', await todos.deleteTodo(req.user.id, p(req).todoId)),
   cancelMine: async (req, res) => ok(res, 'Request cancelled', { request: await reqs.cancelMyRequest(req.user.id, p(req).requestId) }),
 };

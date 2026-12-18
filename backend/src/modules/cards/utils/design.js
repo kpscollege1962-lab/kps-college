@@ -13,6 +13,7 @@ const TABLE_SOURCES = {
   marks: ['subject', 'total_marks', 'pass_marks', 'obtained', 'grade', 'status'],
   months: ['month', 'fee', 'concession', 'arrears', 'fine', 'total', 'paid', 'balance', 'paid_on', 'receipt_no', 'status'],
   subjects: ['subject', 'total_marks', 'pass_marks'],
+  details: ['label', 'value'], // one row per chosen field (table.rows)
 };
 const MAX_ELEMENTS = 150;
 
@@ -71,8 +72,15 @@ const cleanTable = (t = {}) => {
     borderWidth: num(t.borderWidth, 0, 3, 0.2),
     stripe: str(t.stripe, 40) ?? '',
     rowHeight: num(t.rowHeight, 0, 40, 0), // 0 = as the text needs
-    total: Boolean(t.total),
+    total: source === 'details' ? false : Boolean(t.total),
     totalLabel: str(t.totalLabel, 40) ?? 'Total',
+    // Details: [{ key: a field name, label }]
+    ...(source === 'details' ? {
+      rows: (Array.isArray(t.rows) ? t.rows : [])
+        .filter((r) => r && typeof r.key === 'string' && /^[a-z0-9_]{1,40}$/.test(r.key))
+        .slice(0, 25)
+        .map((r) => ({ key: r.key, label: str(r.label, 60) ?? '' })),
+    } : {}),
   };
 };
 
@@ -121,8 +129,13 @@ const cleanDesign = (design) => {
         background: {
           color: str(bg.color, 200) ?? '#ffffff', // a colour or a CSS gradient
           image: src(bg.image),
-          imageFit: bg.imageFit === 'contain' ? 'contain' : 'cover',
+          imageFit: ['contain', 'free'].includes(bg.imageFit) ? bg.imageFit : 'cover',
           imageOpacity: num(bg.imageOpacity, 0, 1, 1),
+          // placed freely: size = % of the card's width, X / Y = where its middle sits (% of the card)
+          imageSize: num(bg.imageSize, 5, 200, 60),
+          imageX: num(bg.imageX, -20, 120, 50),
+          imageY: num(bg.imageY, -20, 120, 50),
+          imageLayer: bg.imageLayer === 'front' ? 'front' : 'back', // front = over tables and boxes
         },
         elements: list.map(cleanElement).filter(Boolean),
       };

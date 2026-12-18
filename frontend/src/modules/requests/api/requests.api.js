@@ -13,3 +13,9 @@ export const updateNoticeApi = (campusId, id, data) => api.patch(`/campuses/${ca
 export const deleteNoticeApi = (campusId, id) => api.delete(`/campuses/${campusId}/notices/${id}`)
 export const studentRequestsApi = (campusId, params) => api.get(`/campuses/${campusId}/student-requests`, { params })
 export const answerRequestApi = (campusId, id, data) => api.patch(`/campuses/${campusId}/student-requests/${id}`, data)
+
+// my own to-do list
+export const todosApi = () => api.get('/me/todos')
+export const createTodoApi = (data) => api.post('/me/todos', data)
+export const updateTodoApi = (id, data) => api.patch(`/me/todos/${id}`, data)
+export const deleteTodoApi = (id) => api.delete(`/me/todos/${id}`)

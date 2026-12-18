@@ -71,6 +71,8 @@ export const FIELD_GROUPS = [
       { key: 'grade', label: 'Grade', sample: 'A1' },
       { key: 'grade_remark', label: 'Grade remark', sample: 'Outstanding' },
       { key: 'result', label: 'Result (PASS / FAIL)', sample: 'PASS' },
+      { key: 'pass_marks', label: 'Pass marks (as set for the exam)', sample: '33' },
+      { key: 'pass_percent', label: 'Pass percentage', sample: '33%' },
       { key: 'section_position', label: 'Position in section', sample: '2nd' },
       { key: 'class_position', label: 'Position in class', sample: '3rd' },
       { key: 'section_size', label: 'Students in section', sample: '32' },
@@ -185,6 +187,12 @@ export const TABLE_SOURCES = {
     }),
     total: { fee: '30,000', concession: '1,500', fine: '200', paid: '22,700', balance: '5,000' },
   },
+  // a list of chosen details, one per row: "Percentage | 87.43%", "Grade | A1" … (any design)
+  details: {
+    label: 'Details (one row per item you choose)',
+    columns: { label: 'Item', value: 'Value' },
+    sample: [],
+  },
   subjects: {
     label: 'Entry test subjects',
     columns: { subject: 'Subject', total_marks: 'Total marks', pass_marks: 'Pass marks' },
@@ -197,10 +205,22 @@ export const SOURCE_OF_KIND = { admit_card: 'papers', result_card: 'marks', fee_
 // a new table's columns (the designer's "Table" button)
 export const DEFAULT_COLUMNS = {
   papers: [['date', 18], ['day', 16], ['subject', 40], ['time', 26]],
-  marks: [['subject', 34], ['total_marks', 14], ['pass_marks', 14], ['obtained', 14], ['grade', 10], ['status', 14]],
+  marks: [['subject', 40], ['total_marks', 15], ['obtained', 16], ['grade', 12], ['status', 15]],
+  details: [['label', 45], ['value', 55]],
   months: [['month', 14], ['fee', 11], ['concession', 11], ['fine', 8], ['total', 11], ['paid', 11], ['paid_on', 12], ['receipt_no', 12], ['balance', 10]],
   subjects: [['subject', 60], ['total_marks', 40]],
 }
+// the first rows of a new Details table, per design kind (all can be changed in the table settings)
+const DETAILS_ROWS = {
+  result_card: [['percentage', 'Percentage'], ['grade', 'Grade'], ['result', 'Result'], ['section_position', 'Position in section'], ['class_position', 'Position in class']],
+  fee_card: [['fee_charged', 'Charged'], ['fee_paid', 'Paid'], ['fee_balance', 'Owed now']],
+  admit_card: [['exam_name', 'Exam'], ['exam_roll_no', 'Roll No.'], ['class', 'Class']],
+}
+export const detailsRowsFor = (kind) => (DETAILS_ROWS[kind] ?? [['name', 'Name'], ['father_name', "Father's name"], ['class', 'Class']])
+  .map(([key, label]) => ({ key, label }))
+// every field, for choosing a Details row: [{ key, label, group }]
+export const ALL_FIELDS = FIELD_GROUPS.flatMap((g) => g.fields.map((f) => ({ key: f.key, label: f.label, group: g.label })))
+
 export const columnsFor = (source) => (DEFAULT_COLUMNS[source] ?? []).map(([key, width]) => ({
   key, label: TABLE_SOURCES[source].columns[key], width, align: ['subject', 'month', 'day'].includes(key) ? 'left' : 'center',
 }))
@@ -243,14 +263,28 @@ export const cardData = (issue, item) => ({
 
 // "{name} of class {class}" -> filled text. Unknown fields are left as they are; empty ones vanish.
 // A text whose details are ALL empty is left out entirely ("Valid until {valid_until}" with no date).
+// {field} = the detail; {field|text} = the detail, or the text when the detail is empty (e.g. the
+// template's default remarks). A text whose details are ALL empty (and have no default) is left out.
+const FIELD_RE = /\{([a-z_]+)(?:\|([^}]*))?\}/g
 export const fillText = (text, data) => {
   const src = String(text ?? '')
-  const keys = [...src.matchAll(/\{([a-z_]+)\}/g)].map((m) => m[1]).filter((k) => Object.prototype.hasOwnProperty.call(data ?? {}, k))
-  if (keys.length && keys.every((k) => String(data[k] ?? '').trim() === '')) return ''
-  return src.replace(/\{([a-z_]+)\}/g, (all, key) => (
-    Object.prototype.hasOwnProperty.call(data ?? {}, key) ? String(data[key] ?? '') : all
-  ))
+  const has = (k) => Object.prototype.hasOwnProperty.call(data ?? {}, k)
+  const used = [...src.matchAll(FIELD_RE)].filter((m) => has(m[1]))
+  if (used.length && used.every((m) => String(data[m[1]] ?? '').trim() === '' && !(m[2] ?? '').trim())) return ''
+  return src.replace(FIELD_RE, (all, key, fallback) => {
+    if (!has(key)) return all
+    const v = String(data[key] ?? '')
+    return v.trim() === '' && fallback !== undefined ? fallback : v
+  })
 }
+// the default written after "|" in {key|…} (null when there is none)
+export const fieldDefault = (content, key) => {
+  const m = new RegExp(`\\{${key}(?:\\|([^}]*))?\\}`).exec(String(content ?? ''))
+  return m ? (m[1] ?? '') : null
+}
+export const setFieldDefault = (content, key, value) => String(content ?? '').replace(
+  new RegExp(`\\{${key}(?:\\|[^}]*)?\\}`), `{${key}${value ? `|${value.replace(/[{}]/g, '')}` : ''}}`,
+)
 
 // the page that confirms a card (QR code)
 export const verifyUrl = (code) => `${window.location.origin}/verify/${code}`

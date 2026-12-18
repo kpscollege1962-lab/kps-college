@@ -57,10 +57,20 @@ const rowsFor = async (exam, paper, sectionId) => {
   ]);
   const markOf = new Map(marks.map((m) => [m.enrollment_id, m]));
   const rollOf = new Map(candidates.map((c) => [c.enrollment_id, c.roll_no]));
-  return enrollments.map((e) => {
+  // the award list goes by roll number (1001, 1002 …; numbers compared as numbers), students
+  // without one last in class-number order; the page and the print number the rows 1, 2, 3 …
+  const byRoll = (a, b) => {
+    const ra = rollOf.get(a.id);
+    const rb = rollOf.get(b.id);
+    if (ra && rb) return String(ra).localeCompare(String(rb), undefined, { numeric: true });
+    if (ra || rb) return ra ? -1 : 1;
+    return (a.class_no ?? 0) - (b.class_no ?? 0);
+  };
+  return [...enrollments].sort(byRoll).map((e, i) => {
     const m = markOf.get(e.id);
     return {
       enrollmentId: e.id,
+      serialNo: i + 1,
       classNo: e.class_no,
       rollNo: rollOf.get(e.id) ?? null,
       student: { id: e.student?.id, fullName: e.student?.full_name, fatherName: e.student?.father_name, grNo: e.student?.gr_no },

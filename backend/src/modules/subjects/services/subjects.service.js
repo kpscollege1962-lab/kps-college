@@ -4,8 +4,9 @@ const ApiError = require('../../../utils/ApiError');
 
 // ── List ───────────────────────────────────────────────────────────────────────
 
+// School subjects only: papers typed on an exam date sheet (exam_only) are left out.
 const listSubjects = async ({ search, category, page = 1, limit = 20 }) => {
-  const where = {};
+  const where = { exam_only: false };
 
   if (search) {
     where.name = { [Op.like]: `%${search}%` };
@@ -39,6 +40,14 @@ const getSubjectById = async (subjectId) => {
 
 const createSubject = async ({ name, name_initials, category }) => {
   const duplicate = await Subject.findOne({ where: { name } });
+  // a paper typed on a date sheet becomes a real school subject when the office adds it here
+  if (duplicate?.exam_only) {
+    if (name_initials && await Subject.findOne({ where: { name_initials } })) {
+      throw new ApiError(409, 'A subject with these initials already exists');
+    }
+    await duplicate.update({ exam_only: false, ...(name_initials ? { name_initials } : {}), ...(category ? { category } : {}) });
+    return duplicate;
+  }
   if (duplicate) {
     throw new ApiError(409, 'A subject with this name already exists');
   }

@@ -27,6 +27,7 @@ import {
 } from '../services/requests.service'
 import { AUDIENCE, fmtDay } from '../utils/requestFormat'
 import NoticeCard from '../components/NoticeCard'
+import TodoPanel from '../components/TodoPanel'
 
 const STATE = {
   live: ['Showing', 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200'],
@@ -37,25 +38,39 @@ const STATE = {
 
 // Notices / alerts inside the portal. Everyone reads the ones meant for them; the office (Super
 // Admin, School Admin, Campus Admin, Principal) also posts them: tab "Post notices". URL: tab.
+// tabs for whoever posts notices (office): the notices by who they are for, and my own to-do list
+const POST_TABS = [
+  { value: 'all', label: 'All notices' },
+  { value: 'students', label: 'For students' },
+  { value: 'staff', label: 'For staff' },
+  { value: 'everyone', label: 'For everyone' },
+  { value: 'todo', label: 'To do' },
+]
+
 export default function NoticesPage() {
   const ability = useAbility(AbilityContext)
   const canPost = ability.can('create', 'Notice')
   const [params, setParams] = useSearchParams()
-  const tab = canPost && params.get('tab') === 'post' ? 'post' : 'mine'
-  const setTab = (t) => { const n = new URLSearchParams(params); if (t === 'post') n.set('tab', 'post'); else n.delete('tab'); setParams(n, { replace: true }) }
+  const tab = POST_TABS.some((t) => t.value === params.get('tab')) ? params.get('tab') : 'all'
+  const setTab = (t) => { const n = new URLSearchParams(params); if (t === 'all') n.delete('tab'); else n.set('tab', t); setParams(n, { replace: true }) }
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Notices</h1>
-        <p className="mt-0.5 text-sm text-muted-foreground">School notices and alerts{canPost ? ': read them, or post one for students and staff' : ''}.</p>
+        <h1 className="text-2xl font-bold tracking-tight">{canPost && tab === 'todo' ? 'To do' : 'Notices'}</h1>
+        <p className="mt-0.5 text-sm text-muted-foreground">
+          {!canPost ? 'School notices and alerts for you.'
+            : tab === 'todo' ? 'Your own task list: only you see it.'
+              : 'Post notices for students, staff or everyone, at one campus or both.'}
+        </p>
       </div>
       {canPost && (
-        <div className="flex gap-1">
-          <Button type="button" size="sm" variant={tab === 'mine' ? 'default' : 'outline'} onClick={() => setTab('mine')}>For me</Button>
-          <Button type="button" size="sm" variant={tab === 'post' ? 'default' : 'outline'} onClick={() => setTab('post')}>Post notices</Button>
+        <div className="flex flex-wrap gap-1">
+          {POST_TABS.map((t) => (
+            <Button key={t.value} type="button" size="sm" variant={tab === t.value ? 'default' : 'outline'} onClick={() => setTab(t.value)}>{t.label}</Button>
+          ))}
         </div>
       )}
-      {tab === 'mine' ? <MyNotices /> : <ManageNotices />}
+      {!canPost ? <MyNotices /> : tab === 'todo' ? <TodoPanel /> : <ManageNotices audience={tab === 'all' ? null : tab} />}
     </div>
   )
 }
@@ -73,17 +88,27 @@ function MyNotices() {
   )
 }
 
-function ManageNotices() {
-  const scope = useCampusScope()
+function ManageNotices({ audience }) {
+  // Super Admin / School Admin: one campus or both (the list merges both campuses' notices)
+  const scope = useCampusScope({ allowAll: true })
   const campusId = scope.campusId
-  const q = useFeeQuery(campusId ? `${campusId}|notices` : null, () => noticesService(campusId))
+  const ids = scope.isAll ? scope.campuses.map((c) => c.id) : campusId ? [campusId] : []
+  const q = useFeeQuery(ids.length ? `${ids.join(',')}|notices` : null, async () => {
+    const all = await Promise.all(ids.map((id) => noticesService(id)))
+    const bad = all.find((r) => !r.success)
+    if (bad) return bad
+    const seen = new Map()
+    for (const r of all) for (const n of r.data.notices) seen.set(n.id, n) // a notice for all campuses comes once
+    const notices = [...seen.values()].sort((a, b) => String(b.startsOn).localeCompare(String(a.startsOn)) || b.id - a.id)
+    return { success: true, data: { notices } }
+  })
   const [editing, setEditing] = useState(null)
-  const list = q.data?.notices ?? []
+  const list = (q.data?.notices ?? []).filter((n) => !audience || n.audience === audience)
   const canShare = scope.canPick // Super Admin / School Admin: notices for all campuses
 
   const remove = async (n) => {
     if (!window.confirm(`Remove the notice “${n.title}”? To keep it, switch "Shown" off instead.`)) return
-    const r = await deleteNoticeService(campusId, n.id)
+    const r = await deleteNoticeService(n.campusId ?? ids[0], n.id)
     if (!r.success) { toast.error(r.message); return }
     toast.success('Notice removed')
     q.reload()
@@ -93,11 +118,11 @@ function ManageNotices() {
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
         <CampusFilter scope={scope} />
-        <Button type="button" size="sm" className="ml-auto" disabled={!campusId} onClick={() => setEditing({})}><Plus className="mr-1 size-3.5" />New notice</Button>
+        <Button type="button" size="sm" className="ml-auto" disabled={!ids.length} onClick={() => setEditing(audience ? { audience } : {})}><Plus className="mr-1 size-3.5" />New notice{audience ? ` ${({ students: 'for students', staff: 'for staff', everyone: 'for everyone' })[audience]}` : ''}</Button>
       </div>
       {q.loading && <Skeleton className="h-32 w-full rounded-2xl" />}
       {q.error && <Alert variant="destructive"><AlertDescription>{q.error}</AlertDescription></Alert>}
-      {q.data && !list.length && <div className="rounded-2xl border border-dashed border-border py-12 text-center text-sm text-muted-foreground">No notices yet.</div>}
+      {q.data && !list.length && <div className="rounded-2xl border border-dashed border-border py-12 text-center text-sm text-muted-foreground">No notices {audience ? `for ${audience}` : ''} yet. Press “New notice”.</div>}
       <div className="space-y-2">
         {list.map((n) => {
           const [label, cls] = STATE[n.state]
@@ -107,7 +132,7 @@ function ManageNotices() {
               <div className="min-w-0 flex-1">
                 <p className="font-medium">{n.title}{n.important && <span className="ml-2 text-xs text-amber-700 dark:text-amber-400">Important</span>}</p>
                 <p className="text-xs text-muted-foreground">
-                  {AUDIENCE[n.audience]}{n.className ? <> · class <RichText text={classNameText(n.className)} ordinal /></> : ''} · {shared ? 'all campuses' : n.campusName}
+                  {AUDIENCE[n.audience]}{n.className ? <> · class <RichText text={classNameText(n.className)} ordinal /></> : ''} · {shared ? 'both campuses' : n.campusName}
                   {' · '}{fmtDay(n.startsOn)}{n.endsOn ? ` to ${fmtDay(n.endsOn)}` : ' onwards'}{n.createdBy ? ` · by ${n.createdBy}` : ''}
                 </p>
                 {n.body && <p className="mt-1 line-clamp-2 text-sm text-muted-foreground" dir="auto">{n.body}</p>}
@@ -123,34 +148,43 @@ function ManageNotices() {
           )
         })}
       </div>
-      {editing && <NoticeDialog campusId={campusId} campusName={scope.campusName(campusId)} canShare={canShare} notice={editing}
+      {editing && <NoticeDialog defaultCampusId={campusId ?? ids[0]} campuses={scope.canPick ? scope.campuses : [{ id: campusId, name: scope.campusName(campusId) }]}
+        canShare={canShare} startAll={scope.isAll} notice={editing}
         onClose={() => setEditing(null)} onSaved={() => { setEditing(null); q.reload() }} />}
     </div>
   )
 }
 
-function NoticeDialog({ campusId, campusName, canShare, notice, onClose, onSaved }) {
+// Campus: Male / Female / Both campuses (Super Admin / School Admin); a campus account: its own.
+function NoticeDialog({ defaultCampusId, campuses, canShare, startAll, notice, onClose, onSaved }) {
   const isNew = !notice.id
   const { activeSession } = useSessionContext()
+  const [target, setTarget] = useState(() => (isNew ? (startAll && canShare ? 'all' : String(defaultCampusId)) : notice.campusId === null ? 'all' : String(notice.campusId)))
+  const campusId = target === 'all' ? null : Number(target)
+  const campusLabel = (v) => (v === 'all' ? 'Both campuses' : campuses.find((c) => String(c.id) === v)?.name ?? 'Campus')
   const classesQ = useFeeQuery(campusId && activeSession?.id ? `${campusId}|${activeSession.id}|notice-classes` : null,
     () => listClassesService(campusId, { sessionId: activeSession.id, limit: 100 }))
   const classes = classesQ.data?.data ?? []
   const [f, setF] = useState(() => ({
     title: notice.title ?? '', body: notice.body ?? '', audience: notice.audience ?? 'everyone',
-    allCampuses: isNew ? false : notice.campusId === null, classGroupId: notice.classGroupId ? String(notice.classGroupId) : 'all',
+    classGroupId: notice.classGroupId ? String(notice.classGroupId) : 'all',
     startsOn: notice.startsOn ?? toLocalDateString(), endsOn: notice.endsOn ?? '', important: notice.important ?? false, published: notice.published ?? true,
   }))
   const [busy, setBusy] = useState(false)
   const set = (p) => setF((x) => ({ ...x, ...p }))
-  const oneClassAllowed = f.audience !== 'staff' && !f.allCampuses
+  const oneClassAllowed = f.audience !== 'staff' && target !== 'all'
   const save = async () => {
     setBusy(true)
     const data = {
-      title: f.title.trim(), body: f.body.trim() || null, audience: f.audience, allCampuses: f.allCampuses,
+      title: f.title.trim(), body: f.body.trim() || null, audience: f.audience, allCampuses: target === 'all',
+      ...(!isNew && campusId ? { campusId } : {}),
       classGroupId: oneClassAllowed && f.classGroupId !== 'all' ? Number(f.classGroupId) : null,
       startsOn: f.startsOn, endsOn: f.endsOn || null, important: f.important, published: f.published,
     }
-    const r = isNew ? await createNoticeService(campusId, data) : await updateNoticeService(campusId, notice.id, data)
+    // new: posted at the chosen campus (any campus for "Both"); edit: through the notice's own campus
+    const r = isNew
+      ? await createNoticeService(campusId ?? defaultCampusId, data)
+      : await updateNoticeService(notice.campusId ?? defaultCampusId, notice.id, data)
     setBusy(false)
     if (!r.success) { toast.error(r.message); return }
     toast.success(isNew ? 'Notice posted' : 'Notice saved')
@@ -174,9 +208,12 @@ function NoticeDialog({ campusId, campusName, canShare, notice, onClose, onSaved
               <SelectContent>{Object.entries(AUDIENCE).map(([v, l]) => <SelectItem key={v} value={v}>{l}</SelectItem>)}</SelectContent>
             </Select></div>
           <div className="space-y-1"><Label className="text-xs">Campus</Label>
-            <Select value={f.allCampuses ? 'all' : 'one'} onValueChange={(v) => v && set({ allCampuses: v === 'all' })} disabled={!canShare}>
-              <SelectTrigger className="w-full"><SelectValue>{(v) => (v === 'all' ? 'All campuses' : campusName || 'This campus')}</SelectValue></SelectTrigger>
-              <SelectContent><SelectItem value="one">{campusName || 'This campus'}</SelectItem>{canShare && <SelectItem value="all">All campuses</SelectItem>}</SelectContent>
+            <Select value={target} onValueChange={(v) => { if (v) { setTarget(v); set({ classGroupId: 'all' }) } }} disabled={!canShare}>
+              <SelectTrigger className="w-full"><SelectValue>{campusLabel}</SelectValue></SelectTrigger>
+              <SelectContent>
+                {campuses.map((c) => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}
+                {canShare && <SelectItem value="all">Both campuses</SelectItem>}
+              </SelectContent>
             </Select></div>
           {oneClassAllowed && (
             <div className="space-y-1 sm:col-span-2"><Label className="text-xs">Students of</Label>

@@ -268,15 +268,17 @@ function ClassEditor({ campusId, exam, cls, classes, onSaved, onCopied, printer,
             {addable.length > 0 && (
               <Select value="" onValueChange={addExtra}>
                 <SelectTrigger className="h-8 w-56"><SelectValue>{() => '+ Add another subject'}</SelectValue></SelectTrigger>
-                <SelectContent>{addable.map((x) => <SelectItem key={x.id} value={String(x.id)}>{x.name}</SelectItem>)}</SelectContent>
+                <SelectContent>{addable.map((x) => <SelectItem key={x.id} value={String(x.id)}>{x.name}{x.examOnly ? ' (exam paper)' : ''}</SelectItem>)}</SelectContent>
               </Select>
             )}
             <form className="flex items-center gap-1.5" onSubmit={(e) => { e.preventDefault(); addTyped() }}>
               <Input className="h-8 w-56" maxLength={100} value={typed} placeholder="Or type a paper, e.g. English Grammar"
                 aria-label="Type another paper" onChange={(e) => setTyped(e.target.value)} />
-              <Button type="submit" size="sm" variant="outline" disabled={adding || typed.trim().length < 2}>
+              <Button type="submit" size="sm" variant="outline" disabled={adding || typed.trim().length < 2}
+                title="A typed paper is only for exams (date sheet, award lists, results): it never shows in Subjects or the timetable">
                 <Plus className="mr-1 size-3.5" />{adding ? 'Adding…' : 'Add paper'}
               </Button>
+              <span className="text-[11px] text-muted-foreground">only for exams, not in the timetable</span>
             </form>
           </div>
         </div>

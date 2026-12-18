@@ -89,6 +89,13 @@ const findForCampus = async (campusId, id, canShare) => {
 
 const updateNotice = async ({ campusId, id, data, userId, canShare }) => {
   const n = await findForCampus(campusId, id, canShare);
+  // moving the notice to another campus: Super Admin / School Admin only
+  let target = campusId;
+  if (data.campusId && Number(data.campusId) !== Number(campusId)) {
+    if (!canShare) throw new ApiError(403, 'Only the Super Admin or School Admin can move a notice to another campus');
+    if (!(await Campus.findByPk(data.campusId))) throw new ApiError(422, 'Campus not found');
+    target = Number(data.campusId);
+  }
   const merged = {
     title: data.title ?? n.title, body: data.body !== undefined ? data.body : n.body, audience: data.audience ?? n.audience,
     allCampuses: data.allCampuses !== undefined ? data.allCampuses : n.campus_id === null,
@@ -96,7 +103,7 @@ const updateNotice = async ({ campusId, id, data, userId, canShare }) => {
     startsOn: data.startsOn ?? n.starts_on, endsOn: data.endsOn !== undefined ? data.endsOn : n.ends_on,
     important: data.important ?? n.is_important, published: data.published ?? n.is_published,
   };
-  await n.update({ ...(await clean(campusId, merged, { canShare })), updated_by: userId });
+  await n.update({ ...(await clean(target, merged, { canShare })), updated_by: userId });
   return noticeDto(await PortalNotice.findByPk(n.id, { include: INCLUDE }));
 };
 

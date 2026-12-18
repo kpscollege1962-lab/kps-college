@@ -14,12 +14,14 @@ import {
 import { useFeeQuery } from '@/modules/fees/hooks/useFeeQuery'
 import { personService, templateService, templatesService, updateTemplateService, uploadAssetService } from '../services/cards.service'
 import { useCardSample } from '../hooks/useCardSample'
+import { EXAM_KINDS, usePreviewExams, usePreviewLists } from '../hooks/usePreviewLists'
+import { useSessionContext } from '@/shells/portal/hooks/useSessionContext'
 import { useDesignHistory } from '../hooks/useDesignHistory'
 import {
   AUDIENCES, KINDS, PX_PER_MM, addElement, blankSide, clone, isCardSize, isPrintoutKind, moveElement, newImage, newPhoto, newQr, newShape, passportBox,
   newTable, newText, removeElement, round1, uid, updateElement,
 } from '../utils/design'
-import { SOURCE_OF_KIND, columnsFor, fieldsFor } from '../utils/fields'
+import { SOURCE_OF_KIND, columnsFor, detailsRowsFor, fieldsFor } from '../utils/fields'
 import DesignCanvas from '../components/designer/DesignCanvas'
 import AddPanel from '../components/designer/AddPanel'
 import { CardInspector, ElementInspector } from '../components/designer/Inspector'
@@ -68,13 +70,19 @@ function Designer({ tpl, campusId, readOnly, canShare, canIssue, onBack, onIssue
   const [zoom, setZoom] = useState(null) // null = fit the window, else pixels per mm
   const [fit, setFit] = useState(4)
   const [saving, setSaving] = useState(false)
-  const [person, setPerson] = useState(null) // { name, data }
+  const [person, setPerson] = useState(null) // { name, data, ctx }
+  // a printout previewed with a real student: their real lists (exam papers / result / fee months)
+  const { activeSession } = useSessionContext()
+  const [previewExamId, setPreviewExamId] = useState(null)
+  const previewExams = usePreviewExams(campusId, meta.kind, Boolean(person?.ctx))
+  const examForPreview = previewExamId ?? previewExams[0]?.id ?? null
+  const lists = usePreviewLists({ campusId, sessionId: activeSession?.id, kind: meta.kind, ctx: person?.ctx, examId: examForPreview, common: sample })
   const [picking, setPicking] = useState(false)
   const stage = useRef(null)
   const textRef = useRef(null)
 
   const dirty = !readOnly && JSON.stringify({ design, meta }) !== saved
-  const data = person?.data ?? sample
+  const data = person ? { ...person.data, ...(lists.data ?? {}) } : sample
   const elements = design.sides[side]?.elements ?? []
   const selected = elements.find((e) => e.id === selectedId) ?? null
   const fieldGroups = useMemo(() => fieldsFor(meta.audience, meta.kind), [meta.audience, meta.kind])
@@ -112,6 +120,12 @@ function Designer({ tpl, campusId, readOnly, canShare, canIssue, onBack, onIssue
     else if (kind === 'table') {
       const source = tableSource ?? 'papers'
       el = newTable(source, columnsFor(source), { w: round1(w * 0.85), h: round1(h * 0.4), table: { size: small ? 6 : 9 } })
+    }
+    else if (kind === 'details') {
+      el = newTable('details', columnsFor('details').map((c) => ({ ...c, label: '', align: c.key === 'label' ? 'left' : 'left' })), {
+        w: round1(w * 0.45), h: round1(Math.min(h * 0.2, 30)),
+        table: { size: small ? 6 : 9, headFill: '', rows: detailsRowsFor(meta.kind) },
+      })
     }
     else if (kind === 'image') el = newImage(src, src === '{letterhead}' ? { w: round1(w * 0.8), h: round1(w * 0.8 / 5) } : { w: round1(20 * k), h: round1(20 * k) })
     else el = newShape(kind, kind === 'line' ? { w: round1(40 * k), h: round1(0.4 * Math.max(1, k)) } : { w: round1(30 * k), h: round1(20 * k) })
@@ -217,7 +231,8 @@ function Designer({ tpl, campusId, readOnly, canShare, canIssue, onBack, onIssue
     setPicking(false)
     const r = await personService(campusId, type, id)
     if (!r.success) { toast.error(r.message); return }
-    setPerson({ name, data: { ...sample, ...r.data.data } })
+    const { _ctx, ...details } = r.data.data
+    setPerson({ name, data: { ...sample, ...details }, ctx: _ctx ?? null })
   }
 
   return (
@@ -261,8 +276,16 @@ function Designer({ tpl, campusId, readOnly, canShare, canIssue, onBack, onIssue
               <UserRound className="size-3" /> <span className="max-w-32 truncate">{person.name}</span>
               <button type="button" className="rounded-full p-0.5 hover:bg-background" onClick={() => setPerson(null)} title="Back to made-up details"><X className="size-3" /></button>
             </span>
-          ) : meta.kind !== 'roll_slip' && (
-            <Button size="sm" variant="ghost" onClick={() => setPicking(true)} title={printout ? 'See the design with a real student (lists stay made-up)' : 'See the design with a real student / staff member'}><UserRound /> Preview a person</Button>
+          ) : null}
+          {person && printout && EXAM_KINDS.includes(meta.kind) && previewExams.length > 0 && (
+            <Select value={examForPreview ? String(examForPreview) : ''} onValueChange={(v) => v && setPreviewExamId(Number(v))}>
+              <SelectTrigger className="h-8 w-48 text-xs" title="The exam whose real papers / result are shown"><SelectValue>{(v) => previewExams.find((e) => String(e.id) === v)?.name ?? 'Exam'}</SelectValue></SelectTrigger>
+              <SelectContent>{previewExams.map((e) => <SelectItem key={e.id} value={String(e.id)}>{e.name}</SelectItem>)}</SelectContent>
+            </Select>
+          )}
+          {person && printout && lists.note && <span className="max-w-48 text-[11px] text-amber-700 dark:text-amber-400" title={lists.note}>{lists.note}</span>}
+          {!person && meta.kind !== 'roll_slip' && (
+            <Button size="sm" variant="ghost" onClick={() => setPicking(true)} title={printout ? 'See the design with a real student and their real lists (exam papers, result, fee months)' : 'See the design with a real student / staff member'}><UserRound /> Preview a person</Button>
           )}
           {canIssue && !printout && (
             <Button size="sm" variant="outline" onClick={async () => {

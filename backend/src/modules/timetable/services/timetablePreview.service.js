@@ -290,6 +290,7 @@ const getSubjectWisePreview = async ({ campusId, sessionId }) => {
   ];
 
   const subjects = await Subject.findAll({
+    where: { exam_only: false }, // exam-only papers are never in the timetable
     attributes: ['id', 'name', 'name_initials', 'category'],
     include: [
       {

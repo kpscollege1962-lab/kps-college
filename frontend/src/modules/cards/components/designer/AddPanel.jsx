@@ -36,6 +36,7 @@ export default function AddPanel({ onAdd, onUpload, fieldGroups, onField, elemen
           <Tile icon={Image} label="Letterhead" onClick={() => onAdd('image', '{letterhead}')} title="The campus letterhead (title picture)" />
           <Tile icon={Upload} label="Picture" onClick={() => file.current?.click()} title="Upload a picture (signature, stamp, logo …)" />
           {tableSource && <Tile icon={Table2} label="Table" onClick={() => onAdd('table')} title="The list of this printout (papers, marks, fee months …)" />}
+          <Tile icon={Table2} label="Details" onClick={() => onAdd('details')} title="A small table: one row per detail you choose (percentage, grade, result, positions …)" />
         </div>
         <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={async (e) => {
           const f = e.target.files?.[0]

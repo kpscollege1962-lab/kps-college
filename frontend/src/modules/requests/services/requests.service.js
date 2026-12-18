@@ -24,3 +24,8 @@ export const updateNoticeService = (campusId, id, data) => withFields(() => a.up
 export const deleteNoticeService = (campusId, id) => handleApiCall(() => a.deleteNoticeApi(campusId, id), 'Could not remove the notice')
 export const studentRequestsService = (campusId, params) => handleApiCall(() => a.studentRequestsApi(campusId, params), 'Could not load the requests')
 export const answerRequestService = (campusId, id, data) => withFields(() => a.answerRequestApi(campusId, id, data), 'Could not save the answer')
+
+export const todosService = () => handleApiCall(() => a.todosApi(), 'Could not load your tasks')
+export const createTodoService = (data) => withFields(() => a.createTodoApi(data), 'Could not add the task')
+export const updateTodoService = (id, data) => withFields(() => a.updateTodoApi(id, data), 'Could not save the task')
+export const deleteTodoService = (id) => handleApiCall(() => a.deleteTodoApi(id), 'Could not remove the task')

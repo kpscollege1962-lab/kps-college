@@ -206,7 +206,7 @@ export default function AwardListEditor({ paperId, sectionId, onBack }) {
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-border text-left text-xs text-muted-foreground">
-              {['#', 'Roll', 'Sheet no.', 'Student', `Marks (/${total})`, 'Attendance', 'Remarks', 'Answer sheet'].map((h) => <th key={h} className="px-3 py-2 font-medium">{h}</th>)}
+              {['S.No.', 'Roll', 'Sheet no.', 'Student', `Marks (/${total})`, 'Attendance', 'Remarks', 'Answer sheet'].map((h) => <th key={h} className="px-3 py-2 font-medium">{h}</th>)}
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
@@ -217,7 +217,7 @@ export default function AwardListEditor({ paperId, sectionId, onBack }) {
               const below = m !== null && !invalid && m < pass
               return (
                 <tr key={s.enrollmentId} className={cn(d.attendance === 'absent' && 'bg-red-50/60 dark:bg-red-950/20')}>
-                  <td className="px-3 py-1.5 text-muted-foreground">{s.classNo}</td>
+                  <td className="px-3 py-1.5 text-muted-foreground">{s.serialNo ?? i + 1}</td>
                   <td className="px-3 py-1.5 font-mono text-xs">{s.rollNo ?? ''}</td>
                   <td className="px-3 py-1.5">
                     {editable

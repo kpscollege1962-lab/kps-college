@@ -10,7 +10,7 @@ import { Switch } from '@/components/ui/switch'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { FONTS, KPS, SIZES, elementTitle, passportBox, resizeDesign, sizeKey, updateSide } from '../../utils/design'
 import { ColorField, Field, Num, Section, Seg, Toggle } from './Controls'
-import { TABLE_SOURCES } from '../../utils/fields'
+import { ALL_FIELDS, TABLE_SOURCES, fieldDefault, setFieldDefault } from '../../utils/fields'
 
 const PICTURES = [
   { value: '/kps-logo.png', label: 'School crest' },
@@ -78,7 +78,9 @@ function TableSettings({ el, set }) {
   return (
     <>
       <Section title="Table">
-        <p className="text-[11px] text-muted-foreground">One row per {({ papers: 'paper of the date sheet', marks: 'subject', months: 'month of the session', subjects: 'test subject' })[t.source]}, filled when it is printed. Too many rows for the box: they shrink to fit.</p>
+        {t.source === 'details'
+          ? <DetailRows t={t} setT={setT} />
+          : <p className="text-[11px] text-muted-foreground">One row per {({ papers: 'paper of the date sheet', marks: 'subject', months: 'month of the session', subjects: 'test subject' })[t.source]}, filled when it is printed. Too many rows for the box: they shrink to fit.</p>}
         <Field label="Columns (heading, width)">
           <div className="space-y-1.5">
             {t.columns.map((c, i) => (
@@ -110,10 +112,10 @@ function TableSettings({ el, set }) {
             setT({ columns: [...t.columns, { key, label: key === 'blank' ? 'Signature' : label, width: 12, align: 'center' }] })
           }}><Plus /> Add a column</Button>
         )}
-        <label className="flex items-center justify-between gap-2 text-xs">
+        {t.source !== 'details' && <label className="flex items-center justify-between gap-2 text-xs">
           <span>Total row <span className="block text-[11px] text-muted-foreground">{src.total ? 'sums at the bottom' : 'not used by this list'}</span></span>
           <Switch checked={t.total} onCheckedChange={(v) => setT({ total: v })} />
-        </label>
+        </label>}
         {t.total && (
           <Field label="Total row label">
             <Input className="h-7 text-xs" value={t.totalLabel} maxLength={40} onChange={(e) => setT({ totalLabel: e.target.value }, 'tlabel')} />
@@ -189,6 +191,13 @@ export function ElementInspector({ el, set, onRemove, onDuplicate, onOrder, fiel
             onChange={(e) => set({ text: { content: e.target.value } }, 'content')}
             onSelect={(e) => { caret.current = [e.target.selectionStart, e.target.selectionEnd] }}
           />
+          {fieldDefault(t.content, 'remarks') !== null && (
+            <Field label="Default remarks (printed when a student has none of their own)">
+              <Textarea rows={2} className="min-h-12 text-xs" dir="auto" maxLength={500} value={fieldDefault(t.content, 'remarks')}
+                placeholder="e.g. Hard working and well behaved. Keep it up."
+                onChange={(e) => set({ text: { content: setFieldDefault(t.content, 'remarks', e.target.value) } }, 'remdef')} />
+            </Field>
+          )}
           <Select value="" onValueChange={(k) => k && insertField(k)}>
             <SelectTrigger className="h-7 text-xs"><SelectValue>{() => '+ Put in a detail (name, class …)'}</SelectValue></SelectTrigger>
             <SelectContent className="max-h-80">
@@ -353,14 +362,37 @@ export function CardInspector({ design, side, change, onUpload, onAddBack, onRem
         <ColorField label="Colour (or a CSS gradient)" value={bg.color} onChange={(v) => setBg({ color: v }, 'bgc')} swatches={false} />
         <PicturePicker label="Background picture" value={bg.image} allowNone onChange={(v) => setBg({ image: v })} onUpload={onUpload} />
         {bg.image && (
-          <div className="grid grid-cols-2 gap-2">
+          <div className="space-y-2.5">
             <Field label="Fit">
-              <Select value={bg.imageFit || 'cover'} onValueChange={(v) => setBg({ imageFit: v })}>
-                <SelectTrigger className="h-7 text-xs"><SelectValue>{(v) => ({ cover: 'Fill', contain: 'Whole picture' })[v]}</SelectValue></SelectTrigger>
-                <SelectContent><SelectItem value="cover">Fill</SelectItem><SelectItem value="contain">Whole picture</SelectItem></SelectContent>
+              <Select value={bg.imageFit || 'cover'} onValueChange={(v) => setBg({ imageFit: v, ...(v === 'free' && bg.imageSize == null ? { imageSize: 60, imageX: 50, imageY: 50 } : {}) })}>
+                <SelectTrigger className="h-7 w-full text-xs"><SelectValue>{(v) => ({ cover: 'Fill the card', contain: 'Whole picture', free: 'Place it myself' })[v]}</SelectValue></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="cover">Fill the card</SelectItem>
+                  <SelectItem value="contain">Whole picture</SelectItem>
+                  <SelectItem value="free">Place it myself (move / size)</SelectItem>
+                </SelectContent>
               </Select>
             </Field>
-            <Num label="Faded" suffix="%" value={Math.round((1 - (bg.imageOpacity ?? 1)) * 100)} step={5} min={0} max={95} onChange={(v) => setBg({ imageOpacity: 1 - v / 100 }, 'bgo')} />
+            <Field label="Layer">
+              <div className="grid grid-cols-2 rounded-md border p-0.5 text-xs">
+                {[['back', 'Behind', 'Behind everything'], ['front', 'In front', 'In front of tables and boxes (watermark)']].map(([v, l, tip]) => (
+                  <button key={v} type="button" title={tip} aria-pressed={(bg.imageLayer ?? 'back') === v} onClick={() => setBg({ imageLayer: v })}
+                    className={`whitespace-nowrap rounded px-2 py-1 ${(bg.imageLayer ?? 'back') === v ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted'}`}>{l}</button>
+                ))}
+              </div>
+            </Field>
+            <Slide label="Faded" suffix="%" value={Math.round((1 - (bg.imageOpacity ?? 1)) * 100)} min={0} max={95} onChange={(v) => setBg({ imageOpacity: 1 - v / 100 }, 'bgo')} />
+            {(bg.imageLayer ?? 'back') === 'front' && (
+              <p className="text-[11px] leading-snug text-muted-foreground">In front of tables and boxes, so coloured rows never cut it. Keep it faded (85–92 %) so the text stays readable.</p>
+            )}
+            {bg.imageFit === 'free' && (
+              <div className="space-y-2 rounded-md border p-2">
+                <Slide label="Size" suffix="%" value={bg.imageSize ?? 60} min={5} max={200} onChange={(v) => setBg({ imageSize: v }, 'bgs')} />
+                <Slide label="Left ↔ right" suffix="%" value={bg.imageX ?? 50} min={-20} max={120} onChange={(v) => setBg({ imageX: v }, 'bgx')} />
+                <Slide label="Up ↕ down" suffix="%" value={bg.imageY ?? 50} min={-20} max={120} onChange={(v) => setBg({ imageY: v }, 'bgy')} />
+                <button type="button" className="w-full text-center text-[11px] text-primary hover:underline" onClick={() => setBg({ imageX: 50, imageY: 50 })}>Back to the middle</button>
+              </div>
+            )}
           </div>
         )}
       </Section>
@@ -371,5 +403,63 @@ export function CardInspector({ design, side, change, onUpload, onAddBack, onRem
           : <Button size="sm" variant="outline" className="h-7 w-full text-xs text-destructive" onClick={onRemoveBack}>Remove the back side</Button>}
       </Section>
     </div>
+  )
+}
+
+// a slider with its number (background picture: faded, size, position)
+function Slide({ label, suffix, value, min, max, onChange }) {
+  return (
+    <label className="block text-xs">
+      <span className="flex items-baseline justify-between gap-2">
+        <span className="text-muted-foreground">{label}</span>
+        <span className="whitespace-nowrap tabular-nums">{Math.round(value)}{suffix ? ` ${suffix}` : ''}</span>
+      </span>
+      <input type="range" className="mt-1 w-full accent-primary" min={min} max={max} step={1} value={value} onChange={(e) => onChange(Number(e.target.value))} />
+    </label>
+  )
+}
+
+// Details table: its rows, each = a field of the design ({percentage}, {grade} …) with its label
+const FIELD_GROUP_NAMES = [...new Set(ALL_FIELDS.map((f) => f.group))]
+function DetailRows({ t, setT }) {
+  const rows = t.rows ?? []
+  const setRows = (list, group) => setT({ rows: list }, group)
+  const move = (i, d) => {
+    const list = [...rows]
+    const j = i + d
+    if (j < 0 || j >= list.length) return
+    ;[list[i], list[j]] = [list[j], list[i]]
+    setRows(list)
+  }
+  const fieldLabel = (k) => ALL_FIELDS.find((f) => f.key === k)?.label ?? k
+  return (
+    <Field label="Rows (what each row shows, and its label)">
+      <div className="space-y-1.5">
+        {rows.map((r, i) => (
+          <div key={i} className="space-y-1 rounded-md border p-1.5">
+            <div className="flex items-center gap-1">
+              <Select value={r.key} onValueChange={(v) => v && setRows(rows.map((x, j) => (j === i ? { key: v, label: fieldLabel(v).replace(/\s*\(.*\)$/, '') } : x)))}>
+                <SelectTrigger className="h-7 min-w-0 flex-1 text-xs"><SelectValue>{(v) => fieldLabel(v)}</SelectValue></SelectTrigger>
+                <SelectContent>
+                  {FIELD_GROUP_NAMES.map((g) => (
+                    <SelectGroup key={g}>
+                      <SelectLabel>{g}</SelectLabel>
+                      {ALL_FIELDS.filter((f) => f.group === g).map((f) => <SelectItem key={f.key} value={f.key}>{f.label}</SelectItem>)}
+                    </SelectGroup>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Button size="icon-xs" variant="ghost" onClick={() => move(i, -1)} disabled={i === 0} title="Move up"><ChevronUp /></Button>
+              <Button size="icon-xs" variant="ghost" onClick={() => move(i, 1)} disabled={i === rows.length - 1} title="Move down"><ChevronDown /></Button>
+              <Button size="icon-xs" variant="ghost" className="text-destructive" disabled={rows.length < 2} onClick={() => setRows(rows.filter((_, j) => j !== i))} title="Remove row"><X /></Button>
+            </div>
+            <Input className="h-7 px-2 text-xs" value={r.label} maxLength={60} placeholder="Label" onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)), `drow${i}`)} />
+          </div>
+        ))}
+        {rows.length < 25 && (
+          <Button size="sm" variant="outline" className="h-7 w-full text-xs" onClick={() => setRows([...rows, { key: 'name', label: 'Name' }])}><Plus /> Add a row</Button>
+        )}
+      </div>
+    </Field>
   )
 }

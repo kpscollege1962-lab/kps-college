@@ -27,5 +27,10 @@ meRouter.get('/notices', authenticate, c.myNotices);
 meRouter.get('/requests', authenticate, c.myRequests);
 meRouter.post('/requests', authenticate, upload.single('attachment'), ...v.createMine, validate, c.createMine);
 meRouter.post('/requests/:requestId/cancel', authenticate, ...v.requestId, validate, c.cancelMine);
+// my own to-do list (private: always the signed-in account's)
+meRouter.get('/todos', authenticate, c.todos);
+meRouter.post('/todos', authenticate, ...v.createTodo, validate, c.createTodo);
+meRouter.patch('/todos/:todoId', authenticate, ...v.updateTodo, validate, c.updateTodo);
+meRouter.delete('/todos/:todoId', authenticate, ...v.todoId, validate, c.deleteTodo);
 
 module.exports = { noticesRouter, requestsRouter, meRouter };

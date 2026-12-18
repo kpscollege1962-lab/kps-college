@@ -22,19 +22,21 @@ import { STATUS, STATUS_ORDER, dateRange, kindLabel } from '../utils/examFormat'
 import { StatusPill } from './Bits'
 import ExamDialog from './ExamDialog'
 
+// Pages of the Examination area, in four groups that follow the sidebar (Schedule / Papers /
+// Enrollment / Reports): the page shows only the tabs of the group it is in (no second full menu).
 const TABS = [
-  { path: 'list', label: 'Exams', show: (can) => can('read', 'Exam') },
-  { path: 'date-sheet', label: 'Date sheet', show: (can) => can('read', 'Exam'), needsExam: true },
-  { path: 'roll-numbers', label: 'Roll numbers & admit cards', show: (can) => can('read', 'ExamResults'), needsExam: true },
-  { path: 'award-lists', label: 'Award lists', show: (can) => can('read', 'ExamMarks') || can('enter', 'ExamMarks'), needsExam: true },
-  { path: 'results', label: 'Results & DMCs', show: (can) => can('read', 'ExamResults') || can('enter', 'ExamMarks'), needsExam: true },
-  { path: 'gazette', label: 'Gazette', show: (can) => can('read', 'ExamResults'), needsExam: true },
-  { path: 'reports', label: 'Evaluation', show: (can) => can('read', 'ExamResults'), needsExam: true },
-  { path: 'attendance', label: 'Exam attendance', show: (can) => can('read', 'ExamResults'), needsExam: true },
-  { path: 'papers', label: 'Papers', show: (can) => can('read', 'ExamPaperFile') || can('upload', 'ExamPaperFile'), needsExam: true },
-  { path: 'syllabus', label: 'Course articulation', show: (can) => can('read', 'ExamContent') || can('write', 'ExamContent'), needsExam: true },
-  { path: 'paper-making', label: 'Paper making', show: (can) => can('read', 'ExamContent') || can('write', 'ExamContent'), needsExam: true },
-  { path: 'question-bank', label: 'Question bank', show: (can) => can('read', 'ExamContent') || can('write', 'ExamContent') },
+  { path: 'list', label: 'Exams', group: 'schedule', show: (can) => can('read', 'Exam') },
+  { path: 'date-sheet', label: 'Date sheet', group: 'schedule', show: (can) => can('read', 'Exam'), needsExam: true },
+  { path: 'syllabus', label: 'Course articulation', group: 'schedule', show: (can) => can('read', 'ExamContent') || can('write', 'ExamContent'), needsExam: true },
+  { path: 'question-bank', label: 'Question bank', group: 'papers', show: (can) => can('read', 'ExamContent') || can('write', 'ExamContent') },
+  { path: 'papers', label: 'Papers (question / answer / model)', group: 'papers', show: (can) => can('read', 'ExamPaperFile') || can('upload', 'ExamPaperFile'), needsExam: true },
+  { path: 'paper-making', label: 'Paper making', group: 'papers', show: (can) => can('read', 'ExamContent') || can('write', 'ExamContent'), needsExam: true },
+  { path: 'roll-numbers', label: 'Roll numbers & admit cards', group: 'enrollment', show: (can) => can('read', 'ExamResults'), needsExam: true },
+  { path: 'award-lists', label: 'Award lists', group: 'enrollment', show: (can) => can('read', 'ExamMarks') || can('enter', 'ExamMarks'), needsExam: true },
+  { path: 'results', label: 'Results & DMCs', group: 'reports', show: (can) => can('read', 'ExamResults') || can('enter', 'ExamMarks'), needsExam: true },
+  { path: 'gazette', label: 'Gazette', group: 'reports', show: (can) => can('read', 'ExamResults'), needsExam: true },
+  { path: 'reports', label: 'Evaluation', group: 'reports', show: (can) => can('read', 'ExamResults'), needsExam: true },
+  { path: 'attendance', label: 'Exam attendance', group: 'reports', show: (can) => can('read', 'ExamResults'), needsExam: true },
 ]
 
 // Examination: one page with tabs. The campus (own / Working campus / picker) and the exam
@@ -119,7 +121,10 @@ export default function ExamsLayout() {
     reloadAll()
   }
 
-  const tabs = TABS.filter((t) => t.show(can))
+  // only the tabs of the group of the page that is open (see TABS)
+  const here = TABS.find((t) => pathname.split('/').includes(t.path))
+  const tabs = TABS.filter((t) => t.show(can) && t.group === (here?.group ?? 'schedule'))
+  const examFree = here?.path === 'question-bank' // the bank belongs to no exam: no exam picker / exam card
   const idx = current ? STATUS_ORDER.indexOf(current.status) : -1
   const next = idx >= 0 && idx < STATUS_ORDER.length - 1 ? STATUS_ORDER[idx + 1] : null
   const prev = idx > 0 ? STATUS_ORDER[idx - 1] : null
@@ -140,7 +145,7 @@ export default function ExamsLayout() {
               <SelectContent>{campuses.map((c) => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}</SelectContent>
             </Select>
           )}
-          {list.length > 0 && (
+          {list.length > 0 && !examFree && (
             <Select value={examId ? String(examId) : ''} onValueChange={(v) => pickExam(v)}>
               <SelectTrigger className="h-8 w-56"><SelectValue>{(v) => list.find((e) => String(e.id) === v)?.name ?? 'Exam'}</SelectValue></SelectTrigger>
               <SelectContent>
@@ -148,13 +153,13 @@ export default function ExamsLayout() {
               </SelectContent>
             </Select>
           )}
-          {canManage && (
+          {canManage && !examFree && (
             <Button type="button" size="sm" onClick={() => setEditing({})}><Plus className="mr-1 size-3.5" />New exam</Button>
           )}
         </div>
       </div>
 
-      {current && (
+      {current && !examFree && (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border border-border bg-card px-4 py-2.5">
           <div className="min-w-0">
             <p className="flex flex-wrap items-center gap-2 font-semibold">
@@ -192,7 +197,7 @@ export default function ExamsLayout() {
         </div>
       )}
 
-      <nav className="flex gap-1 overflow-x-auto overflow-y-hidden border-b border-border">
+      {tabs.filter((t) => !t.needsExam || examId).length > 1 && <nav className="flex gap-1 overflow-x-auto overflow-y-hidden border-b border-border">
         {tabs.filter((t) => !t.needsExam || examId).map((t) => (
           <NavLink
             key={t.path}
@@ -205,7 +210,7 @@ export default function ExamsLayout() {
             {t.label}
           </NavLink>
         ))}
-      </nav>
+      </nav>}
 
       {!campusId || !sessionId ? (
         <p className="text-sm text-muted-foreground">{!campusId ? 'Choose a campus.' : 'Choose an academic session.'}</p>

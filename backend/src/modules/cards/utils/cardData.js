@@ -112,6 +112,8 @@ const studentsData = async (campusId, session, ids = null) => {
       admission_date: shortDate(s.admission_date),
       // used for sorting / the picker; not a field
       _sort: [e.classGroup?.name ?? '', e.section?.name ?? '', String(e.class_no ?? 0).padStart(4, '0')].join('|'),
+      // where the student is (the designer's "Preview a person" loads real exam / fee lists with it); not a field
+      _ctx: { enrollmentId: e.id, classGroupId: e.class_group_id, sectionId: e.section_id },
     });
   }
   return out;

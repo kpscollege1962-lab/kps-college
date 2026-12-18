@@ -501,3 +501,33 @@ node src/scripts/addStep27.js --apply    # backup, then the two tables
 ```
 
 (or everything at once: `npm run db:migrate`, then `npm run db:migrate:apply`). Safe to re-run.
+
+## 28. Exam-only papers
+
+**Script:** `backend/src/scripts/addStep28.js`
+
+`subjects.exam_only` TINYINT(1) NOT NULL DEFAULT 0. A paper typed on an exam date sheet ("Or type a
+paper": Viva, English Grammar…) is saved as an exam-only subject: it works in the date sheet, award
+lists, results and DMCs, but never shows in the Subjects list or the timetable (the timetable also
+refuses it). Existing subjects stay normal school subjects.
+
+```
+node src/scripts/addStep28.js            # dry run
+node src/scripts/addStep28.js --apply    # backup, then the column
+```
+
+(or everything at once: `npm run db:migrate`, then `npm run db:migrate:apply`). Safe to re-run.
+
+## 29. A personal to-do list
+
+**Script:** `backend/src/scripts/addStep29.js`
+
+New table `todo_items` (user_id, title, note, due_date, done_at): each person's own tasks on
+Notices & requests → To do, private to the account. Nothing existing is changed.
+
+```
+node src/scripts/addStep29.js            # dry run
+node src/scripts/addStep29.js --apply    # backup, then the table
+```
+
+(or everything at once: `npm run db:migrate`, then `npm run db:migrate:apply`). Safe to re-run.

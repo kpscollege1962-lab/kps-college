@@ -87,8 +87,11 @@ function TableBox({ el, data, scale }) {
   const t = el.table
   const ref = useRef(null)
   const cols = t.columns ?? []
-  const rows = data?._rows?.[t.source] ?? []
-  const total = t.total ? (data?._totals?.[t.source] ?? {}) : null
+  // Details: one row per chosen field ("Percentage | 87.43%"); other sources: the printout's list
+  const rows = t.source === 'details'
+    ? (t.rows ?? []).map((r) => ({ label: r.label, value: data?.[r.key] ?? '' }))
+    : data?._rows?.[t.source] ?? []
+  const total = t.total && t.source !== 'details' ? (data?._totals?.[t.source] ?? {}) : null
   const fullPx = t.size * PT_TO_MM * scale
   const rowPx = (t.rowHeight ?? 0) * scale
   const widthSum = cols.reduce((n, c) => n + (c.width || 1), 0) || 1
@@ -218,6 +221,19 @@ export default function CardSide({ design, side = 0, data, scale, placeholders =
   const s = design.sides[side] ?? design.sides[0]
   const bg = s.background ?? {}
   const bgUrl = resolveSrc(bg.image, data)
+  // the background picture: the whole card (cover / contain) or placed freely (size = % of the card's
+  // width, X / Y = where its middle sits, % of the card); behind everything, or in front (a
+  // see-through watermark over tables whose rows are coloured)
+  const free = bg.imageFit === 'free'
+  const front = bg.imageLayer === 'front'
+  const bgImg = bgUrl ? (
+    <img src={bgUrl} alt="" crossOrigin="anonymous" draggable={false} style={{
+      position: 'absolute', pointerEvents: 'none', opacity: bg.imageOpacity ?? 1, zIndex: front ? 2 : undefined,
+      ...(free
+        ? { left: `${bg.imageX ?? 50}%`, top: `${bg.imageY ?? 50}%`, width: `${bg.imageSize ?? 60}%`, height: 'auto', transform: 'translate(-50%, -50%)' }
+        : { inset: 0, width: '100%', height: '100%', objectFit: bg.imageFit || 'cover' }),
+    }} />
+  ) : null
   return (
     <div
       ref={rootRef}
@@ -234,10 +250,9 @@ export default function CardSide({ design, side = 0, data, scale, placeholders =
       }}
       {...rest}
     >
-      {bgUrl && (
-        <img src={bgUrl} alt="" crossOrigin="anonymous" draggable={false} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: bg.imageFit || 'cover', opacity: bg.imageOpacity ?? 1, pointerEvents: 'none' }} />
-      )}
+      {!front && bgImg}
       {s.elements.filter((e) => !e.hidden).map((el) => <Element key={el.id} el={el} data={data} scale={scale} placeholders={placeholders} />)}
+      {front && bgImg}
     </div>
   )
 }

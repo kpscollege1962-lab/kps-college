@@ -19,6 +19,13 @@ module.exports = (sequelize) => {
       type: DataTypes.ENUM('science', 'arts', 'commerce', 'general'),
       allowNull: false,
     },
+    // a paper typed on the date sheet (Viva, English Grammar…): only for exams (date sheet, award
+    // lists, results); never in the Subjects list or the timetable (step 28)
+    exam_only: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: false,
+    },
   }, {
     tableName: 'subjects',
     timestamps: true,

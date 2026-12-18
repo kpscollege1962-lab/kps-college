@@ -86,8 +86,8 @@ const getExam = async (campusId, examId) => {
   const subjects = await Subject.findAll({ where: { id: [...subjectIds] }, attributes: ['id', 'name'] });
   const subjectName = new Map(subjects.map((s) => [s.id, s.name]));
   // every exam subject of the school: the date sheet can add a paper outside the timetable
-  const allSubjects = (await Subject.findAll({ attributes: ['id', 'name'], order: [['name', 'ASC']] }))
-    .filter((s) => isExamSubject(s.name)).map((s) => ({ id: s.id, name: s.name }));
+  const allSubjects = (await Subject.findAll({ attributes: ['id', 'name', 'exam_only'], order: [['name', 'ASC']] }))
+    .filter((s) => isExamSubject(s.name)).map((s) => ({ id: s.id, name: s.name, examOnly: Boolean(s.exam_only) }));
 
   return examDto(exam, {
     allSubjects,
@@ -246,7 +246,8 @@ const addPaperSubject = async (campusId, examId, rawName) => {
   if (!isExamSubject(name)) throw new ApiError(422, `${name} cannot be an exam paper`);
   const same = await Subject.findOne({ where: sequelize.where(sequelize.fn('LOWER', sequelize.col('name')), name.toLowerCase()) });
   if (same) return { id: same.id, name: same.name, created: false };
-  const made = await Subject.create({ name, category: 'general' });
+  // an exam-only paper: not a school subject (Subjects list / timetable never show it)
+  const made = await Subject.create({ name, category: 'general', exam_only: true });
   return { id: made.id, name: made.name, created: true };
 };
 

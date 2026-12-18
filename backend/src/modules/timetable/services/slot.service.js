@@ -98,6 +98,11 @@ const checkStaffPeriodConflict = async ({ staffId, periodId, campusId, label, ex
 
 const upsertSlot = async ({ campusId, classGroupId, sectionId, periodId, label, subjectId1, subjectId2, staffId1, staffId2, breakPosition }) => {
   assertTeachingPeriod(await findPeriodOrFail({ periodId, campusId }));
+  // exam-only papers (typed on a date sheet) are never taught in the timetable
+  const ids = [subjectId1, subjectId2].filter((x) => x != null);
+  if (ids.length && await Subject.count({ where: { id: ids, exam_only: true } })) {
+    throw new ApiError(422, 'This is an exam-only paper (from the date sheet): it cannot go in the timetable');
+  }
 
   // Resolve the label and staff fields this slot will actually carry after this
   // write — the incoming value if one was given, otherwise whatever the slot

@@ -58,6 +58,11 @@ export const admitCardData = (common, exam, c, papers = []) => {
 // ── Result card / DMC (Exams → Results & DMCs; My exams) ──
 // r = a result row (classResults), className = the class's name, sizes = { section, class } or null
 export const resultCardData = (common, exam, r, className, sizes = null) => {
+  // pass marks as the exam office set them: one number when every paper has the same, else the
+  // exam's pass percentage of each paper
+  const counted = (r.subjects ?? []).filter((x) => x.attendance !== 'exempt' && x.passMarks != null)
+  const passSet = [...new Set(counted.map((x) => String(x.passMarks)))]
+  const passPercent = exam?.passPercent != null ? `${Number(exam.passPercent)}%` : ''
   const word = r.result === 'pass' ? 'PASS' : r.result === 'fail' ? `FAIL (${r.failedSubjects} subject${r.failedSubjects === 1 ? '' : 's'})` : 'Pending'
   return {
     ...common,
@@ -79,6 +84,8 @@ export const resultCardData = (common, exam, r, className, sizes = null) => {
     section_size: text(sizes?.section),
     class_size: text(sizes?.class),
     remarks: text(r.remarks),
+    pass_marks: passSet.length === 1 ? passSet[0] : passPercent ? `${passPercent} of each paper` : '',
+    pass_percent: passPercent,
     grade_scale: (exam?.gradeScale ?? []).map((g) => `${g.grade} ${g.min}%+`).join(' · '),
     _rows: {
       marks: (r.subjects ?? []).map((s) => {

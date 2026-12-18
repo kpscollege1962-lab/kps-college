@@ -85,7 +85,9 @@ export const newTable = (source, columns, over = {}) => ({
   ...Object.fromEntries(Object.entries(over).filter(([k]) => k !== 'table')),
 })
 
-export const blankSide = (color = '#ffffff') => ({ background: { color, image: '', imageFit: 'cover', imageOpacity: 1 }, elements: [] })
+// background: imageFit cover | contain | free (placed: imageSize % of the width, imageX / imageY = its
+// middle in % of the card), imageLayer back | front (in front = over tables and boxes)
+export const blankSide = (color = '#ffffff') => ({ background: { color, image: '', imageFit: 'cover', imageOpacity: 1, imageSize: 60, imageX: 50, imageY: 50, imageLayer: 'back' }, elements: [] })
 export const blankDesign = (w = 85.6, h = 54) => ({ size: { w, h }, sides: [blankSide()] })
 
 export const ELEMENT_LABEL = { text: 'Text', image: 'Picture', photo: 'Photo', shape: 'Shape', qr: 'QR code', table: 'Table' }

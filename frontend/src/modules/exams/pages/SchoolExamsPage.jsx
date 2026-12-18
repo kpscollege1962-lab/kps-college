@@ -167,7 +167,7 @@ function DateSheetTab({ id, data, level, update, onSaved }) {
                     <td className="px-1 py-1">
                       <Select value={r.subjectId} disabled={!canManage} onValueChange={(v) => setRow(i, { subjectId: v })}>
                         <SelectTrigger className="h-8 w-48"><SelectValue>{(v) => data.allSubjects.find((s) => String(s.id) === v)?.name ?? (r.subjectName || 'Subject')}</SelectValue></SelectTrigger>
-                        <SelectContent>{data.allSubjects.map((s) => <SelectItem key={s.id} value={String(s.id)}>{s.name}</SelectItem>)}</SelectContent>
+                        <SelectContent>{data.allSubjects.map((s) => <SelectItem key={s.id} value={String(s.id)}>{s.name}{s.examOnly ? ' (exam paper)' : ''}</SelectItem>)}</SelectContent>
                       </Select>
                       {r.subjectId && !data.allSubjects.some((s) => String(s.id) === r.subjectId) && (
                         <span className="block text-[11px] text-amber-700 dark:text-amber-400">Not an exam subject: remove it</span>

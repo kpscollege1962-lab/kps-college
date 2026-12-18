@@ -80,6 +80,7 @@ const defineCardIssue = require('./cardIssue.model');
 const defineCardIssueItem = require('./cardIssueItem.model');
 const definePortalNotice = require('./portalNotice.model');
 const defineStudentRequest = require('./studentRequest.model');
+const defineTodoItem = require('./todoItem.model');
 const defineCardTemplateUse = require('./cardTemplateUse.model');
 const defineCourseChapter = require('./courseChapter.model');
 const defineExamSyllabus = require('./examSyllabus.model');
@@ -165,6 +166,7 @@ const CardIssue = defineCardIssue(sequelize);
 const CardIssueItem = defineCardIssueItem(sequelize);
 const PortalNotice = definePortalNotice(sequelize);
 const StudentRequest = defineStudentRequest(sequelize);
+const TodoItem = defineTodoItem(sequelize);
 const CardTemplateUse = defineCardTemplateUse(sequelize);
 const CourseChapter = defineCourseChapter(sequelize);
 const ExamSyllabus = defineExamSyllabus(sequelize);
@@ -252,6 +254,7 @@ const db = {
   CardIssueItem,
   PortalNotice,
   StudentRequest,
+  TodoItem,
   CardTemplateUse,
   CourseChapter,
   ExamSyllabus,

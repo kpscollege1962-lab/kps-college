@@ -31,7 +31,19 @@ const TABLE = (source, x, y, w, h, cols, table = {}) => el('table', x, y, w, h, 
     stripe: '', rowHeight: 0, total: false, totalLabel: 'Total', ...table,
   },
 })
-const side = (color, elements) => ({ background: { color, image: '', imageFit: 'cover', imageOpacity: 1 }, elements })
+const side = (color, elements, bg = {}) => ({
+  background: { color, image: '', imageFit: 'cover', imageOpacity: 1, imageSize: 60, imageX: 50, imageY: 50, imageLayer: 'back', ...bg }, elements,
+})
+// a Details table: one row per field ([key, label]), no heading row
+const DETAILS = (x, y, w, h, list, table = {}) => el('table', x, y, w, h, {
+  table: {
+    source: 'details',
+    columns: [{ key: 'label', label: '', width: 45, align: 'left' }, { key: 'value', label: '', width: 55, align: 'left' }],
+    rows: list.map(([key, label]) => ({ key, label })),
+    font: 'sans', size: 10, color: '#111827', headFill: '', headColor: KPS.ink, border: '#334155', borderWidth: 0.2,
+    stripe: '', rowHeight: 0, total: false, totalLabel: 'Total', ...table,
+  },
+})
 
 // label / value rows (ID cards, leaving certificate)
 const rows = (list, { x, y, step, lw, vw, size, labelColor = '#64748b', valueColor = KPS.ink, h, font = 'sans', valueWeight = 600, rule }) => list.flatMap(([label, value], i) => {
@@ -310,7 +322,6 @@ const admitCard = () => ({
 const resultCard = () => ({
   size: { w: 210, h: 297 },
   sides: [side('#ffffff', [
-    IMG('{watermark}', 45, 95, 120, 120, { opacity: 0.08 }),
     R(6, 6, 198, 285, '', { stroke: KPS.deep, strokeWidth: 0.8, radius: 2 }),
     IMG('{letterhead}', 12, 10, 186, 26),
     T('Detailed Marks Certificate', 12, 39, 186, 9, { size: 17, weight: 700, color: KPS.ink, align: 'center', font: 'display', spacing: 3 }),
@@ -318,9 +329,10 @@ const resultCard = () => ({
     ...rows([['Name', '{name}'], ["Father's name", '{father_name}'], ['Class', '{class}']], { x: 14, y: 60, step: 8, lw: 28, vw: 60, size: 10, h: 6, rule: '#cbd5e1' }),
     ...rows([['Roll No.', '{exam_roll_no}'], ['GR No.', '{gr_no}'], ['Date of birth', '{dob}']], { x: 106, y: 60, step: 8, lw: 26, vw: 28, size: 10, h: 6, rule: '#cbd5e1' }),
     PHOTO(163, 56, 35, 45, { stroke: KPS.deep, strokeWidth: 0.4, radius: 1 }),
-    TABLE('marks', 14, 105, 182, 70, [['subject', 34], ['total_marks', 14], ['pass_marks', 14], ['obtained', 15], ['grade', 10], ['status', 13]], { size: 10, rowHeight: 8.5, total: true, stripe: '#f8fafc' }),
-    ...rows([['Percentage', '{percentage}'], ['Grade', '{grade} {grade_remark}'], ['Result', '{result}']], { x: 14, y: 180, step: 8, lw: 28, vw: 60, size: 10, h: 6 }),
-    ...rows([['Position in section', '{section_position}'], ['Position in class', '{class_position}']], { x: 106, y: 180, step: 8, lw: 38, vw: 52, size: 10, h: 6 }),
+    TABLE('marks', 14, 105, 182, 66, [['subject', 40], ['total_marks', 15], ['obtained', 16], ['grade', 12], ['status', 15]], { size: 10, rowHeight: 8.5, total: true, stripe: '#f8fafc' }),
+    T('Pass marks: {pass_marks}', 14, 172.5, 182, 5, { size: 9, color: '#475569', align: 'right' }),
+    DETAILS(14, 179, 88, 21, [['percentage', 'Percentage'], ['grade', 'Grade'], ['result', 'Result']], { size: 10, headFill: '' }),
+    DETAILS(108, 179, 88, 14, [['section_position', 'Position in section'], ['class_position', 'Position in class']], { size: 10 }),
     R(14, 206, 182, 24, '', { stroke: '#334155', strokeWidth: 0.3, radius: 1 }),
     T('Remarks', 17, 207.5, 40, 5, { size: 9, weight: 700, color: KPS.ink }),
     T('{remarks}', 17, 213, 176, 16, { size: 10, valign: 'top', font: 'serif', italic: true }),
@@ -329,7 +341,7 @@ const resultCard = () => ({
     ...sign(82, 262, 46, 'Controller of Examinations', 8),
     ...sign(146, 262, 46, 'Principal', 8),
     T("Parent's signature: ______________________", 14, 279, 182, 5, { size: 8, align: 'center', color: '#64748b' }),
-  ])],
+  ], { image: '{watermark}', imageFit: 'free', imageSize: 58, imageX: 50, imageY: 52, imageOpacity: 0.08, imageLayer: 'front' })],
 })
 
 // Fee card: half A4 lying, a row per month of the session

@@ -8,13 +8,23 @@ const noticeFields = [
   body('body').optional({ nullable: true }).isString().isLength({ max: 10000 }),
   body('audience').optional().isIn(['everyone', 'students', 'staff']),
   body('allCampuses').optional().isBoolean().toBoolean(),
+  body('campusId').optional({ values: 'null' }).isInt({ min: 1 }).toInt(), // edit: move to this campus
   body('classGroupId').optional({ values: 'null' }).isInt({ min: 1 }).toInt(),
   day('startsOn'), day('endsOn'),
   body('important').optional().isBoolean().toBoolean(),
   body('published').optional().isBoolean().toBoolean(),
 ];
 
+const todoFields = [
+  body('note').optional({ nullable: true }).isString().isLength({ max: 2000 }),
+  body('dueDate').optional({ values: 'null' }).isISO8601().withMessage('Not a date').customSanitizer((v) => (v ? String(v).slice(0, 10) : null)),
+  body('done').optional().isBoolean().toBoolean(),
+];
+
 module.exports = {
+  createTodo: [body('title').isString().trim().notEmpty().withMessage('Write the task').isLength({ max: 200 }), ...todoFields],
+  updateTodo: [param('todoId').isInt({ min: 1 }).toInt(), body('title').optional().isString().trim().notEmpty().isLength({ max: 200 }), ...todoFields],
+  todoId: [param('todoId').isInt({ min: 1 }).toInt()],
   createNotice: [body('title').isString().trim().notEmpty().withMessage('Write a title'), ...noticeFields],
   updateNotice: [id('noticeId'), ...noticeFields],
   noticeId: [id('noticeId')],
