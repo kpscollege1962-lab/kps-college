@@ -21,6 +21,7 @@ import {
 import { rupees, longDate, monthBounds, isDay } from '../utils/financeFormat'
 import { Field, Empty } from '../components/Bits'
 import ReasonDialog from '../components/ReasonDialog'
+import { entryDateLimits } from '@/modules/fees/utils/payAccounts'
 
 // Finance → Cash & bank: every account with its balance, other income, transfers between accounts,
 // and the day book (opening balance, every entry with a running balance, closing balance).
@@ -137,7 +138,7 @@ export default function AccountsPage() {
             <p className={cn('mt-2 text-2xl font-bold tabular-nums', a.balance < 0 && 'text-red-600 dark:text-red-400')}>{rupees(a.balance)}</p>
             <p className="text-[11px] text-muted-foreground">
               {a.type === 'bank' ? [a.bankName, a.accountNo].filter(Boolean).join(' · ') || 'Bank' : 'Cash'}
-              {a.isDefault && ' · default'}{a.onChallan && ' · on challans'}{!a.isActive && ' · switched off'}
+              {a.isDefault && ' · default'}{a.onChallan && ' · on challans'}{!a.isActive && ' · switched off'}{a.campusShare && " · this campus's part"}
             </p>
           </div>
         ))}
@@ -176,8 +177,8 @@ export default function AccountsPage() {
         : <div className="overflow-x-auto rounded-2xl border border-border bg-card">{bookTable(false)}</div>)}
 
       {dialog?.kind === 'account' && <AccountDialog campusId={campusId} canShare={canPick} account={dialog.account} onClose={() => setDialog(null)} onSaved={refresh} />}
-      {dialog?.kind === 'income' && <IncomeDialog campusId={campusId} accounts={active} onClose={() => setDialog(null)} onSaved={refresh} />}
-      {dialog?.kind === 'transfer' && <TransferDialog campusId={campusId} accounts={active} onClose={() => setDialog(null)} onSaved={refresh} />}
+      {dialog?.kind === 'income' && <IncomeDialog campusId={campusId} accounts={active} dates={entryDateLimits(ability.can('backdate', 'FinanceTransaction'))} onClose={() => setDialog(null)} onSaved={refresh} />}
+      {dialog?.kind === 'transfer' && <TransferDialog campusId={campusId} accounts={active} canPick={canPick} dates={entryDateLimits(ability.can('backdate', 'FinanceTransaction'))} onClose={() => setDialog(null)} onSaved={refresh} />}
       <ReasonDialog
         open={Boolean(voiding)}
         title="Void this entry?"
@@ -303,7 +304,7 @@ function AccountSelect({ accounts, value, onChange, exclude }) {
 
 const INCOME_HINTS = ['Canteen rent', 'Donation', 'Uniform & books sale', 'Admission forms', 'Bank profit']
 
-function IncomeDialog({ campusId, accounts, onClose, onSaved }) {
+function IncomeDialog({ campusId, accounts, dates, onClose, onSaved }) {
   const [form, setForm] = useState({ accountId: accounts.find((a) => a.type === 'cash')?.id ?? accounts[0]?.id, date: toLocalDateString(), amount: '', category: '', description: '', referenceNo: '' })
   const [saving, run] = useSave(onSaved, onClose)
   const set = (p) => setForm((f) => ({ ...f, ...p }))
@@ -319,7 +320,7 @@ function IncomeDialog({ campusId, accounts, onClose, onSaved }) {
               <div className="flex flex-wrap gap-1 pt-1">{INCOME_HINTS.map((h) => <button key={h} type="button" onClick={() => set({ category: h })} className="rounded-full border border-border px-2 py-0.5 text-[11px] hover:bg-muted">{h}</button>)}</div>
             </Field>
             <Field label="Amount (Rs)"><Input type="number" min="1" step="any" value={form.amount} onChange={(e) => set({ amount: e.target.value })} /></Field>
-            <Field label="Date"><Input type="date" value={form.date} onChange={(e) => set({ date: e.target.value })} /></Field>
+            <Field label="Date"><Input type="date" max={dates?.max} min={dates?.min} value={form.date} onChange={(e) => set({ date: e.target.value })} /></Field>
             <Field label="Into" className="sm:col-span-2"><AccountSelect accounts={accounts} value={form.accountId} onChange={(v) => set({ accountId: v })} /></Field>
             <Field label="Details (optional)"><Input value={form.description} maxLength={255} onChange={(e) => set({ description: e.target.value })} /></Field>
             <Field label="Reference (optional)"><Input value={form.referenceNo} maxLength={100} onChange={(e) => set({ referenceNo: e.target.value })} /></Field>
@@ -334,23 +335,34 @@ function IncomeDialog({ campusId, accounts, onClose, onSaved }) {
   )
 }
 
-function TransferDialog({ campusId, accounts, onClose, onSaved }) {
-  const cash = accounts.find((a) => a.type === 'cash')
+// canPick = Super Admin / School Admin: only they take money OUT of a bank account for all campuses
+// (the server refuses it for anyone else); cash cannot go below zero (server checked).
+function TransferDialog({ campusId, accounts, canPick, dates, onClose, onSaved }) {
+  const fromList = canPick ? accounts : accounts.filter((a) => !a.shared)
+  const cash = fromList.find((a) => a.type === 'cash')
   const bank = accounts.find((a) => a.type === 'bank' && a.id !== cash?.id)
-  const [form, setForm] = useState({ fromAccountId: cash?.id ?? accounts[0]?.id, toAccountId: bank?.id ?? accounts[1]?.id, date: toLocalDateString(), amount: '', description: '', referenceNo: '' })
+  const [form, setForm] = useState({ fromAccountId: cash?.id ?? fromList[0]?.id, toAccountId: bank?.id ?? accounts.find((a) => a.id !== (cash?.id ?? fromList[0]?.id))?.id, date: toLocalDateString(), amount: '', description: '', referenceNo: '' })
+  const fromAcc = fromList.find((a) => a.id === form.fromAccountId)
+  const overCash = fromAcc?.type === 'cash' && Number(form.amount) > fromAcc.balance
   const [saving, run] = useSave(onSaved, onClose)
   const set = (p) => setForm((f) => ({ ...f, ...p }))
-  const ok = Number(form.amount) > 0 && form.fromAccountId && form.toAccountId && form.fromAccountId !== form.toAccountId
+  const ok = Number(form.amount) > 0 && form.fromAccountId && form.toAccountId && form.fromAccountId !== form.toAccountId && !overCash
   return (
     <Dialog open onOpenChange={(o) => !o && !saving && onClose()}>
       <DialogContent className="sm:max-w-md">
         <form onSubmit={(e) => { e.preventDefault(); if (ok) run(() => transferService(campusId, { ...form, amount: Number(form.amount) }), 'Transfer recorded') }} className="space-y-4">
           <DialogHeader><DialogTitle>Transfer</DialogTitle><DialogDescription>Money moved between accounts, e.g. cash deposited in the bank.</DialogDescription></DialogHeader>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="From"><AccountSelect accounts={accounts} value={form.fromAccountId} onChange={(v) => set({ fromAccountId: v })} /></Field>
+            <Field label="From"><AccountSelect accounts={fromList} value={form.fromAccountId} onChange={(v) => set({ fromAccountId: v })} /></Field>
             <Field label="To"><AccountSelect accounts={accounts} value={form.toAccountId} exclude={form.fromAccountId} onChange={(v) => set({ toAccountId: v })} /></Field>
-            <Field label="Amount (Rs)"><Input type="number" min="1" step="any" value={form.amount} onChange={(e) => set({ amount: e.target.value })} autoFocus /></Field>
-            <Field label="Date"><Input type="date" value={form.date} onChange={(e) => set({ date: e.target.value })} /></Field>
+            <Field label="Amount (Rs)">
+              <Input type="number" min="1" step="any" value={form.amount} onChange={(e) => set({ amount: e.target.value })} autoFocus />
+              {overCash && <p className="text-[11px] text-destructive">More than the cash in {fromAcc.name} ({rupees(fromAcc.balance)}).</p>}
+            </Field>
+            <Field label="Date"><Input type="date" max={dates?.max} min={dates?.min} value={form.date} onChange={(e) => set({ date: e.target.value })} /></Field>
+            {!canPick && accounts.some((a) => a.shared) && (
+              <p className="text-[11px] text-muted-foreground sm:col-span-2">Money is taken out of a bank account for all campuses only by the Super Admin / School Admin.</p>
+            )}
             <Field label="Details (optional)"><Input value={form.description} maxLength={255} onChange={(e) => set({ description: e.target.value })} placeholder="e.g. Cash deposited" /></Field>
             <Field label="Deposit slip / ref"><Input value={form.referenceNo} maxLength={100} onChange={(e) => set({ referenceNo: e.target.value })} /></Field>
           </div>

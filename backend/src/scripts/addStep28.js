@@ -18,7 +18,9 @@ const APPLY = process.argv.includes('--apply');
 const main = async () => {
   console.log(APPLY ? 'APPLYING changes...\n' : 'DRY RUN: showing what would happen. Nothing is saved.\n');
   const [cols] = await sequelize.query("SHOW COLUMNS FROM subjects LIKE 'exam_only'");
-  if (cols.length) {
+  // step 33 replaced exam_only with used_for: never add it back
+  const [later] = await sequelize.query("SHOW COLUMNS FROM subjects LIKE 'used_for'");
+  if (cols.length || later.length) {
     console.log('Nothing to do: step 28 is already in place.');
     await sequelize.close();
     return;

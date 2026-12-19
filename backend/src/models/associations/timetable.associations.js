@@ -22,6 +22,9 @@ module.exports = ({ Campus, ClassGroup, Section, Subject, Staff,
   TimetableSlot.belongsTo(Section,        { foreignKey: 'section_id', as: 'section' });
 
   // Subject -> Slots (two associations — subject_id_1 and subject_id_2)
+  // exam papers split from a subject (step 33)
+  Subject.belongsTo(Subject, { foreignKey: 'parent_subject_id', as: 'parent' });
+  Subject.hasMany(Subject,   { foreignKey: 'parent_subject_id', as: 'parts' });
   Subject.hasMany(TimetableSlot,          { foreignKey: 'subject_id_1', as: 'primarySlots' });
   TimetableSlot.belongsTo(Subject,        { foreignKey: 'subject_id_1', as: 'subject1' });
 

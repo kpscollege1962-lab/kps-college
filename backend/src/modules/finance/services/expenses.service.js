@@ -1,3 +1,4 @@
+const { localToday } = require('../../rota/utils/localDate');
 const { Op } = require('sequelize');
 const { Expense, ExpenseCategory, FinanceAccount, User, sequelize } = require('../../../models');
 const ApiError = require('../../../utils/ApiError');
@@ -93,17 +94,19 @@ const getOne = async (campusId, id, transaction) => {
   return e;
 };
 
-const approveInside = async (e, userId, transaction) => {
+const approveInside = async (e, userId, transaction, actor = null) => {
   await findAccount(e.campus_id, e.account_id, transaction);
   await postTxn({
     campusId: e.campus_id, accountId: e.account_id, date: e.expense_date, direction: 'out', amount: e.amount,
     sourceType: 'expense', sourceId: e.id,
-    description: [e.paid_to, e.description].filter(Boolean).join(' · ') || null, referenceNo: e.reference_no, userId,
+    description: [e.paid_to, e.description].filter(Boolean).join(' · ') || null, referenceNo: e.reference_no, userId, actor,
   }, transaction);
   await e.update({ status: 'approved', approved_by: userId, approved_at: new Date() }, { transaction });
 };
 
-const createExpense = async ({ campusId, data, file, userId, approveNow }) => {
+const createExpense = async ({ campusId, data, file, userId, approveNow, actor = null }) => {
+  // the date of an expense is never in the future (the money leaves only when it is approved)
+  if (data.date && String(data.date).slice(0, 10) > localToday()) throw new ApiError(422, 'The date cannot be in the future');
   const category = await ExpenseCategory.findByPk(data.categoryId);
   if (!category || !category.is_active) throw new ApiError(422, 'Choose an active category');
   let billUrl = null;
@@ -119,18 +122,18 @@ const createExpense = async ({ campusId, data, file, userId, approveNow }) => {
       description: data.description?.trim() || null, reference_no: data.referenceNo?.trim() || null,
       bill_url: billUrl, is_shared: Boolean(data.isShared), status: 'pending', created_by: userId,
     }, { transaction });
-    if (approveNow) await approveInside(e, userId, transaction);
+    if (approveNow) await approveInside(e, userId, transaction, actor);
     return e.id;
   });
   return dto(await getOne(campusId, id));
 };
 
-const approveExpense = async ({ campusId, id, userId }) => {
+const approveExpense = async ({ campusId, id, userId, actor = null }) => {
   await sequelize.transaction(async (transaction) => {
     const e = await Expense.findOne({ where: { id, campus_id: campusId }, transaction, lock: transaction.LOCK.UPDATE });
     if (!e) throw new ApiError(404, 'Expense not found');
     if (e.status !== 'pending') throw new ApiError(409, `This expense is already ${e.status}`);
-    await approveInside(e, userId, transaction);
+    await approveInside(e, userId, transaction, actor);
   });
   return dto(await getOne(campusId, id));
 };

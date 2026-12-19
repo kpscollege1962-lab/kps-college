@@ -122,11 +122,17 @@ const getExam = async (campusId, examId) => {
   ]);
   const subjectIds = new Set();
   for (const key of teachers.keys()) subjectIds.add(Number(key.split('-')[2]));
-  const subjects = await Subject.findAll({ where: { id: [...subjectIds] }, attributes: ['id', 'name'] });
-  const subjectName = new Map(subjects.map((s) => [s.id, s.name]));
-  // every exam subject of the school: the date sheet can add a paper outside the timetable
-  const allSubjects = (await Subject.findAll({ attributes: ['id', 'name', 'exam_only'], order: [['name', 'ASC']] }))
-    .filter((s) => isExamSubject(s.name)).map((s) => ({ id: s.id, name: s.name, examOnly: Boolean(s.exam_only) }));
+  // every exam subject of the school (Subjects page: "Timetable and exams" or "Exams only"): the
+  // date sheet can add a paper outside the class's timetable
+  const all = await Subject.findAll({
+    attributes: ['id', 'name', 'used_for', 'parent_subject_id'],
+    include: [{ model: Subject, as: 'parent', attributes: ['id', 'name'] }],
+    order: [['name', 'ASC']],
+  });
+  const examSubject = new Map(all.filter((x) => isExamSubject(x)).map((x) => [x.id, x]));
+  const allSubjects = [...examSubject.values()].map((x) => ({
+    id: x.id, name: x.name, usedFor: x.used_for, examOnly: x.used_for === 'exam', splitFrom: x.parent?.name ?? null,
+  }));
 
   return examDto(exam, {
     allSubjects,
@@ -134,7 +140,8 @@ const getExam = async (campusId, examId) => {
       const timetableSubjects = new Map();
       for (const key of teachers.keys()) {
         const [cg, , subj] = key.split('-').map(Number);
-        if (cg === c.id && subjectName.has(subj) && isExamSubject(subjectName.get(subj))) timetableSubjects.set(subj, subjectName.get(subj));
+        // the class's own exam subjects: taught here (timetable) + papers split from them
+        if (cg === c.id && subjectIds.has(subj) && examSubject.has(subj)) timetableSubjects.set(subj, examSubject.get(subj).name);
       }
       return {
         id: c.id,
@@ -276,24 +283,6 @@ const deleteExam = async (campusId, examId) => {
 
 // ── Date sheet: the papers of one class ──────────────────────────────────────
 
-// A paper subject typed by the exam office (e.g. "English Grammar", "Viva"): the school subject
-// with that name (any letter case), else a new one (category general). It is then a normal
-// subject: it stays in the "Add another subject" list for later exams. Marks for it are entered
-// by the exam office (no timetable teacher).
-const addPaperSubject = async (campusId, examId, rawName) => {
-  const exam = await findExam(campusId, examId);
-  if (exam.status === 'published') throw new ApiError(409, 'Results are published: unpublish them before changing the date sheet');
-  const name = String(rawName ?? '').replace(/\s+/g, ' ').trim();
-  if (name.length < 2) throw new ApiError(422, 'Type the subject name');
-  if (name.length > 100) throw new ApiError(422, 'Subject name: at most 100 letters');
-  if (!isExamSubject(name)) throw new ApiError(422, `${name} cannot be an exam paper`);
-  const same = await Subject.findOne({ where: sequelize.where(sequelize.fn('LOWER', sequelize.col('name')), name.toLowerCase()) });
-  if (same) return { id: same.id, name: same.name, created: false };
-  // an exam-only paper: not a school subject (Subjects list / timetable never show it)
-  const made = await Subject.create({ name, category: 'general', exam_only: true });
-  return { id: made.id, name: made.name, created: true };
-};
-
 // Replaces the class's papers with `papers` [{ id?, subjectId, date, startTime, durationMinutes,
 // totalMarks, passMarks, note }]. A paper left out is removed (only if it has no marks / files).
 const saveClassPapers = async (campusId, examId, classGroupId, papers) => {
@@ -314,10 +303,10 @@ const saveClassPapers = async (campusId, examId, classGroupId, papers) => {
     if (exam.start_date && p.date && p.date < day(exam.start_date)) throw new ApiError(422, `A paper date (${p.date}) is before the exam starts`);
     if (exam.end_date && p.date && p.date > day(exam.end_date)) throw new ApiError(422, `A paper date (${p.date}) is after the exam ends`);
   }
-  const found = await Subject.findAll({ where: { id: subjectIds }, attributes: ['id', 'name'] });
+  const found = await Subject.findAll({ where: { id: subjectIds }, attributes: ['id', 'name', 'used_for'] });
   if (found.length !== new Set(subjectIds).size) throw new ApiError(422, 'Unknown subject');
-  const notExam = found.find((x) => !isExamSubject(x.name));
-  if (notExam) throw new ApiError(422, `${notExam.name} is not an exam subject`);
+  const notExam = found.find((x) => !isExamSubject(x));
+  if (notExam) throw new ApiError(422, `${notExam.name} is not an exam subject (Subjects page: Timetable only)`);
 
   await sequelize.transaction(async (transaction) => {
     const existing = await ExamPaper.findAll({ where: { exam_id: exam.id, class_group_id: classGroupId }, transaction });
@@ -515,5 +504,5 @@ const setRollNumber = async (campusId, examId, enrollmentId, rollNo) => {
 module.exports = {
   policyOf,
   examDto, paperDto, paperOrder, listExams, getExam, createExam, updateExam, setStatus, deleteExam,
-  awardListCompletion, addPaperSubject, saveClassPapers, copyClassPapers, listCandidates, generateRollNumbers, setRollNumber,
+  awardListCompletion, saveClassPapers, copyClassPapers, listCandidates, generateRollNumbers, setRollNumber,
 };

@@ -1,14 +1,16 @@
 const { matchedData } = require('express-validator');
 const ApiResponse = require('../../../utils/ApiResponse');
-const { listSubjects, getSubjectById, createSubject, updateSubject, deleteSubject } = require('../services/subjects.service');
+const { listSubjects, getSubjectById, createSubject, updateSubject, splitSubject, deleteSubject } = require('../services/subjects.service');
 
 // ── GET /subjects ──────────────────────────────────────────────────────────────
 
 const listCtrl = async (req, res) => {
-  const { search, category, page, limit } = matchedData(req, { locations: ['query'] });
+  const { search, category, usedFor, usableFor, page, limit } = matchedData(req, { locations: ['query'] });
   const result = await listSubjects({
     search,
     category,
+    usedFor,
+    usableFor,
     page:  page  ? parseInt(page)  : 1,
     limit: limit ? parseInt(limit) : 20,
   });
@@ -39,6 +41,15 @@ const updateCtrl = async (req, res) => {
   res.json(ApiResponse.success('Subject updated', { subject }));
 };
 
+// ── POST /subjects/:subjectId/split ────────────────────────────────────────────
+
+const splitCtrl = async (req, res) => {
+  const { subjectId } = matchedData(req, { locations: ['params'] });
+  const { parts, keepParent } = matchedData(req, { locations: ['body'] });
+  const subject = await splitSubject(parseInt(subjectId), { parts, keepParent: keepParent !== false });
+  res.json(ApiResponse.success('Subject split for exams', { subject }));
+};
+
 // ── DELETE /subjects/:subjectId ────────────────────────────────────────────────
 
 const deleteCtrl = async (req, res) => {
@@ -47,4 +58,4 @@ const deleteCtrl = async (req, res) => {
   res.json(ApiResponse.success('Subject deleted successfully'));
 };
 
-module.exports = { list: listCtrl, getOne: getOneCtrl, create: createCtrl, update: updateCtrl, delete: deleteCtrl };
+module.exports = { list: listCtrl, getOne: getOneCtrl, create: createCtrl, update: updateCtrl, split: splitCtrl, delete: deleteCtrl };

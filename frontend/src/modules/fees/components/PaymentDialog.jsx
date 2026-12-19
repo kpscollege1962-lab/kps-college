@@ -13,6 +13,7 @@ import { listAccountsService } from '@/modules/finance/services/finance.service'
 import { useFeeQuery } from '../hooks/useFeeQuery'
 import { receivePaymentService, payFamilyService } from '../services/feeOffice.service'
 import { METHODS, methodLabel, rupees } from '../utils/feeFormat'
+import { accountLabel, allowedAccounts, entryDateLimits } from '../utils/payAccounts'
 
 // Receive a payment on an open challan, or (with `family`) one payment for a family challan that
 // is shared over the children's challans. The amount starts at what is owed now (including a late
@@ -33,18 +34,22 @@ export default function PaymentDialog({ open, onOpenChange, campusId, challan, f
   }
   const [saving, setSaving] = useState(false)
   if ((!challan && !family) || !form) return null
-  // "auto" = the campus's default cash account for cash; for bank / online the bank printed on the
-  // challan (if still active), else the default bank account (the server picks the same)
+  // only the accounts the server accepts: cash -> cash accounts; bank / online / cheque -> the
+  // bank(s) printed on the challan (else any bank account). "auto" = what the server picks.
   const wantType = form.method === 'cash' ? 'cash' : 'bank'
-  const challanBank = wantType === 'bank' && !family
-    ? (challan.bankAccounts ?? []).map((b) => accounts.find((a) => a.id === b.accountId && a.type === 'bank')).find(Boolean)
+  const ownChallans = family ? (family.challans ?? []).filter((c) => !c.campusId || c.campusId === family.campusId) : [challan]
+  const options = allowedAccounts(accounts, form.method, ownChallans)
+  const printedFirst = wantType === 'bank'
+    ? (ownChallans[0]?.bankAccounts ?? []).map((b) => options.find((a) => a.id === Number(b.accountId))).find(Boolean)
     : null
-  const autoAccount = challanBank ?? accounts.find((a) => a.type === wantType && a.isDefault)
-    ?? accounts.find((a) => a.type === wantType) ?? accounts.find((a) => a.type === 'cash')
-
+  const autoAccount = wantType === 'cash'
+    ? (options.find((a) => a.isDefault) ?? options[0])
+    : (printedFirst ?? options.find((a) => a.isDefault && !a.shared) ?? options.find((a) => !a.shared) ?? options[0])
+  const dates = entryDateLimits(ability.can('backdate', 'FinanceTransaction'))
+  const noAccount = canSeeAccounts && accountsQ.data && !options.length
   const set = (patch) => setForm((f) => ({ ...f, ...patch }))
   const amount = Number(form.amount)
-  const invalid = !(amount > 0) || amount > owed + 0.001
+  const invalid = !(amount > 0) || amount > owed + 0.001 || noAccount
 
   const submit = async (e) => {
     e.preventDefault()
@@ -107,35 +112,42 @@ export default function PaymentDialog({ open, onOpenChange, campusId, challan, f
             </div>
             <div className="space-y-1.5">
               <Label>Paid by</Label>
-              <Select value={form.method} onValueChange={(v) => set({ method: v })}>
+              <Select value={form.method} onValueChange={(v) => set({ method: v, accountId: 'auto' })}>
                 <SelectTrigger className="w-full"><SelectValue>{(v) => methodLabel(v)}</SelectValue></SelectTrigger>
                 <SelectContent>{METHODS.map((m) => <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>)}</SelectContent>
               </Select>
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="pay-date">Date</Label>
-              <Input id="pay-date" type="date" max={toLocalDateString()} value={form.paymentDate} onChange={(e) => set({ paymentDate: e.target.value })} />
+              <Input id="pay-date" type="date" max={dates.max} min={dates.min} value={form.paymentDate} onChange={(e) => set({ paymentDate: e.target.value })} />
+              {dates.min && <p className="text-[11px] text-muted-foreground">Up to 3 days back; an older date: the Campus Admin.</p>}
             </div>
-            {canSeeAccounts && accounts.length > 0 && (
+            {noAccount && (
+              <p className="text-xs text-destructive sm:col-span-2">
+                No active {wantType} account {wantType === 'bank' ? 'printed on this challan' : ''} at this campus: add one in Cash &amp; bank, or choose another way of paying.
+              </p>
+            )}
+            {canSeeAccounts && options.length > 0 && (
               <div className="space-y-1.5 sm:col-span-2">
                 <Label>Into account</Label>
                 <Select value={form.accountId} onValueChange={(v) => set({ accountId: v })}>
                   <SelectTrigger className="w-full">
                     <SelectValue>{(v) => {
-                      if (v === 'auto') return `Default ${wantType}: ${autoAccount?.name ?? '—'}`
-                      const acc = accounts.find((x) => String(x.id) === v)
-                      return acc ? `${acc.name}${acc.bankName ? ` · ${acc.bankName}` : ''}` : 'Account'
+                      if (v === 'auto') return autoAccount ? accountLabel(autoAccount) : '—'
+                      const acc = options.find((x) => String(x.id) === v)
+                      return acc ? accountLabel(acc) : 'Account'
                     }}</SelectValue>
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="auto">Default {wantType}: {autoAccount?.name ?? '—'}</SelectItem>
-                    {accounts.map((acc) => (
-                      <SelectItem key={acc.id} value={String(acc.id)}>
-                        {acc.name}{acc.bankName ? ` · ${acc.bankName}` : ''}{acc.accountNo ? ` · ${acc.accountNo}` : ''} ({acc.type}{acc.shared ? ', all campuses' : ''})
-                      </SelectItem>
+                    <SelectItem value="auto">{autoAccount ? accountLabel(autoAccount) : '—'}</SelectItem>
+                    {options.filter((acc) => acc.id !== autoAccount?.id).map((acc) => (
+                      <SelectItem key={acc.id} value={String(acc.id)}>{accountLabel(acc)}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
+                {wantType === 'bank' && options.length < accounts.filter((a) => a.type === 'bank').length && (
+                  <p className="text-[11px] text-muted-foreground">Only the bank account(s) printed on this challan.</p>
+                )}
               </div>
             )}
             {form.method !== 'cash' && (

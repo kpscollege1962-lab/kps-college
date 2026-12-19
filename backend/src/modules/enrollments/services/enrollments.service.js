@@ -240,6 +240,13 @@ const setEnrollmentStatus = async (enrollmentId, { status, date, reason }, userI
     });
     if (other) throw new ApiError(409, `This student is already active at ${other.campus?.name ?? 'another campus'} in this session. Mark that enrollment first.`);
     await e.update({ status, left_on: null, status_reason: null, status_changed_by: userId, status_changed_at: new Date() });
+    // the student is staying after all: a closed fee account (fee clearance) is reopened, so the
+    // student is billed again (the closing stays on record)
+    const { FeeClearance } = require('../../../models');
+    await FeeClearance.update(
+      { status: 'reopened', reopened_by: userId, reopened_at: new Date(), reopen_reason: 'Enrollment set back to Active' },
+      { where: { student_id: e.student_id, status: 'closed' } },
+    );
   } else {
     const day = date || localToday();
     if (day > localToday()) throw new ApiError(422, 'The date cannot be in the future');

@@ -325,21 +325,31 @@ const receiveFee = async (campusId, testId, applicantId, userId, { accountId }) 
   if (a.fee_paid_at) throw new ApiError(409, 'The fee is already received');
   const amount = num(t.fee_amount);
   if (!(amount > 0)) throw new ApiError(422, 'This test has no fee');
-  const account = accountId ? { id: accountId } : await defaultAccount(campusId, 'cash');
-  const txnId = await addOtherIncome({
-    campusId, accountId: account.id, date: localToday(), amount, category: 'Admission test fee',
-    description: `${t.name}: form ${a.form_no}, ${a.getDataValue('full_name')}`, referenceNo: `ET-${t.id}-${a.form_no}`, userId,
+  // the income and the "fee paid" mark in ONE transaction, the applicant row locked (a double click
+  // cannot take the fee twice)
+  await sequelize.transaction(async (transaction) => {
+    const locked = await EntryTestApplicant.findOne({ where: { id: a.id }, transaction, lock: transaction.LOCK.UPDATE });
+    if (locked.fee_paid_at) throw new ApiError(409, 'The fee is already received');
+    const account = accountId ? { id: accountId } : await defaultAccount(campusId, 'cash', transaction);
+    const txnId = await addOtherIncome({
+      campusId, accountId: account.id, date: localToday(), amount, category: 'Admission test fee',
+      description: `${t.name}: form ${a.form_no}, ${a.getDataValue('full_name')}`, referenceNo: `ET-${t.id}-${a.form_no}`, userId, transaction,
+    });
+    await locked.update({ fee_paid_at: new Date(), fee_txn_id: txnId, fee_received_by: userId }, { transaction });
   });
-  await a.update({ fee_paid_at: new Date(), fee_txn_id: txnId, fee_received_by: userId });
   return applicantDto(await findApplicant(t, a.id));
 };
 
 const undoFee = async (campusId, testId, applicantId, userId, { reason }) => {
   const t = await findTest(campusId, testId);
   const a = await findApplicant(t, applicantId);
-  if (!a.fee_paid_at) throw new ApiError(409, 'No fee was received');
-  if (a.fee_txn_id) await voidTxn({ campusId, txnId: a.fee_txn_id, reason: reason?.trim() || 'Admission test fee taken back', userId });
-  await a.update({ fee_paid_at: null, fee_txn_id: null, fee_received_by: null });
+  // voiding the income and clearing the mark together (one transaction)
+  await sequelize.transaction(async (transaction) => {
+    const locked = await EntryTestApplicant.findOne({ where: { id: a.id }, transaction, lock: transaction.LOCK.UPDATE });
+    if (!locked.fee_paid_at) throw new ApiError(409, 'No fee was received');
+    if (locked.fee_txn_id) await voidTxn({ campusId, txnId: locked.fee_txn_id, reason: reason?.trim() || 'Admission test fee taken back', userId, transaction });
+    await locked.update({ fee_paid_at: null, fee_txn_id: null, fee_received_by: null }, { transaction });
+  });
   return applicantDto(await findApplicant(t, a.id));
 };
 

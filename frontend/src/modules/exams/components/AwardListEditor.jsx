@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { ArrowLeft, ExternalLink, FileUp, Lock, Printer, Unlock, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
+import DocumentScanner from '@/components/scan/DocumentScanner'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -60,6 +61,7 @@ export default function AwardListEditor({ paperId, sectionId, onBack }) {
   const fileRef = useRef(null)
   const [sheetFor, setSheetFor] = useState(null)
   const [sheetBusy, setSheetBusy] = useState(null)
+  const [sheetScan, setSheetScan] = useState(null)
 
   const total = list?.paper.totalMarks ?? 0
   const pass = list?.paper.passMarks ?? 0
@@ -139,19 +141,25 @@ export default function AwardListEditor({ paperId, sectionId, onBack }) {
     setDraftFor(next)
     q.setData({ list: next })
   }
-  const uploadSheet = async (e) => {
-    const file = e.target.files?.[0]
-    e.target.value = ''
-    if (!file || !sheetFor) return
+  // photos of the checked sheet go through the scanner first (several photos = one PDF)
+  const sendSheet = async (enrollmentId, file) => {
     if (file.size > 10 * 1024 * 1024) { toast.error('At most 10 MB'); return }
-    setSheetBusy(sheetFor)
+    setSheetBusy(enrollmentId)
     const fd = new FormData()
     fd.append('file', file)
-    const result = await uploadAnswerSheetService(campusId, exam.id, paperId, sheetFor, fd)
+    const result = await uploadAnswerSheetService(campusId, exam.id, paperId, enrollmentId, fd)
     setSheetBusy(null)
     if (!result.success) { toast.error(result.message); return }
     toast.success('Answer sheet attached')
-    patchSheet(sheetFor, result.data.answerSheet)
+    patchSheet(enrollmentId, result.data.answerSheet)
+  }
+  const uploadSheet = (e) => {
+    const files = [...(e.target.files ?? [])]
+    e.target.value = ''
+    if (!files.length || !sheetFor) return
+    const photos = files.filter((f) => f.type.startsWith('image/'))
+    if (photos.length) { setSheetScan({ key: Date.now(), files: photos, enrollmentId: sheetFor }); return }
+    sendSheet(sheetFor, files[0])
   }
   const removeSheet = async (enrollmentId) => {
     setSheetBusy(enrollmentId)
@@ -219,7 +227,13 @@ export default function AwardListEditor({ paperId, sectionId, onBack }) {
         </div>
       )}
 
-      <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp,application/pdf" className="hidden" onChange={uploadSheet} />
+      <input ref={fileRef} type="file" multiple accept="image/*,application/pdf" className="hidden" onChange={uploadSheet} />
+      {sheetScan && (
+        <DocumentScanner key={sheetScan.key} open initialFiles={sheetScan.files} maxBytes={9.5 * 1024 * 1024}
+          name={`answer-sheet-${list.students.find((x) => x.enrollmentId === sheetScan.enrollmentId)?.rollNo ?? sheetScan.enrollmentId}`}
+          onClose={() => setSheetScan(null)}
+          onDone={(file) => { const id = sheetScan.enrollmentId; setSheetScan(null); sendSheet(id, file) }} />
+      )}
       <div className="overflow-x-auto rounded-2xl border border-border bg-card">
         <table className="w-full text-sm">
           <thead>

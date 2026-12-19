@@ -1,3 +1,4 @@
+const { Op } = require('sequelize');
 const { TimetableSlot, ClassGroup, Subject, Staff, Exam } = require('../../../models');
 const ApiError = require('../../../utils/ApiError');
 const { subjectsForTeacher } = require('../../teacher/utils/slotSubjects');
@@ -18,7 +19,13 @@ const STATUSES = ['draft', 'scheduled', 'marking', 'published'];
 
 // Timetable "subjects" that are never examined.
 const NON_EXAM_SUBJECT = /^\s*(drill|break|recess|assembly|lunch)\s*$/i;
-const isExamSubject = (name) => !NON_EXAM_SUBJECT.test(String(name ?? ''));
+// A subject (or its name) that may be an exam paper: never Drill / Break…, never one set to
+// "Timetable only" on the Subjects page (step 33).
+const isExamSubject = (subject) => {
+  const name = typeof subject === 'string' ? subject : subject?.name;
+  if (NON_EXAM_SUBJECT.test(String(name ?? ''))) return false;
+  return typeof subject === 'string' || subject?.used_for !== 'timetable';
+};
 
 const num = (v) => (v === null || v === undefined || v === '' ? null : Number(v));
 const round2 = (n) => Math.round(n * 100) / 100;
@@ -52,7 +59,10 @@ const partsOf = (paper) => {
 
 // "Who teaches what" from the timetable for a campus + session:
 //   Map `${classGroupId}-${sectionId}-${subjectId}` -> [{ id, name }] (staff)
-const subjectTeachers = async (campusId, sessionId) => {
+// An exam paper split from a subject (English Grammar from English Textbook, step 33) gets the
+// teachers of its parent in each class + section (`withParts`, default on; the Lecture module
+// leaves it off: a split paper is never taught on its own).
+const subjectTeachers = async (campusId, sessionId, { withParts = true } = {}) => {
   const slots = await TimetableSlot.findAll({
     include: [
       { model: ClassGroup, as: 'classGroup', required: true, attributes: ['id'], where: { campus_id: campusId, session_id: sessionId } },
@@ -72,6 +82,22 @@ const subjectTeachers = async (campusId, sessionId) => {
         if (!out.has(key)) out.set(key, []);
         if (!out.get(key).some((s) => s.id === staff.id)) out.get(key).push({ id: staff.id, name: staff.full_name });
       }
+    }
+  }
+  if (!withParts) return out;
+  const parts = await Subject.findAll({ where: { used_for: 'exam', parent_subject_id: { [Op.ne]: null } }, attributes: ['id', 'parent_subject_id'], raw: true });
+  if (!parts.length) return out;
+  const partsOfParent = new Map();
+  for (const p of parts) {
+    if (!partsOfParent.has(p.parent_subject_id)) partsOfParent.set(p.parent_subject_id, []);
+    partsOfParent.get(p.parent_subject_id).push(p.id);
+  }
+  for (const [key, staff] of [...out]) {
+    const [cg, sec, subj] = key.split('-').map(Number);
+    for (const partId of partsOfParent.get(subj) ?? []) {
+      const partKey = `${cg}-${sec}-${partId}`;
+      if (!out.has(partKey)) out.set(partKey, []);
+      for (const s of staff) if (!out.get(partKey).some((x) => x.id === s.id)) out.get(partKey).push(s);
     }
   }
   return out;

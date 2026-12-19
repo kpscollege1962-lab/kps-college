@@ -19,6 +19,7 @@ module.exports = (can, _cannot) => {
   can('manage', 'FeeConcession');
   can('manage', 'FeeSettings');
   can('manage', 'FeeReports');
+  can('manage', 'FeeClearance'); // close / reopen a student's fee account (SLC)
   // Finance of the campus: accounts, expenses (approve), payroll (approve, pay), reports.
   can('manage', ['FinanceAccount', 'FinanceTransaction', 'Expense', 'ExpenseCategory', 'SalaryStructure', 'StaffAdvance', 'Payroll', 'FinanceReports']);
   // Teachers' assignments at this campus: view + proformas, edit, soft delete, restore / delete

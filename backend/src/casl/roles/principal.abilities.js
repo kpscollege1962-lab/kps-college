@@ -9,7 +9,7 @@ module.exports = (can, _cannot) => {
   can('read', 'Attendance');
   can('read', 'AttendanceReports');
   // Fees: view only (challans, payments, concessions, reports).
-  can('read', ['FeeHead', 'FeeStructure', 'FeeSettings', 'FeeChallan', 'FeePayment', 'FeeConcession', 'FeeReports']);
+  can('read', ['FeeHead', 'FeeStructure', 'FeeSettings', 'FeeChallan', 'FeePayment', 'FeeConcession', 'FeeReports', 'FeeClearance']);
   // Finance: view only.
   can('read', ['FinanceAccount', 'FinanceTransaction', 'Expense', 'SalaryStructure', 'StaffAdvance', 'Payroll', 'FinanceReports']);
   // Examinations: view everything (date sheets, award lists, results, reports, papers).

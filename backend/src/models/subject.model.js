@@ -19,12 +19,18 @@ module.exports = (sequelize) => {
       type: DataTypes.ENUM('science', 'arts', 'commerce', 'general'),
       allowNull: false,
     },
-    // a paper typed on the date sheet (Viva, English Grammar…): only for exams (date sheet, award
-    // lists, results); never in the Subjects list or the timetable (step 28)
-    exam_only: {
-      type: DataTypes.BOOLEAN,
+    // what the subject is for (step 33): 'both' = timetable and exams, 'timetable' = taught only
+    // (Drill, A.B.L…), 'exam' = an exam paper only (English Grammar, General Viva…)
+    used_for: {
+      type: DataTypes.ENUM('both', 'timetable', 'exam'),
       allowNull: false,
-      defaultValue: false,
+      defaultValue: 'both',
+    },
+    // an exam paper split from a timetable subject (English Grammar from English Textbook): the
+    // parent's teacher of a class + section enters its marks. NULL = the exam office does.
+    parent_subject_id: {
+      type: DataTypes.INTEGER.UNSIGNED,
+      allowNull: true,
     },
   }, {
     tableName: 'subjects',

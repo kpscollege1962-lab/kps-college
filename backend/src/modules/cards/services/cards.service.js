@@ -256,17 +256,27 @@ const createIssue = async (campusId, userId, { templateId, title, audience, issu
   if (missing.length) throw new ApiError(422, `${missing.length} of the chosen people are not at this campus this session`);
   const extra = new Map(people.map((p) => [Number(p.id), String(p.extraText ?? '').trim().slice(0, 300) || null]));
   const order = [...ids].sort((a, b) => String(map.get(a)._sort).localeCompare(String(map.get(b)._sort)));
-  // school leaving certificate = the student's account is closed: only with library clearance
-  // (no library book still out, no unpaid library fine)
+  // school leaving certificate = the student's accounts are closed: the fee account closed by the
+  // accounts office (Fees → Clearance) and library clearance (no book out, no unpaid library fine)
   const finalTitle = (title || template.name || '').trim();
   if (audience === 'student' && template.kind === 'certificate' && /leaving|\bSLC\b/i.test(`${finalTitle} ${template.name ?? ''}`)) {
     const { clearanceOf } = require('../../library/services/library.service');
+    const { closedStudentIds, owedOf } = require('../../fees/services/feeClearance.service');
+    const feeClosed = await closedStudentIds(order);
     const blocked = [];
     for (const pid of order) {
       const c = await clearanceOf(pid);
-      if (!c.clear) blocked.push(`${map.get(pid).name}: ${[c.books ? `${c.books} library book(s) not returned` : null, c.fines ? `library fine Rs ${c.fines} unpaid` : null].filter(Boolean).join(', ')}`);
+      // checked again now: a challan made after the account was closed must still be paid
+      const owed = feeClosed.has(pid) ? (await owedOf(pid)).owed : 0;
+      const why = [
+        feeClosed.has(pid) ? null : 'fee account not closed by the accounts office',
+        owed > 0 ? `Rs ${owed} fee owed` : null,
+        c.books ? `${c.books} library book(s) not returned` : null,
+        c.fines ? `library fine Rs ${c.fines} unpaid` : null,
+      ].filter(Boolean);
+      if (why.length) blocked.push(`${map.get(pid).name}: ${why.join(', ')}`);
     }
-    if (blocked.length) throw new ApiError(409, `No library clearance, so no leaving certificate: ${blocked.join('; ')}`);
+    if (blocked.length) throw new ApiError(409, `No clearance, so no leaving certificate: ${blocked.join('; ')}`);
   }
 
   const id = await sequelize.transaction(async (transaction) => {

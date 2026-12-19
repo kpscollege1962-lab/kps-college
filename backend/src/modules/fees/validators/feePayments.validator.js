@@ -13,4 +13,11 @@ const createPaymentRules = [
   body('accountId').optional({ values: 'falsy' }).isInt({ min: 1 }).withMessage('Invalid account'),
 ];
 
-module.exports = { paymentIdParamRules, createPaymentRules };
+const batchPaymentRules = [
+  body('items').isArray({ min: 1, max: 200 }).withMessage('Enter at least one amount'),
+  body('items.*.challanId').isInt({ min: 1 }).withMessage('Invalid challan').toInt(),
+  body('items.*.amount').isFloat({ min: 0.01 }).withMessage('Each amount must be more than 0').toFloat(),
+  ...createPaymentRules.slice(1),
+];
+
+module.exports = { paymentIdParamRules, createPaymentRules, batchPaymentRules };

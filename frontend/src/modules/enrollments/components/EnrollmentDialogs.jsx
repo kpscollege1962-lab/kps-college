@@ -47,7 +47,7 @@ function OpenItems({ info }) {
     <div className="flex gap-2 rounded-lg border border-amber-300 bg-amber-50 p-2.5 text-xs text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200">
       <AlertTriangle className="mt-0.5 size-4 shrink-0" />
       <div className="space-y-0.5">
-        {info.openChallans > 0 && <p>{info.openChallans} unpaid fee challan{info.openChallans === 1 ? '' : 's'}: {rs(info.feeOwed)} still owed. It stays on the Defaulters list.</p>}
+        {info.openChallans > 0 && <p>{info.openChallans} unpaid fee challan{info.openChallans === 1 ? '' : 's'}: {rs(info.feeOwed)} still owed. It stays on the Defaulters list; the accounts office closes the fee account (needed for the SLC) once it is paid.</p>}
         {info.booksOut > 0 && <p>{info.booksOut} library book{info.booksOut === 1 ? '' : 's'} not returned yet.</p>}
       </div>
     </div>

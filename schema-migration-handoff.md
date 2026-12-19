@@ -583,3 +583,39 @@ node src/scripts/addStep32.js --apply    # backup, then the columns
 ```
 
 (or everything at once: `npm run db:migrate`, then `npm run db:migrate:apply`). Safe to re-run.
+
+## 33. Subjects: used for timetable / exams / both, and split exam papers
+
+**Script:** `backend/src/scripts/addStep33.js`
+
+- `subjects.used_for` ('both' | 'timetable' | 'exam') replaces `subjects.exam_only` (dropped).
+  Filled from the data: exam_only = 1 -> exam; Drill / Break / Recess / Assembly / Lunch ->
+  timetable; on a date sheet but in no timetable slot -> exam; the rest -> both. The dry run lists them.
+- `subjects.parent_subject_id` (FK to subjects, ON DELETE SET NULL): an exam paper split from a
+  subject (English Grammar from English Textbook); the parent's teacher enters its marks. Nothing
+  is linked by the script: link the parts on the Subjects page (Split / Edit).
+- Step 28 no longer adds `exam_only` back once this step is in place.
+
+```
+node src/scripts/addStep33.js            # dry run
+node src/scripts/addStep33.js --apply    # backup, then the change
+```
+
+(or everything at once: `npm run db:migrate`, then `npm run db:migrate:apply`). Safe to re-run.
+
+## 34. Fee clearance (the accounts office closes a student's fee account before the SLC)
+
+**Script:** `backend/src/scripts/addStep34.js`
+
+- New table `fee_clearances`: student, campus, the enrollment it was closed on, status
+  ('closed' | 'reopened'), note, total paid and the last month billed when closed, who / when
+  closed, who / when / why reopened. Nothing existing is changed.
+- After this step a school leaving certificate is refused until the student's fee account is
+  closed (Fees → Clearance), and a closed account gets no new challans.
+
+```
+node src/scripts/addStep34.js            # dry run
+node src/scripts/addStep34.js --apply    # backup, then the new table
+```
+
+(or everything at once: `npm run db:migrate`, then `npm run db:migrate:apply`). Safe to re-run.

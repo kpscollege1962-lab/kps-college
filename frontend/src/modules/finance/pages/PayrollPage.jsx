@@ -305,7 +305,7 @@ function PayDialog({ run, accounts, busy, onClose, onPay }) {
               <SelectContent>{accounts.map((a) => <SelectItem key={a.id} value={String(a.id)}>{a.name} · {rupees(a.balance)}</SelectItem>)}</SelectContent>
             </Select>
           </Field>
-          <Field label="Date paid"><Input type="date" value={paidDate} onChange={(e) => setPaidDate(e.target.value)} /></Field>
+          <Field label="Date paid"><Input type="date" max={toLocalDateString()} value={paidDate} onChange={(e) => setPaidDate(e.target.value)} /></Field>
         </div>
         {acc && acc.balance < run.totals.net && <p className="text-xs text-amber-600">{acc.name} has {rupees(acc.balance)}: it will go below zero.</p>}
         <DialogFooter>

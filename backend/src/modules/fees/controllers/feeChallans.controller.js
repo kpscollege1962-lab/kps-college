@@ -1,3 +1,4 @@
+const { moneyActor } = require('../../../utils/moneyActor');
 const { matchedData } = require('express-validator');
 const ApiResponse = require('../../../utils/ApiResponse');
 const { listChallans, getChallanById, generateChallans, cancelChallan } = require('../services/feeChallans.service');
@@ -67,7 +68,7 @@ const familyCtrl = async (req, res) => {
 };
 const familyPayCtrl = async (req, res) => {
   const d = matchedData(req);
-  const result = await payFamily({ campusId: parseInt(req.params.campusId), ...d, receivedBy: req.user.id });
+  const result = await payFamily({ campusId: parseInt(req.params.campusId), ...d, receivedBy: req.user.id, actor: await moneyActor(req) });
   res.status(201).json(ApiResponse.success('Family payment received', result));
 };
 

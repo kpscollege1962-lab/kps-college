@@ -1,4 +1,4 @@
-const { Op, fn, col } = require('sequelize');
+const { Op, fn, col, literal } = require('sequelize');
 const {
   Campus, FinanceTransaction, Expense, ExpenseCategory, PayrollRun, Payslip, FeeChallan, FeePayment,
   Enrollment, Student, StaffAdvance,
@@ -7,78 +7,125 @@ const { money, OPEN, periodLabel } = require('../../fees/utils/feeMath');
 const { localToday } = require('../../rota/utils/localDate');
 const { listAccounts } = require('./ledger.service');
 
-// ── Profit & loss (cash basis) ───────────────────────────────────────────────────
-// Income: fees received + other income (ledger, by date received).
-// Costs: approved expenses (by expense date) — the campus's own, and shared school costs apart —
-// and salaries of payrolls paid in the period (net pay + advance recovered = what the school bore).
-// Staff advances are not costs (they come back from salaries); they are shown apart.
+// ── Profit & loss (cash basis), read ONLY from the cash book (finance_transactions) ──────────
+// Every figure is the sum of non-voided ledger rows of the period, so the report always agrees with
+// the accounts (Cash & bank, day book):
+//   Income : fees received (fee_payment in) + other income (other_income in, by category)
+//   Costs  : expenses paid (expense out; category and "shared school cost" from the expense)
+//            + salaries paid (salary out) + advances recovered from salaries (non-cash: payslips of
+//            payrolls paid in the period; the cash left when the advance was given)
+//   Apart  : staff advances given (advance out: they come back), transfers between accounts
+// `accounts`: each account's opening, money in, money out and closing for the period, and `check`:
+// money in / out of the period by kind = the report's figures (nothing is left out).
 
-const sumLedger = async (campusIds, from, to, where) => {
-  const rows = await FinanceTransaction.findAll({
-    attributes: ['campus_id', 'category', [fn('SUM', col('amount')), 'total']],
-    where: { campus_id: { [Op.in]: campusIds }, voided_at: null, txn_date: { [Op.between]: [from, to] }, ...where },
-    group: ['campus_id', 'category'], raw: true,
-  });
-  return rows.map((r) => ({ campusId: r.campus_id, category: r.category, total: money(r.total) }));
+const ledgerRows = (campusIds, from, to, where) => FinanceTransaction.findAll({
+  attributes: ['id', 'campus_id', 'category', 'source_type', 'source_id', 'direction', 'amount'],
+  where: { campus_id: { [Op.in]: campusIds }, voided_at: null, txn_date: { [Op.between]: [from, to] }, ...where },
+  raw: true,
+});
+
+// each account: opening at `from`, in / out during the period, closing (campusShare: a campus user
+// sees only its own part of a bank account for all campuses)
+const accountMovements = async ({ campusIds, from, to, campusShare }) => {
+  const accounts = await listAccounts({ campusIds, campusShare });
+  const share = campusShare && campusIds.length === 1;
+  const out = [];
+  for (const a of accounts) {
+    const shared = a.shared;
+    const campusFilter = share && shared ? { campus_id: campusIds[0] } : {};
+    const rows = await FinanceTransaction.findAll({
+      attributes: ['direction', [fn('SUM', col('amount')), 'total'], [literal(`txn_date < ${FinanceTransaction.sequelize.escape(from)}`), 'before']],
+      where: { account_id: a.id, voided_at: null, txn_date: { [Op.lte]: to }, ...campusFilter },
+      group: ['direction', 'before'], raw: true,
+    });
+    let before = 0; let moneyIn = 0; let moneyOut = 0;
+    for (const r of rows) {
+      const v = money(r.total);
+      if (Number(r.before)) before = money(before + (r.direction === 'in' ? v : -v));
+      else if (r.direction === 'in') moneyIn = money(moneyIn + v);
+      else moneyOut = money(moneyOut + v);
+    }
+    const opening = money((share && shared ? 0 : a.openingBalance) + before);
+    out.push({
+      id: a.id, name: a.name, type: a.type, bankName: a.bankName, accountNo: a.accountNo, shared, campusShare: Boolean(a.campusShare),
+      isActive: a.isActive, opening, moneyIn, moneyOut, closing: money(opening + moneyIn - moneyOut),
+    });
+  }
+  return out;
 };
 
-const profitLoss = async ({ campusIds, from, to }) => {
+const profitLoss = async ({ campusIds, from, to, campusShare = false, withAccounts = true }) => {
   const campuses = await Campus.findAll({ where: { id: { [Op.in]: campusIds } }, attributes: ['id', 'name'], order: [['id', 'ASC']] });
-  const [fees, other, advances, expenses, runs] = await Promise.all([
-    sumLedger(campusIds, from, to, { source_type: 'fee_payment', direction: 'in' }),
-    sumLedger(campusIds, from, to, { source_type: 'other_income', direction: 'in' }),
-    sumLedger(campusIds, from, to, { source_type: 'advance', direction: 'out' }),
-    Expense.findAll({
-      attributes: ['campus_id', 'is_shared', 'category_id', [fn('SUM', col('amount')), 'total']],
-      where: { campus_id: { [Op.in]: campusIds }, status: 'approved', expense_date: { [Op.between]: [from, to] } },
-      include: [{ model: ExpenseCategory, as: 'category', attributes: ['name'] }],
-      group: ['campus_id', 'is_shared', 'category_id', 'category.id', 'category.name'],
-    }),
+  const [rows, runs, accounts] = await Promise.all([
+    ledgerRows(campusIds, from, to, {}),
     PayrollRun.findAll({
       where: { campus_id: { [Op.in]: campusIds }, status: 'paid', paid_date: { [Op.between]: [from, to] } },
       include: [{ model: Payslip, as: 'payslips', attributes: ['net', 'advance_recovery'] }],
     }),
+    withAccounts ? accountMovements({ campusIds, from, to, campusShare }) : null,
   ]);
+  const expenseIds = rows.filter((r) => r.source_type === 'expense').map((r) => r.source_id).filter(Boolean);
+  const expenseInfo = new Map((expenseIds.length ? await Expense.findAll({
+    where: { id: { [Op.in]: expenseIds } }, attributes: ['id', 'is_shared'],
+    include: [{ model: ExpenseCategory, as: 'category', attributes: ['name'] }],
+  }) : []).map((e) => [e.id, { shared: Boolean(e.is_shared), category: e.category?.name ?? 'Other' }]));
 
   const build = (ids) => {
-    const inIds = (r) => ids.includes(r.campusId);
-    const feeTotal = money(fees.filter(inIds).reduce((s, r) => s + r.total, 0));
-    const otherMap = new Map();
-    for (const r of other.filter(inIds)) otherMap.set(r.category || 'Other income', money((otherMap.get(r.category || 'Other income') ?? 0) + r.total));
-    const otherIncome = [...otherMap].map(([name, amount]) => ({ name, amount }));
-    const income = money(feeTotal + otherIncome.reduce((s, r) => s + r.amount, 0));
-
-    const exp = (shared) => {
+    const mine = rows.filter((r) => ids.includes(r.campus_id));
+    const sum = (list) => money(list.reduce((t, r) => t + money(r.amount), 0));
+    const of = (type, dir) => mine.filter((r) => r.source_type === type && r.direction === dir);
+    const groupBy = (list, keyOf) => {
       const m = new Map();
-      for (const e of expenses.filter((x) => ids.includes(x.campus_id) && Boolean(x.is_shared) === shared)) {
-        const name = e.category?.name ?? 'Other';
-        m.set(name, money((m.get(name) ?? 0) + money(e.get('total'))));
-      }
+      for (const r of list) m.set(keyOf(r), money((m.get(keyOf(r)) ?? 0) + money(r.amount)));
       return [...m].map(([name, amount]) => ({ name, amount })).sort((a, b) => b.amount - a.amount);
     };
-    const ownExpenses = exp(false);
-    const sharedExpenses = exp(true);
+    const feeTotal = sum(of('fee_payment', 'in'));
+    const otherIncome = groupBy(of('other_income', 'in'), (r) => r.category || 'Other income');
+    const income = money(feeTotal + otherIncome.reduce((t, r) => t + r.amount, 0));
+
+    const expenseRows = of('expense', 'out');
+    const ownExpenses = groupBy(expenseRows.filter((r) => !expenseInfo.get(r.source_id)?.shared), (r) => expenseInfo.get(r.source_id)?.category ?? 'Other');
+    const sharedExpenses = groupBy(expenseRows.filter((r) => expenseInfo.get(r.source_id)?.shared), (r) => expenseInfo.get(r.source_id)?.category ?? 'Other');
     const salaryRuns = runs.filter((r) => ids.includes(r.campus_id));
-    const salaries = money(salaryRuns.reduce((s, r) => s + r.payslips.reduce((t, p) => t + money(p.net) + money(p.advance_recovery), 0), 0));
-    const own = money(ownExpenses.reduce((s, r) => s + r.amount, 0));
-    const shared = money(sharedExpenses.reduce((s, r) => s + r.amount, 0));
+    const salariesPaid = sum(of('salary', 'out'));
+    const advanceRecovered = money(salaryRuns.reduce((t, r) => t + r.payslips.reduce((x, p) => x + money(p.advance_recovery), 0), 0));
+    const salaries = money(salariesPaid + advanceRecovered);
+    const own = money(ownExpenses.reduce((t, r) => t + r.amount, 0));
+    const shared = money(sharedExpenses.reduce((t, r) => t + r.amount, 0));
     const costs = money(own + salaries);
+    const advancesGiven = sum(of('advance', 'out'));
+
+    // the cash book of the period by kind: what the report counts, nothing left out
+    const moneyIn = sum(mine.filter((r) => r.direction === 'in' && r.source_type !== 'transfer'));
+    const moneyOut = sum(mine.filter((r) => r.direction === 'out' && r.source_type !== 'transfer'));
+    const adjustmentsIn = sum(of('adjustment', 'in'));
+    const adjustmentsOut = sum(of('adjustment', 'out'));
+    const check = {
+      moneyIn, moneyOut,
+      transfersIn: sum(of('transfer', 'in')), transfersOut: sum(of('transfer', 'out')),
+      adjustmentsIn, adjustmentsOut,
+      // money in = income (+ adjustments); money out = expenses + salaries paid + advances given (+ adjustments)
+      inMatches: money(income + adjustmentsIn) === moneyIn,
+      outMatches: money(own + shared + salariesPaid + advancesGiven + adjustmentsOut) === moneyOut,
+    };
     return {
       income: { fees: feeTotal, other: otherIncome, total: income },
       costs: {
-        salaries, salaryRuns: salaryRuns.map((r) => periodLabel(r.month, r.year)),
+        salaries, salariesPaid, advanceRecovered, salaryRuns: salaryRuns.map((r) => periodLabel(r.month, r.year)),
         expenses: ownExpenses, expensesTotal: own, total: costs,
       },
       profitBeforeShared: money(income - costs),
       sharedCosts: { expenses: sharedExpenses, total: shared },
       profit: money(income - costs - shared),
-      advancesGiven: money(advances.filter(inIds).reduce((s, r) => s + r.total, 0)),
+      advancesGiven,
+      check,
     };
   };
 
   return {
     from, to,
     ...build(campusIds),
+    ...(accounts ? { accounts } : {}),
     campuses: campuses.length > 1 ? campuses.map((c) => ({ campusId: c.id, name: c.name, ...build([c.id]) })) : undefined,
   };
 };
@@ -96,7 +143,7 @@ const trend = async ({ campusIds, months = 6 }) => {
   for (let i = months - 1; i >= 0; i -= 1) {
     const d = new Date(y, m - 1 - i, 1);
     const { from, to } = monthRange(d.getFullYear(), d.getMonth() + 1);
-    const pl = await profitLoss({ campusIds, from, to });
+    const pl = await profitLoss({ campusIds, from, to, withAccounts: false });
     out.push({
       month: d.getMonth() + 1, year: d.getFullYear(), period: periodLabel(d.getMonth() + 1, d.getFullYear()),
       income: pl.income.total, costs: money(pl.costs.total + pl.sharedCosts.total), profit: pl.profit,
@@ -106,15 +153,15 @@ const trend = async ({ campusIds, months = 6 }) => {
 };
 
 // ── Dashboard ────────────────────────────────────────────────────────────────────
-const dashboard = async ({ campusIds }) => {
+const dashboard = async ({ campusIds, staffPay = true, campusShare = false }) => {
   const today = localToday();
   const [y, m] = today.split('-').map(Number);
   const { from, to } = monthRange(y, m);
 
   const [todayFees, month, accounts, open, pendingExpenses, recent, advancesOpen, last6] = await Promise.all([
     FinanceTransaction.sum('amount', { where: { campus_id: { [Op.in]: campusIds }, source_type: 'fee_payment', direction: 'in', voided_at: null, txn_date: today } }),
-    profitLoss({ campusIds, from, to }),
-    listAccounts({ campusIds }),
+    profitLoss({ campusIds, from, to, withAccounts: false }),
+    listAccounts({ campusIds, campusShare }),
     FeeChallan.findAll({ where: { campus_id: { [Op.in]: campusIds }, status: { [Op.in]: OPEN } }, attributes: ['total_amount', 'paid_amount', 'due_date', 'enrollment_id'] }),
     Expense.count({ where: { campus_id: { [Op.in]: campusIds }, status: 'pending' } }),
     FeePayment.findAll({
@@ -149,7 +196,8 @@ const dashboard = async ({ campusIds }) => {
       overdueAmount: money(overdue.reduce((s, c) => s + money(c.total_amount) - money(c.paid_amount), 0)),
     },
     pendingExpenses,
-    advancesOwed: money(advancesOpen.reduce((s, a) => s + money(a.amount) - money(a.recovered), 0)),
+    // staff advances are staff accounts: null for someone who may not see them (Accountant)
+    advancesOwed: !staffPay ? null : money(advancesOpen.reduce((s, a) => s + money(a.amount) - money(a.recovered), 0)),
     cash: money(active.filter((a) => a.type === 'cash').reduce((s, a) => s + a.balance, 0)),
     bank: money(active.filter((a) => a.type === 'bank').reduce((s, a) => s + a.balance, 0)),
     accounts: active,

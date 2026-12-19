@@ -4,6 +4,7 @@ import {
   createSubjectApi,
   updateSubjectApi,
   deleteSubjectApi,
+  splitSubjectApi,
 } from '../api/subjects.api'
 
 export const listSubjectsService = (params) =>
@@ -17,3 +18,6 @@ export const updateSubjectService = (subjectId, data) =>
 
 export const deleteSubjectService = (subjectId) =>
   handleApiCall(() => deleteSubjectApi(subjectId), 'Failed to delete subject')
+
+export const splitSubjectService = (subjectId, data) =>
+  handleApiCall(() => splitSubjectApi(subjectId, data), 'Failed to split the subject')

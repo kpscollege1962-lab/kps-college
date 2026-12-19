@@ -79,6 +79,13 @@ module.exports = (db) => {
   db.FeeOpeningBalance.belongsTo(db.Enrollment, { foreignKey: 'enrollment_id', as: 'enrollment' });
   db.FeeOpeningBalance.belongsTo(db.FeeChallan, { foreignKey: 'carried_challan_id', as: 'carriedChallan' });
 
+  // Fee clearance (account closed for the SLC)
+  db.FeeClearance.belongsTo(db.Student, { foreignKey: 'student_id', as: 'student' });
+  db.FeeClearance.belongsTo(db.Enrollment, { foreignKey: 'enrollment_id', as: 'enrollment' });
+  db.FeeClearance.belongsTo(db.Campus, { foreignKey: 'campus_id', as: 'campus' });
+  db.FeeClearance.belongsTo(db.User, { foreignKey: 'closed_by', as: 'closedByUser' });
+  db.FeeClearance.belongsTo(db.User, { foreignKey: 'reopened_by', as: 'reopenedByUser' });
+
   // Student fees (own amount per fee head)
   db.StudentFeeItem.belongsTo(db.Enrollment, { foreignKey: 'enrollment_id', as: 'enrollment' });
   db.StudentFeeItem.belongsTo(db.FeeHead, { foreignKey: 'fee_head_id', as: 'feeHead' });

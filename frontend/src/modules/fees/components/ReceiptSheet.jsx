@@ -27,6 +27,7 @@ export default function ReceiptSheet({ challan, payment, settings, titleUrl }) {
               <R k="Challan" v={`${challan.challanNo} · ${challan.period}`} />
               <R k="Amount received" v={<b className="text-sm">{rupees(payment.amount)}</b>} />
               <R k="Paid by" v={`${methodLabel(payment.method)}${payment.referenceNo ? ` · Ref ${payment.referenceNo}` : ''}`} />
+              {payment.accountName && <R k="Paid into" v={`${payment.accountName}${payment.accountNo ? ` · A/c ${payment.accountNo}` : ''}`} />}
               <R k="Balance after this payment" v={rupees(balanceAfter)} />
               {payment.voided && <R k="VOIDED" v={payment.voidReason} />}
             </tbody>

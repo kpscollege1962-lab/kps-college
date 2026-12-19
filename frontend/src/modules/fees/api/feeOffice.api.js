@@ -50,3 +50,10 @@ export const saveStudentFeesApi   = (campusId, data)   => api.put(`${c(campusId)
 // one student: every fee head with the class amount and the student's own amount
 export const studentOwnFeesApi     = (campusId, enrollmentId, params) => api.get(`${c(campusId)}/student-fees/student/${enrollmentId}`, { params })
 export const saveStudentOwnFeesApi = (campusId, enrollmentId, data)   => api.put(`${c(campusId)}/student-fees/student/${enrollmentId}`, data)
+// fee clearance: the accounts office closes a student's fee account before the SLC
+export const listClearancesApi   = (campusId, params)           => api.get(`${c(campusId)}/fee-clearance`, { params })
+export const clearanceStatusApi  = (campusId, studentId)        => api.get(`${c(campusId)}/fee-clearance/students/${studentId}`)
+export const closeAccountApi     = (campusId, studentId, data)  => api.post(`${c(campusId)}/fee-clearance/students/${studentId}/close`, data)
+export const reopenAccountApi    = (campusId, clearanceId, data) => api.post(`${c(campusId)}/fee-clearance/${clearanceId}/reopen`, data)
+// several challans paid at once: all saved or none
+export const receivePaymentsBatchApi = (campusId, data) => api.post(`${c(campusId)}/fee-challans/payments/batch`, data)

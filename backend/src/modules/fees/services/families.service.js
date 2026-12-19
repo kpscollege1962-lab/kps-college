@@ -4,8 +4,7 @@ const {
 } = require('../../../models');
 const ApiError = require('../../../utils/ApiError');
 const { money, OPEN, getFeeSettings, fineDueOn, localToday } = require('../utils/feeMath');
-const { recordPayment } = require('./feePayments.service');
-const { listChallans } = require('./feeChallans.service');
+const { listChallans, getChallanDetail } = require('./feeChallans.service');
 
 // Siblings (kin) and family challans.
 // Siblings = children of the same GUARDIAN: linked to the same guardian (guardians table), or
@@ -162,41 +161,49 @@ const familyAccount = async ({ campusId, sessionId, familyNo }) => {
 // open challans on every campus, the earliest due first, each up to what it owes (its late fine
 // included). A receipt per child. A child of another campus is paid into THAT campus's accounts
 // (its default cash / bank account); the chosen account is used for this campus's children.
-const payFamily = async ({ campusId, sessionId, familyNo, amount, paymentDate, method, referenceNo, receivedBy, notes, accountId }) => {
+// One family payment = a payment per child's challan, ALL saved or NONE (one transaction).
+const payFamily = async ({ campusId, sessionId, familyNo, amount, paymentDate, method, referenceNo, receivedBy, notes, accountId, actor = null }) => {
   if (!sessionId) throw new ApiError(422, 'sessionId is required');
   const here = await FeeChallan.count({ where: { campus_id: campusId, session_id: sessionId, family_no: familyNo } });
   if (!here) throw new ApiError(404, 'Family challan not found');
+  const { paymentInside } = require('./feePayments.service');
   const today = localToday();
-  const open = await FeeChallan.findAll({
-    where: { session_id: sessionId, family_no: familyNo, status: { [Op.in]: OPEN } },
-    include: [{ association: 'items' }],
-    order: [['due_date', 'ASC'], ['id', 'ASC']],
+  const receipts = await sequelize.transaction(async (transaction) => {
+    const open = await FeeChallan.findAll({
+      where: { session_id: sessionId, family_no: familyNo, status: { [Op.in]: OPEN } },
+      include: [{ association: 'items' }],
+      order: [['due_date', 'ASC'], ['id', 'ASC']],
+      transaction,
+    });
+    if (!open.length) throw new ApiError(409, 'Nothing is owed on this family challan');
+    const settingsOf = new Map();
+    for (const id of new Set(open.map((c) => c.campus_id))) settingsOf.set(id, await getFeeSettings(id, transaction));
+    const names = await campusNames([...new Set([campusId, ...open.map((c) => c.campus_id)])]);
+    const owedOf = (c) => money(money(c.total_amount) - money(c.paid_amount) + fineDueOn(c, c.items, settingsOf.get(c.campus_id), today));
+    const owed = money(open.reduce((s, c) => s + owedOf(c), 0));
+    let left = money(amount);
+    if (left <= 0) throw new ApiError(422, 'Enter an amount');
+    if (left > owed) throw new ApiError(422, `The amount is more than the family owes (Rs ${owed})`);
+    const out = [];
+    for (const c of open) {
+      if (left <= 0) break;
+      const pay = Math.min(left, owedOf(c));
+      if (pay <= 0) continue;
+      // another campus's child: into THAT campus's account (the bank printed on its challan, else its default)
+      const other = c.campus_id !== campusId;
+      const note = notes || `Family ${familyNo}${other ? `, received at ${names.get(campusId) ?? 'the other campus'}` : ''}`;
+      const paymentId = await paymentInside({
+        challanId: c.id, campusId: c.campus_id, amount: pay, paymentDate, method, referenceNo, receivedBy,
+        notes: note, accountId: other ? undefined : accountId, actor,
+      }, transaction);
+      out.push({ challanId: c.id, challanNo: c.challan_no, paymentId, amount: pay, campusId: c.campus_id, campusName: names.get(c.campus_id) ?? null });
+      left = money(left - pay);
+    }
+    return out;
   });
-  if (!open.length) throw new ApiError(409, 'Nothing is owed on this family challan');
-  const settingsOf = new Map();
-  for (const id of new Set(open.map((c) => c.campus_id))) settingsOf.set(id, await getFeeSettings(id));
-  const names = await campusNames([...new Set([campusId, ...open.map((c) => c.campus_id)])]);
-  const owedOf = (c) => money(money(c.total_amount) - money(c.paid_amount) + fineDueOn(c, c.items, settingsOf.get(c.campus_id), today));
-  const owed = money(open.reduce((s, c) => s + owedOf(c), 0));
-  let left = money(amount);
-  if (left <= 0) throw new ApiError(422, 'Enter an amount');
-  if (left > owed) throw new ApiError(422, `The amount is more than the family owes (Rs ${owed})`);
-  const receipts = [];
-  for (const c of open) {
-    if (left <= 0) break;
-    const pay = Math.min(left, owedOf(c));
-    if (pay <= 0) continue;
-    const other = c.campus_id !== campusId;
-    const note = notes || `Family ${familyNo}${other ? `, received at ${names.get(campusId) ?? 'the other campus'}` : ''}`;
-    const r = await recordPayment({
-      challanId: c.id, campusId: c.campus_id, amount: pay, paymentDate, method, referenceNo, receivedBy,
-      notes: note, accountId: other ? undefined : accountId,
-    });
-    receipts.push({
-      challanId: c.id, challanNo: c.challan_no, paymentId: r.paymentId, amount: pay, campusId: c.campus_id, campusName: names.get(c.campus_id) ?? null,
-      receiptNo: r.challan?.payments?.find((p) => p.id === r.paymentId)?.receiptNo ?? null,
-    });
-    left = money(left - pay);
+  for (const r of receipts) {
+    const detail = await getChallanDetail(r.challanId, r.campusId);
+    r.receiptNo = detail.challan?.payments?.find((p) => p.id === r.paymentId)?.receiptNo ?? null;
   }
   return { receipts, account: await familyAccount({ campusId, sessionId, familyNo }) };
 };

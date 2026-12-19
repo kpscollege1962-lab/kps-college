@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useOutletContext } from 'react-router'
+import { useAbility } from '@casl/react'
+import { AbilityContext } from '@/casl/AbilityProvider'
 import { ArrowLeft, Settings } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -28,6 +30,8 @@ export default function FeeClassesPage() {
   const { activeSession }           = useSessionContext()
 
   const outlet    = useOutletContext()
+  // fee amounts and old dues: Campus Admin / admins; the Accountant only sees them
+  const canEditFees = useAbility(AbilityContext).can('update', 'FeeStructure')
   const navigate  = useNavigate()
   const campusId  = outlet?.campusId ?? activeRole?.campusId
   const sessionId = activeSession?.id
@@ -168,7 +172,7 @@ export default function FeeClassesPage() {
           <p className="text-sm text-muted-foreground mt-0.5">Set each class's fee heads and amounts, or open a class to see its students</p>
         </div>
         <div className="flex shrink-0 gap-2">
-          <Button size="sm" disabled={!classes.length} onClick={() => setFeeModalClass({ many: true })}>Set fees for classes</Button>
+          {canEditFees && <Button size="sm" disabled={!classes.length} onClick={() => setFeeModalClass({ many: true })}>Set fees for classes</Button>}
           <Button size="sm" variant="outline" disabled={!classes.length} onClick={() => setOpeningOpen(true)}>Opening balance</Button>
           <Button size="sm" variant="outline" onClick={() => navigate(`/portal/fees/fee-heads${campusQuery}`)}>
             <Settings className="size-3.5 mr-1.5" />
@@ -225,6 +229,7 @@ export default function FeeClassesPage() {
         campusId={campusId}
         sessionId={sessionId}
         classes={classes}
+        readOnly={!canEditFees}
       />
     </div>
   )

@@ -49,3 +49,8 @@ export const studentFeeSummaryService = (campusId, params) => call(() => a.stude
 export const saveStudentFeesService   = (campusId, data)   => call(() => a.saveStudentFeesApi(campusId, data), 'Failed to save student fees')
 export const studentOwnFeesService     = (campusId, enrollmentId, params) => call(() => a.studentOwnFeesApi(campusId, enrollmentId, params), 'Failed to load the student\'s fees')
 export const saveStudentOwnFeesService = (campusId, enrollmentId, data)   => call(() => a.saveStudentOwnFeesApi(campusId, enrollmentId, data), 'Failed to save the student\'s fees')
+export const listClearancesService  = (campusId, params)            => call(() => a.listClearancesApi(campusId, params), 'Failed to load fee clearances')
+export const clearanceStatusService = (campusId, studentId)         => call(() => a.clearanceStatusApi(campusId, studentId), 'Failed to load the fee clearance')
+export const closeAccountService    = (campusId, studentId, data)   => call(() => a.closeAccountApi(campusId, studentId, data), 'Failed to close the fee account')
+export const reopenAccountService   = (campusId, clearanceId, data) => call(() => a.reopenAccountApi(campusId, clearanceId, data), 'Failed to reopen the fee account')
+export const receivePaymentsBatchService = (campusId, data) => call(() => a.receivePaymentsBatchApi(campusId, data), 'Failed to receive the payments')

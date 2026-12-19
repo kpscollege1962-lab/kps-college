@@ -98,10 +98,11 @@ const checkStaffPeriodConflict = async ({ staffId, periodId, campusId, label, ex
 
 const upsertSlot = async ({ campusId, classGroupId, sectionId, periodId, label, subjectId1, subjectId2, staffId1, staffId2, breakPosition }) => {
   assertTeachingPeriod(await findPeriodOrFail({ periodId, campusId }));
-  // exam-only papers (typed on a date sheet) are never taught in the timetable
+  // "Exams only" subjects (Subjects page: English Grammar, General Viva…) are never taught in the timetable
   const ids = [subjectId1, subjectId2].filter((x) => x != null);
-  if (ids.length && await Subject.count({ where: { id: ids, exam_only: true } })) {
-    throw new ApiError(422, 'This is an exam-only paper (from the date sheet): it cannot go in the timetable');
+  const examOnly = ids.length ? await Subject.findOne({ where: { id: ids, used_for: 'exam' }, attributes: ['name'] }) : null;
+  if (examOnly) {
+    throw new ApiError(422, `${examOnly.name} is an exam paper only (Subjects page): it cannot go in the timetable`);
   }
 
   // Resolve the label and staff fields this slot will actually carry after this

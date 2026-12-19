@@ -121,7 +121,7 @@ function TimetableWorkspace({ campusId, campusFilter }) {
   useEffect(() => {
     Promise.all([
       getTimetableStaffService(campusId),
-      listSubjectsService(),
+      listSubjectsService({ usableFor: 'timetable', limit: 100 }),
     ]).then(([staffResult, subResult]) => {
       if (staffResult.success) setStaffList(staffResult.data.staff ?? [])
       if (subResult.success) setSubjects(subResult.data.data ?? [])
@@ -185,7 +185,7 @@ function TimetableWorkspace({ campusId, campusFilter }) {
     fetchTimetable(campusId, sessionId)
     Promise.all([
       getTimetableStaffService(campusId),
-      listSubjectsService(),
+      listSubjectsService({ usableFor: 'timetable', limit: 100 }),
     ]).then(([staffResult, subResult]) => {
       if (staffResult.success) setStaffList(staffResult.data.staff ?? [])
       if (subResult.success) setSubjects(subResult.data.data ?? [])

@@ -14,7 +14,7 @@ import { saveEntryClassPapersService } from '../services/entryTests.service'
 // "Use for all classes" copies one class's subjects to every class that has none.
 export default function SubjectsTab({ campusId, test, reload, can }) {
   const canEdit = can('update', 'EntryTest') && test.status !== 'declared'
-  const subjectsQ = useFeeQuery('all-subjects', () => listSubjectsService({ limit: 100 }))
+  const subjectsQ = useFeeQuery('exam-subjects', () => listSubjectsService({ usableFor: 'exam', limit: 100 }))
   const subjects = subjectsQ.data?.data ?? []
   const [copying, setCopying] = useState(false)
 

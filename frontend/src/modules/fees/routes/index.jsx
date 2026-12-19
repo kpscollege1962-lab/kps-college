@@ -8,8 +8,9 @@ import StudentFeesPage from '../pages/StudentFeesPage'
 import FeeCollectionReportPage from '../pages/FeeCollectionReportPage'
 import FeeSetupPage from '../pages/FeeSetupPage'
 import FeeHeadsPage from '../pages/FeeHeadsPage'
+import FeeClearancePage from '../pages/FeeClearancePage'
 
-// /portal/fees: tabs (FeesLayout) — Collect fee, Challans, Defaulters, Concessions, Student fees, Collection report, Fee setup.
+// /portal/fees: tabs (FeesLayout) — Collect fee, Challans, Defaulters, Concessions, Student fees, Collection report, Fee setup, Clearance.
 export const feeRoutes = [
   {
     element: <FeesLayout />,
@@ -22,6 +23,7 @@ export const feeRoutes = [
       { path: 'student-fees', element: <StudentFeesPage /> },
       { path: 'collection', element: <FeeCollectionReportPage /> },
       { path: 'setup', element: <FeeSetupPage /> },
+      { path: 'clearance', element: <FeeClearancePage /> },
       { path: 'fee-heads', element: <FeeHeadsPage /> },
     ],
   },

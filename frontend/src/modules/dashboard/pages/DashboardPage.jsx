@@ -1,5 +1,6 @@
 import { useAbility } from '@casl/react'
 import LibraryHome from '@/modules/library/components/LibraryHome'
+import AccountantHome from '../components/AccountantHome'
 import { AbilityContext } from '@/casl/AbilityProvider'
 import ROLES from '@/constants/roles'
 import { useRoleContext } from '@/modules/auth/hooks/useRoleContext'
@@ -18,6 +19,8 @@ const OFFICE = [['read', 'AttendanceReports'], ['read', 'FinanceReports'], ['man
 // An account with an office role AND the teacher role (roles work together) sees the office
 // dashboard, then its own classes under "My classes".
 const NOT_OFFICE = [ROLES.TEACHER, ROLES.STUDENT, ROLES.GUARDIAN, ROLES.LIBRARIAN]
+// an account whose office roles are only Accountant gets the Accountant's Home (fees, cash book)
+const onlyAccountant = (names) => names.includes(ROLES.ACCOUNTANT) && names.every((r) => r === ROLES.ACCOUNTANT || NOT_OFFICE.includes(r))
 
 export default function DashboardPage() {
   const ability = useAbility(AbilityContext)
@@ -26,12 +29,25 @@ export default function DashboardPage() {
   const role = activeRole?.roleName
   const campus = useCampusScope({ allowAll: true, defaultAll: true })
   const scope = campus.isAll ? 'all' : campus.campusId
-  const isOffice = roleNames.some((r) => !NOT_OFFICE.includes(r)) && OFFICE.some(([a, s]) => ability.can(a, s)) && scope
+  const isOffice = !onlyAccountant(roleNames) && roleNames.some((r) => !NOT_OFFICE.includes(r)) && OFFICE.some(([a, s]) => ability.can(a, s)) && scope
   const isTeacher = hasRole(ROLES.TEACHER) && activeRole?.campusId
 
   let body
   // a student's account is always the student's Home (a staff role on it would be a mistake)
   if (role === ROLES.STUDENT || hasRole(ROLES.STUDENT)) body = <StudentDashboard />
+  else if (onlyAccountant(roleNames) && activeRole?.campusId) {
+    body = (
+      <div className="space-y-6">
+        <AccountantHome campusId={activeRole.campusId} />
+        {isTeacher && (
+          <section className="space-y-3">
+            <h2 className="text-base font-semibold">My classes</h2>
+            <TeacherDashboard campusId={activeRole.campusId} />
+          </section>
+        )}
+      </div>
+    )
+  }
   else if (isOffice && isTeacher) {
     body = (
       <div className="space-y-6">

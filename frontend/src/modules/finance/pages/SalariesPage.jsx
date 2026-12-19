@@ -296,7 +296,7 @@ function AdvanceDialog({ campusId, staff, accounts, onClose, onSaved }) {
                 <SelectContent>{accounts.map((a) => <SelectItem key={a.id} value={String(a.id)}>{a.name} · {rupees(a.balance)}</SelectItem>)}</SelectContent>
               </Select>
             </Field>
-            <Field label="Date"><Input type="date" value={form.givenDate} onChange={(e) => set({ givenDate: e.target.value })} /></Field>
+            <Field label="Date"><Input type="date" max={toLocalDateString()} value={form.givenDate} onChange={(e) => set({ givenDate: e.target.value })} /></Field>
             <Field label="Note (optional)" className="sm:col-span-2"><Input value={form.note} maxLength={255} onChange={(e) => set({ note: e.target.value })} /></Field>
           </div>
           <DialogFooter>

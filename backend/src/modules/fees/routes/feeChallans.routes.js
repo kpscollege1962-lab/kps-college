@@ -2,6 +2,8 @@ const { Router } = require('express');
 const authenticate      = require('../../../middlewares/authenticate');
 const loadAbility       = require('../../../middlewares/loadAbility');
 const requirePermission = require('../../../middlewares/requirePermission');
+const { batchPaymentRules } = require('../validators/feePayments.validator');
+const payments = require('../controllers/feePayments.controller');
 const validate          = require('../../../middlewares/validate');
 const { challanIdParamRules, generateRules, listRules, familyModeRules, familyNoRules } = require('../validators/feeChallans.validator');
 const { createPaymentRules } = require('../validators/feePayments.validator');
@@ -44,6 +46,13 @@ router.post('/families/:familyNo/payments',
   familyNoRules, createPaymentRules, validate,
   requirePermission('create', 'FeePayment'),
   ctrl.familyPay);
+
+// Several challans paid at once (one transaction: all saved or none).
+router.post('/payments/batch',
+  authenticate, loadAbility,
+  batchPaymentRules, validate,
+  requirePermission('create', 'FeePayment'),
+  payments.batch);
 
 router.get('/:challanId',
   authenticate, loadAbility,

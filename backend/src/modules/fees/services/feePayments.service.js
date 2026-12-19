@@ -2,7 +2,7 @@ const { FeeChallan, FeeChallanItem, FeePayment, FinanceAccount, sequelize } = re
 const ApiError = require('../../../utils/ApiError');
 const { money, receiptNoFor, OPEN, statusFor, getFeeSettings, localToday } = require('../utils/feeMath');
 const { applyFineIfDue, getChallanDetail } = require('./feeChallans.service');
-const { defaultAccount, findAccount, postTxn, voidBySource, usable } = require('../../finance/services/ledger.service');
+const { defaultAccount, findAccount, postTxn, voidBySource, usable, checkEntryDate } = require('../../finance/services/ledger.service');
 
 const lockOpenChallan = async (challanId, campusId, transaction) => {
   // Plain row lock (no join: MariaDB on the school's server has no FOR UPDATE OF).
@@ -18,60 +18,106 @@ const lockOpenChallan = async (challanId, campusId, transaction) => {
 
 // ── Receive a payment (full or part) ─────────────────────────────────────────────
 // Only on an open challan. If it is overdue, the late fine is added first (unless waived).
-// Every payment gets a receipt number RC-000123 and a ledger row into the cash / bank account
-// (default: cash → the campus's default cash account; bank / online → the bank account printed on
-// the challan if it is still active, else the campus's default bank account, else cash).
-const recordPayment = async ({ challanId, campusId, amount, paymentDate, method, referenceNo, receivedBy, notes, accountId }) => {
-  const settings = await getFeeSettings(campusId);
-  const paymentId = await sequelize.transaction(async (transaction) => {
-    const challan = await lockOpenChallan(challanId, campusId, transaction);
-    if (challan.status === 'carried') {
-      throw new ApiError(409, `This challan was carried into ${challan.carriedTo?.challan_no ?? 'a newer challan'}: take the payment on that one`);
+// Every payment gets a receipt number RC-000123 and a ledger row into the cash / bank account,
+// saved together with the challan (one transaction, challan row locked).
+//
+// The account (the fee goes into the account selected for it):
+//   cash                 -> a CASH account of the challan's campus (default: its default cash)
+//   bank / online / cheque -> a BANK account; when the challan carries the bank accounts printed on
+//                         it (chosen at Generate challans) and one of them is still active, it must
+//                         be one of those (default: the first); otherwise the campus's default bank
+//   A chosen account of the wrong kind or not on the challan is refused (422).
+const isCash = (method) => !method || method === 'cash';
+const pickAccount = async ({ campusId, challan, method, accountId, transaction }) => {
+  const cash = isCash(method);
+  let printed = [];
+  if (!cash && Array.isArray(challan.bank_accounts) && challan.bank_accounts.length) {
+    const ids = challan.bank_accounts.map((b) => Number(b.accountId)).filter(Boolean);
+    printed = ids.length ? await FinanceAccount.findAll({ where: { id: ids, ...usable(campusId), type: 'bank', is_active: true }, transaction }) : [];
+    printed.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+  }
+  if (accountId) {
+    const a = await findAccount(campusId, accountId, transaction);
+    if (cash && a.type !== 'cash') throw new ApiError(422, `A cash payment goes into a cash account, not ${a.name}`);
+    if (!cash && a.type !== 'bank') throw new ApiError(422, `A bank / online / cheque payment goes into a bank account, not ${a.name}`);
+    if (printed.length && !printed.some((x) => x.id === a.id)) {
+      throw new ApiError(422, `This challan was paid into the bank printed on it: ${printed.map((x) => x.name).join(' or ')}`);
     }
-    if (challan.status === 'cancelled') throw new ApiError(409, 'This challan is cancelled');
-    if (!OPEN.includes(challan.status)) throw new ApiError(409, 'This challan is already paid');
+    return a;
+  }
+  if (cash) return defaultAccount(campusId, 'cash', transaction);
+  if (printed.length) return printed[0];
+  const bank = await defaultAccount(campusId, 'bank', transaction);
+  if (!bank) throw new ApiError(422, 'This campus has no active bank account: add one in Cash & bank, or take the payment as cash');
+  return bank;
+};
 
-    challan.items = await FeeChallanItem.findAll({ where: { challan_id: challan.id }, transaction });
-    await applyFineIfDue(challan, settings, transaction, localToday());
+// One payment inside the caller's transaction; returns the payment id.
+const paymentInside = async ({ challanId, campusId, amount, paymentDate, method, referenceNo, receivedBy, notes, accountId, actor }, transaction) => {
+  const settings = await getFeeSettings(campusId, transaction);
+  const challan = await lockOpenChallan(challanId, campusId, transaction);
+  if (challan.status === 'carried') {
+    throw new ApiError(409, `This challan was carried into ${challan.carriedTo?.challan_no ?? 'a newer challan'}: take the payment on that one`);
+  }
+  if (challan.status === 'cancelled') throw new ApiError(409, `Challan ${challan.challan_no} is cancelled`);
+  if (!OPEN.includes(challan.status)) throw new ApiError(409, `Challan ${challan.challan_no} is already paid`);
 
-    const balance = money(money(challan.total_amount) - money(challan.paid_amount));
-    const pay = money(amount);
-    if (pay <= 0) throw new ApiError(422, 'Enter an amount');
-    if (pay > balance) throw new ApiError(422, `The amount is more than the balance of Rs ${balance}`);
+  challan.items = await FeeChallanItem.findAll({ where: { challan_id: challan.id }, transaction });
+  await applyFineIfDue(challan, settings, transaction, localToday());
 
-    let account = accountId ? await findAccount(campusId, accountId, transaction) : null;
-    if (!account && method && method !== 'cash') {
-      for (const b of challan.bank_accounts ?? []) {
-        account = await FinanceAccount.findOne({ where: { id: b.accountId, ...usable(campusId), type: 'bank', is_active: true }, transaction });
-        if (account) break;
-      }
-      if (!account) account = await defaultAccount(campusId, 'bank', transaction);
-    }
-    if (!account) account = await defaultAccount(campusId, 'cash', transaction);
+  const balance = money(money(challan.total_amount) - money(challan.paid_amount));
+  const pay = money(amount);
+  if (pay <= 0) throw new ApiError(422, 'Enter an amount');
+  if (pay > balance) throw new ApiError(422, `The amount is more than the balance of ${challan.challan_no} (Rs ${balance})`);
 
-    const payment = await FeePayment.create({
-      challan_id: challan.id,
-      account_id: account.id,
-      amount: pay,
-      payment_date: paymentDate || localToday(),
-      method: method || 'cash',
-      reference_no: referenceNo || null,
-      received_by: receivedBy,
-      notes: notes || null,
-    }, { transaction });
-    await payment.update({ receipt_no: receiptNoFor(payment.id) }, { transaction });
-    await postTxn({
-      campusId, accountId: account.id, date: payment.payment_date, direction: 'in', amount: pay,
-      sourceType: 'fee_payment', sourceId: payment.id, description: `Fee receipt ${payment.receipt_no} · ${challan.challan_no}`,
-      referenceNo: referenceNo || null, userId: receivedBy,
-    }, transaction);
+  const account = await pickAccount({ campusId, challan, method, accountId, transaction });
+  const day = checkEntryDate(paymentDate, actor);
 
-    const paid = money(money(challan.paid_amount) + pay);
-    await challan.update({ paid_amount: paid, status: statusFor(challan.total_amount, paid) }, { transaction });
-    return payment.id;
-  });
-  const detail = await getChallanDetail(challanId, campusId);
+  const payment = await FeePayment.create({
+    challan_id: challan.id,
+    account_id: account.id,
+    amount: pay,
+    payment_date: day,
+    method: method || 'cash',
+    reference_no: referenceNo || null,
+    received_by: receivedBy,
+    notes: notes || null,
+  }, { transaction });
+  await payment.update({ receipt_no: receiptNoFor(payment.id) }, { transaction });
+  await postTxn({
+    campusId, accountId: account.id, date: day, direction: 'in', amount: pay,
+    sourceType: 'fee_payment', sourceId: payment.id, description: `Fee receipt ${payment.receipt_no} · ${challan.challan_no}`,
+    referenceNo: referenceNo || null, userId: receivedBy, actor,
+  }, transaction);
+
+  const paid = money(money(challan.paid_amount) + pay);
+  await challan.update({ paid_amount: paid, status: statusFor(challan.total_amount, paid) }, { transaction });
+  return payment.id;
+};
+
+const recordPayment = async (args) => {
+  const paymentId = await sequelize.transaction((transaction) => paymentInside(args, transaction));
+  const detail = await getChallanDetail(args.challanId, args.campusId);
   return { paymentId, ...detail };
+};
+
+// Several challans paid at once (Collect fee: several months / the class list): ALL are saved or
+// NONE (one transaction). items [{ challanId, amount }], the rest shared.
+const recordPayments = async ({ campusId, items, ...common }) => {
+  if (!items?.length) throw new ApiError(422, 'Enter at least one amount');
+  const ids = items.map((i) => Number(i.challanId));
+  if (new Set(ids).size !== ids.length) throw new ApiError(422, 'A challan is in the list twice');
+  const paymentIds = await sequelize.transaction(async (transaction) => {
+    const out = [];
+    for (const it of items) out.push(await paymentInside({ ...common, campusId, challanId: Number(it.challanId), amount: it.amount }, transaction));
+    return out;
+  });
+  const results = [];
+  for (let i = 0; i < items.length; i += 1) {
+    const detail = await getChallanDetail(Number(items[i].challanId), campusId);
+    results.push({ challanId: Number(items[i].challanId), paymentId: paymentIds[i], ...detail });
+  }
+  return { results };
 };
 
 // ── Void a payment (a mistake) ──────────────────────────────────────────────────
@@ -97,4 +143,4 @@ const voidPayment = async ({ paymentId, challanId, campusId, reason, userId }) =
   return getChallanDetail(challanId, campusId);
 };
 
-module.exports = { recordPayment, voidPayment };
+module.exports = { recordPayment, recordPayments, paymentInside, voidPayment };

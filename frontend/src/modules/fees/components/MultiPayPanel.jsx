@@ -9,7 +9,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { toLocalDateString } from '@/lib/dateUtils'
 import { listAccountsService } from '@/modules/finance/services/finance.service'
 import { useFeeQuery } from '../hooks/useFeeQuery'
-import { receivePaymentService } from '../services/feeOffice.service'
+import { receivePaymentsBatchService } from '../services/feeOffice.service'
+import { accountLabel, allowedAccounts, entryDateLimits } from '../utils/payAccounts'
 import { METHODS, methodLabel, rupees } from '../utils/feeFormat'
 import RichText from '@/modules/homework/components/RichText'
 import { classLabelText } from '@/modules/homework/utils/labels'
@@ -33,6 +34,9 @@ export default function MultiPayPanel({ campusId, challans, onDone, withStudent 
   const bad = challans.filter((c) => !(amountOf(c) >= 0) || amountOf(c) > owedOf(c) + 0.001)
   const total = r2(challans.reduce((s, c) => s + (amountOf(c) || 0), 0))
   const owedAll = r2(challans.reduce((s, c) => s + owedOf(c), 0))
+  const paying = challans.filter((c) => amountOf(c) > 0)
+  const options = allowedAccounts(accounts, form.method, paying)
+  const dates = entryDateLimits(ability.can('backdate', 'FinanceTransaction'))
   // Spread one amount over the challans, the earliest due first.
   const spread = (value) => {
     let left = Number(value) || 0
@@ -45,26 +49,22 @@ export default function MultiPayPanel({ campusId, challans, onDone, withStudent 
     setPaid(next)
   }
 
+  // one request: every challan is paid or none (the server refuses the whole batch on any problem)
   const receive = async () => {
+    const items = challans.map((c) => ({ challanId: c.id, amount: amountOf(c) })).filter((i) => i.amount > 0)
+    if (!items.length) return
     setSaving(true)
-    const results = []
-    for (const c of challans) {
-      const amount = amountOf(c)
-      if (!(amount > 0)) continue
-      const r = await receivePaymentService(campusId, c.id, {
-        amount, method: form.method, paymentDate: form.paymentDate,
-        referenceNo: form.referenceNo.trim() || undefined,
-        ...(form.accountId !== 'auto' ? { accountId: Number(form.accountId) } : {}),
-      })
-      if (!r.success) { toast.error(`${c.challanNo}: ${r.message}`); break }
-      results.push({ ...r.data, row: c })
-    }
+    const r = await receivePaymentsBatchService(campusId, {
+      items, method: form.method, paymentDate: form.paymentDate,
+      referenceNo: form.referenceNo.trim() || undefined,
+      ...(form.accountId !== 'auto' ? { accountId: Number(form.accountId) } : {}),
+    })
     setSaving(false)
-    if (results.length) {
-      toast.success(`${rupees(total)} received on ${results.length} challan(s)`)
-      setPaid({})
-      onDone?.(results, { printReceipt: form.printReceipt })
-    }
+    if (!r.success) { toast.error(`Nothing was saved: ${r.message}`); return }
+    const results = r.data.results.map((x) => ({ ...x, row: challans.find((c) => c.id === x.challanId) }))
+    toast.success(`${rupees(total)} received on ${results.length} challan(s)`)
+    setPaid({})
+    onDone?.(results, { printReceipt: form.printReceipt })
   }
 
   const set = (p) => setForm((f) => ({ ...f, ...p }))
@@ -127,20 +127,20 @@ export default function MultiPayPanel({ campusId, challans, onDone, withStudent 
         </tbody>
       </table>
       <div className="flex flex-wrap items-end gap-2">
-        <Select value={form.method} onValueChange={(v) => set({ method: v })}>
+        <Select value={form.method} onValueChange={(v) => set({ method: v, accountId: 'auto' })}>
           <SelectTrigger className="h-8 w-36"><SelectValue>{(v) => methodLabel(v)}</SelectValue></SelectTrigger>
           <SelectContent>{METHODS.map((m) => <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>)}</SelectContent>
         </Select>
         {canSeeAccounts && accounts.length > 0 && (
           <Select value={form.accountId} onValueChange={(v) => set({ accountId: v })}>
-            <SelectTrigger className="h-8 w-48"><SelectValue>{(v) => (v === 'auto' ? (form.method === 'cash' ? 'Default cash account' : "Challan's bank account") : accounts.find((x) => String(x.id) === v)?.name ?? 'Account')}</SelectValue></SelectTrigger>
+            <SelectTrigger className="h-8 w-56"><SelectValue>{(v) => (v === 'auto' ? (form.method === 'cash' ? 'Default cash account' : "Each challan's printed bank") : (() => { const x = options.find((o) => String(o.id) === v); return x ? accountLabel(x) : 'Account' })())}</SelectValue></SelectTrigger>
             <SelectContent>
-              <SelectItem value="auto">{form.method === 'cash' ? 'Default cash account' : "Challan's bank account (else default bank)"}</SelectItem>
-              {accounts.map((x) => <SelectItem key={x.id} value={String(x.id)}>{x.name}{x.bankName ? ` · ${x.bankName}` : ''} ({x.type}{x.shared ? ', all campuses' : ''})</SelectItem>)}
+              <SelectItem value="auto">{form.method === 'cash' ? 'Default cash account' : "Each challan's printed bank (else default bank)"}</SelectItem>
+              {options.map((x) => <SelectItem key={x.id} value={String(x.id)}>{accountLabel(x)}</SelectItem>)}
             </SelectContent>
           </Select>
         )}
-        <Input type="date" className="h-8 w-40" max={toLocalDateString()} value={form.paymentDate} onChange={(e) => set({ paymentDate: e.target.value })} />
+        <Input type="date" className="h-8 w-40" max={dates.max} min={dates.min} value={form.paymentDate} onChange={(e) => set({ paymentDate: e.target.value })} title={dates.min ? 'Up to 3 days back' : undefined} />
         {form.method !== 'cash' && <Input className="h-8 w-40" placeholder="Slip / cheque no" value={form.referenceNo} onChange={(e) => set({ referenceNo: e.target.value })} />}
         <label className="flex items-center gap-1.5 text-xs"><Checkbox checked={form.printReceipt} onCheckedChange={(v) => set({ printReceipt: Boolean(v) })} />Print receipts</label>
         <Button type="button" className="ml-auto" disabled={saving || !(total > 0) || bad.length > 0} onClick={receive}>

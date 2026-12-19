@@ -137,10 +137,13 @@ export const MASTER_NAV = [
       },
       // Fees office: collect, challans, defaulters, concessions, collection report, setup.
       { id: 'fees', title: 'Fees', page: '/portal/fees', roles: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN, ACCOUNTANT, PRINCIPAL] },
+      // a student who leaves: the accounts office closes the fee account (needed for the SLC)
+      { id: 'fee-clearance', title: 'Fee clearance (SLC)', page: '/portal/fees/clearance', roles: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN, ACCOUNTANT, PRINCIPAL] },
       // Finance office (/portal/finance tabs). Accountant enters, admins approve / pay, Principal views.
       { id: 'cash-bank', title: 'Cash & bank', page: '/portal/finance/accounts', roles: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN, ACCOUNTANT, PRINCIPAL] },
       { id: 'expenses', title: 'Expenses', page: '/portal/finance/expenses', roles: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN, ACCOUNTANT, PRINCIPAL] },
-      { id: 'payroll', title: 'Payroll & salaries', page: '/portal/finance/payroll', roles: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN, ACCOUNTANT, PRINCIPAL] },
+      // staff pay is not for the Accountant (no staff accounts)
+      { id: 'payroll', title: 'Payroll & salaries', page: '/portal/finance/payroll', roles: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN, PRINCIPAL] },
       { id: 'profit-loss', title: 'Profit & loss', page: '/portal/finance/reports', roles: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN, ACCOUNTANT, PRINCIPAL] },
       // Staff: their own payslips.
       { id: 'my-payslips', title: 'My payslips', page: '/portal/my-payslips', roles: [TEACHER, PRINCIPAL, ACCOUNTANT, RECEPTIONIST, LIBRARIAN] },
@@ -179,8 +182,8 @@ export const MASTER_NAV = [
       },
       // Build question papers from the question bank.
       { id: 'paper-making', title: 'Paper making', pages: examPages('/portal/exams/paper-making', [...EXAM_VIEW, TEACHER]) },
-      // Admission tests: applicants (reception), fee (accounts), marks, merit list, admission.
-      { id: 'entry-tests', title: 'Entry Tests Record', pages: examPages('/portal/entry-tests', [...EXAM_VIEW, RECEPTIONIST, ACCOUNTANT]) },
+      // Admission tests: applicants and test fee (reception / exam office), marks, merit list, admission.
+      { id: 'entry-tests', title: 'Entry Tests Record', pages: examPages('/portal/entry-tests', [...EXAM_VIEW, RECEPTIONIST]) },
       {
         type: 'group', id: 'exam-reports-group', title: 'Reports',
         items: [
@@ -285,7 +288,7 @@ const asRole = (entry, roleName) => {
 
 // Roles whose menu shows only real pages: an entry that would open "yet to be implemented" is left
 // out (students see only what they can use).
-const NO_PLACEHOLDERS = [STUDENT, LIBRARIAN]
+const NO_PLACEHOLDERS = [STUDENT, LIBRARIAN, ACCOUNTANT]
 
 const visibleTo = (entry, name) => {
   const roleName = asRole(entry, name)

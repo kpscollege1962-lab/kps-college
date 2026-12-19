@@ -1,3 +1,4 @@
+const { moneyActor } = require('../../../utils/moneyActor');
 const { matchedData } = require('express-validator');
 const ApiResponse = require('../../../utils/ApiResponse');
 const s = require('../services/library.service');
@@ -23,7 +24,7 @@ module.exports = {
   renew: async (req, res) => ok(res, 'Loan renewed', { loan: await s.renewLoan(campus(req), d(req).loanId) }),
   loans: async (req, res) => ok(res, 'Loans', await s.listLoans(campus(req), d(req))),
   fines: async (req, res) => ok(res, 'Fines', await s.listFines(campus(req), d(req))),
-  collect: async (req, res) => { const v = d(req); ok(res, 'Fine collected', { loan: await s.collectFine(campus(req), v.loanId, v, req.user.id) }); },
+  collect: async (req, res) => { const v = d(req); ok(res, 'Fine collected', { loan: await s.collectFine(campus(req), v.loanId, v, req.user.id, await moneyActor(req)) }); },
   waive: async (req, res) => { const v = d(req); ok(res, 'Fine waived', { loan: await s.waiveFine(campus(req), v.loanId, v.reason, req.user.id) }); },
   summary: async (req, res) => ok(res, 'Library summary', await s.summary(campus(req), d(req))),
   mine: async (req, res) => ok(res, 'My library', await s.myLibrary(req.user.id)),

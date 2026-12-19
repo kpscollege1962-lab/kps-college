@@ -235,7 +235,7 @@ function ExpenseDialog({ campusId, categories, accounts, canApprove, onClose, on
             </Field>
             <Field label="Amount (Rs)"><Input type="number" min="1" step="any" value={form.amount} onChange={(e) => set({ amount: e.target.value })} autoFocus /></Field>
             <Field label="Paid to"><Input value={form.paidTo} maxLength={150} onChange={(e) => set({ paidTo: e.target.value })} placeholder="e.g. WAPDA, Ali Stationers" /></Field>
-            <Field label="Date"><Input type="date" value={form.date} onChange={(e) => set({ date: e.target.value })} /></Field>
+            <Field label="Date"><Input type="date" max={toLocalDateString()} value={form.date} onChange={(e) => set({ date: e.target.value })} /></Field>
             <Field label="Paid from">
               <Select value={form.accountId ? String(form.accountId) : ''} onValueChange={(v) => set({ accountId: Number(v) })}>
                 <SelectTrigger className="w-full"><SelectValue>{(v) => accounts.find((a) => String(a.id) === v)?.name ?? 'Choose'}</SelectValue></SelectTrigger>

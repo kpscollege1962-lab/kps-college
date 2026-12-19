@@ -390,17 +390,22 @@ const listFines = async (campusId, { status = 'unpaid' } = {}) => {
 
 // ── Fines ──────────────────────────────────────────────────────────────────────
 // collected into the campus cash book (or a chosen account) as "Library fine" other income
-const collectFine = async (campusId, loanId, { accountId, date }, userId) => {
+// the income and the "paid" mark in ONE transaction, the loan row locked (a double click cannot
+// collect the fine twice)
+const collectFine = async (campusId, loanId, { accountId, date }, userId, actor = null) => {
   const l = await findLoan(campusId, loanId);
-  if (l.fine_status !== 'unpaid') throw new ApiError(409, 'No unpaid fine on this loan');
-  const account = accountId ? { id: accountId } : await defaultAccount(campusId, 'cash');
   const who = borrowerOf(l);
-  const txnId = await addOtherIncome({
-    campusId, accountId: account.id, date: date || localToday(), amount: money(l.fine_amount), category: 'Library fine',
-    description: `${l.book?.title ?? 'Book'} (${l.copy?.accession_no ?? ''}) · ${who.name ?? ''}${l.fine_reason ? ` · ${l.fine_reason}` : ''}`.slice(0, 250),
-    referenceNo: `LIB-${l.id}`, userId,
+  await sequelize.transaction(async (transaction) => {
+    const locked = await LibraryLoan.findOne({ where: { id: l.id, campus_id: campusId }, transaction, lock: transaction.LOCK.UPDATE });
+    if (!locked || locked.fine_status !== 'unpaid') throw new ApiError(409, 'No unpaid fine on this loan');
+    const account = accountId ? { id: accountId } : await defaultAccount(campusId, 'cash', transaction);
+    const txnId = await addOtherIncome({
+      campusId, accountId: account.id, date: date || localToday(), amount: money(locked.fine_amount), category: 'Library fine',
+      description: `${l.book?.title ?? 'Book'} (${l.copy?.accession_no ?? ''}) · ${who.name ?? ''}${locked.fine_reason ? ` · ${locked.fine_reason}` : ''}`.slice(0, 250),
+      referenceNo: `LIB-${l.id}`, userId, actor, transaction,
+    });
+    await locked.update({ fine_status: 'paid', fine_paid_on: date || localToday(), fine_txn_id: txnId, fine_by: userId }, { transaction });
   });
-  await l.update({ fine_status: 'paid', fine_paid_on: date || localToday(), fine_txn_id: txnId, fine_by: userId });
   return loanDto(await findLoan(campusId, loanId));
 };
 

@@ -28,6 +28,7 @@ import MultiPayPanel from '../components/MultiPayPanel'
 import StudentsPayTable, { ClassWiseFeeSheet } from '../components/StudentsPayTable'
 import SiblingsCard from '../components/SiblingsCard'
 import OwnFeesCard from '../components/OwnFeesCard'
+import ClearanceCard from '../components/ClearanceCard'
 import PaymentDialog from '../components/PaymentDialog'
 import VoidPaymentDialog from '../components/VoidPaymentDialog'
 import ChallanSheet from '../components/ChallanSheet'
@@ -228,6 +229,9 @@ export default function FeeCollectPage() {
             </div>
 
             <OwnFeesCard campusId={campusId} sessionId={sessionId} enrollmentId={enrollmentId} studentName={acc.student.fullName} />
+            {/* fee clearance: close the account when the student leaves (needed for the SLC) */}
+            <ClearanceCard campusId={campusId} studentId={acc.student.id} stamp={`${acc.totals.balance}|${acc.totals.paid}`}
+              campusName={feeSettings?.campus?.name} onChanged={account.reload} />
             <SiblingsCard campusId={campusId} sessionId={sessionId} enrollmentId={enrollmentId} onOpen={(id) => pick({ enrollmentId: id })} />
 
             {/* Several challans paid at once: owed, paid amount, balance */}
@@ -323,6 +327,7 @@ export default function FeeCollectPage() {
                                   <span className={cn('font-mono', p.voided && 'line-through')}>{p.receiptNo}</span>
                                   <span className={cn('font-semibold', p.voided && 'line-through')}>{rupees(p.amount)}</span>
                                   <span>{longDate(p.paymentDate)} · {methodLabel(p.method)}{p.referenceNo ? ` · ${p.referenceNo}` : ''}</span>
+                                  {p.accountName && <span>into {p.accountName}</span>}
                                   {p.receivedByName && <span>by {p.receivedByName}</span>}
                                   {p.voided && <span className="text-destructive">Void: {p.voidReason} ({p.voidedByName})</span>}
                                   <span className="ml-auto flex gap-1">

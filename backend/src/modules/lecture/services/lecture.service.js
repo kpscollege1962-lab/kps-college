@@ -40,7 +40,7 @@ const activeSession = async () => {
 const scopeOf = async (campusId, actor) => {
   const session = await activeSession();
   const [teachers, classes] = await Promise.all([
-    subjectTeachers(campusId, session.id),
+    subjectTeachers(campusId, session.id, { withParts: false }),
     ClassGroup.findAll({ where: { campus_id: campusId, session_id: session.id }, attributes: ['id', 'name', 'level', 'academic_level'], order: [['level', 'ASC'], ['name', 'ASC']] }),
   ]);
   const classIds = new Set(classes.map((c) => c.id));

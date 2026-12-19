@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { useNavigate, useOutletContext, useParams } from 'react-router'
 import { toast } from 'sonner'
-import { Check, ExternalLink, Share2, Trash2, Upload } from 'lucide-react'
+import { Camera, Check, ExternalLink, FileText, Share2, Trash2, Upload } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -16,6 +16,8 @@ import { useFeeQuery } from '@/modules/fees/hooks/useFeeQuery'
 import { paperFilesService, uploadPaperFileService, updatePaperFileService, deletePaperFileService } from '../services/exams.service'
 import { FILE_KINDS, fileKindLabel, shortDate } from '../utils/examFormat'
 import { Empty } from '../components/Bits'
+import DocumentScanner from '@/components/scan/DocumentScanner'
+import { fileSize, hasLiveCamera } from '@/lib/docScan'
 
 const KIND_TONE = {
   question: 'bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-300',
@@ -141,14 +143,36 @@ export default function PapersPage() {
 
 function UploadDialog({ paper, defaultKind, campusId, examId, onClose, onDone }) {
   const input = useRef(null)
+  const camera = useRef(null)
   const [kind, setKind] = useState(defaultKind)
   const [note, setNote] = useState('')
   const [file, setFile] = useState(null)
+  // photos go through the scanner: { key, files, open, pages }
+  const [scan, setScan] = useState(null)
   const [saving, setSaving] = useState(false)
   const [openFor, setOpenFor] = useState(null)
-  if (paper && openFor !== paper.id) { setOpenFor(paper.id); setKind(defaultKind); setNote(''); setFile(null) }
+  if (paper && openFor !== paper.id) { setOpenFor(paper.id); setKind(defaultKind); setNote(''); setFile(null); setScan(null) }
   if (!paper && openFor !== null) setOpenFor(null)
   if (!paper) return null
+
+  const startScan = (files, camera = false) => { setFile(null); setScan({ key: Date.now(), files, camera, open: true, pages: 0 }) }
+  // the document camera inside the page when the browser allows it, else the phone's camera app
+  const scanWithCamera = () => (hasLiveCamera() ? startScan([], true) : camera.current?.click())
+  const picked = (e) => {
+    const files = [...(e.target.files ?? [])]
+    e.target.value = ''
+    if (!files.length) return
+    const photos = files.filter((f) => f.type.startsWith('image/'))
+    if (photos.length) {
+      if (photos.length < files.length) toast.message('Only the photos are scanned; choose a PDF / Word file on its own')
+      startScan(photos)
+      return
+    }
+    if (files.length > 1) toast.message('One PDF / Word file at a time: the first one is used')
+    setScan(null)
+    setFile(files[0])
+  }
+  const baseName = `${paper.subject} ${fileKindLabel(kind)}`.replace(/[^\w-]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '') || 'scan'
 
   const submit = async () => {
     if (!file) return
@@ -171,7 +195,7 @@ function UploadDialog({ paper, defaultKind, campusId, examId, onClose, onDone })
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Upload · {paper.subject}</DialogTitle>
-          <DialogDescription><RichText text={classNameText(paper.className)} ordinal /> class · PDF, Word or a photo, up to 10 MB.</DialogDescription>
+          <DialogDescription><RichText text={classNameText(paper.className)} ordinal /> class · PDF, Word or photos, up to 10 MB.</DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
           <div className="space-y-1.5">
@@ -183,12 +207,22 @@ function UploadDialog({ paper, defaultKind, campusId, examId, onClose, onDone })
           </div>
           <div className="space-y-1.5">
             <Label>File</Label>
-            <input ref={input} type="file" className="hidden" accept="application/pdf,.doc,.docx,image/jpeg,image/png,image/webp"
-              onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-            <div className="flex items-center gap-2">
-              <Button type="button" size="sm" variant="outline" onClick={() => input.current?.click()}>Choose file</Button>
-              <span className="truncate text-sm text-muted-foreground">{file?.name ?? 'No file chosen'}</span>
+            <input ref={camera} type="file" className="hidden" accept="image/*" capture="environment" onChange={picked} />
+            <input ref={input} type="file" className="hidden" multiple accept="application/pdf,.doc,.docx,image/*" onChange={picked} />
+            <div className="flex flex-wrap items-center gap-2">
+              <Button type="button" size="sm" onClick={scanWithCamera}><Camera className="mr-1.5 size-3.5" />Scan with camera</Button>
+              <Button type="button" size="sm" variant="outline" onClick={() => input.current?.click()}>Choose file or photos</Button>
             </div>
+            {file ? (
+              <div className="flex items-center gap-2 rounded-lg border border-border px-2.5 py-1.5 text-sm">
+                <FileText className="size-4 shrink-0 text-muted-foreground" />
+                <span className="min-w-0 flex-1 truncate">{file.name}</span>
+                <span className="shrink-0 text-xs text-muted-foreground">{scan?.pages ? `${scan.pages} page${scan.pages === 1 ? '' : 's'} · ` : ''}{fileSize(file.size)}</span>
+                {scan && <Button type="button" size="sm" variant="ghost" className="h-7 px-2" onClick={() => setScan((x) => ({ ...x, open: true }))}>Edit pages</Button>}
+              </div>
+            ) : (
+              <p className="text-xs text-muted-foreground">Take a photo of each page: it is scanned at once (straightened, cleaned, compressed). Check and edit the pages, then upload them as one PDF.</p>
+            )}
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="pf-note">Note (optional)</Label>
@@ -199,6 +233,12 @@ function UploadDialog({ paper, defaultKind, campusId, examId, onClose, onDone })
           <Button type="button" variant="outline" onClick={onClose} disabled={saving}>Cancel</Button>
           <Button type="button" disabled={saving || !file} onClick={submit}>{saving ? 'Uploading…' : 'Upload'}</Button>
         </DialogFooter>
+        {scan && (
+          <DocumentScanner key={scan.key} open={scan.open} initialFiles={scan.files} startCamera={scan.camera} name={baseName}
+            maxBytes={9.5 * 1024 * 1024}
+            onClose={() => setScan((x) => (file ? { ...x, open: false } : null))}
+            onDone={(f, pages) => { setFile(f); setScan((x) => ({ ...x, open: false, pages })) }} />
+        )}
       </DialogContent>
     </Dialog>
   )

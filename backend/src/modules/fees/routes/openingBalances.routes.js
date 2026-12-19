@@ -11,6 +11,7 @@ const guard = (action, subject, rules = []) => [authenticate, loadAbility, ...ru
 
 // Mounted at /campuses/:campusId/fee-opening-balances: old unpaid fee per student (Fee setup).
 router.get('/', ...guard('read', 'FeeChallan', v.listRules), ctrl.list);
-router.put('/', ...guard('create', 'FeeChallan', v.saveRules), ctrl.save);
+// old dues are an amount: whoever may change fee amounts (Campus Admin / admins), not the Accountant
+router.put('/', ...guard('update', 'FeeStructure', v.saveRules), ctrl.save);
 
 module.exports = router;

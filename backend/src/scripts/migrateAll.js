@@ -46,6 +46,8 @@ const STEPS = [
   ['30', 'The library and the Librarian role', 'addStep30.js'],
   ['31', 'A student who leaves is marked Left / Transferred, never deleted', 'addStep31.js'],
   ['32', 'Marks sheet: Objective / Subjective marks and the overall result of the session', 'addStep32.js'],
+  ['33', 'Subjects: used for timetable / exams / both, and exam papers split from a subject', 'addStep33.js'],
+  ['34', 'Fee clearance: the accounts office closes a student\'s fee account before the SLC', 'addStep34.js'],
 ];
 
 const backendDir = path.resolve(__dirname, '..', '..');

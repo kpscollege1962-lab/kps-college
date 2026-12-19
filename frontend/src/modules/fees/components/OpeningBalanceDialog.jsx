@@ -14,7 +14,8 @@ import { rupees } from '../utils/feeFormat'
 
 // Fee setup → Opening balance: choose a class, type each student's old unpaid fee (baqaya).
 // It is added to the student's next challan as "Previous dues" (arrears) with the monthly fee.
-export default function OpeningBalanceDialog({ open, onOpenChange, campusId, sessionId, classes = [] }) {
+// readOnly: someone who may not change fee amounts (Accountant) only sees the old dues
+export default function OpeningBalanceDialog({ open, onOpenChange, campusId, sessionId, classes = [], readOnly = false }) {
   const [classId, setClassId] = useState('')
   const [stamp, setStamp] = useState(0)
   const q = useFeeQuery(open && classId ? `${campusId}|${sessionId}|opening|${classId}|${stamp}` : null,
@@ -53,6 +54,7 @@ export default function OpeningBalanceDialog({ open, onOpenChange, campusId, ses
           <DialogDescription>
             Old unpaid fee of each student (from before this software). It is added to the student&apos;s next challan as
             &ldquo;Previous dues&rdquo; together with the monthly fee.
+            {readOnly && ' Only the Campus Admin can enter or change them.'}
           </DialogDescription>
         </DialogHeader>
 
@@ -104,6 +106,8 @@ export default function OpeningBalanceDialog({ open, onOpenChange, campusId, ses
                               <div className="font-medium">{rupees(s.amount)}</div>
                               <div className="text-xs text-muted-foreground">On challan {s.addedTo.challanNo} ({s.addedTo.period})</div>
                             </div>
+                          ) : readOnly ? (
+                            <span className="font-medium">{form[s.enrollmentId] ? rupees(Number(form[s.enrollmentId])) : '—'}</span>
                           ) : (
                             <Input
                               type="number" min="0" step="any" className="h-8"
@@ -126,7 +130,7 @@ export default function OpeningBalanceDialog({ open, onOpenChange, campusId, ses
           <span className="text-sm text-muted-foreground">{shown && students.length ? `Total: ${rupees(total)}` : ''}</span>
           <div className="flex gap-2">
             <Button variant="outline" onClick={() => onOpenChange(false)}>Close</Button>
-            <Button disabled={!shown || saving || !changed.length} onClick={save}>{saving ? 'Saving…' : 'Save'}</Button>
+            {!readOnly && <Button disabled={!shown || saving || !changed.length} onClick={save}>{saving ? 'Saving…' : 'Save'}</Button>}
           </div>
         </DialogFooter>
       </DialogContent>

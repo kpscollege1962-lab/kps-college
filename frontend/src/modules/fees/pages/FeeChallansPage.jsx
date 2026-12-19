@@ -392,7 +392,7 @@ function GenerateDialog({ open, onOpenChange, campusId, sessionId, month: initia
     setSaving(true)
     const ids = allClasses ? classes.map((c) => c.id) : form.classIds
     // several months: one after the other, oldest first (an unpaid earlier month is carried into the next)
-    const r = { created: 0, skippedExisting: 0, skippedNoStructure: 0, carried: 0, siblings: { families: 0 } }
+    const r = { created: 0, skippedExisting: 0, skippedNoStructure: 0, skippedClosed: 0, carried: 0, siblings: { families: 0 } }
     const done = []
     for (const p of [...form.periods].sort((a, b) => a - b)) {
       const result = await generateFeeChallansService(campusId, {
@@ -409,13 +409,14 @@ function GenerateDialog({ open, onOpenChange, campusId, sessionId, month: initia
         return
       }
       done.push(periodText(p))
-      for (const k of ['created', 'skippedExisting', 'skippedNoStructure', 'carried']) r[k] += result.data[k] || 0
+      for (const k of ['created', 'skippedExisting', 'skippedNoStructure', 'skippedClosed', 'carried']) r[k] += result.data[k] || 0
       r.siblings.families += result.data.siblings?.families || 0
     }
     setSaving(false)
     toast.success((done.length > 1 ? `${done.join(', ')}: ` : '') + `${r.created} challan(s) made`
       + (r.skippedExisting ? ` · ${r.skippedExisting} already had one` : '')
       + (r.skippedNoStructure ? ` · ${r.skippedNoStructure} skipped (no amount for the chosen fee heads)` : '')
+      + (r.skippedClosed ? ` · ${r.skippedClosed} skipped (fee account closed)` : '')
       + (r.carried ? ` · ${r.carried} earlier unpaid challan(s) carried in as arrears` : '')
       + (r.siblings?.families ? ` · ${r.siblings.families} family challan(s)` : ''))
     onOpenChange(false)

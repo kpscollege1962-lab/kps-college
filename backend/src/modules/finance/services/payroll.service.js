@@ -99,7 +99,7 @@ const listAdvances = async ({ campusId, status }) => {
   return rows.map(advanceDto);
 };
 
-const giveAdvance = async ({ campusId, staffId, accountId, givenDate, amount, installment, note, userId }) => {
+const giveAdvance = async ({ campusId, staffId, accountId, givenDate, amount, installment, note, userId, actor = null }) => {
   await assertCampusStaff(campusId, staffId);
   if (money(installment) <= 0 || money(installment) > money(amount)) throw new ApiError(422, 'The monthly instalment must be more than 0 and not more than the advance');
   const id = await sequelize.transaction(async (transaction) => {
@@ -111,7 +111,7 @@ const giveAdvance = async ({ campusId, staffId, accountId, givenDate, amount, in
     }, { transaction });
     await postTxn({
       campusId, accountId, date: a.given_date, direction: 'out', amount, sourceType: 'advance', sourceId: a.id,
-      description: `Advance to ${staff.full_name}`, userId,
+      description: `Advance to ${staff.full_name}`, userId, actor,
     }, transaction);
     return a.id;
   });
@@ -247,7 +247,7 @@ const updatePayslip = async ({ campusId, id, data }) => {
   return getRun({ campusId, id: runId });
 };
 
-const setRunStatus = async ({ campusId, id, action, userId, accountId, paidDate }) => {
+const setRunStatus = async ({ campusId, id, action, userId, accountId, paidDate, actor = null }) => {
   await sequelize.transaction(async (transaction) => {
     const run = await PayrollRun.findOne({ where: { id, campus_id: campusId }, transaction, lock: transaction.LOCK.UPDATE });
     if (!run) throw new ApiError(404, 'Payroll not found');
@@ -269,7 +269,7 @@ const setRunStatus = async ({ campusId, id, action, userId, accountId, paidDate 
         if (money(p.net) > 0) {
           await postTxn({
             campusId, accountId, date, direction: 'out', amount: p.net, sourceType: 'salary', sourceId: p.id,
-            description: `Salary ${periodLabel(run.month, run.year)} · ${p.staff?.full_name ?? ''}`, userId,
+            description: `Salary ${periodLabel(run.month, run.year)} · ${p.staff?.full_name ?? ''}`, userId, actor,
           }, transaction);
         }
         if (p.advance_id && money(p.advance_recovery) > 0) {

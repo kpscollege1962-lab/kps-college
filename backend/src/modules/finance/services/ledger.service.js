@@ -57,15 +57,25 @@ const accountDto = (a, net = 0) => ({
 });
 
 // The campus's accounts and (unless ownOnly) the bank accounts for all campuses, listed last.
-const listAccounts = async ({ campusId, campusIds, ownOnly = false }) => {
+// campusShare (one campus, a campus user): a bank account for all campuses shows only THIS campus's
+// part of it (its rows in - out, no opening balance), so no campus sees another campus's money.
+const listAccounts = async ({ campusId, campusIds, ownOnly = false, campusShare = false }) => {
   const ids = campusIds ?? [campusId];
   const where = ownOnly ? { campus_id: { [Op.in]: ids } } : { [Op.or]: [{ campus_id: { [Op.in]: ids } }, { campus_id: null }] };
   const accounts = await FinanceAccount.findAll({
     where,
     order: [ownFirst, ['campus_id', 'ASC'], ['is_active', 'DESC'], ['type', 'ASC'], ['is_default', 'DESC'], ['name', 'ASC']],
   });
-  const net = await netByAccount(accounts.map((a) => a.id));
-  return accounts.map((a) => accountDto(a, net.get(a.id) ?? 0));
+  const share = campusShare && ids.length === 1;
+  const own = share ? accounts.filter((a) => a.campus_id !== null) : accounts;
+  const shared = share ? accounts.filter((a) => a.campus_id === null) : [];
+  const [net, sharedNet] = await Promise.all([
+    netByAccount(own.map((a) => a.id)),
+    netByAccount(shared.map((a) => a.id), { campusId: ids[0] }),
+  ]);
+  return accounts.map((a) => (share && a.campus_id === null
+    ? { ...accountDto(a, sharedNet.get(a.id) ?? 0), openingBalance: 0, balance: money(sharedNet.get(a.id) ?? 0), campusShare: true }
+    : accountDto(a, net.get(a.id) ?? 0)));
 };
 
 const findAccount = async (campusId, accountId, transaction) => {
@@ -128,13 +138,52 @@ const updateAccount = async ({ campusId, accountId, data, canShare = false }) =>
   return accountDto(a, net.get(a.id) ?? 0);
 });
 
-// Write one ledger row (inside the caller's transaction).
-const postTxn = ({ campusId, accountId, date, direction, amount, sourceType, sourceId = null, description = null,
-  category = null, referenceNo = null, transferGroup = null, userId = null }, transaction) => {
+// ── Money rules (every row of the cash book goes through postTxn, so no screen can skip them) ──
+// actor = who is entering it: { global (Super Admin / School Admin), mayBackdate (can 'backdate'
+// FinanceTransaction: Campus Admin and the admins) }. No actor = the strictest rules.
+//   1. never a future date; without mayBackdate at most BACKDATE_DAYS days back (Accountant,
+//      Librarian, exam office...)
+//   2. money OUT of a bank account for all campuses only by Super Admin / School Admin (it holds
+//      every campus's money)
+//   3. money OUT of a cash account never takes it below zero
+const BACKDATE_DAYS = 3;
+const addDaysIso = (iso, n) => {
+  const d = new Date(`${iso}T12:00:00`);
+  d.setDate(d.getDate() + n);
+  return localToday(d);
+};
+const checkEntryDate = (date, actor) => {
+  const today = localToday();
+  const day = String(date || today).slice(0, 10);
+  if (day > today) throw new ApiError(422, 'The date cannot be in the future');
+  if (!actor?.mayBackdate && day < addDaysIso(today, -BACKDATE_DAYS)) {
+    throw new ApiError(422, `The date can be at most ${BACKDATE_DAYS} days back. Ask the Campus Admin to enter an older date.`);
+  }
+  return day;
+};
+
+// Write one ledger row (inside the caller's transaction), after the money rules.
+const postTxn = async ({ campusId, accountId, date, direction, amount, sourceType, sourceId = null, description = null,
+  category = null, referenceNo = null, transferGroup = null, userId = null, actor = null }, transaction) => {
   const amt = money(amount);
   if (amt <= 0) throw new ApiError(422, 'The amount must be more than 0');
+  const day = checkEntryDate(date, actor);
+  // the account row is locked, so two payments out at the same moment cannot both pass the check
+  const account = await FinanceAccount.findByPk(accountId, { transaction, lock: transaction?.LOCK.UPDATE });
+  if (!account) throw new ApiError(422, 'Account not found');
+  if (account.campus_id !== null && account.campus_id !== campusId) throw new ApiError(422, 'That account does not belong to this campus');
+  if (direction === 'out') {
+    if (account.campus_id === null && !actor?.global) {
+      throw new ApiError(403, `${account.name} is a bank account for all campuses: only the Super Admin or School Admin can take money out of it`);
+    }
+    if (account.type === 'cash') {
+      const net = (await netByAccount([account.id], { transaction })).get(account.id) ?? 0;
+      const balance = money(money(account.opening_balance) + net);
+      if (amt > balance) throw new ApiError(409, `Not enough money in ${account.name}: the balance is Rs ${balance}`);
+    }
+  }
   return FinanceTransaction.create({
-    campus_id: campusId, account_id: accountId, txn_date: date || localToday(), direction, amount: amt,
+    campus_id: campusId, account_id: accountId, txn_date: day, direction, amount: amt,
     source_type: sourceType, source_id: sourceId, description, category, reference_no: referenceNo,
     transfer_group: transferGroup, created_by: userId,
   }, { transaction });
@@ -149,24 +198,26 @@ const voidBySource = async (sourceType, sourceId, { userId, reason }, transactio
 };
 
 // ── Other income and transfers (entered by hand) ─────────────────────────────────
-const addOtherIncome = async ({ campusId, accountId, date, amount, category, description, referenceNo, userId }) =>
-  sequelize.transaction(async (transaction) => {
+// `transaction`: run inside the caller's (library fine, entry-test fee: the income and the "paid"
+// mark are saved together or not at all)
+const addOtherIncome = async ({ campusId, accountId, date, amount, category, description, referenceNo, userId, actor = null, transaction: outer = null }) =>
+  (outer ? (fn) => fn(outer) : (fn) => sequelize.transaction(fn))(async (transaction) => {
     await findAccount(campusId, accountId, transaction);
     const row = await postTxn({
       campusId, accountId, date, direction: 'in', amount, sourceType: 'other_income',
-      category: category?.trim() || 'Other income', description: description?.trim() || null, referenceNo: referenceNo?.trim() || null, userId,
+      category: category?.trim() || 'Other income', description: description?.trim() || null, referenceNo: referenceNo?.trim() || null, userId, actor,
     }, transaction);
     return row.id;
   });
 
-const transfer = async ({ campusId, fromAccountId, toAccountId, date, amount, description, referenceNo, userId }) =>
+const transfer = async ({ campusId, fromAccountId, toAccountId, date, amount, description, referenceNo, userId, actor = null }) =>
   sequelize.transaction(async (transaction) => {
     if (fromAccountId === toAccountId) throw new ApiError(422, 'Choose two different accounts');
     const from = await findAccount(campusId, fromAccountId, transaction);
     const to = await findAccount(campusId, toAccountId, transaction);
     const group = crypto.randomUUID();
     const text = description?.trim() || `${from.name} → ${to.name}`;
-    const common = { campusId, date, amount, sourceType: 'transfer', description: text, referenceNo: referenceNo?.trim() || null, transferGroup: group, userId };
+    const common = { campusId, date, amount, sourceType: 'transfer', description: text, referenceNo: referenceNo?.trim() || null, transferGroup: group, userId, actor };
     await postTxn({ ...common, accountId: from.id, direction: 'out' }, transaction);
     await postTxn({ ...common, accountId: to.id, direction: 'in' }, transaction);
     return group;
@@ -174,7 +225,7 @@ const transfer = async ({ campusId, fromAccountId, toAccountId, date, amount, de
 
 // Only rows entered by hand here (other income, transfers) are voided directly; fee payments,
 // expenses, salaries and advances are voided from their own screens.
-const voidTxn = async ({ campusId, txnId, reason, userId }) => sequelize.transaction(async (transaction) => {
+const voidTxn = async ({ campusId, txnId, reason, userId, transaction: outer = null }) => (outer ? (fn) => fn(outer) : (fn) => sequelize.transaction(fn))(async (transaction) => {
   const row = await FinanceTransaction.findOne({ where: { id: txnId, campus_id: campusId }, transaction });
   if (!row) throw new ApiError(404, 'Entry not found');
   if (row.voided_at) throw new ApiError(409, 'This entry is already voided');
@@ -190,10 +241,32 @@ const voidTxn = async ({ campusId, txnId, reason, userId }) => sequelize.transac
 //   accountId = one account: all its rows (a bank account for all campuses: every campus's rows,
 //               each tagged with its campus).
 //   no account = the campus's money: its own accounts, plus its own rows on the shared accounts.
-const dayBook = async ({ campusId, accountId, from, to }) => {
+// staffPay false (someone who may not see staff pay, e.g. the Accountant): salary rows paid together
+// become ONE row "Salaries paid (n staff)" and advances read "Staff advance", without names.
+const hideStaffPay = (entries) => {
+  const out = [];
+  for (const e of entries) {
+    if (e.sourceType === 'advance') { out.push({ ...e, description: 'Staff advance', sourceId: null }); continue; }
+    if (e.sourceType !== 'salary') { out.push(e); continue; }
+    const prev = out[out.length - 1];
+    if (prev?.sourceType === 'salary' && prev.date === e.date && prev.accountId === e.accountId && prev.voided === e.voided) {
+      prev.staffCount += 1;
+      prev.amount = money(prev.amount + e.amount);
+      prev.balance = e.balance;
+      prev.description = `Salaries paid (${prev.staffCount} staff)`;
+    } else {
+      out.push({ ...e, id: e.id, sourceId: null, staffCount: 1, description: 'Salaries paid (1 staff)' });
+    }
+  }
+  return out;
+};
+
+// wholeShared (Super Admin / School Admin): one bank account for all campuses shows every campus's
+// rows; a campus user sees only their campus's rows on it (and its share as the opening).
+const dayBook = async ({ campusId, accountId, from, to, staffPay = true, wholeShared = false }) => {
   const accounts = await FinanceAccount.findAll({ where: { ...usable(campusId), ...(accountId ? { id: accountId } : {}) } });
   if (accountId && !accounts.length) throw new ApiError(404, 'Account not found');
-  const one = Boolean(accountId);
+  const one = Boolean(accountId) && (wholeShared || accounts[0].campus_id !== null);
   const own = one ? accounts : accounts.filter((a) => a.campus_id !== null);
   const shared = one ? [] : accounts.filter((a) => a.campus_id === null);
   const ownIds = own.map((a) => a.id);
@@ -247,10 +320,10 @@ const dayBook = async ({ campusId, accountId, from, to }) => {
       balance: voided ? null : balance,
     };
   });
-  return { from, to, opening, totalIn, totalOut, closing: balance, entries };
+  return { from, to, opening, totalIn, totalOut, closing: balance, entries: staffPay ? entries : hideStaffPay(entries) };
 };
 
 module.exports = {
   SOURCE_LABELS, usable, netByAccount, listAccounts, findAccount, defaultAccount, createAccount, updateAccount,
-  postTxn, voidBySource, addOtherIncome, transfer, voidTxn, dayBook, userName,
+  postTxn, voidBySource, addOtherIncome, transfer, voidTxn, dayBook, userName, checkEntryDate, BACKDATE_DAYS,
 };

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { toast } from 'sonner'
 import { Plus, RefreshCw } from 'lucide-react'
 import { Can } from '@/casl/AbilityProvider'
 import { Button } from '@/components/ui/button'
@@ -13,8 +14,11 @@ import {
 } from '@/components/ui/select'
 import { cn } from '@/lib/utils'
 import { useSubjects } from '../hooks/useSubjects'
+import { listSubjectsService } from '../services/subjects.service'
 import SubjectRow from '../components/SubjectRow'
 import SubjectDialog from '../components/SubjectDialog'
+import SplitSubjectDialog from '../components/SplitSubjectDialog'
+import { USED_FOR } from '../utils/usage'
 
 const CATEGORIES = [
   { value: 'science',  label: 'Science'  },
@@ -43,11 +47,27 @@ export default function SubjectsPage() {
 
   const [search, setSearch]       = useState('')
   const [category, setCategory]   = useState('')
+  const [usedFor, setUsedFor]     = useState('')
+  const [split, setSplit]         = useState(null)
+  // every subject on one page (a school has a few dozen); also the "split from" choices
+  const [parents, setParents]     = useState([])
   const debounceRef               = useRef(null)
 
+  const loadParents = () => listSubjectsService({ usableFor: 'timetable', limit: 100 })
+    .then((r) => { if (r.success) setParents(r.data.data ?? []) })
+
   useEffect(() => {
-    fetchSubjects()
+    fetchSubjects({ limit: 100 })
+    loadParents()
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const reloadAll = () => { fetchSubjects(); loadParents() }
+
+  const handleDelete = async (id) => {
+    const r = await deleteSubject(id)
+    if (!r.success) toast.error(r.message)
+    else loadParents()
+  }
 
   const openCreate = () => {
     setFormError(null)
@@ -76,6 +96,7 @@ export default function SubjectsPage() {
 
     if (result.success) {
       setDialog({ open: false, data: null })
+      loadParents()
     } else {
       setFormError(result.message)
       const fe = result.data?.errors?.fieldErrors ?? result.data?.fieldErrors ?? {}
@@ -98,6 +119,12 @@ export default function SubjectsPage() {
     fetchSubjects({ category: next || undefined, page: 1 })
   }
 
+  const handleUsedForChange = (val) => {
+    const next = val === '__all__' ? '' : val
+    setUsedFor(next)
+    fetchSubjects({ usedFor: next || undefined, page: 1 })
+  }
+
   return (
     <div className="space-y-6">
 
@@ -113,7 +140,7 @@ export default function SubjectsPage() {
           <Button
             size="sm"
             variant="outline"
-            onClick={() => fetchSubjects()}
+            onClick={reloadAll}
             disabled={loading}
           >
             <RefreshCw className="size-3.5 mr-1.5" />
@@ -147,6 +174,19 @@ export default function SubjectsPage() {
             <SelectItem value="__all__">All Categories</SelectItem>
             {CATEGORIES.map((c) => (
               <SelectItem key={c.value} value={c.value}>{c.label}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select value={usedFor || '__all__'} onValueChange={handleUsedForChange}>
+          <SelectTrigger className="w-48">
+            <span className={cn('flex flex-1 text-left text-sm', !usedFor && 'text-muted-foreground')}>
+              {USED_FOR.find(u => u.value === usedFor)?.label ?? 'Timetable and exams: all'}
+            </span>
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__all__">Timetable and exams: all</SelectItem>
+            {USED_FOR.map((u) => (
+              <SelectItem key={u.value} value={u.value}>{u.label}</SelectItem>
             ))}
           </SelectContent>
         </Select>
@@ -196,7 +236,8 @@ export default function SubjectsPage() {
               saving={saving}
               deleting={deleting}
               onEdit={openEdit}
-              onDelete={deleteSubject}
+              onSplit={setSplit}
+              onDelete={handleDelete}
             />
           </div>
         ))}
@@ -207,11 +248,17 @@ export default function SubjectsPage() {
         open={dialog.open}
         onOpenChange={handleDialogOpenChange}
         initialData={dialog.data}
+        parents={parents}
         onSubmit={handleFormSubmit}
         saving={saving}
         error={formError}
         fieldErrors={formFieldErrors}
       />
+
+      {split && (
+        <SplitSubjectDialog key={split.id} subject={split} open={Boolean(split)}
+          onOpenChange={(open) => { if (!open) setSplit(null) }} onDone={reloadAll} />
+      )}
 
     </div>
   )

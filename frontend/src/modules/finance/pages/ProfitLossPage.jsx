@@ -16,6 +16,8 @@ import { Field } from '../components/Bits'
 // Finance → Profit & loss for a period (cash basis): fees + other income, minus the campus's own
 // expenses and salaries = profit before shared costs; minus shared school costs = profit.
 // Super Admin / School Admin can see all campuses together (with a column per campus).
+// Every figure is read from the cash book (the accounts of Cash & bank); under the statement:
+// each account's opening / in / out / closing for the period and the cash book check.
 export default function ProfitLossPage() {
   const { campusId } = useOutletContext()
   const [params, setParams] = useSearchParams()
@@ -44,7 +46,8 @@ export default function ProfitLossPage() {
         {pl.income.other.map((o) => <Row key={o.name} k={o.name} v={o.amount} />)}
         <Row k="Total income" v={pl.income.total} bold />
         <Head>Costs</Head>
-        <Row k={`Salaries${pl.costs.salaryRuns.length ? ` (${pl.costs.salaryRuns.join(', ')})` : ''}`} v={pl.costs.salaries} />
+        <Row k={`Salaries paid${pl.costs.salaryRuns.length ? ` (${pl.costs.salaryRuns.join(', ')})` : ''}`} v={pl.costs.salariesPaid ?? pl.costs.salaries} />
+        {pl.costs.advanceRecovered > 0 && <Row k="Advances recovered from salaries (not cash)" v={pl.costs.advanceRecovered} />}
         {pl.costs.expenses.map((e) => <Row key={e.name} k={e.name} v={e.amount} />)}
         <Row k="Total costs" v={pl.costs.total} bold />
         <Row k="Profit before shared costs" v={pl.profitBeforeShared} bold tone />
@@ -72,7 +75,9 @@ export default function ProfitLossPage() {
             <div className="fee-page space-y-3 text-black">
               <h2 className="text-base font-bold">Profit &amp; loss · {scope === 'all' ? 'All campuses' : 'Campus'} · {longDate(from)} to {longDate(to)}</h2>
               {statement(data, true)}
+              <CashCheck check={data.check} forPrint />
               {data.campuses?.map((c) => <div key={c.campusId} className="pt-3"><h3 className="text-sm font-bold">{c.name}</h3>{statement(c, true)}</div>)}
+              {data.accounts && <AccountsTable accounts={data.accounts} from={from} to={to} forPrint />}
             </div>,
           )}>
           <Printer className="mr-1.5 size-3.5" />Print
@@ -85,6 +90,7 @@ export default function ProfitLossPage() {
           <div className="rounded-2xl border border-border bg-card p-4">
             <p className="mb-2 font-semibold">{scope === 'all' ? 'All campuses' : 'This campus'} · {longDate(from)} – {longDate(to)}</p>
             {statement(data, false)}
+            <CashCheck check={data.check} />
           </div>
           {data.campuses?.map((c) => (
             <div key={c.campusId} className="rounded-2xl border border-border bg-card p-4">
@@ -94,6 +100,7 @@ export default function ProfitLossPage() {
           ))}
         </div>
       )}
+      {data?.accounts && <AccountsTable accounts={data.accounts} from={from} to={to} />}
       {portal}
     </div>
   )
@@ -106,3 +113,65 @@ const Row = ({ k, v, bold, tone }) => (
     <td className={cn('py-0.5 text-right tabular-nums', tone && (v >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'))}>{rupees(v)}</td>
   </tr>
 )
+
+// The cash book of the period by kind: money in = income, money out = costs paid + advances given
+// (transfers between accounts are neither). Shows that nothing is left out of the statement.
+function CashCheck({ check, forPrint = false }) {
+  if (!check) return null
+  const good = check.inMatches && check.outMatches
+  return (
+    <div className={cn('mt-3 rounded-lg border px-3 py-2 text-xs', forPrint ? 'border-black' : good ? 'border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200' : 'border-red-300 bg-red-50 text-red-900 dark:border-red-800 dark:bg-red-950/30 dark:text-red-200')}>
+      <p className="font-semibold">{good ? 'Matches the cash book' : 'Does NOT match the cash book: tell the Super Admin'}</p>
+      <p>
+        Money in {rupees(check.moneyIn)} · money out {rupees(check.moneyOut)}
+        {(check.transfersIn > 0 || check.transfersOut > 0) && <> · transfers between accounts {rupees(check.transfersOut)} (not income or cost)</>}
+      </p>
+    </div>
+  )
+}
+
+// Each account: opening balance, money in, money out, closing balance for the period.
+function AccountsTable({ accounts, from, to, forPrint = false }) {
+  if (!accounts?.length) return null
+  const total = (k) => accounts.reduce((t, a) => t + a[k], 0)
+  return (
+    <div className={cn(forPrint ? 'pt-3 text-[11px] text-black' : 'rounded-2xl border border-border bg-card p-4 text-sm')}>
+      <p className="mb-2 font-semibold">Cash &amp; bank accounts · {longDate(from)} – {longDate(to)}</p>
+      <table className="w-full">
+        <thead>
+          <tr className={cn('border-b text-left text-xs', forPrint ? 'border-black' : 'border-border text-muted-foreground')}>
+            <th className="py-1 font-medium">Account</th>
+            <th className="py-1 text-right font-medium">Opening</th>
+            <th className="py-1 text-right font-medium">Money in</th>
+            <th className="py-1 text-right font-medium">Money out</th>
+            <th className="py-1 text-right font-medium">Closing</th>
+          </tr>
+        </thead>
+        <tbody>
+          {accounts.map((a) => (
+            <tr key={a.id} className={cn('border-b', forPrint ? 'border-neutral-300' : 'border-border', !a.isActive && 'opacity-60')}>
+              <td className="py-1">
+                {a.name}
+                <span className="ml-1 text-[11px] text-muted-foreground">
+                  {[a.type === 'bank' ? [a.bankName, a.accountNo].filter(Boolean).join(' · ') : 'cash', a.shared ? (a.campusShare ? "all campuses: this campus's part" : 'all campuses') : null].filter(Boolean).join(' · ')}
+                </span>
+              </td>
+              <td className="py-1 text-right tabular-nums">{rupees(a.opening)}</td>
+              <td className="py-1 text-right tabular-nums">{rupees(a.moneyIn)}</td>
+              <td className="py-1 text-right tabular-nums">{rupees(a.moneyOut)}</td>
+              <td className={cn('py-1 text-right font-semibold tabular-nums', !forPrint && a.closing < 0 && 'text-red-600 dark:text-red-400')}>{rupees(a.closing)}</td>
+            </tr>
+          ))}
+          <tr className="font-semibold">
+            <td className="py-1">Total</td>
+            <td className="py-1 text-right tabular-nums">{rupees(total('opening'))}</td>
+            <td className="py-1 text-right tabular-nums">{rupees(total('moneyIn'))}</td>
+            <td className="py-1 text-right tabular-nums">{rupees(total('moneyOut'))}</td>
+            <td className="py-1 text-right tabular-nums">{rupees(total('closing'))}</td>
+          </tr>
+        </tbody>
+      </table>
+      <p className="mt-1 text-[11px] text-muted-foreground">Money in / out include transfers between the accounts; the day book in Cash &amp; bank lists every entry.</p>
+    </div>
+  )
+}

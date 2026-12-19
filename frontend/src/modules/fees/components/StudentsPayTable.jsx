@@ -12,7 +12,8 @@ import RichText from '@/modules/homework/components/RichText'
 import { classLabelText } from '@/modules/homework/utils/labels'
 import { listAccountsService } from '@/modules/finance/services/finance.service'
 import { useFeeQuery } from '../hooks/useFeeQuery'
-import { receivePaymentService } from '../services/feeOffice.service'
+import { receivePaymentsBatchService } from '../services/feeOffice.service'
+import { accountLabel, allowedAccounts, entryDateLimits } from '../utils/payAccounts'
 import { METHODS, methodLabel, rupees } from '../utils/feeFormat'
 
 const r2 = (n) => Math.round(n * 100) / 100
@@ -58,32 +59,39 @@ export default function StudentsPayTable({ campusId, challans, showClass, onDone
   const owedAll = r2(rows.reduce((t, s) => t + s.owed, 0))
   const set = (p) => setForm((f) => ({ ...f, ...p }))
 
-  const receive = async () => {
-    setSaving(true)
-    const results = []
-    let stop = false
+  // each student's amount goes to their oldest month first; ONE request: all saved or none
+  const plan = () => {
+    const items = []
     for (const s of rows) {
       let left = amountOf(s)
       for (const c of s.challans) {
-        if (!(left > 0) || stop) break
+        if (!(left > 0)) break
         const amount = r2(Math.min(left, owedOf(c)))
-        const r = await receivePaymentService(campusId, c.id, {
-          amount, method: form.method, paymentDate: form.paymentDate,
-          referenceNo: form.referenceNo.trim() || undefined,
-          ...(form.accountId !== 'auto' ? { accountId: Number(form.accountId) } : {}),
-        })
-        if (!r.success) { toast.error(`${s.student?.fullName} (${c.period}): ${r.message}`); stop = true; break }
-        results.push({ ...r.data, row: c })
+        if (amount > 0) items.push({ challanId: c.id, amount, row: c })
         left = r2(left - amount)
       }
-      if (stop) break
     }
+    return items
+  }
+  const planned = plan()
+  const options = allowedAccounts(accounts, form.method, planned.map((i) => i.row))
+  const dates = entryDateLimits(ability.can('backdate', 'FinanceTransaction'))
+
+  const receive = async () => {
+    if (!planned.length) return
+    setSaving(true)
+    const r = await receivePaymentsBatchService(campusId, {
+      items: planned.map(({ challanId, amount }) => ({ challanId, amount })),
+      method: form.method, paymentDate: form.paymentDate,
+      referenceNo: form.referenceNo.trim() || undefined,
+      ...(form.accountId !== 'auto' ? { accountId: Number(form.accountId) } : {}),
+    })
     setSaving(false)
-    if (results.length) {
-      toast.success(`${rupees(total)} received · ${results.length} receipt(s)`)
-      setPaid({})
-      onDone?.(results, { printReceipt: form.printReceipt })
-    }
+    if (!r.success) { toast.error(`Nothing was saved: ${r.message}`); return }
+    const results = r.data.results.map((x) => ({ ...x, row: planned.find((i) => i.challanId === x.challanId)?.row }))
+    toast.success(`${rupees(total)} received · ${results.length} receipt(s)`)
+    setPaid({})
+    onDone?.(results, { printReceipt: form.printReceipt })
   }
 
   return (
@@ -148,20 +156,20 @@ export default function StudentsPayTable({ campusId, challans, showClass, onDone
         </table>
       </div>
       <div className="flex flex-wrap items-end gap-2">
-        <Select value={form.method} onValueChange={(v) => set({ method: v })}>
+        <Select value={form.method} onValueChange={(v) => set({ method: v, accountId: 'auto' })}>
           <SelectTrigger className="h-8 w-36"><SelectValue>{(v) => methodLabel(v)}</SelectValue></SelectTrigger>
           <SelectContent>{METHODS.map((m) => <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>)}</SelectContent>
         </Select>
         {canSeeAccounts && accounts.length > 0 && (
           <Select value={form.accountId} onValueChange={(v) => set({ accountId: v })}>
-            <SelectTrigger className="h-8 w-52"><SelectValue>{(v) => (v === 'auto' ? (form.method === 'cash' ? 'Default cash account' : "Challan's bank account") : accounts.find((x) => String(x.id) === v)?.name ?? 'Account')}</SelectValue></SelectTrigger>
+            <SelectTrigger className="h-8 w-56"><SelectValue>{(v) => (v === 'auto' ? (form.method === 'cash' ? 'Default cash account' : "Each challan's printed bank") : (() => { const x = options.find((o) => String(o.id) === v); return x ? accountLabel(x) : 'Account' })())}</SelectValue></SelectTrigger>
             <SelectContent>
-              <SelectItem value="auto">{form.method === 'cash' ? 'Default cash account' : "Challan's bank account (else default bank)"}</SelectItem>
-              {accounts.map((x) => <SelectItem key={x.id} value={String(x.id)}>{x.name}{x.bankName ? ` · ${x.bankName}` : ''} ({x.type}{x.shared ? ', all campuses' : ''})</SelectItem>)}
+              <SelectItem value="auto">{form.method === 'cash' ? 'Default cash account' : "Each challan's printed bank (else default bank)"}</SelectItem>
+              {options.map((x) => <SelectItem key={x.id} value={String(x.id)}>{accountLabel(x)}</SelectItem>)}
             </SelectContent>
           </Select>
         )}
-        <Input type="date" className="h-8 w-40" max={toLocalDateString()} value={form.paymentDate} onChange={(e) => set({ paymentDate: e.target.value })} />
+        <Input type="date" className="h-8 w-40" max={dates.max} min={dates.min} value={form.paymentDate} onChange={(e) => set({ paymentDate: e.target.value })} title={dates.min ? 'Up to 3 days back' : undefined} />
         {form.method !== 'cash' && <Input className="h-8 w-40" placeholder="Slip / cheque no" value={form.referenceNo} onChange={(e) => set({ referenceNo: e.target.value })} />}
         <label className="flex items-center gap-1.5 text-xs"><Checkbox checked={form.printReceipt} onCheckedChange={(v) => set({ printReceipt: Boolean(v) })} />Print receipts</label>
         <Button type="button" className="ml-auto" disabled={saving || !(total > 0) || bad} onClick={receive}>

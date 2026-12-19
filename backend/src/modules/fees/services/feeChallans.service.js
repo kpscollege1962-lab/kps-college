@@ -42,6 +42,9 @@ const challanDto = (challan, settings, today = localToday()) => {
     notes: p.notes,
     receivedByName: userName(p.receivedByUser),
     accountId: p.account_id,
+    accountName: p.account ? [p.account.bank_name, p.account.name].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(' · ') : null,
+    accountNo: p.account?.account_no ?? null,
+    accountType: p.account?.type ?? null,
     createdAt: p.createdAt,
     voided: Boolean(p.voided_at),
     voidedAt: p.voided_at,
@@ -110,6 +113,8 @@ const detailIncludes = ({ withContacts = false } = {}) => [
     include: [
       { model: User, as: 'receivedByUser', attributes: ['id', 'first_name', 'last_name', 'username'] },
       { model: User, as: 'voidedByUser', attributes: ['id', 'first_name', 'last_name', 'username'] },
+      // the account the money went into (shown on the receipt and in the history)
+      { model: FinanceAccount, as: 'account', attributes: ['id', 'name', 'type', 'bank_name', 'account_no'] },
     ],
   },
   { model: FeeChallan, as: 'carriedTo', attributes: ['id', 'challan_no'] },
@@ -313,9 +318,17 @@ const generateChallans = async ({ campusId, sessionId, classGroupId, classGroupI
   if (enrollmentId) enrollmentWhere.id = enrollmentId;
   const onlyHeads = feeHeadIds?.length ? new Set(feeHeadIds.map(Number)) : null;
 
-  const enrollments = await Enrollment.findAll({ where: enrollmentWhere });
-  if (!enrollments.length) {
+  const found = await Enrollment.findAll({ where: enrollmentWhere });
+  if (!found.length) {
     throw new ApiError(404, 'No active students found for this selection');
+  }
+  // a student whose fee account is closed (fee clearance for the SLC) gets no new challan
+  const { closedStudentIds } = require('./feeClearance.service');
+  const closed = await closedStudentIds([...new Set(found.map((e) => e.student_id))]);
+  const enrollments = found.filter((e) => !closed.has(e.student_id));
+  const skippedClosed = found.length - enrollments.length;
+  if (!enrollments.length) {
+    throw new ApiError(409, 'The fee account of every chosen student is closed (fee clearance): reopen it to bill them');
   }
   const ids = enrollments.map((e) => e.id);
 
@@ -450,7 +463,7 @@ const generateChallans = async ({ campusId, sessionId, classGroupId, classGroupI
     }
   });
 
-  return { created, skippedExisting, skippedNoStructure, carried, totalEnrollments: enrollments.length };
+  return { created, skippedExisting, skippedNoStructure, skippedClosed, carried, totalEnrollments: enrollments.length };
 };
 
 // ── Cancel ───────────────────────────────────────────────────────────────────────

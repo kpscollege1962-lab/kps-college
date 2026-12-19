@@ -16,6 +16,7 @@ const TABS = [
   { path: 'concessions', label: 'Concessions',  can: ['read', 'FeeConcession'] },
   { path: 'student-fees', label: 'Student fees', can: ['read', 'FeeStructure'] },
   { path: 'collection',  label: 'Collection report', can: ['read', 'FeeReports'] },
+  { path: 'clearance',   label: 'Clearance',    can: ['read', 'FeeClearance'] },
   { path: 'setup',       label: 'Fee setup',    can: ['read', 'FeeStructure'] },
 ]
 

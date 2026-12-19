@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useOutletContext, useSearchParams } from 'react-router'
+import { Link, useOutletContext, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import { Copy, Plus, Printer, Trash2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -13,7 +13,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import RichText from '@/modules/homework/components/RichText'
 import { classNameText } from '@/modules/homework/utils/labels'
-import { addPaperSubjectService, saveClassPapersService, copyPapersService, updateExamService } from '../services/exams.service'
+import { saveClassPapersService, copyPapersService, updateExamService } from '../services/exams.service'
 import { updateSchoolExamService } from '../services/schoolExams.service'
 import { duration, shortDate, timeRange } from '../utils/examFormat'
 import { Empty } from '../components/Bits'
@@ -67,7 +67,7 @@ export default function DateSheetPage() {
       {selected && (
         editable
           ? <ClassEditor key={`${selected.id}-${exam.id}`} campusId={campusId} exam={exam} cls={selected} classes={classes}
-              onSaved={reloadExam} onCopied={reloadAll} printer={printer} branding={branding} />
+              onSaved={reloadExam} onCopied={reloadAll} printer={printer} branding={branding} canEditSubjects={can('update', 'Subject')} />
           : <ClassView exam={exam} cls={selected} printer={printer} branding={branding} />
       )}
     </div>
@@ -139,7 +139,7 @@ const strip = (r) => ({ subjectId: r.subjectId, date: r.date, startTime: r.start
 
 // One class's date sheet. At the top, once for the class: which papers, start and end time, total
 // and pass marks ("Apply to all papers"). Each row can still be changed by hand for its own day.
-function ClassEditor({ campusId, exam, cls, classes, onSaved, onCopied, printer, branding }) {
+function ClassEditor({ campusId, exam, cls, classes, onSaved, onCopied, printer, branding, canEditSubjects }) {
   const [rows, setRows] = useState(() => cls.papers.map(toRow))
   const first = cls.papers[0]
   const [top, setTop] = useState(() => ({
@@ -164,27 +164,6 @@ function ClassEditor({ campusId, exam, cls, classes, onSaved, onCopied, printer,
     if (!x) return
     setExtra((e) => [...e, x])
     setRows((rs) => [...rs, fromTop(x.id)])
-  }
-  // a paper typed by hand (English Grammar, Viva…): the server finds or makes the subject
-  const [typed, setTyped] = useState('')
-  const [adding, setAdding] = useState(false)
-  const addTyped = async () => {
-    const name = typed.replace(/\s+/g, ' ').trim()
-    if (name.length < 2) { toast.error('Type the subject name'); return }
-    const known = subjects.find((x) => x.name.toLowerCase() === name.toLowerCase())
-    if (known) {
-      if (!used.has(String(known.id))) setRows((rs) => [...rs, fromTop(known.id)])
-      setTyped('')
-      return
-    }
-    setAdding(true)
-    const r = await addPaperSubjectService(campusId, exam.id, name)
-    setAdding(false)
-    if (!r.success) { toast.error(r.message); return }
-    const x = { id: r.data.subject.id, name: r.data.subject.name }
-    setExtra((e) => (e.some((y) => y.id === x.id) ? e : [...e, x]))
-    setRows((rs) => (rs.some((row) => row.subjectId === String(x.id)) ? rs : [...rs, fromTop(x.id)]))
-    setTyped('')
   }
   const used = new Set(rows.map((r) => r.subjectId))
   const dirty = JSON.stringify(rows.map(strip)) !== JSON.stringify(cls.papers.map(toRow).map(strip))
@@ -271,18 +250,14 @@ function ClassEditor({ campusId, exam, cls, classes, onSaved, onCopied, printer,
             {addable.length > 0 && (
               <Select value="" onValueChange={addExtra}>
                 <SelectTrigger className="h-8 w-56"><SelectValue>{() => '+ Add another subject'}</SelectValue></SelectTrigger>
-                <SelectContent>{addable.map((x) => <SelectItem key={x.id} value={String(x.id)}>{x.name}{x.examOnly ? ' (exam paper)' : ''}</SelectItem>)}</SelectContent>
+                <SelectContent>{addable.map((x) => <SelectItem key={x.id} value={String(x.id)}>{x.name}{x.splitFrom ? ` (from ${x.splitFrom})` : x.examOnly ? ' (exam paper)' : ''}</SelectItem>)}</SelectContent>
               </Select>
             )}
-            <form className="flex items-center gap-1.5" onSubmit={(e) => { e.preventDefault(); addTyped() }}>
-              <Input className="h-8 w-56" maxLength={100} value={typed} placeholder="Or type a paper, e.g. English Grammar"
-                aria-label="Type another paper" onChange={(e) => setTyped(e.target.value)} />
-              <Button type="submit" size="sm" variant="outline" disabled={adding || typed.trim().length < 2}
-                title="A typed paper is only for exams (date sheet, award lists, results): it never shows in Subjects or the timetable">
-                <Plus className="mr-1 size-3.5" />{adding ? 'Adding…' : 'Add paper'}
-              </Button>
-              <span className="text-[11px] text-muted-foreground">only for exams, not in the timetable</span>
-            </form>
+            <span className="text-[11px] text-muted-foreground">
+              Missing a paper (English Grammar, General Viva…)? {canEditSubjects
+                ? <>Add it or split a subject on the <Link to="/portal/subjects" className="text-primary underline-offset-2 hover:underline">Subjects page</Link>.</>
+                : 'Ask the school office to add it on the Subjects page.'}
+            </span>
           </div>
         </div>
         <div className="flex flex-wrap items-end gap-2">
