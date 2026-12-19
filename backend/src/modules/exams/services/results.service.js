@@ -1,12 +1,12 @@
 const {
-  ExamPaper, ExamAwardList, ExamMark, ExamCandidate, ClassGroup, Section, Subject, Enrollment, Student,
+  sequelize, Exam, AcademicSession, ExamPaper, ExamAwardList, ExamMark, ExamCandidate, ClassGroup, Section, Subject, Enrollment, Student,
   StudentContact,
 } = require('../../../models');
 const ApiError = require('../../../utils/ApiError');
 const {
-  num, round2, scaleOf, gradeFor, passMarksOf, subjectTeachers, findExam,
+  num, round2, scaleOf, gradeFor, passMarksOf, partsOf, subjectTeachers, findExam,
 } = require('../utils/examRules');
-const { examDto } = require('./exams.service');
+const { examDto, policyOf } = require('./exams.service');
 const { isMyFormMasterClass } = require('../../teacher/utils/formMaster');
 
 const { localToday } = require('../../rota/utils/localDate');
@@ -40,7 +40,7 @@ const classResults = async (exam, classGroupId) => {
   const enrollments = await Enrollment.findAll({
     where: { campus_id: exam.campus_id, session_id: exam.session_id, class_group_id: classGroupId, status: 'active' },
     include: [
-      { model: Student, as: 'student', attributes: ['id', 'full_name', 'father_name', 'gr_no', 'gender', 'date_of_birth', 'photo_url'] },
+      { model: Student, as: 'student', attributes: ['id', 'full_name', 'father_name', 'gr_no', 'gender', 'date_of_birth', 'photo_url', 'address'] },
       { model: Section, as: 'section', attributes: ['id', 'name'] },
     ],
     order: [[{ model: Section, as: 'section' }, 'name', 'ASC'], ['class_no', 'ASC']],
@@ -58,6 +58,7 @@ const classResults = async (exam, classGroupId) => {
   const paperInfo = papers.map((p) => ({
     id: p.id, subjectId: p.subject_id, subject: p.subject?.name, date: day(p.paper_date),
     totalMarks: num(p.total_marks), passMarks: passMarksOf(p, exam),
+    objTotal: partsOf(p).obj, subjTotal: partsOf(p).subj,
   }));
 
   const rows = enrollments.map((e) => {
@@ -72,6 +73,12 @@ const classResults = async (exam, classGroupId) => {
       const out = {
         paperId: p.id, subjectId: p.subjectId, subject: p.subject, totalMarks: p.totalMarks, passMarks: p.passMarks, attendance, marks: value, grade: null, passed: null,
         answerSheetUrl: m?.answer_sheet_url ?? null,
+        // marks sheet: Objective / Oral and Subjective parts (total and obtained) and the subject %
+        objTotal: p.objTotal, subjTotal: p.subjTotal,
+        // a one-part paper (or marks entered before step 32): the whole mark is that part
+        objMarks: m && attendance === 'present' ? (num(m.obj_obtained) ?? (p.subjTotal === 0 ? value : null)) : null,
+        subjMarks: m && attendance === 'present' ? (num(m.subj_obtained) ?? (p.objTotal === 0 ? value : null)) : null,
+        percent: null,
       };
       if (attendance === 'exempt') return out;
       max += p.totalMarks;
@@ -83,6 +90,7 @@ const classResults = async (exam, classGroupId) => {
       }
       if (value === null) { pending = true; return out; }
       obtained += value;
+      out.percent = p.totalMarks > 0 ? round2((value / p.totalMarks) * 100) : null;
       out.passed = value >= p.passMarks;
       out.grade = gradeFor(round2((value / p.totalMarks) * 100), scale)?.grade ?? null;
       if (!out.passed) failed += 1;
@@ -90,6 +98,8 @@ const classResults = async (exam, classGroupId) => {
     });
     const percent = max > 0 ? round2((obtained / max) * 100) : 0;
     const result = pending ? 'pending' : failed > 0 ? 'fail' : 'pass';
+    const counted = subjects.filter((x) => x.attendance !== 'exempt');
+    const add = (f) => round2(counted.reduce((a, x) => a + (x[f] ?? 0), 0));
     const grade = pending ? null : result === 'fail' && failed > 0 ? scale[scale.length - 1] : gradeFor(percent, scale);
     return {
       enrollmentId: e.id,
@@ -100,12 +110,13 @@ const classResults = async (exam, classGroupId) => {
       remarks: candOf.get(e.id)?.remarks ?? null,
       student: {
         id: e.student?.id, fullName: e.student?.full_name, fatherName: e.student?.father_name,
-        grNo: e.student?.gr_no, dateOfBirth: day(e.student?.date_of_birth), photoUrl: e.student?.photo_url ?? null,
+        grNo: e.student?.gr_no, dateOfBirth: day(e.student?.date_of_birth), photoUrl: e.student?.photo_url ?? null, address: e.student?.address ?? null,
       },
       subjects,
       obtained: round2(obtained),
       max,
       percent,
+      objMax: add('objTotal'), subjMax: add('subjTotal'), objObtained: add('objMarks'), subjObtained: add('subjMarks'),
       grade: grade?.grade ?? null,
       gradeRemark: grade?.remark ?? null,
       failedSubjects: failed,
@@ -127,6 +138,99 @@ const classResults = async (exam, classGroupId) => {
       listsTotal: paperInfo.length,
     })),
     rows,
+  };
+};
+
+// ── The marks sheet (result card) of a class ─────────────────────────────────────
+// Per student: every exam of the session shown on this exam's card (earlier PUBLISHED exams, the
+// exams the overall policy counts, and this exam), each with total / obtained / % / grade / result /
+// positions / class strength / attendance, and the OVERALL result by the exam's policy (step 32).
+// Attendance of an exam = register days from the day after the previous exam (or the session
+// start) up to the exam's end: present + late out of the days marked.
+const attendanceBetween = async (exam, classGroupId, from, to) => {
+  const rows = await sequelize.query(
+    `SELECT r.student_id sid, SUM(r.status IN ('present','late')) p, COUNT(*) n
+       FROM attendance_records r JOIN attendance_sessions a ON a.id = r.attendance_session_id
+      WHERE a.campus_id = :campus AND a.session_id = :session AND a.class_group_id = :cg AND a.date > :from AND a.date <= :to
+      GROUP BY r.student_id`,
+    { replacements: { campus: exam.campus_id, session: exam.session_id, cg: classGroupId, from, to }, type: sequelize.QueryTypes.SELECT },
+  );
+  return new Map(rows.map((r) => [r.sid, { present: Number(r.p), days: Number(r.n) }]));
+};
+
+const sessionCards = async (exam, classGroupId, data) => {
+  const policy = policyOf(exam);
+  const scale = scaleOf(exam);
+  const counted = new Set(policy.mode === 'this' ? [exam.id] : policy.exams.map((x) => x.examId));
+  const when = (e) => `${day(e.start_date) ?? '9999-12-31'}-${String(e.id).padStart(9, '0')}`;
+  const all = (await Exam.findAll({ where: { campus_id: exam.campus_id, session_id: exam.session_id } }))
+    .sort((a, b) => when(a).localeCompare(when(b)));
+  const upTo = all.slice(0, all.findIndex((e) => e.id === exam.id) + 1);
+  const listed = upTo.filter((e) => e.id === exam.id || e.status === 'published' || counted.has(e.id));
+  const session = await AcademicSession.findByPk(exam.session_id, { attributes: ['start_date'] });
+
+  const shown = [];
+  let from = '1900-01-01';
+  for (const e of listed) {
+    const res = e.id === exam.id ? data : await classResults(e, classGroupId).catch(() => null);
+    if (!res || !res.papers.length) continue;
+    const lastPaper = res.papers.map((p) => p.date).filter(Boolean).sort().pop();
+    const to = day(e.end_date) ?? lastPaper ?? localToday();
+    const att = await attendanceBetween(exam, classGroupId, from, to);
+    shown.push({ exam: e, res, att, byEnrollment: new Map(res.rows.map((r) => [r.enrollmentId, r])) });
+    from = to;
+  }
+
+  const overallRows = data.rows.map((row) => {
+    const exams = shown.map(({ exam: e, res, att, byEnrollment }) => {
+      const r = byEnrollment.get(row.enrollmentId);
+      const a = att.get(row.student.id) ?? { present: 0, days: 0 };
+      return {
+        examId: e.id, name: e.name, counted: counted.has(e.id),
+        total: r?.max ?? null, obtained: r?.obtained ?? null, percent: r?.percent ?? null,
+        grade: r?.grade ?? null, result: r?.result ?? 'pending',
+        classPosition: r?.classPosition ?? null, sectionPosition: r?.sectionPosition ?? null,
+        classStrength: res.rows.length, attendance: a,
+      };
+    });
+    const parts = exams.filter((x) => x.counted);
+    const missing = !parts.length || parts.some((x) => x.result === 'pending' || x.total === null);
+    let total; let obtained;
+    if (policy.mode === 'weighted') {
+      const w = (id) => policy.exams.find((x) => x.examId === id)?.weight ?? 0;
+      total = round2(parts.reduce((s2, x) => s2 + w(x.examId), 0));
+      obtained = round2(parts.reduce((s2, x) => s2 + ((x.percent ?? 0) * w(x.examId)) / 100, 0));
+    } else {
+      total = round2(parts.reduce((s2, x) => s2 + (x.total ?? 0), 0));
+      obtained = round2(parts.reduce((s2, x) => s2 + (x.obtained ?? 0), 0));
+    }
+    const percent = total > 0 ? round2((obtained / total) * 100) : 0;
+    const self = exams.find((x) => x.examId === exam.id);
+    // one examination: the exam's own result; added / weighted: pass = overall % reaches the pass %
+    const result = policy.mode === 'this' ? (self?.result ?? 'pending')
+      : missing ? 'pending' : percent >= num(exam.pass_percent) ? 'pass' : 'fail';
+    const grade = result === 'pending' ? null : result === 'fail' ? scale[scale.length - 1].grade : gradeFor(percent, scale)?.grade ?? null;
+    const attendance = exams.reduce((a, x) => ({ present: a.present + x.attendance.present, days: a.days + x.attendance.days }), { present: 0, days: 0 });
+    return {
+      enrollmentId: row.enrollmentId, sectionId: row.sectionId, exams,
+      overall: {
+        total, obtained, percent, grade, result, attendance, classStrength: data.rows.length,
+        classPosition: policy.mode === 'this' ? (self?.classPosition ?? null) : null,
+        sectionPosition: policy.mode === 'this' ? (self?.sectionPosition ?? null) : null,
+      },
+    };
+  });
+  if (policy.mode !== 'this') {
+    const flat = overallRows.map((c) => Object.assign(c.overall, { sectionId: c.sectionId }));
+    rank(flat, 'classPosition');
+    for (const sid of new Set(flat.map((r) => r.sectionId))) rank(flat.filter((r) => r.sectionId === sid), 'sectionPosition');
+    flat.forEach((r) => { delete r.sectionId; });
+  }
+  return {
+    policy: { ...policy, exams: policy.exams.map((x) => ({ ...x, name: all.find((e) => e.id === x.examId)?.name ?? null })) },
+    declaredOn: exam.results_published_at ? day(new Date(exam.results_published_at).toISOString()) : null,
+    sessionStart: day(session?.start_date),
+    cards: Object.fromEntries(overallRows.map((c) => [c.enrollmentId, { exams: c.exams, overall: c.overall }])),
   };
 };
 
@@ -158,10 +262,16 @@ const getResults = async (campusId, examId, { classGroupId, sectionId }, actor) 
   await assertMayReadResults(exam, actor, classGroupId, sectionId);
   const data = await classResults(exam, classGroupId);
   const rows = sectionId ? data.rows.filter((r) => r.sectionId === sectionId) : data.rows;
+  const sheet = await sessionCards(exam, classGroupId, data);
+  const shownIds = new Set(rows.map((r) => r.enrollmentId));
   return {
     exam: examDto(exam),
     ...data,
     rows,
+    // the marks sheet: per enrollment the session's exams + overall result (step 32)
+    policy: sheet.policy,
+    declaredOn: sheet.declaredOn,
+    cards: Object.fromEntries(Object.entries(sheet.cards).filter(([id]) => shownIds.has(Number(id)))),
     summary: summarise(rows),
     // for "position x of n" on the DMC
     classSize: data.rows.length,
@@ -334,4 +444,4 @@ const gazette = async (campusId, examId) => {
   };
 };
 
-module.exports = { classResults, getResults, saveRemarks, analysis, absentees, summarise, gazette };
+module.exports = { sessionCards, classResults, getResults, saveRemarks, analysis, absentees, summarise, gazette };

@@ -1,6 +1,6 @@
 const { matchedData } = require('express-validator');
 const ApiResponse = require('../../../utils/ApiResponse');
-const { listEnrollments, getEnrollmentById, createEnrollment, deleteEnrollment, searchEligibleStudents } = require('../services/enrollments.service');
+const { listEnrollments, getEnrollmentById, createEnrollment, deleteEnrollment, searchEligibleStudents, recordsOf, setEnrollmentStatus, changeEnrollmentClass } = require('../services/enrollments.service');
 
 // ── GET /enrollments ───────────────────────────────────────────────────────────
 
@@ -51,4 +51,27 @@ const searchEligibleStudentsCtrl = async (req, res) => {
   res.json(ApiResponse.success('Eligible students fetched', { students }));
 };
 
-module.exports = { list: listCtrl, getOne: getOneCtrl, create: createCtrl, delete: deleteCtrl, searchEligibleStudents: searchEligibleStudentsCtrl };
+// ── GET /enrollments/:enrollmentId/records ─────────────────────────────────────
+
+const recordsCtrl = async (req, res) => {
+  const { enrollmentId } = matchedData(req, { locations: ['params'] });
+  res.json(ApiResponse.success('Enrollment records', await recordsOf(parseInt(enrollmentId))));
+};
+
+// ── PATCH /enrollments/:enrollmentId/status ────────────────────────────────────
+
+const statusCtrl = async (req, res) => {
+  const { enrollmentId, status, date, reason } = matchedData(req, { locations: ['params', 'body'] });
+  const enrollment = await setEnrollmentStatus(parseInt(enrollmentId), { status, date, reason }, req.user.id);
+  res.json(ApiResponse.success(status === 'active' ? 'Enrollment is active again' : 'Enrollment marked', { enrollment }));
+};
+
+// ── PATCH /enrollments/:enrollmentId/class ─────────────────────────────────────
+
+const classCtrl = async (req, res) => {
+  const { enrollmentId, classGroupId, sectionId } = matchedData(req, { locations: ['params', 'body'] });
+  const enrollment = await changeEnrollmentClass(parseInt(enrollmentId), { classGroupId, sectionId });
+  res.json(ApiResponse.success('Class changed', { enrollment }));
+};
+
+module.exports = { records: recordsCtrl, setStatus: statusCtrl, changeClass: classCtrl, list: listCtrl, getOne: getOneCtrl, create: createCtrl, delete: deleteCtrl, searchEligibleStudents: searchEligibleStudentsCtrl };

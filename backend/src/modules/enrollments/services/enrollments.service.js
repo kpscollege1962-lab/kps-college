@@ -1,6 +1,10 @@
 const { Op } = require('sequelize');
-const { Enrollment, Student, Section, ClassGroup, AcademicSession, Campus } = require('../../../models');
+const { sequelize, Enrollment, Student, Section, ClassGroup, AcademicSession, Campus } = require('../../../models');
 const ApiError = require('../../../utils/ApiError');
+const { localToday } = require('../../rota/utils/localDate');
+
+// status words shown to people (withdrawn = left the school)
+const STATUS_LABEL = { active: 'Active', withdrawn: 'Left school', transferred: 'Transferred' };
 
 // ── Get one ────────────────────────────────────────────────────────────────────
 
@@ -111,6 +115,13 @@ const createEnrollment = async ({ campusId, sessionId, studentId, classGroupId, 
   if (existingEnrollment) {
     throw new ApiError(409, 'This student already has an active enrollment in this session');
   }
+  const markedHere = await Enrollment.findOne({
+    where: { student_id: studentIdInt, session_id: sessionIdInt, campus_id: campusIdInt },
+    transaction,
+  });
+  if (markedHere) {
+    throw new ApiError(409, `This student already has an enrollment at this campus in this session, marked "${STATUS_LABEL[markedHere.status] ?? markedHere.status}". Set it back to Active instead of enrolling again.`);
+  }
 
   // ── Resolve section ────────────────────────────────────────────────────────
   let resolvedSectionId;
@@ -169,9 +180,99 @@ const createEnrollment = async ({ campusId, sessionId, studentId, classGroupId, 
 
 // ── Delete ─────────────────────────────────────────────────────────────────────
 
+// What is tied to one enrollment. An enrollment with any of these is never deleted: the student
+// is marked Left school / Transferred instead, so marks, roll numbers, fees and attendance stay.
+const RECORD_CHECKS = [
+  ['examMarks', 'exam marks', 'SELECT COUNT(*) n FROM exam_marks WHERE enrollment_id = :id'],
+  ['rollNumbers', 'exam roll numbers', 'SELECT COUNT(*) n FROM exam_candidates WHERE enrollment_id = :id'],
+  ['feeChallans', 'fee challans', 'SELECT COUNT(*) n FROM fee_challans WHERE enrollment_id = :id'],
+  ['concessions', 'fee concessions', 'SELECT COUNT(*) n FROM student_concessions WHERE enrollment_id = :id'],
+  ['openingBalance', 'old dues (opening balance)', 'SELECT COUNT(*) n FROM fee_opening_balances WHERE enrollment_id = :id'],
+  ['ownFees', 'own fee amounts', 'SELECT COUNT(*) n FROM student_fee_items WHERE enrollment_id = :id'],
+  ['handIns', 'homework hand-ins', 'SELECT COUNT(*) n FROM homework_submissions WHERE enrollment_id = :id'],
+  ['attendanceDays', 'attendance days',
+    `SELECT COUNT(*) n FROM attendance_records r JOIN attendance_sessions a ON a.id = r.attendance_session_id
+     WHERE r.student_id = :student AND a.campus_id = :campus AND a.session_id = :session`],
+  ['libraryLoans', 'library loans', 'SELECT COUNT(*) n FROM library_loans WHERE enrollment_id = :id'],
+  ['requests', 'leave / document requests', 'SELECT COUNT(*) n FROM student_requests WHERE enrollment_id = :id'],
+];
+
+const recordsOf = async (enrollmentId) => {
+  const e = await getEnrollmentById(enrollmentId);
+  const replacements = { id: e.id, student: e.student_id, campus: e.campus_id, session: e.session_id };
+  const counts = await Promise.all(RECORD_CHECKS.map(([, , sql]) =>
+    sequelize.query(sql, { replacements, type: sequelize.QueryTypes.SELECT }).then((r) => Number(r[0]?.n ?? 0))));
+  const records = RECORD_CHECKS.map(([key, label], i) => ({ key, label, count: counts[i] })).filter((r) => r.count > 0);
+  const [[fee], [lib]] = await Promise.all([
+    sequelize.query(`SELECT COUNT(*) n, COALESCE(SUM(total_amount - paid_amount), 0) owed FROM fee_challans
+      WHERE enrollment_id = :id AND status IN ('unpaid','partial','overdue')`, { replacements, type: sequelize.QueryTypes.SELECT }),
+    sequelize.query('SELECT COUNT(*) n FROM library_loans WHERE student_id = :student AND returned_on IS NULL',
+      { replacements, type: sequelize.QueryTypes.SELECT }),
+  ]);
+  return {
+    enrollmentId: e.id,
+    status: e.status,
+    records,
+    canDelete: records.length === 0,
+    openChallans: Number(fee.n), feeOwed: Number(fee.owed),
+    booksOut: Number(lib.n),
+  };
+};
+
+// Delete = only a wrong entry (enrolled by mistake) with nothing tied to it.
 const deleteEnrollment = async (enrollmentId) => {
-  const enrollment = await getEnrollmentById(enrollmentId);
-  await enrollment.destroy();
+  const info = await recordsOf(enrollmentId);
+  if (!info.canDelete) {
+    const list = info.records.map((r) => `${r.count} ${r.label}`).join(', ');
+    throw new ApiError(409, `This enrollment has ${list}. Mark the student as Left school or Transferred instead: nothing is lost.`);
+  }
+  await Enrollment.destroy({ where: { id: enrollmentId } });
+};
+
+// Left school (withdrawn) / Transferred / back to Active. Nothing tied to the enrollment changes.
+const setEnrollmentStatus = async (enrollmentId, { status, date, reason }, userId) => {
+  const e = await getEnrollmentById(enrollmentId);
+  if (e.status === status) throw new ApiError(422, `This enrollment is already "${STATUS_LABEL[status]}"`);
+  if (status === 'active') {
+    const other = await Enrollment.findOne({
+      where: { student_id: e.student_id, session_id: e.session_id, status: 'active', id: { [Op.ne]: e.id } },
+      include: [{ model: Campus, as: 'campus', attributes: ['name'] }],
+    });
+    if (other) throw new ApiError(409, `This student is already active at ${other.campus?.name ?? 'another campus'} in this session. Mark that enrollment first.`);
+    await e.update({ status, left_on: null, status_reason: null, status_changed_by: userId, status_changed_at: new Date() });
+  } else {
+    const day = date || localToday();
+    if (day > localToday()) throw new ApiError(422, 'The date cannot be in the future');
+    await e.update({ status, left_on: day, status_reason: reason?.trim() || null, status_changed_by: userId, status_changed_at: new Date() });
+  }
+  return getEnrollmentById(enrollmentId);
+};
+
+// Move an active enrollment to another class / section of the same campus and session. The
+// enrollment (and so its fees, roll numbers, marks) stays the same; it gets the next class no.
+const changeEnrollmentClass = async (enrollmentId, { classGroupId, sectionId }) => {
+  const e = await getEnrollmentById(enrollmentId);
+  if (e.status !== 'active') throw new ApiError(422, 'Only an active enrollment can change class. Set it back to Active first.');
+  const cg = await ClassGroup.findOne({ where: { id: classGroupId, campus_id: e.campus_id, session_id: e.session_id } });
+  if (!cg) throw new ApiError(404, 'Class not found for this campus and session');
+  let section;
+  if (sectionId) {
+    section = await Section.findOne({ where: { id: sectionId, class_group_id: cg.id } });
+    if (!section || section.name === null) throw new ApiError(404, 'Section not found for this class');
+  } else {
+    section = await Section.findOne({ where: { class_group_id: cg.id, name: null } });
+    if (!section) throw new ApiError(422, 'This class has sections. Please pick a section.');
+  }
+  if (cg.id === e.class_group_id && section.id === e.section_id) throw new ApiError(422, 'The student is already in this class and section');
+  await sequelize.transaction(async (transaction) => {
+    const max = await Enrollment.max('class_no', {
+      where: { campus_id: e.campus_id, session_id: e.session_id, class_group_id: cg.id, section_id: section.id },
+      transaction,
+    });
+    await Enrollment.update({ class_group_id: cg.id, section_id: section.id, class_no: (max || 0) + 1 },
+      { where: { id: e.id }, transaction });
+  });
+  return getEnrollmentById(enrollmentId);
 };
 
 // ── Search eligible students ───────────────────────────────────────────────────
@@ -215,4 +316,4 @@ const searchEligibleStudents = async ({ sessionId, q }) => {
   }));
 };
 
-module.exports = { listEnrollments, getEnrollmentById, createEnrollment, deleteEnrollment, searchEligibleStudents };
+module.exports = { listEnrollments, getEnrollmentById, createEnrollment, deleteEnrollment, searchEligibleStudents, recordsOf, setEnrollmentStatus, changeEnrollmentClass };

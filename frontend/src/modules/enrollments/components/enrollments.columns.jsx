@@ -1,15 +1,16 @@
-import { Trash2 } from 'lucide-react'
+import { ArrowLeftRight, LogOut, MoreHorizontal, RotateCcw, Trash2 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
+import { buttonVariants } from '@/components/ui/button'
 import { Can } from '@/casl/AbilityProvider'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 
 const STATUS_CONFIG = {
   active:      { label: 'Active',      className: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400 border-0' },
   transferred: { label: 'Transferred', className: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400 border-0' },
-  withdrawn:   { label: 'Withdrawn',   className: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400 border-0' },
+  withdrawn:   { label: 'Left school',   className: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400 border-0' },
 }
 
-export function getEnrollmentColumns({ page, limit, onDeleteClick, deleting }) {
+export function getEnrollmentColumns({ page, limit, onAction }) {
   return [
     {
       id: 'index',
@@ -80,32 +81,51 @@ export function getEnrollmentColumns({ page, limit, onDeleteClick, deleting }) {
       id: 'status',
       header: 'Status',
       accessorKey: 'status',
-      cell: ({ getValue }) => {
+      cell: ({ row, getValue }) => {
         const status = getValue()
         const config = STATUS_CONFIG[status]
-        return config
-          ? <Badge variant="outline" className={config.className}>{config.label}</Badge>
-          : <span className="text-muted-foreground text-sm">—</span>
+        const e = row.original
+        if (!config) return <span className="text-muted-foreground text-sm">—</span>
+        return (
+          <div title={e.status_reason || undefined}>
+            <Badge variant="outline" className={config.className}>{config.label}</Badge>
+            {status !== 'active' && e.left_on && <p className="mt-0.5 text-[11px] text-muted-foreground">since {e.left_on}</p>}
+          </div>
+        )
       },
     },
     {
       id: 'actions',
       header: '',
       enableSorting: false,
-      size: 80,
-      cell: ({ row }) => (
-        <Can I="delete" a="Enrollment">
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-            onClick={() => onDeleteClick(row.original)}
-            disabled={deleting}
-          >
-            <Trash2 />
-          </Button>
-        </Can>
-      ),
+      size: 56,
+      cell: ({ row }) => {
+        const e = row.original
+        return (
+          <Can I="update" a="Enrollment">
+            <DropdownMenu>
+              <DropdownMenuTrigger className={buttonVariants({ size: 'icon-sm', variant: 'ghost' })} aria-label="Enrollment actions">
+                <MoreHorizontal className="size-4" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-52">
+                {e.status === 'active' ? (
+                  <>
+                    <DropdownMenuItem onClick={() => onAction('class', e)}><ArrowLeftRight className="mr-2 size-3.5" />Change class / section</DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => onAction('withdrawn', e)}><LogOut className="mr-2 size-3.5" />Left school</DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => onAction('transferred', e)}><LogOut className="mr-2 size-3.5" />Transferred</DropdownMenuItem>
+                  </>
+                ) : (
+                  <DropdownMenuItem onClick={() => onAction('active', e)}><RotateCcw className="mr-2 size-3.5" />Set back to Active</DropdownMenuItem>
+                )}
+                <Can I="delete" a="Enrollment">
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem variant="destructive" onClick={() => onAction('delete', e)}><Trash2 className="mr-2 size-3.5" />Delete (wrong entry)</DropdownMenuItem>
+                </Can>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </Can>
+        )
+      },
     },
   ]
 }

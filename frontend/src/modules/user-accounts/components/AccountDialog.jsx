@@ -48,9 +48,10 @@ const roleChips = (roles, campuses, everyCampus) => {
   return chips
 }
 
-export default function AccountDialog({ account, onClose, onChanged, canChange, isSuper = false }) {
+// scope = a campus id when a Campus Admin manages their own campus's accounts (server checks)
+export default function AccountDialog({ account, onClose, onChanged, canChange, isSuper = false, scope = null }) {
   const u = account
-  const opts = useFeeQuery(u && canChange ? 'user-role-options' : null, () => roleOptionsService())
+  const opts = useFeeQuery(u && canChange ? `user-role-options|${scope ?? ''}` : null, () => roleOptionsService(scope))
   const globalRoles = opts.data?.globalRoles ?? []
   const roles = [...globalRoles, ...(opts.data?.roles ?? [])]
   const campuses = opts.data?.campuses ?? []
@@ -74,9 +75,9 @@ export default function AccountDialog({ account, onClose, onChanged, canChange, 
     onChanged?.()
     return r
   }
-  const saveUsername = () => run('username', () => setUsernameService(u.id, username.trim()), 'Username changed')
+  const saveUsername = () => run('username', () => setUsernameService(u.id, username.trim(), scope), 'Username changed')
   const reset = async (mode) => {
-    const r = await run(mode, () => resetPasswordService(u.id, mode === 'dob' ? { mode } : { mode, password }), null)
+    const r = await run(mode, () => resetPasswordService(u.id, mode === 'dob' ? { mode } : { mode, password }, scope), null)
     if (r) { setShown(r.data.password); setPassword('') }
   }
   const campusId = newRole.campusId || String(campuses[0]?.id ?? '')
@@ -85,11 +86,11 @@ export default function AccountDialog({ account, onClose, onChanged, canChange, 
   const isAdminAccount = u.roles.some((r) => !r.campusId && (r.role === 'SUPER_ADMIN' || r.role === 'SCHOOL_ADMIN'))
   const add = () => run('add', () => addRoleService(u.id, isGlobal ? { role: newRole.role } : campusId === ALL
     ? { role: newRole.role, allCampuses: true }
-    : { role: newRole.role, campusId: Number(campusId) }), 'Role given')
+    : { role: newRole.role, campusId: Number(campusId) }, scope), 'Role given')
   // a chip can stand for the same role at every campus: take it away at each of them
   const remove = (chip) => run(`rm${chip.key}`, async () => {
     for (const r of chip.items) {
-      const res = chip.global ? await removeGlobalRoleService(u.id, r.globalAssignmentId) : await removeRoleService(u.id, r.assignmentId)
+      const res = chip.global ? await removeGlobalRoleService(u.id, r.globalAssignmentId) : await removeRoleService(u.id, r.assignmentId, scope)
       if (!res.success) return res
     }
     return { success: true }
@@ -105,8 +106,8 @@ export default function AccountDialog({ account, onClose, onChanged, canChange, 
             url={u.photo}
             name={u.name || u.username}
             canEdit={canChange}
-            onSave={(file) => saveAccountPhotoService(u.id, file)}
-            onRemove={() => removeAccountPhotoService(u.id)}
+            onSave={(file) => saveAccountPhotoService(u.id, file, scope)}
+            onRemove={() => removeAccountPhotoService(u.id, scope)}
             onChanged={onChanged}
             className="h-14 w-11"
           />

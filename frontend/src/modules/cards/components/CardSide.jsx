@@ -97,6 +97,7 @@ function TableBox({ el, data, scale }) {
   const widthSum = cols.reduce((n, c) => n + (c.width || 1), 0) || 1
   const line = t.borderWidth > 0 && t.border ? `${Math.max(t.borderWidth * scale, 0.6)}px solid ${t.border}` : 'none'
   const head = cols.some((c) => c.label)
+  const totalSpan = cols[0]?.key === 'sr' && cols.length > 1 ? 2 : 1
   useLayoutEffect(() => {
     const node = ref.current
     if (!node) return
@@ -149,8 +150,10 @@ function TableBox({ el, data, scale }) {
           ))}
           {total && (
             <tr style={{ fontWeight: 700, background: t.headFill || undefined }}>
-              {cols.map((c, j) => (
-                <td key={j} style={{ ...cell(c), color: t.headColor }}>{j === 0 ? (t.totalLabel || 'Total') : c.key === 'blank' ? '' : String(total[c.key] ?? '')}</td>
+              {/* a narrow Sr. column first: the label takes Sr. + the next column ("TOTAL") */}
+              <td colSpan={totalSpan} style={{ ...cell(cols[0]), color: t.headColor, textAlign: totalSpan > 1 ? 'center' : cols[0]?.align }}>{t.totalLabel || 'Total'}</td>
+              {cols.slice(totalSpan).map((c, j) => (
+                <td key={j} style={{ ...cell(c), color: t.headColor }}>{c.key === 'blank' ? '' : String(total[c.key] ?? '')}</td>
               ))}
             </tr>
           )}

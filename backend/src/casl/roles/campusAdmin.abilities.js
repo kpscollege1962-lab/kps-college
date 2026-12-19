@@ -32,4 +32,12 @@ module.exports = (can, _cannot) => {
   // Student portal: notices / alerts for the campus, and students' requests (leave, complaints,
   // documents): answer, approve / reject.
   can('manage', ['Notice', 'StudentRequest']);
+  // Students and enrollments of the campus: add, edit, photos, register entries, enroll / promote
+  // (the campus is the student's own: middlewares/scopedAbility.js).
+  can('manage', ['Student', 'Enrollment']);
+  // Users' profile: the campus's accounts (passwords, usernames, campus roles, new accounts); never
+  // admin accounts, accounts working at another campus, or the Campus Admin role (users service).
+  can('manage', 'User');
+  // Library of the campus: everything, incl. waiving a fine.
+  can('manage', 'Library');
 };

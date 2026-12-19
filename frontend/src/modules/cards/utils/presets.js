@@ -25,7 +25,7 @@ const TABLE = (source, x, y, w, h, cols, table = {}) => el('table', x, y, w, h, 
   table: {
     source,
     columns: cols.map(([key, width, label]) => ({
-      key, width, label: label ?? TABLE_SOURCES[source].columns[key] ?? '', align: ['subject', 'month', 'day'].includes(key) ? 'left' : 'center',
+      key, width, label: label ?? TABLE_SOURCES[source].columns[key] ?? '', align: ['subject', 'month', 'day', 'exam'].includes(key) ? 'left' : 'center',
     })),
     font: 'sans', size: 9, color: '#111827', headFill: '#e8eaf6', headColor: KPS.ink, border: '#334155', borderWidth: 0.2,
     stripe: '', rowHeight: 0, total: false, totalLabel: 'Total', ...table,
@@ -319,28 +319,41 @@ const admitCard = () => ({
 })
 
 // Result card (DMC): A4 standing, subject marks with the total, positions and remarks
+// Result card / marks sheet (A4): the student's details, the subject table with Objective / Oral
+// and Subjective marks and each subject's %, then every examination of the session with the
+// overall result (positions, class strength, attendance), the date declared and the policy note.
 const resultCard = () => ({
   size: { w: 210, h: 297 },
   sides: [side('#ffffff', [
     R(6, 6, 198, 285, '', { stroke: KPS.deep, strokeWidth: 0.8, radius: 2 }),
     IMG('{letterhead}', 12, 10, 186, 26),
-    T('Detailed Marks Certificate', 12, 39, 186, 9, { size: 17, weight: 700, color: KPS.ink, align: 'center', font: 'display', spacing: 3 }),
-    T('{exam_name} · Session {session}', 12, 48.5, 186, 6, { size: 10, align: 'center', color: '#475569', weight: 600 }),
-    ...rows([['Name', '{name}'], ["Father's name", '{father_name}'], ['Class', '{class}']], { x: 14, y: 60, step: 8, lw: 28, vw: 60, size: 10, h: 6, rule: '#cbd5e1' }),
-    ...rows([['Roll No.', '{exam_roll_no}'], ['GR No.', '{gr_no}'], ['Date of birth', '{dob}']], { x: 106, y: 60, step: 8, lw: 26, vw: 28, size: 10, h: 6, rule: '#cbd5e1' }),
-    PHOTO(163, 56, 35, 45, { stroke: KPS.deep, strokeWidth: 0.4, radius: 1 }),
-    TABLE('marks', 14, 105, 182, 66, [['subject', 40], ['total_marks', 15], ['obtained', 16], ['grade', 12], ['status', 15]], { size: 10, rowHeight: 8.5, total: true, stripe: '#f8fafc' }),
-    T('Pass marks: {pass_marks}', 14, 172.5, 182, 5, { size: 9, color: '#475569', align: 'right' }),
-    DETAILS(14, 179, 88, 21, [['percentage', 'Percentage'], ['grade', 'Grade'], ['result', 'Result']], { size: 10, headFill: '' }),
-    DETAILS(108, 179, 88, 14, [['section_position', 'Position in section'], ['class_position', 'Position in class']], { size: 10 }),
-    R(14, 206, 182, 24, '', { stroke: '#334155', strokeWidth: 0.3, radius: 1 }),
-    T('Remarks', 17, 207.5, 40, 5, { size: 9, weight: 700, color: KPS.ink }),
-    T('{remarks}', 17, 213, 176, 16, { size: 10, valign: 'top', font: 'serif', italic: true }),
-    T('Grades: {grade_scale}', 14, 233, 182, 5, { size: 8, color: '#64748b' }),
-    ...sign(18, 262, 46, 'Form master', 8),
-    ...sign(82, 262, 46, 'Controller of Examinations', 8),
-    ...sign(146, 262, 46, 'Principal', 8),
-    T("Parent's signature: ______________________", 14, 279, 182, 5, { size: 8, align: 'center', color: '#64748b' }),
+    T('Detailed Marks Certificate', 12, 38, 186, 8, { size: 16, weight: 700, color: KPS.ink, align: 'center', font: 'display', spacing: 3 }),
+    T('Session {session}', 12, 46.5, 186, 5, { size: 9.5, align: 'center', color: '#475569', weight: 600 }),
+    ...rows([['Class', '{class}'], ['GR No.', '{gr_no}'], ['Roll No.', '{exam_roll_no}']], { x: 14, y: 56, step: 7.5, lw: 18, vw: 34, size: 9.5, h: 6, rule: '#cbd5e1' }),
+    ...rows([['Name', '{name}'], ['Son / daughter of', '{father_name}'], ['City / village', '{address}']], { x: 72, y: 56, step: 7.5, lw: 28, vw: 58, size: 9.5, h: 6, rule: '#cbd5e1' }),
+    PHOTO(163, 52, 35, 45, { stroke: KPS.deep, strokeWidth: 0.4, radius: 1 }),
+    DETAILS(14, 81, 144, 16, [['result_percentage', 'Result / percentage'], ['overall_obtained', 'Obtained marks'], ['overall_total', 'Total marks']], { size: 9 }),
+    T('Detail of subject(s): {exam_name}', 14, 101, 182, 5, { size: 9.5, weight: 700, color: KPS.ink }),
+    TABLE('marks', 14, 107, 182, 76, [
+      ['sr', 6, 'Sr.'], ['subject', 34], ['obj_total', 11, 'Total Obj / Oral'], ['subj_total', 11, 'Total Subj.'],
+      ['obj_obtained', 11, 'Obtained Obj / Oral'], ['subj_obtained', 11, 'Obtained Subj.'], ['percent', 12, 'Result %'],
+    ], { size: 9, total: true, totalLabel: 'TOTAL', stripe: '#f8fafc' }),
+    TABLE('exams', 14, 188, 182, 30, [
+      ['exam', 24, 'Examination(s)'], ['total', 8, 'Total'], ['obtained', 9, 'Obtained'], ['percentage', 9, '%'], ['grade', 7, 'Grade'],
+      ['result', 9, 'Result'], ['class_position', 8, 'Class position'], ['section_position', 8, 'Section position'],
+      ['class_strength', 8, 'Class strength'], ['attendance', 9, 'Attendance'],
+    ], { size: 8, total: true, totalLabel: 'Overall Result' }),
+    DETAILS(14, 222, 96, 11, [['result_declared_on', 'Result declared on'], ['date_of_issue', 'Date of issue']], { size: 8.5 }),
+    T('{policy_note}', 14, 234.5, 96, 5, { size: 7.5, color: '#334155', italic: true }),
+    R(114, 222, 82, 18, '', { stroke: '#334155', strokeWidth: 0.3, radius: 1 }),
+    T('Remarks', 116, 223, 40, 4.5, { size: 8, weight: 700, color: KPS.ink }),
+    T('{remarks}', 116, 227.5, 78, 12, { size: 9, valign: 'top', font: 'serif', italic: true }),
+    T('Grades: {grade_scale}', 14, 243, 182, 4.5, { size: 7.5, color: '#64748b' }),
+    T('This result card is issued provisionally; errors, misprinting and omissions will be considered on application.', 14, 248, 182, 4.5, { size: 7, color: '#64748b' }),
+    ...sign(18, 266, 46, 'Form master', 8),
+    ...sign(82, 266, 46, 'Controller of Examinations', 8),
+    ...sign(146, 266, 46, 'Principal', 8),
+    T("Parent's signature: ______________________", 14, 280, 182, 5, { size: 8, align: 'center', color: '#64748b' }),
   ], { image: '{watermark}', imageFit: 'free', imageSize: 58, imageX: 50, imageY: 52, imageOpacity: 0.08, imageLayer: 'front' })],
 })
 
@@ -398,7 +411,7 @@ export const PRESETS = [
   { key: 'merit', name: 'Merit / position certificate', kind: 'certificate', audience: 'student', note: 'A4 lying, gold; position = the person’s own line', make: meritCertificate },
   { key: 'appreciation', name: 'Certificate of appreciation', kind: 'certificate', audience: 'any', note: 'A4 lying, for students or staff', make: appreciationCertificate },
   { key: 'admit-card', name: 'Admit card', kind: 'admit_card', audience: 'student', note: 'Half A4 (two per page), date sheet table, photo', make: admitCard },
-  { key: 'result-card', name: 'Result card (DMC)', kind: 'result_card', audience: 'student', note: 'A4, subject marks with total, positions, remarks', make: resultCard },
+  { key: 'result-card', name: 'Result card (DMC)', kind: 'result_card', audience: 'student', note: 'A4 marks sheet: Obj / Subj marks, subject %, every exam of the session, overall result', make: resultCard },
   { key: 'fee-card', name: 'Fee card', kind: 'fee_card', audience: 'student', note: 'Half A4 lying, a row per month: fee, paid, receipt, balance', make: feeCard },
   { key: 'roll-slip', name: 'Entry test roll number slip', kind: 'roll_slip', audience: 'student', note: 'Half A4, applicant details, test subjects', make: rollSlip },
 ]

@@ -194,6 +194,7 @@ function MyResult({ examId, printer, branding, design }) {
   if (q.loading) return <Skeleton className="h-40 w-full rounded-xl" />
   if (q.error) return <Alert variant="destructive"><AlertDescription>{q.error}</AlertDescription></Alert>
   const { exam, row, classInfo, classSize, sectionSize } = q.data
+  const sheet = { card: q.data.card, policy: q.data.policy, declaredOn: q.data.declaredOn }
   const meta = RESULT[row.result]
   return (
     <div className="space-y-3 rounded-xl border border-border p-3">
@@ -233,9 +234,9 @@ function MyResult({ examId, printer, branding, design }) {
       {row.remarks && <p className="text-sm"><span className="text-muted-foreground">Remarks: </span>{row.remarks}</p>}
       <Button type="button" size="sm" variant="outline"
         onClick={() => printer.print(design.design
-          ? <CardPrint design={design.design} cards={[{ key: row.enrollmentId ?? 0, data: resultCardData(design.common, exam, row, classInfo.name ?? classInfo.className, { class: classSize, section: sectionSize }) }]} />
+          ? <CardPrint design={design.design} cards={[{ key: row.enrollmentId ?? 0, data: resultCardData(design.common, exam, row, classInfo.name ?? classInfo.className, { class: classSize, section: sectionSize }, sheet) }]} />
           : <DmcPrint exam={exam} rows={[row]} classInfo={classInfo} titleUrl={branding.titleUrl} watermarkUrl={branding.watermarkUrl}
-            sizesOf={() => ({ class: classSize, section: sectionSize })} />, 'portrait')}>
+            sizesOf={() => ({ class: classSize, section: sectionSize })} sheetOf={() => sheet} />, 'portrait')}>
         <Printer className="mr-1 size-3.5" />Print DMC
       </Button>
     </div>

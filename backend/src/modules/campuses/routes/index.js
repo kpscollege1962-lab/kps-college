@@ -65,6 +65,8 @@ router.use('/:campusId/fee-class-setup', require('../../fees/routes/classFeeAssi
 // Student portal: notices / alerts and students' requests (leave, complaints, documents)
 router.use('/:campusId/notices', require('../../requests/routes/requests.routes').noticesRouter);
 router.use('/:campusId/student-requests', require('../../requests/routes/requests.routes').requestsRouter);
+// Library: catalogue, copies, issue / return, fines, summary (Librarian, Campus Admin)
+router.use('/:campusId/library', require('../../library/routes/library.routes'));
 router.use('/:campusId/fee-settings',    require('../../fees/routes/feeSettings.routes'));
 router.use('/:campusId/fee-concessions', require('../../fees/routes/feeConcessions.routes'));
 router.use('/:campusId/fee-collection',  require('../../fees/routes/feeCollection.routes'));

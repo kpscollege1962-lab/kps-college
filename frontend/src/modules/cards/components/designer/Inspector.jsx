@@ -80,7 +80,7 @@ function TableSettings({ el, set }) {
       <Section title="Table">
         {t.source === 'details'
           ? <DetailRows t={t} setT={setT} />
-          : <p className="text-[11px] text-muted-foreground">One row per {({ papers: 'paper of the date sheet', marks: 'subject', months: 'month of the session', subjects: 'test subject' })[t.source]}, filled when it is printed. Too many rows for the box: they shrink to fit.</p>}
+          : <p className="text-[11px] text-muted-foreground">One row per {({ papers: 'paper of the date sheet', marks: 'subject', months: 'month of the session', subjects: 'test subject', exams: 'examination of the session (the total row = the overall result)' })[t.source]}, filled when it is printed. Too many rows for the box: they shrink to fit.</p>}
         <Field label="Columns (heading, width)">
           <div className="space-y-1.5">
             {t.columns.map((c, i) => (

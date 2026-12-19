@@ -1,12 +1,12 @@
 import {
-  LayoutDashboard, GraduationCap, Landmark, ClipboardCheck, User, Settings, Globe, IdCard, Bell,
+  LayoutDashboard, GraduationCap, Landmark, ClipboardCheck, User, Settings, Globe, IdCard, Bell, Library,
 } from 'lucide-react'
 import ROLES from '@/constants/roles'
 import { roleLabel } from '@/shells/portal/utils/roleLabels'
 
 const {
   SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN, PRINCIPAL, TEACHER,
-  ACCOUNTANT, RECEPTIONIST, STUDENT, EXAM_CONTROLLER,
+  ACCOUNTANT, RECEPTIONIST, STUDENT, EXAM_CONTROLLER, LIBRARIAN,
 } = ROLES
 
 // Examination pages per role: the exam office (Exam Controller, Campus Admin, Super Admin), the
@@ -143,7 +143,7 @@ export const MASTER_NAV = [
       { id: 'payroll', title: 'Payroll & salaries', page: '/portal/finance/payroll', roles: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN, ACCOUNTANT, PRINCIPAL] },
       { id: 'profit-loss', title: 'Profit & loss', page: '/portal/finance/reports', roles: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN, ACCOUNTANT, PRINCIPAL] },
       // Staff: their own payslips.
-      { id: 'my-payslips', title: 'My payslips', page: '/portal/my-payslips', roles: [TEACHER, PRINCIPAL, ACCOUNTANT, RECEPTIONIST] },
+      { id: 'my-payslips', title: 'My payslips', page: '/portal/my-payslips', roles: [TEACHER, PRINCIPAL, ACCOUNTANT, RECEPTIONIST, LIBRARIAN] },
     ],
   },
 
@@ -172,7 +172,7 @@ export const MASTER_NAV = [
         type: 'group', id: 'exam-enrollment-group', title: 'Enrollment',
         items: [
           // Student enrollments (moved here from Academics at the client's request)
-          { id: 'enrollments', title: 'Enrollments', page: '/portal/enrollments', roles: [SUPER_ADMIN, SCHOOL_ADMIN] },
+          { id: 'enrollments', title: 'Enrollments', page: '/portal/enrollments', roles: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN] },
           { id: 'roll-numbers', title: 'Roll numbers & admit cards', pages: examPages('/portal/exams/roll-numbers', EXAM_VIEW) },
           { id: 'award-list', title: 'Award list and result entry', pages: examPages('/portal/exams/award-lists', [...EXAM_VIEW, TEACHER]) },
         ],
@@ -196,15 +196,31 @@ export const MASTER_NAV = [
   },
 
   {
+    // Library: the librarian's desk / books / loans / fines / summary / rules (Campus Admin and the
+    // admins too, Principal reads); everyone with a student / staff record: My library.
+    type: 'group', id: 'library', title: 'Library', icon: Library, collapseWhenSingle: true, keepTitleWhenSingle: true,
+    items: [
+      // the librarian's own account runs the library
+      { id: 'library-desk', title: 'Issue & return', page: '/portal/library/desk', roles: [LIBRARIAN] },
+      { id: 'library-books', title: 'Books & stock', page: '/portal/library/books', roles: [LIBRARIAN] },
+      { id: 'library-loans', title: 'Loans & fines', page: '/portal/library/loans', roles: [LIBRARIAN] },
+      { id: 'library-summary', title: 'Library record', page: '/portal/library/summary', roles: [LIBRARIAN] },
+      // admins and the Principal oversee: one entry, the record (its tabs: books, loans, fines, view only)
+      { id: 'library-overview', title: 'Library', page: '/portal/library/summary', roles: [CAMPUS_ADMIN, PRINCIPAL, SUPER_ADMIN] },
+      { id: 'my-library', title: 'My library', page: '/portal/my-library', roles: [STUDENT, TEACHER, EXAM_CONTROLLER, ACCOUNTANT, RECEPTIONIST, LIBRARIAN] },
+    ],
+  },
+
+  {
     // Looking at other people's profiles is for the roles that manage them. Everyone's OWN profile
     // and account settings are one page: Settings (/portal/account).
     type: 'group', id: 'profile', title: 'Profile', icon: User, collapseWhenSingle: true,
     items: [
       { id: 'students-profile', title: "Students' profile", page: '/portal/students',
-        live: [SUPER_ADMIN, SCHOOL_ADMIN, ACCOUNTANT],
-        roles: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN, PRINCIPAL, ACCOUNTANT, RECEPTIONIST] },
+        live: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN, PRINCIPAL, ACCOUNTANT, RECEPTIONIST, LIBRARIAN],
+        roles: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN, PRINCIPAL, ACCOUNTANT, RECEPTIONIST, LIBRARIAN] },
       { id: 'staff-profile', title: "Staff's profile", page: '/portal/staff',
-        live: [SUPER_ADMIN, CAMPUS_ADMIN],
+        live: [SUPER_ADMIN, CAMPUS_ADMIN, PRINCIPAL],
         roles: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN, PRINCIPAL] },
       { id: 'users-profile', title: "Users' profile", page: '/portal/users', roles: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN] },
       // Students: their own details (read only), photo, password (the Settings page).
@@ -235,7 +251,7 @@ export const MASTER_NAV = [
       { id: 'card-issued', title: 'Issued', page: '/portal/cards/issued', roles: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN, PRINCIPAL] },
       { id: 'card-printouts', title: 'Printouts', page: '/portal/cards/printouts', roles: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN, PRINCIPAL] },
       { id: 'my-cards', title: 'My cards & certificates', page: '/portal/my-cards',
-        roles: [STUDENT, TEACHER, PRINCIPAL, EXAM_CONTROLLER, ACCOUNTANT, RECEPTIONIST, CAMPUS_ADMIN] },
+        roles: [STUDENT, TEACHER, PRINCIPAL, EXAM_CONTROLLER, ACCOUNTANT, RECEPTIONIST, LIBRARIAN, CAMPUS_ADMIN] },
     ],
   },
 
@@ -269,7 +285,7 @@ const asRole = (entry, roleName) => {
 
 // Roles whose menu shows only real pages: an entry that would open "yet to be implemented" is left
 // out (students see only what they can use).
-const NO_PLACEHOLDERS = [STUDENT]
+const NO_PLACEHOLDERS = [STUDENT, LIBRARIAN]
 
 const visibleTo = (entry, name) => {
   const roleName = asRole(entry, name)

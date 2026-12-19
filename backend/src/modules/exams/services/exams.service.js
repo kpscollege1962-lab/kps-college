@@ -5,11 +5,47 @@ const {
 } = require('../../../models');
 const ApiError = require('../../../utils/ApiError');
 const {
-  DEFAULT_GRADE_SCALE, STATUSES, isExamSubject, num, scaleOf, passMarksOf, subjectTeachers, findExam,
+  DEFAULT_GRADE_SCALE, STATUSES, isExamSubject, num, scaleOf, passMarksOf, partsOf, subjectTeachers, findExam,
 } = require('../utils/examRules');
 
 const day = (d) => (d ? String(d).slice(0, 10) : null);
 const time = (t) => (t ? String(t).slice(0, 5) : null);
+
+// How the overall result of the session is worked out on this exam's result card (step 32):
+//   this     = this exam only ("one examination marks policy"; the default)
+//   sum      = the totals and marks of the chosen exams added
+//   weighted = each chosen exam's percentage times its weight (out of the weights added)
+const POLICY_NOTES = {
+  this: 'Result declared according to one examination marks policy',
+  sum: 'Result declared according to the marks of all examinations added',
+  weighted: 'Result declared according to weighted examination marks',
+};
+const policyOf = (exam) => {
+  let p = exam.overall_policy;
+  if (typeof p === 'string') { try { p = JSON.parse(p); } catch { p = null; } }
+  const mode = ['this', 'sum', 'weighted'].includes(p?.mode) ? p.mode : 'this';
+  const exams = mode === 'this' ? [] : (Array.isArray(p?.exams) ? p.exams : [])
+    .map((x) => ({ examId: Number(x.examId), weight: x.weight === null || x.weight === undefined ? null : Number(x.weight) }))
+    .filter((x) => x.examId > 0);
+  return { mode, exams, note: p?.note || POLICY_NOTES[mode] };
+};
+
+const cleanPolicy = async (exam, raw) => {
+  if (raw === null) return null;
+  const mode = ['this', 'sum', 'weighted'].includes(raw.mode) ? raw.mode : 'this';
+  if (mode === 'this') return { mode, note: raw.note?.trim() || null };
+  const ids = [...new Set((raw.exams ?? []).map((x) => Number(x.examId)).filter((x) => x > 0))];
+  if (!ids.includes(exam.id)) ids.push(exam.id);
+  const same = await Exam.findAll({ where: { id: ids, campus_id: exam.campus_id, session_id: exam.session_id }, attributes: ['id'] });
+  if (same.length !== ids.length) throw new ApiError(422, 'Overall result: every exam must be of this campus and session');
+  const exams = ids.map((id) => {
+    const w = raw.exams?.find((x) => Number(x.examId) === id)?.weight;
+    return { examId: id, weight: mode === 'weighted' ? Number(w ?? 0) : null };
+  });
+  if (mode === 'weighted' && !(exams.reduce((a, x) => a + x.weight, 0) > 0)) throw new ApiError(422, 'Overall result: give the exams a weight (e.g. 30 and 70)');
+  if (exams.length < 2) throw new ApiError(422, 'Overall result: choose at least two exams (or "this exam only")');
+  return { mode, exams, note: raw.note?.trim() || null };
+};
 
 const examDto = (exam, extra = {}) => ({
   id: exam.id,
@@ -27,6 +63,7 @@ const examDto = (exam, extra = {}) => ({
   rollPrefix: exam.roll_prefix,
   schoolExamId: exam.school_exam_id ?? null,
   resultsPublishedAt: exam.results_published_at,
+  overallPolicy: policyOf(exam),
   ...extra,
 });
 
@@ -39,6 +76,8 @@ const paperDto = (p, exam) => ({
   startTime: time(p.start_time),
   durationMinutes: p.duration_minutes,
   totalMarks: num(p.total_marks),
+  objMarks: partsOf(p).obj,
+  subjMarks: partsOf(p).subj,
   passMarks: num(p.pass_marks),
   effectivePassMarks: passMarksOf(p, exam),
   note: p.note,
@@ -161,6 +200,10 @@ const updateExam = async (campusId, examId, userId, data) => {
     const e = patch.end_date !== undefined ? patch.end_date : day(exam.end_date);
     if (s && e && e < s) throw new ApiError(422, 'The end date cannot be before the start date');
   }
+  if (data.overallPolicy !== undefined) {
+    if (exam.status === 'published') throw new ApiError(409, 'Results are published: take them back (Unpublish) before changing the overall result');
+    patch.overall_policy = await cleanPolicy(exam, data.overallPolicy);
+  }
   await exam.update({ ...patch, updated_by: userId });
   return examDto(exam);
 };
@@ -266,6 +309,8 @@ const saveClassPapers = async (campusId, examId, classGroupId, papers) => {
     const pass = p.passMarks === null || p.passMarks === undefined || p.passMarks === '' ? null : Number(p.passMarks);
     if (!(total > 0)) throw new ApiError(422, 'Total marks must be more than 0');
     if (pass !== null && (pass < 0 || pass > total)) throw new ApiError(422, 'Pass marks must be between 0 and the total marks');
+    const obj = p.objMarks === null || p.objMarks === undefined || p.objMarks === '' ? 0 : Number(p.objMarks);
+    if (!(obj >= 0 && obj <= total)) throw new ApiError(422, 'Objective / Oral marks must be between 0 and the total marks');
     if (exam.start_date && p.date && p.date < day(exam.start_date)) throw new ApiError(422, `A paper date (${p.date}) is before the exam starts`);
     if (exam.end_date && p.date && p.date > day(exam.end_date)) throw new ApiError(422, `A paper date (${p.date}) is after the exam ends`);
   }
@@ -292,6 +337,7 @@ const saveClassPapers = async (campusId, examId, classGroupId, papers) => {
         start_time: p.startTime || null,
         duration_minutes: p.durationMinutes || null,
         total_marks: p.totalMarks,
+        obj_marks: p.objMarks ? Number(p.objMarks) : null,
         pass_marks: p.passMarks === '' || p.passMarks === undefined ? null : p.passMarks,
         note: p.note?.trim() || null,
       };
@@ -300,6 +346,15 @@ const saveClassPapers = async (campusId, examId, classGroupId, papers) => {
         if (exam.status !== 'draft' && num(row.total_marks) !== Number(p.totalMarks)) {
           const marked = await ExamMark.count({ where: { exam_paper_id: row.id, marks: { [Op.gt]: Number(p.totalMarks) } }, transaction });
           if (marked) throw new ApiError(409, 'Some students already have more marks than the new total');
+        }
+        // marks entered in two parts must still fit the parts (Objective / Oral, Subjective)
+        const next = partsOf(values);
+        if (num(row.obj_marks) !== (values.obj_marks ?? null) || num(row.total_marks) !== Number(p.totalMarks)) {
+          const over = await ExamMark.count({
+            where: { exam_paper_id: row.id, [Op.or]: [{ obj_obtained: { [Op.gt]: next.obj } }, { subj_obtained: { [Op.gt]: next.subj } }] },
+            transaction,
+          });
+          if (over) throw new ApiError(409, 'Some students already have more Objective / Subjective marks than the new parts allow');
         }
         await row.update(values, { transaction });
       } else {
@@ -324,7 +379,7 @@ const copyClassPapers = async (campusId, examId, fromClassGroupId, toClassGroupI
     if (!cls) continue;
     await ExamPaper.bulkCreate(source.map((p) => ({
       exam_id: exam.id, class_group_id: cg, subject_id: p.subject_id, paper_date: p.paper_date, start_time: p.start_time,
-      duration_minutes: p.duration_minutes, total_marks: p.total_marks, pass_marks: p.pass_marks, note: p.note,
+      duration_minutes: p.duration_minutes, total_marks: p.total_marks, obj_marks: p.obj_marks, pass_marks: p.pass_marks, note: p.note,
     })));
     copied += 1;
   }
@@ -458,6 +513,7 @@ const setRollNumber = async (campusId, examId, enrollmentId, rollNo) => {
 };
 
 module.exports = {
+  policyOf,
   examDto, paperDto, paperOrder, listExams, getExam, createExam, updateExam, setStatus, deleteExam,
   awardListCompletion, addPaperSubject, saveClassPapers, copyClassPapers, listCandidates, generateRollNumbers, setRollNumber,
 };

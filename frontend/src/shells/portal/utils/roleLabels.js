@@ -7,6 +7,7 @@ const ROLE_LABELS = {
   EXAM_CONTROLLER: 'Exam Controller',
   ACCOUNTANT: 'Accountant',
   RECEPTIONIST: 'Receptionist',
+  LIBRARIAN: 'Librarian',
   GUARDIAN: 'Guardian',
   STUDENT: 'Student',
 }

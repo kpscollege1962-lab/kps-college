@@ -81,6 +81,10 @@ const defineCardIssueItem = require('./cardIssueItem.model');
 const definePortalNotice = require('./portalNotice.model');
 const defineStudentRequest = require('./studentRequest.model');
 const defineTodoItem = require('./todoItem.model');
+const defineLibraryBook = require('./libraryBook.model');
+const defineLibraryCopy = require('./libraryCopy.model');
+const defineLibraryLoan = require('./libraryLoan.model');
+const defineLibrarySetting = require('./librarySetting.model');
 const defineCardTemplateUse = require('./cardTemplateUse.model');
 const defineCourseChapter = require('./courseChapter.model');
 const defineExamSyllabus = require('./examSyllabus.model');
@@ -167,6 +171,10 @@ const CardIssueItem = defineCardIssueItem(sequelize);
 const PortalNotice = definePortalNotice(sequelize);
 const StudentRequest = defineStudentRequest(sequelize);
 const TodoItem = defineTodoItem(sequelize);
+const LibraryBook = defineLibraryBook(sequelize);
+const LibraryCopy = defineLibraryCopy(sequelize);
+const LibraryLoan = defineLibraryLoan(sequelize);
+const LibrarySetting = defineLibrarySetting(sequelize);
 const CardTemplateUse = defineCardTemplateUse(sequelize);
 const CourseChapter = defineCourseChapter(sequelize);
 const ExamSyllabus = defineExamSyllabus(sequelize);
@@ -255,6 +263,10 @@ const db = {
   PortalNotice,
   StudentRequest,
   TodoItem,
+  LibraryBook,
+  LibraryCopy,
+  LibraryLoan,
+  LibrarySetting,
   CardTemplateUse,
   CourseChapter,
   ExamSyllabus,

@@ -23,6 +23,8 @@ import MyFeesPage from '@/modules/fees/pages/MyFeesPage'
 import MyHomeworkPage from '@/modules/my-homework/pages/MyHomeworkPage'
 import MyRequestsPage from '@/modules/requests/pages/MyRequestsPage'
 import MyTimetablePage from '@/modules/my-timetable/pages/MyTimetablePage'
+import MyLibraryPage from '@/modules/library/pages/MyLibraryPage'
+import { libraryRoutes } from '@/modules/library/routes/library.routes'
 import StudentRequestsPage from '@/modules/requests/pages/StudentRequestsPage'
 import NoticesPage from '@/modules/requests/pages/NoticesPage'
 import { examRoutes } from '@/modules/exams/routes/index'
@@ -97,6 +99,8 @@ export const portalShellRoutes = {
             { path: 'my-cards', element: <MyCardsPage /> },                 // own cards & certificates
             { path: 'notices', element: <NoticesPage /> },                  // notices / alerts (everyone; office posts)
             { path: 'my-timetable', element: <MyTimetablePage /> },        // students: own class only
+            { path: 'library', children: libraryRoutes },                  // Library (Librarian, office)
+            { path: 'my-library', element: <MyLibraryPage /> },             // own library books (students, staff)
             { path: 'my-requests', element: <MyRequestsPage /> },           // students: leave, complaints, documents
             { path: 'student-requests', element: <StudentRequestsPage /> }, // office answers them
             { path: 'soon/:featureId', element: <ComingSoonPage /> },

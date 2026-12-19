@@ -1,6 +1,7 @@
 import RichText from '@/modules/homework/components/RichText'
 import { classLabelText, classNameText } from '@/modules/homework/utils/labels'
 import { cellText, dateRange, longDate, marksText, ordinal, shortDate, timeRange } from '../utils/examFormat'
+import { attendanceText, examsOfCard } from '@/modules/cards/utils/printoutData'
 
 // Printed exam papers, all on the campus letterhead (titleUrl). Each `.fee-page` is one printed
 // page (see usePrintJob in fees/components/FeePrint.jsx).
@@ -228,13 +229,13 @@ export function AwardListPrint({ list, titleUrl }) {
       <div className="my-2 grid grid-cols-2 gap-x-6 text-sm">
         <span>Class: <b><RichText text={classLabelText(list.paper.className, list.section.name)} ordinal /></b></span>
         <span>Subject: <b>{list.paper.subject}</b></span>
-        <span>Total marks: <b>{list.paper.totalMarks}</b> · Pass marks: <b>{list.paper.passMarks}</b></span>
+        <span>Total marks: <b>{list.paper.totalMarks}</b>{list.paper.split ? ` (Obj / Oral ${list.paper.objMarks} + Subj. ${list.paper.subjMarks})` : ''} · Pass marks: <b>{list.paper.passMarks}</b></span>
         <span>Paper date: <b>{list.paper.date ? longDate(list.paper.date) : '—'}</b></span>
         <span>Teacher: <b><RichText text={list.teachers.join(', ') || '—'} /></b></span>
         <span>Status: <b>{list.status === 'submitted' ? 'Submitted' : 'Draft'}</b></span>
       </div>
       <table className="w-full border-collapse text-sm">
-        <thead><tr>{['S.No.', 'Roll No.', 'Sheet no.', 'Name', "Father's name", 'Marks', "Student's signature", 'Remarks'].map((h) => <th key={h} className={`${cellB} text-left`}>{h}</th>)}</tr></thead>
+        <thead><tr>{['S.No.', 'Roll No.', 'Sheet no.', 'Name', "Father's name", ...(list.paper.split ? ['Obj / Oral', 'Subj.', 'Total'] : ['Marks']), "Student's signature", 'Remarks'].map((h) => <th key={h} className={`${cellB} text-left`}>{h}</th>)}</tr></thead>
         <tbody>
           {list.students.map((s, i) => (
             <tr key={s.enrollmentId}>
@@ -243,6 +244,12 @@ export function AwardListPrint({ list, titleUrl }) {
               <td className={cellB}>{s.answerSheetNo ?? ''}</td>
               <td className={cellB}>{s.student.fullName}</td>
               <td className={cellB}>{s.student.fatherName ?? ''}</td>
+              {list.paper.split && (
+                <>
+                  <td className={`${cellB} text-center`}>{s.attendance === 'present' && s.objMarks != null ? marksText(s.objMarks) : ''}</td>
+                  <td className={`${cellB} text-center`}>{s.attendance === 'present' && s.subjMarks != null ? marksText(s.subjMarks) : ''}</td>
+                </>
+              )}
               <td className={`${cellB} text-center font-semibold`}>{s.attendance === 'present' ? marksText(s.marks) || '' : s.attendance === 'absent' ? 'Absent' : s.attendance === 'exempt' ? 'Exempt' : ''}</td>
               <td className={`${cellB} min-w-28`} />
               <td className={cellB}>{s.remarks ?? ''}</td>
@@ -299,68 +306,148 @@ export function ResultSheetPrint({ exam, data, titleUrl, title }) {
 }
 
 // ── DMC (Detailed Marks Certificate), one student per page ───────────────────
-export function DmcPrint({ exam, rows, classInfo, titleUrl, watermarkUrl, sizesOf }) {
+export function DmcPrint({ exam, rows, classInfo, titleUrl, watermarkUrl, sizesOf, sheetOf }) {
+  const WORD = { pass: 'PASSED', fail: 'FAILED', pending: 'PENDING' }
+  const p2 = (n) => (n === null || n === undefined ? '' : Number(n).toFixed(2))
+  const blank = (n) => (n ? marksText(n) : '')
+  const day = (iso) => (iso ? new Date(`${String(iso).slice(0, 10)}T00:00`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) : '—')
+  const th = `${cellB} text-center text-[11px] font-semibold`
+  const td = `${cellB} text-center`
   return (
     <>
       {rows.map((r) => {
         const sizes = sizesOf?.(r)
+        const sheet = sheetOf?.(r) ?? null
+        const card = examsOfCard(exam, r, sizes, sheet)
+        const o = card.overall
+        // Objective / Oral columns only when some paper has an objective / oral part
+        const parts = r.subjects.some((x) => x.objTotal > 0)
+        const part = (s, v, total) => {
+          if (!total) return ''
+          if (s.attendance === 'absent') return 'Abs'
+          if (s.attendance === 'exempt') return '—'
+          return v == null ? '' : marksText(v)
+        }
         return (
         <div key={r.enrollmentId} className="fee-page relative bg-white text-black" style={PORTRAIT}>
           <Watermark url={watermarkUrl} />
           <Letterhead titleUrl={titleUrl} />
           <h1 className="text-center text-lg font-bold uppercase">Detailed Marks Certificate</h1>
-          <p className="mb-3 text-center text-sm font-semibold">{exam.name}</p>
-          <div className="mb-3 flex gap-4">
-          <div className="grid flex-1 grid-cols-2 content-start gap-x-6 gap-y-1 text-sm">
-            <span>Name: <b>{r.student.fullName}</b></span>
-            <span>Roll No.: <b>{r.rollNo ?? '—'}</b></span>
-            <span>Father&apos;s name: <b>{r.student.fatherName ?? ''}</b></span>
-            <span>GR No.: <b>{r.student.grNo}</b></span>
-            <span>Class: <b><RichText text={classLabelText(classInfo.name, r.sectionName)} ordinal /></b></span>
-            <span>Date of birth: <b>{r.student.dateOfBirth ? new Date(`${r.student.dateOfBirth}T00:00`).toLocaleDateString('en-GB') : '—'}</b></span>
+          <p className="mb-2 text-center text-sm font-semibold">{exam.name}</p>
+          <div className="mb-2 flex gap-3">
+            <table className="w-full flex-1 border-collapse self-start text-[12px]">
+              <tbody>
+                <tr><td className={`${cellB} font-semibold`}>Class</td><td className={cellB}><RichText text={classLabelText(classInfo.name, r.sectionName)} ordinal /></td>
+                  <td className={`${cellB} font-semibold`}>Name</td><td className={`${cellB} font-semibold`}>{r.student.fullName}</td></tr>
+                <tr><td className={`${cellB} font-semibold`}>GR No.</td><td className={cellB}>{r.student.grNo}</td>
+                  <td className={`${cellB} font-semibold`}>Son / daughter of</td><td className={cellB}>{r.student.fatherName ?? ''}</td></tr>
+                <tr><td className={`${cellB} font-semibold`}>Roll No.</td><td className={cellB}>{r.rollNo ?? '—'}</td>
+                  <td className={`${cellB} font-semibold`}>City / village</td><td className={cellB}>{r.student.address ?? ''}</td></tr>
+                <tr><td className={`${cellB} font-semibold`}>Result / %</td><td className={`${cellB} font-semibold`}>{o.result === 'pending' ? 'PENDING' : `${WORD[o.result]}/${p2(o.percent)}%`}</td>
+                  <td className={`${cellB} font-semibold`}>Obtained / Total</td><td className={cellB}>{marksText(o.obtained)} / {o.total}</td></tr>
+              </tbody>
+            </table>
+            {r.student.photoUrl && <img src={r.student.photoUrl} alt="" className="h-[45mm] w-[35mm] shrink-0 border border-black bg-white object-cover" />}
           </div>
-          {r.student.photoUrl && (
-            <img src={r.student.photoUrl} alt="" className="h-[45mm] w-[35mm] shrink-0 border border-black bg-white object-cover" />
-          )}
-          </div>
-          <table className="w-full border-collapse text-sm">
+
+          <p className="mb-1 text-[12px] font-semibold">Detail of subject(s): {exam.name}</p>
+          <table className="w-full border-collapse text-[12px]">
             <thead>
-              <tr>{['Subject', 'Total marks', 'Pass marks', 'Marks obtained', 'Grade', 'Status'].map((h) => <th key={h} className={`${cellB} text-left`}>{h}</th>)}</tr>
+              {parts ? (
+                <>
+                  <tr><th rowSpan={2} className={th}>Sr.</th><th rowSpan={2} className={`${cellB} text-left text-[11px] font-semibold`}>Subject</th>
+                    <th colSpan={2} className={th}>Total marks</th><th colSpan={2} className={th}>Obtained marks</th><th rowSpan={2} className={th}>Result %</th></tr>
+                  <tr><th className={th}>Obj / Oral</th><th className={th}>Subj.</th><th className={th}>Obj / Oral</th><th className={th}>Subj.</th></tr>
+                </>
+              ) : (
+                <tr>{['Sr.', 'Subject', 'Total marks', 'Obtained marks', 'Result %'].map((h, i) => <th key={h} className={i === 1 ? `${cellB} text-left text-[11px] font-semibold` : th}>{h}</th>)}</tr>
+              )}
             </thead>
             <tbody>
-              {r.subjects.map((s) => (
+              {r.subjects.map((s, i) => (
                 <tr key={s.paperId}>
-                  <td className={`${cellB} font-semibold`}>{s.subject}</td>
-                  <td className={cellB}>{s.attendance === 'exempt' ? '—' : s.totalMarks}</td>
-                  <td className={cellB}>{s.attendance === 'exempt' ? '—' : s.passMarks}</td>
-                  <td className={`${cellB} font-semibold`}>{s.attendance === 'absent' ? 'Absent' : s.attendance === 'exempt' ? 'Exempt' : marksText(s.marks) || '—'}</td>
-                  <td className={cellB}>{s.grade ?? ''}</td>
-                  <td className={cellB}>{s.passed === true ? 'Pass' : s.passed === false ? 'Fail' : ''}</td>
+                  <td className={td}>{i + 1}</td>
+                  <td className={cellB}>{s.subject}</td>
+                  {parts ? (
+                    <>
+                      <td className={td}>{s.attendance === 'exempt' ? '—' : blank(s.objTotal)}</td>
+                      <td className={td}>{s.attendance === 'exempt' ? '—' : blank(s.subjTotal)}</td>
+                      <td className={td}>{part(s, s.objMarks, s.objTotal)}</td>
+                      <td className={td}>{part(s, s.subjMarks, s.subjTotal)}</td>
+                    </>
+                  ) : (
+                    <>
+                      <td className={td}>{s.attendance === 'exempt' ? '—' : s.totalMarks}</td>
+                      <td className={td}>{s.attendance === 'absent' ? 'Absent' : s.attendance === 'exempt' ? 'Exempt' : marksText(s.marks) || ''}</td>
+                    </>
+                  )}
+                  <td className={td}>{s.attendance === 'absent' ? '0.00%' : s.attendance === 'exempt' ? '—' : s.percent == null ? '' : `${p2(s.percent)}%`}</td>
                 </tr>
               ))}
-              <tr className="font-bold">
-                <td className={cellB}>Total</td>
-                <td className={cellB}>{r.max}</td>
-                <td className={cellB} />
-                <td className={cellB}>{marksText(r.obtained)}</td>
-                <td className={cellB}>{r.grade ?? ''}</td>
-                <td className={cellB}>{r.result === 'pass' ? 'Pass' : r.result === 'fail' ? 'Fail' : 'Pending'}</td>
+              <tr className="bg-gray-200 font-bold">
+                <td colSpan={2} className={td}>TOTAL</td>
+                {parts ? (
+                  <>
+                    <td className={td}>{blank(r.objMax)}</td><td className={td}>{blank(r.subjMax)}</td>
+                    <td className={td}>{r.objMax ? marksText(r.objObtained) : ''}</td><td className={td}>{r.subjMax ? marksText(r.subjObtained) : ''}</td>
+                  </>
+                ) : (
+                  <><td className={td}>{r.max}</td><td className={td}>{marksText(r.obtained)}</td></>
+                )}
+                <td className={td}>{r.result === 'pending' ? '' : `${p2(r.percent)}%`}</td>
               </tr>
             </tbody>
           </table>
-          <div className="mt-3 grid grid-cols-2 gap-x-6 gap-y-1 text-sm">
-            <span>Percentage: <b>{r.result === 'pending' ? '—' : `${r.percent}%`}</b></span>
-            <span>Grade: <b>{r.grade ?? '—'}</b>{r.gradeRemark ? ` (${r.gradeRemark})` : ''}</span>
-            <span>Position in section: <b>{r.sectionPosition ? ordinal(r.sectionPosition) : '—'}</b>{r.sectionPosition && sizes?.section ? ` of ${sizes.section}` : ''}</span>
-            <span>Position in class: <b>{r.classPosition ? ordinal(r.classPosition) : '—'}</b>{r.classPosition && sizes?.class ? ` of ${sizes.class}` : ''}</span>
-            <span>Result: <b>{r.result === 'pass' ? 'PASS' : r.result === 'fail' ? `FAIL (${r.failedSubjects} subject${r.failedSubjects === 1 ? '' : 's'})` : 'Pending'}</b></span>
+
+          <table className="mt-2 w-full border-collapse text-[11px]">
+            <thead>
+              <tr>{['Examination(s)', 'Total marks', 'Obtained marks', 'Percentage', 'Grade', 'Result', 'Class position', 'Section position', 'Class strength', 'Attendance']
+                .map((h, i) => <th key={h} className={i === 0 ? `${cellB} text-left font-semibold` : `${cellB} text-center font-semibold`}>{h}</th>)}</tr>
+            </thead>
+            <tbody>
+              {card.exams.map((x) => (
+                <tr key={x.examId}>
+                  <td className={cellB}>{x.name}</td>
+                  <td className={td}>{x.total ?? ''}</td>
+                  <td className={td}>{marksText(x.obtained)}</td>
+                  <td className={td}>{x.result === 'pending' ? '' : p2(x.percent)}</td>
+                  <td className={td}>{x.grade ?? ''}</td>
+                  <td className={td}>{WORD[x.result] ?? ''}</td>
+                  <td className={td}>{x.classPosition ?? ''}</td>
+                  <td className={td}>{x.sectionPosition ?? ''}</td>
+                  <td className={td}>{x.classStrength ?? ''}</td>
+                  <td className={td}>{attendanceText(x.attendance)}</td>
+                </tr>
+              ))}
+              <tr className="bg-gray-200 font-bold">
+                <td className={cellB}>Overall Result</td>
+                <td className={td}>{o.total}</td>
+                <td className={td}>{marksText(o.obtained)}</td>
+                <td className={td}>{o.result === 'pending' ? '' : `${p2(o.percent)}%`}</td>
+                <td className={td}>{o.grade ?? ''}</td>
+                <td className={td}>{WORD[o.result] ?? ''}</td>
+                <td className={td}>{o.classPosition ?? ''}</td>
+                <td className={td}>{o.sectionPosition ?? ''}</td>
+                <td className={td}>{o.classStrength ?? ''}</td>
+                <td className={td}>{attendanceText(o.attendance)}</td>
+              </tr>
+            </tbody>
+          </table>
+
+          <div className="mt-3 grid grid-cols-[1fr_1fr] gap-3 text-[12px]">
+            <div>
+              <table className="w-full border-collapse">
+                <tbody>
+                  <tr><td className={`${cellB} font-semibold`}>Result declared on</td><td className={cellB}>{day(sheet?.declaredOn)}</td></tr>
+                  <tr><td className={`${cellB} font-semibold`}>Date of issue</td><td className={cellB}>{day(new Date().toISOString())}</td></tr>
+                </tbody>
+              </table>
+              {(sheet?.policy?.note ?? exam.overallPolicy?.note) && <p className="mt-1 text-[10px] italic">{sheet?.policy?.note ?? exam.overallPolicy?.note}</p>}
+            </div>
+            <div className="min-h-[16mm] border border-black p-2"><span className="font-semibold">Remarks: </span>{r.remarks ?? ''}</div>
           </div>
-          <div className="mt-3 min-h-[16mm] border border-black p-2 text-sm">
-            <span className="font-semibold">Remarks: </span>{r.remarks ?? ''}
-          </div>
-          <div className="mt-3 text-[10px]">
-            Grades: {exam.gradeScale.map((g) => `${g.grade} ${g.min}%+`).join(' · ')}
-          </div>
+          <p className="mt-2 text-[10px]">Grades: {exam.gradeScale.map((g) => `${g.grade} ${g.min}%+`).join(' · ')}</p>
+          <p className="text-[10px] text-gray-600">This result card is issued provisionally; errors, misprinting and omissions will be considered on application.</p>
           <Signatures labels={['Form master', 'Controller of Examinations', 'Principal']} />
           <p className="mt-4 text-center text-[10px] text-gray-500">Parent&apos;s signature: ____________________</p>
         </div>

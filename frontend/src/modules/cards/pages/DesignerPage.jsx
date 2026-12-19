@@ -21,7 +21,7 @@ import {
   AUDIENCES, KINDS, PX_PER_MM, addElement, blankSide, clone, isCardSize, isPrintoutKind, moveElement, newImage, newPhoto, newQr, newShape, passportBox,
   newTable, newText, removeElement, round1, uid, updateElement,
 } from '../utils/design'
-import { SOURCE_OF_KIND, columnsFor, detailsRowsFor, fieldsFor } from '../utils/fields'
+import { EXTRA_SOURCES_OF_KIND, SOURCE_OF_KIND, columnsFor, detailsRowsFor, fieldsFor } from '../utils/fields'
 import DesignCanvas from '../components/designer/DesignCanvas'
 import AddPanel from '../components/designer/AddPanel'
 import { CardInspector, ElementInspector } from '../components/designer/Inspector'
@@ -89,6 +89,7 @@ function Designer({ tpl, campusId, readOnly, canShare, canIssue, onBack, onIssue
   // printout designs (admit card, DMC, fee card, roll slip): filled by the page that prints them
   const printout = isPrintoutKind(meta.kind)
   const tableSource = SOURCE_OF_KIND[meta.kind] ?? null
+  const extraSources = EXTRA_SOURCES_OF_KIND[meta.kind] ?? []
   const scale = zoom ?? fit
   const small = isCardSize(design.size)
 
@@ -118,7 +119,7 @@ function Designer({ tpl, campusId, readOnly, canShare, canIssue, onBack, onIssue
     else if (kind === 'photo') el = newPhoto(passportBox(design.size)) // passport size (35 × 45 mm), smaller cards: same shape
     else if (kind === 'qr') el = newQr({ w: round1(16 * k), h: round1(16 * k) })
     else if (kind === 'table') {
-      const source = tableSource ?? 'papers'
+      const source = src ?? tableSource ?? 'papers'
       el = newTable(source, columnsFor(source), { w: round1(w * 0.85), h: round1(h * 0.4), table: { size: small ? 6 : 9 } })
     }
     else if (kind === 'details') {
@@ -304,6 +305,7 @@ function Designer({ tpl, campusId, readOnly, canShare, canIssue, onBack, onIssue
         {!readOnly && (
           <aside className="hidden w-56 shrink-0 overflow-y-auto border-r md:block">
             <AddPanel
+              extraSources={extraSources}
               onAdd={add}
               onUpload={upload}
               fieldGroups={fieldGroups}

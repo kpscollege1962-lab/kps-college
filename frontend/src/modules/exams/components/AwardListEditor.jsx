@@ -22,9 +22,23 @@ const ATT = [
   { value: 'exempt', short: 'Ex', label: 'Exempt' },
 ]
 
+const round2 = (n) => Math.round(n * 100) / 100
+const bad = (v, max) => v !== '' && (!Number.isFinite(Number(v)) || Number(v) < 0 || Number(v) > max)
+// The marks of one draft row. A paper in two parts (Objective / Oral + Subjective) needs both
+// boxes: { m: total | null, partial: one box only, invalid: out of range }.
+const markOf = (d, paper) => {
+  if (!paper.split) return { m: d.marks === '' ? null : Number(d.marks), partial: false, invalid: bad(d.marks, paper.totalMarks) }
+  const invalid = bad(d.obj, paper.objMarks) || bad(d.subj, paper.subjMarks)
+  if (d.obj === '' && d.subj === '') return { m: null, partial: false, invalid }
+  if (d.obj === '' || d.subj === '') return { m: null, partial: true, invalid }
+  return { m: round2(Number(d.obj) + Number(d.subj)), partial: false, invalid }
+}
+
 const toDraft = (students) => Object.fromEntries(students.map((s) => [s.enrollmentId, {
   attendance: s.attendance,
   marks: s.marks === null || s.marks === undefined ? '' : String(s.marks),
+  obj: s.objMarks === null || s.objMarks === undefined ? '' : String(s.objMarks),
+  subj: s.subjMarks === null || s.subjMarks === undefined ? '' : String(s.subjMarks),
   remarks: s.remarks ?? '',
   answerSheetNo: s.answerSheetNo ?? '',
 }]))
@@ -51,25 +65,26 @@ export default function AwardListEditor({ paperId, sectionId, onBack }) {
   const pass = list?.paper.passMarks ?? 0
   const stats = useMemo(() => {
     if (!list || !draft) return null
-    let entered = 0; let absent = 0; let exempt = 0; let failed = 0; let bad = 0
+    let entered = 0; let absent = 0; let exempt = 0; let failed = 0; let badCount = 0
     const values = []
     for (const s of list.students) {
       const d = draft[s.enrollmentId]
       if (d.attendance === 'absent') { absent += 1; entered += 1; continue }
       if (d.attendance === 'exempt') { exempt += 1; entered += 1; continue }
-      if (d.marks === '') continue
-      const m = Number(d.marks)
-      if (!Number.isFinite(m) || m < 0 || m > total) { bad += 1; continue }
+      const r = markOf(d, list.paper)
+      if (r.invalid) { badCount += 1; continue }
+      if (r.m === null) continue
+      const m = r.m
       entered += 1
       values.push(m)
       if (m < pass) failed += 1
     }
     return {
-      entered, absent, exempt, failed, bad, missing: list.students.length - entered - bad,
+      entered, absent, exempt, failed, bad: badCount, missing: list.students.length - entered - badCount,
       average: values.length ? Math.round((values.reduce((a, b) => a + b, 0) / values.length) * 100) / 100 : null,
       highest: values.length ? Math.max(...values) : null,
     }
-  }, [list, draft, total, pass])
+  }, [list, draft, pass])
   const dirty = list && draft && JSON.stringify(draft) !== JSON.stringify(toDraft(list.students))
 
   if (q.loading) return <Skeleton className="h-80 w-full rounded-2xl" />
@@ -88,7 +103,7 @@ export default function AwardListEditor({ paperId, sectionId, onBack }) {
   const setAttendance = (id, value) => {
     const cur = draft[id]
     if (cur.attendance === value) { set(id, { attendance: null }); return }
-    set(id, { attendance: value, ...(value !== 'present' ? { marks: '' } : {}) })
+    set(id, { attendance: value, ...(value !== 'present' ? { marks: '', obj: '', subj: '' } : {}) })
   }
   const markRestPresent = () => setDraft((d) => Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.attendance ? v : { ...v, attendance: 'present' }])))
 
@@ -96,11 +111,14 @@ export default function AwardListEditor({ paperId, sectionId, onBack }) {
     setSaving(true)
     const records = list.students.map((s) => {
       const d = draft[s.enrollmentId]
-      const hasMarks = d.marks !== ''
+      const split = list.paper.split
+      const hasMarks = split ? d.obj !== '' || d.subj !== '' : d.marks !== ''
+      const present = d.attendance === 'present' || (!d.attendance && hasMarks)
       return {
         enrollmentId: s.enrollmentId,
         attendance: d.attendance ?? (hasMarks ? 'present' : null),
-        marks: d.attendance === 'present' || (!d.attendance && hasMarks) ? (hasMarks ? Number(d.marks) : null) : null,
+        marks: present && !split && hasMarks ? Number(d.marks) : null,
+        ...(split ? { objMarks: present && d.obj !== '' ? Number(d.obj) : null, subjMarks: present && d.subj !== '' ? Number(d.subj) : null } : {}),
         remarks: d.remarks.trim() || null,
         answerSheetNo: d.answerSheetNo.trim() || null,
       }
@@ -157,7 +175,7 @@ export default function AwardListEditor({ paperId, sectionId, onBack }) {
             {list.paper.subject} · <RichText text={classLabelText(list.paper.className, list.section.name)} ordinal />
           </p>
           <p className="text-xs text-muted-foreground">
-            Total {list.paper.totalMarks} · pass {list.paper.passMarks} · {list.paper.date ? longDate(list.paper.date) : 'date not set'}
+            Total {list.paper.totalMarks}{list.paper.split ? ` (Obj / Oral ${list.paper.objMarks} + Subj. ${list.paper.subjMarks})` : list.paper.objMarks > 0 ? ' (Obj / Oral)' : ''} · pass {list.paper.passMarks} · {list.paper.date ? longDate(list.paper.date) : 'date not set'}
             {list.teachers.length > 0 && <> · <RichText text={list.teachers.join(', ')} /></>}
           </p>
         </div>
@@ -206,15 +224,28 @@ export default function AwardListEditor({ paperId, sectionId, onBack }) {
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-border text-left text-xs text-muted-foreground">
-              {['S.No.', 'Roll', 'Sheet no.', 'Student', `Marks (/${total})`, 'Attendance', 'Remarks', 'Answer sheet'].map((h) => <th key={h} className="px-3 py-2 font-medium">{h}</th>)}
+              {['S.No.', 'Roll', 'Sheet no.', 'Student',
+                ...(list.paper.split ? [`Obj / Oral (/${list.paper.objMarks})`, `Subj. (/${list.paper.subjMarks})`, `Total (/${total})`] : [`Marks (/${total})`]),
+                'Attendance', 'Remarks', 'Answer sheet'].map((h) => <th key={h} className="px-3 py-2 font-medium">{h}</th>)}
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
             {list.students.map((s, i) => {
               const d = draft[s.enrollmentId]
-              const m = d.marks === '' ? null : Number(d.marks)
-              const invalid = m !== null && (!Number.isFinite(m) || m < 0 || m > total)
+              const { m, partial, invalid } = markOf(d, list.paper)
               const below = m !== null && !invalid && m < pass
+              const off = d.attendance === 'absent' || d.attendance === 'exempt'
+              const partBox = (field, max, idx, label) => (
+                <td className="px-3 py-1.5">
+                  {editable ? (
+                    <Input data-mark-index={idx} type="number" inputMode="decimal" min="0" max={max} step="any" aria-label={label}
+                      className={cn('h-8 w-20', bad(d[field], max) && 'border-destructive')} value={d[field]} disabled={off}
+                      onChange={(e) => set(s.enrollmentId, { [field]: e.target.value, ...(e.target.value !== '' && !d.attendance ? { attendance: 'present' } : {}) })}
+                      onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); focusNext(idx) } }} />
+                  ) : <span>{d.attendance === 'present' && d[field] !== '' ? marksText(Number(d[field])) : '—'}</span>}
+                  {bad(d[field], max) && <p className="text-[11px] text-destructive">0 to {max}</p>}
+                </td>
+              )
               return (
                 <tr key={s.enrollmentId} className={cn(d.attendance === 'absent' && 'bg-red-50/60 dark:bg-red-950/20')}>
                   <td className="px-3 py-1.5 text-muted-foreground">{s.serialNo ?? i + 1}</td>
@@ -228,24 +259,35 @@ export default function AwardListEditor({ paperId, sectionId, onBack }) {
                     <p className="font-medium">{s.student.fullName}</p>
                     <p className="text-xs text-muted-foreground">{s.student.fatherName}</p>
                   </td>
-                  <td className="px-3 py-1.5">
-                    {editable ? (
-                      <Input
-                        data-mark-index={i}
-                        type="number" inputMode="decimal" min="0" max={total} step="any"
-                        className={cn('h-8 w-24', invalid && 'border-destructive', below && 'text-red-600 dark:text-red-400')}
-                        value={d.marks}
-                        disabled={d.attendance === 'absent' || d.attendance === 'exempt'}
-                        onChange={(e) => set(s.enrollmentId, { marks: e.target.value, ...(e.target.value !== '' && !d.attendance ? { attendance: 'present' } : {}) })}
-                        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); focusNext(i) } }}
-                      />
-                    ) : (
-                      <span className={cn('font-semibold', below && 'text-red-600 dark:text-red-400')}>
-                        {d.attendance === 'present' ? marksText(m) : '—'}
-                      </span>
-                    )}
-                    {invalid && <p className="text-[11px] text-destructive">0 to {total}</p>}
-                  </td>
+                  {list.paper.split ? (
+                    <>
+                      {partBox('obj', list.paper.objMarks, i * 2, 'Objective / Oral marks')}
+                      {partBox('subj', list.paper.subjMarks, i * 2 + 1, 'Subjective marks')}
+                      <td className="px-3 py-1.5">
+                        <span className={cn('font-semibold', below && 'text-red-600 dark:text-red-400')}>{d.attendance === 'present' && m !== null ? marksText(m) : '—'}</span>
+                        {partial && <p className="text-[11px] text-amber-700 dark:text-amber-400">both parts needed</p>}
+                      </td>
+                    </>
+                  ) : (
+                    <td className="px-3 py-1.5">
+                      {editable ? (
+                        <Input
+                          data-mark-index={i}
+                          type="number" inputMode="decimal" min="0" max={total} step="any"
+                          className={cn('h-8 w-24', invalid && 'border-destructive', below && 'text-red-600 dark:text-red-400')}
+                          value={d.marks}
+                          disabled={d.attendance === 'absent' || d.attendance === 'exempt'}
+                          onChange={(e) => set(s.enrollmentId, { marks: e.target.value, ...(e.target.value !== '' && !d.attendance ? { attendance: 'present' } : {}) })}
+                          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); focusNext(i) } }}
+                        />
+                      ) : (
+                        <span className={cn('font-semibold', below && 'text-red-600 dark:text-red-400')}>
+                          {d.attendance === 'present' ? marksText(m) : '—'}
+                        </span>
+                      )}
+                      {invalid && <p className="text-[11px] text-destructive">0 to {total}</p>}
+                    </td>
+                  )}
                   <td className="px-3 py-1.5">
                     <div className="flex gap-1">
                       {ATT.map((a) => (

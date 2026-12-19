@@ -80,4 +80,21 @@ const eligibleStudentsRules = [
     .trim(),
 ];
 
-module.exports = { listRules, idParamRules, createRules, deleteRules: idParamRules, eligibleStudentsRules };
+// ── PATCH /enrollments/:enrollmentId/status ───────────────────────────────────
+
+const statusRules = [
+  ...idParamRules,
+  body('status').isIn(['active', 'withdrawn', 'transferred']).withMessage('Status must be active, withdrawn or transferred'),
+  body('date').optional({ values: 'falsy' }).isISO8601().withMessage('Date must be a valid date'),
+  body('reason').optional({ values: 'null' }).isString().trim().isLength({ max: 255 }).withMessage('Reason is too long (255 characters at most)'),
+];
+
+// ── PATCH /enrollments/:enrollmentId/class ────────────────────────────────────
+
+const classRules = [
+  ...idParamRules,
+  body('classGroupId').isInt({ min: 1 }).withMessage('Class is required').toInt(),
+  body('sectionId').optional({ values: 'null' }).isInt({ min: 1 }).withMessage('Section ID must be a valid identifier').toInt(),
+];
+
+module.exports = { listRules, idParamRules, createRules, deleteRules: idParamRules, eligibleStudentsRules, statusRules, classRules };

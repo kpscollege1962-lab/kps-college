@@ -5,6 +5,9 @@ import {
   createEnrollmentApi,
   deleteEnrollmentApi,
   searchEligibleStudentsApi,
+  enrollmentRecordsApi,
+  setEnrollmentStatusApi,
+  changeEnrollmentClassApi,
 } from '../api/enrollments.api'
 
 export const listEnrollmentsService = (params) =>
@@ -21,3 +24,12 @@ export const deleteEnrollmentService = (enrollmentId) =>
 
 export const searchEligibleStudentsService = (params) =>
   handleApiCall(() => searchEligibleStudentsApi(params), 'Failed to search students')
+
+export const enrollmentRecordsService = (enrollmentId) =>
+  handleApiCall(() => enrollmentRecordsApi(enrollmentId), 'Failed to load the enrollment\'s records')
+
+export const setEnrollmentStatusService = (enrollmentId, data) =>
+  handleApiCall(() => setEnrollmentStatusApi(enrollmentId, data), 'Failed to change the status')
+
+export const changeEnrollmentClassService = (enrollmentId, data) =>
+  handleApiCall(() => changeEnrollmentClassApi(enrollmentId, data), 'Failed to change the class')

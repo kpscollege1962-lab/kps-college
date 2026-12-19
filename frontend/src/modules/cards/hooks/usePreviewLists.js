@@ -45,7 +45,8 @@ export function usePreviewLists({ campusId, sessionId, kind, ctx, examId, common
       if (!r.success) return done(null, r.message)
       const row = (r.data.rows ?? []).find((x) => x.enrollmentId === ctx.enrollmentId)
       if (!row) return done(null, 'No result for this student in this exam')
-      return done(resultCardData(common, exam, row, r.data.classInfo?.name ?? cls.name, { class: r.data.classSize, section: r.data.sectionSizes?.[row.sectionId] }))
+      return done(resultCardData(common, exam, row, r.data.classInfo?.name ?? cls.name, { class: r.data.classSize, section: r.data.sectionSizes?.[row.sectionId] },
+        { card: r.data.cards?.[row.enrollmentId], policy: r.data.policy, declaredOn: r.data.declaredOn }))
     }
     run().catch((err) => done(null, err?.message || 'Could not load the lists'))
     return () => { alive = false }

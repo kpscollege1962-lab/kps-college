@@ -34,7 +34,9 @@ export default function UserAccountsPage() {
   const { baseRole, roleNames } = useRoleContext()
   const isSuper = roleNames.includes('SUPER_ADMIN')
   const isAdminAccount = (u) => u.roles.some((r) => r.role === 'SUPER_ADMIN' || r.role === 'SCHOOL_ADMIN')
-  const mayEdit = (u) => canChange && (isSuper || !isAdminAccount(u))
+  // a Campus Admin: their campus's accounts, but never a Campus Admin account (the server also
+  // refuses accounts that work at another campus)
+  const mayEdit = (u) => canChange && (isSuper || !isAdminAccount(u)) && (!ownCampus || !u.roles.some((r) => r.role === 'CAMPUS_ADMIN'))
   const [creating, setCreating] = useState(false)
   const ownCampus = baseRole?.layer === 'campus' ? baseRole.campusId : null
   const { campuses, fetchCampuses } = useCampusList()
@@ -53,7 +55,7 @@ export default function UserAccountsPage() {
   }
   const toggle = async (u) => {
     setBusy(u.id)
-    const r = await setAccountActiveService(u.id, !u.isActive)
+    const r = await setAccountActiveService(u.id, !u.isActive, ownCampus)
     setBusy(null)
     if (!r.success) { toast.error(r.message); return }
     toast.success(u.isActive ? `${u.name} can no longer sign in` : `${u.name} can sign in again`)
@@ -149,10 +151,11 @@ export default function UserAccountsPage() {
         account={data?.accounts.find((a) => a.id === openId) ?? null}
         canChange={Boolean(openId) && mayEdit(data?.accounts.find((a) => a.id === openId) ?? { roles: [] })}
         isSuper={isSuper}
+        scope={ownCampus}
         onClose={() => setOpenId(null)}
         onChanged={() => q.reload()}
       />
-      <NewAccountDialog open={creating} onClose={() => setCreating(false)} onCreated={() => q.reload()} />
+      <NewAccountDialog open={creating} scope={ownCampus} onClose={() => setCreating(false)} onCreated={() => q.reload()} />
     </div>
   )
 }

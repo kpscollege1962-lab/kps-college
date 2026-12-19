@@ -25,8 +25,8 @@ const EMPTY = { fullName: '', gender: NONE, username: '', password: '', email: '
 // Users' profile → "New account": an office login (username + password) with its role. Super Admin
 // may create a School Admin (the whole school, no campus); everyone allowed here creates campus roles
 // (one campus or both). The password is shown once after saving.
-export default function NewAccountDialog({ open, onClose, onCreated }) {
-  const opts = useFeeQuery(open ? 'user-role-options' : null, () => roleOptionsService())
+export default function NewAccountDialog({ open, onClose, onCreated, scope = null }) {
+  const opts = useFeeQuery(open ? `user-role-options|${scope ?? ''}` : null, () => roleOptionsService(scope))
   const globalRoles = opts.data?.globalRoles ?? []
   const campusRoles = opts.data?.roles ?? []
   const campuses = opts.data?.campuses ?? []
@@ -49,7 +49,7 @@ export default function NewAccountDialog({ open, onClose, onCreated }) {
       fullName: f.fullName.trim().replace(/\s+/g, ' '), gender: f.gender === NONE ? '' : f.gender,
       username: f.username.trim(), password: f.password, email: f.email.trim(), phone: f.phone.trim(), role,
       ...(isGlobal ? {} : campusId === ALL ? { allCampuses: true } : { campusId: Number(campusId) }),
-    })
+    }, scope)
     setBusy(false)
     if (!r.success) { toast.error(r.message); return }
     toast.success('Account created')

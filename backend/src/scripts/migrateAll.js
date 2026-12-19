@@ -43,6 +43,9 @@ const STEPS = [
   ['27', 'Student portal: notices and requests (leave, complaints, documents)', 'addStep27.js'],
   ['28', 'Exam-only papers (typed on a date sheet) stay out of subjects and the timetable', 'addStep28.js'],
   ['29', 'A personal to-do list (Notices & requests → To do)', 'addStep29.js'],
+  ['30', 'The library and the Librarian role', 'addStep30.js'],
+  ['31', 'A student who leaves is marked Left / Transferred, never deleted', 'addStep31.js'],
+  ['32', 'Marks sheet: Objective / Subjective marks and the overall result of the session', 'addStep32.js'],
 ];
 
 const backendDir = path.resolve(__dirname, '..', '..');

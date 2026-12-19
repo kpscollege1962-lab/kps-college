@@ -3,7 +3,7 @@ const ApiError = require('../../../utils/ApiError');
 const { getMyActiveEnrollment } = require('../../me/services/myFees.service');
 const { num, passMarksOf } = require('../utils/examRules');
 const { examDto } = require('./exams.service');
-const { classResults } = require('./results.service');
+const { classResults, sessionCards } = require('./results.service');
 const { approvedSyllabiForClass } = require('./courseContent.service');
 
 const day = (d) => (d ? String(d).slice(0, 10) : null);
@@ -73,7 +73,12 @@ const myResult = async (userId, examId) => {
   const row = data.rows.find((r) => r.enrollmentId === enrollment.id);
   if (!row) throw new ApiError(404, 'You have no result in this exam');
   const sectionRows = data.rows.filter((r) => r.sectionId === row.sectionId);
+  const sheet = await sessionCards(exam, enrollment.class_group_id, data);
   return {
+    papers: data.papers,
+    card: sheet.cards[row.enrollmentId] ?? null,
+    policy: sheet.policy,
+    declaredOn: sheet.declaredOn,
     exam: examDto(exam),
     classInfo: { ...data.classInfo, sectionName: row.sectionName },
     row,

@@ -135,7 +135,7 @@ export default function EnrollmentsHeader({
             <span>
               {statusFilter === 'active'        ? 'Active'
                : statusFilter === 'transferred' ? 'Transferred'
-               : statusFilter === 'withdrawn'   ? 'Withdrawn'
+               : statusFilter === 'withdrawn'   ? 'Left school'
                : 'All Status'}
             </span>
           </SelectTrigger>
@@ -143,7 +143,7 @@ export default function EnrollmentsHeader({
             <SelectItem value="">All Status</SelectItem>
             <SelectItem value="active">Active</SelectItem>
             <SelectItem value="transferred">Transferred</SelectItem>
-            <SelectItem value="withdrawn">Withdrawn</SelectItem>
+            <SelectItem value="withdrawn">Left school</SelectItem>
           </SelectContent>
         </Select>
 

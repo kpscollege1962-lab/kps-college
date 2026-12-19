@@ -18,6 +18,7 @@ module.exports = (sequelize) => sequelize.define('Exam', {
   pass_percent: { type: DataTypes.DECIMAL(5, 2), allowNull: false, defaultValue: 33 },
   // [{ grade: 'A1', min: 80, remark: 'Outstanding' }, ...] highest first; the last has min 0.
   grade_scale: { type: DataTypes.JSON, allowNull: true },
+  overall_policy: { type: DataTypes.JSON, allowNull: true }, // overall result of the session on the result card (step 32)
   instructions: { type: DataTypes.TEXT, allowNull: true, comment: 'Printed on admit cards' },
   datesheet_rules: { type: DataTypes.TEXT, allowNull: true, comment: 'Rules and regulations printed with the date sheet (addStep11.js)' },
   roll_prefix: { type: DataTypes.STRING(10), allowNull: true },

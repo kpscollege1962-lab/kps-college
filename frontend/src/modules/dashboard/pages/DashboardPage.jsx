@@ -1,4 +1,5 @@
 import { useAbility } from '@casl/react'
+import LibraryHome from '@/modules/library/components/LibraryHome'
 import { AbilityContext } from '@/casl/AbilityProvider'
 import ROLES from '@/constants/roles'
 import { useRoleContext } from '@/modules/auth/hooks/useRoleContext'
@@ -16,7 +17,7 @@ const OFFICE = [['read', 'AttendanceReports'], ['read', 'FinanceReports'], ['man
 // Office: their campus; Super Admin / School Admin: both campuses together (default) or one (filter).
 // An account with an office role AND the teacher role (roles work together) sees the office
 // dashboard, then its own classes under "My classes".
-const NOT_OFFICE = [ROLES.TEACHER, ROLES.STUDENT, ROLES.GUARDIAN]
+const NOT_OFFICE = [ROLES.TEACHER, ROLES.STUDENT, ROLES.GUARDIAN, ROLES.LIBRARIAN]
 
 export default function DashboardPage() {
   const ability = useAbility(AbilityContext)
@@ -43,6 +44,7 @@ export default function DashboardPage() {
     )
   }
   else if (isTeacher) body = <TeacherDashboard campusId={activeRole.campusId} />
+  else if (hasRole(ROLES.LIBRARIAN) && activeRole?.campusId) body = <LibraryHome campusId={activeRole.campusId} />
   else if (isOffice) body = <OfficeDashboard scope={scope} finance={ability.can('read', 'FinanceReports')} />
   else {
     body = (

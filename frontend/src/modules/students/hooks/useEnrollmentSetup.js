@@ -1,10 +1,14 @@
 import { useState, useEffect } from 'react'
 import { useSessionContext }   from '@/shells/portal/hooks/useSessionContext'
+import { useRoleContext }      from '@/modules/auth/hooks/useRoleContext'
 import { listCampusesService } from '@/modules/campuses/services/campuses.service'
 import { listClassesService }  from '@/modules/classes/services/classes.service'
 
 export function useEnrollmentSetup({ isCreateMode }) {
   const { activeSession } = useSessionContext()
+  // a campus account (Campus Admin …) admits students into its own campus only
+  const { activeRole } = useRoleContext()
+  const ownCampus = activeRole?.layer === 'campus' ? { id: activeRole.campusId, name: activeRole.campusName } : null
 
   // ── Selection state ───────────────────────────────────────────────────────
   const [enrollCampusId,  setEnrollCampusId]  = useState(null)
@@ -25,6 +29,11 @@ export function useEnrollmentSetup({ isCreateMode }) {
   // ── Load campuses on dialog open (create mode only) ───────────────────────
   useEffect(() => {
     if (!isCreateMode) return
+    if (ownCampus?.id) {
+      setCampuses([ownCampus])
+      setEnrollCampusId(ownCampus.id)
+      return
+    }
     setCampusesLoading(true)
     setCampusesError(null)
     listCampusesService({}).then(result => {
@@ -35,7 +44,7 @@ export function useEnrollmentSetup({ isCreateMode }) {
         setCampusesError(result.message ?? 'Failed to load campuses')
       }
     })
-  }, [isCreateMode])
+  }, [isCreateMode, ownCampus?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Load classes when campus is selected ──────────────────────────────────
   useEffect(() => {

@@ -107,7 +107,7 @@ function SchoolExam({ id, tab, level, update }) {
   )
 }
 
-const blankPaper = () => ({ subjectId: '', date: '', startTime: '', durationMinutes: '', totalMarks: '', passMarks: '' })
+const blankPaper = () => ({ subjectId: '', date: '', startTime: '', durationMinutes: '', totalMarks: '', objMarks: '', passMarks: '' })
 
 function DateSheetTab({ id, data, level, update, onSaved }) {
   const ability = useAbility(AbilityContext)
@@ -121,7 +121,7 @@ function DateSheetTab({ id, data, level, update, onSaved }) {
     const src = current.classes.find((c) => c.papers.length)?.papers ?? []
     setRows(src.length ? src.map((p) => ({
       subjectId: String(p.subjectId), subjectName: p.subject ?? '', date: p.date ?? '', startTime: p.startTime ?? '', durationMinutes: p.durationMinutes ? String(p.durationMinutes) : '',
-      totalMarks: p.totalMarks ? String(p.totalMarks) : '', passMarks: p.passMarks != null ? String(p.passMarks) : '',
+      totalMarks: p.totalMarks ? String(p.totalMarks) : '', objMarks: p.objMarks ? String(p.objMarks) : '', passMarks: p.passMarks != null ? String(p.passMarks) : '',
     })) : [blankPaper()])
   }
   const [busy, setBusy] = useState(false)
@@ -131,8 +131,10 @@ function DateSheetTab({ id, data, level, update, onSaved }) {
       subjectId: Number(r.subjectId), totalMarks: Number(r.totalMarks),
       ...(r.date ? { date: r.date } : {}), ...(r.startTime ? { startTime: r.startTime } : {}),
       ...(r.durationMinutes ? { durationMinutes: Number(r.durationMinutes) } : {}), ...(r.passMarks !== '' ? { passMarks: Number(r.passMarks) } : {}),
+      objMarks: r.objMarks !== '' ? Number(r.objMarks) : null,
     }))
     if (papers.some((p) => !(p.totalMarks > 0))) { toast.error('Every paper needs its total marks'); return }
+    if (papers.some((p) => p.objMarks !== null && (p.objMarks < 0 || p.objMarks > p.totalMarks))) { toast.error('Objective / Oral marks cannot be more than the total'); return }
     setBusy(true)
     const r = await svc.saveLevelPapersService(id, current.level, { papers })
     setBusy(false)
@@ -159,7 +161,7 @@ function DateSheetTab({ id, data, level, update, onSaved }) {
             <table className="w-full text-sm">
               <thead><tr className="text-left text-xs text-muted-foreground">
                 <th className="px-1 py-1 font-medium">Subject</th><th className="px-1 py-1 font-medium">Date</th><th className="px-1 py-1 font-medium">Starts</th>
-                <th className="px-1 py-1 font-medium">Minutes</th><th className="px-1 py-1 font-medium">Total</th><th className="px-1 py-1 font-medium">Pass (blank = %)</th><th />
+                <th className="px-1 py-1 font-medium">Minutes</th><th className="px-1 py-1 font-medium">Total</th><th className="px-1 py-1 font-medium" title="Objective / Oral part of the total; the rest is Subjective">Obj / Oral</th><th className="px-1 py-1 font-medium">Pass (blank = %)</th><th />
               </tr></thead>
               <tbody>
                 {rows.map((r, i) => (
@@ -177,6 +179,7 @@ function DateSheetTab({ id, data, level, update, onSaved }) {
                     <td className="px-1 py-1"><Input type="time" className="h-8 w-28" disabled={!canManage} value={r.startTime} onChange={(e) => setRow(i, { startTime: e.target.value })} /></td>
                     <td className="px-1 py-1"><Input type="number" min="5" className="h-8 w-20" disabled={!canManage} value={r.durationMinutes} onChange={(e) => setRow(i, { durationMinutes: e.target.value })} /></td>
                     <td className="px-1 py-1"><Input type="number" min="1" className="h-8 w-20" disabled={!canManage} value={r.totalMarks} onChange={(e) => setRow(i, { totalMarks: e.target.value })} /></td>
+                    <td className="px-1 py-1"><Input type="number" min="0" className="h-8 w-20" placeholder="0" disabled={!canManage} value={r.objMarks} onChange={(e) => setRow(i, { objMarks: e.target.value })} /></td>
                     <td className="px-1 py-1"><Input type="number" min="0" className="h-8 w-20" disabled={!canManage} value={r.passMarks} onChange={(e) => setRow(i, { passMarks: e.target.value })} /></td>
                     <td className="px-1 py-1">{canManage && <Button type="button" size="xs" variant="ghost" onClick={() => setRows((x) => x.filter((_, n) => n !== i))}><Trash2 className="size-3.5" /></Button>}</td>
                   </tr>

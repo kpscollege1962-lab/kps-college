@@ -39,6 +39,8 @@ const listStudents = async ({ view = 'register', search, registerLevel, sessionI
         attributes: ['id', 'register_level', 'admission_no', 'class_of_admission', 'entry_date'],
         ...(registerLevel ? { where: { register_level: registerLevel }, required: true } : { required: false }),
       },
+      // one campus asked for (always for campus roles): only students ever enrolled at that campus
+      ...(campusId ? [{ model: Enrollment, as: 'enrollments', attributes: [], where: { campus_id: campusId }, required: true }] : []),
     ],
     order: [
       ['admission_date', 'DESC'],

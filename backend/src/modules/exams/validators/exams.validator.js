@@ -19,6 +19,13 @@ const examFields = (create) => [
   body('gradeScale.*.min').optional().isFloat({ min: 0, max: 100 }).toFloat(),
   body('gradeScale.*.remark').optional({ nullable: true }).isString().trim().isLength({ max: 40 }),
   text('instructions', 2000), text('rollPrefix', 10), text('datesheetRules', 5000),
+  // overall result of the session on the result card (step 32)
+  body('overallPolicy').optional({ values: 'null' }).isObject().withMessage('Overall result: invalid'),
+  body('overallPolicy.mode').optional().isIn(['this', 'sum', 'weighted']).withMessage('Overall result: this exam, all added or weighted'),
+  body('overallPolicy.exams').optional().isArray({ max: 12 }),
+  body('overallPolicy.exams.*.examId').optional().isInt({ min: 1 }).toInt(),
+  body('overallPolicy.exams.*.weight').optional({ values: 'null' }).isFloat({ min: 0, max: 100 }).toFloat(),
+  body('overallPolicy.note').optional({ values: 'null' }).isString().trim().isLength({ max: 200 }),
 ];
 
 module.exports = {
@@ -36,6 +43,7 @@ module.exports = {
     body('papers.*.startTime').optional({ values: 'falsy' }).matches(/^\d{2}:\d{2}$/).withMessage('Time as HH:MM'),
     body('papers.*.durationMinutes').optional({ values: 'falsy' }).isInt({ min: 5, max: 600 }).toInt(),
     body('papers.*.totalMarks').isFloat({ min: 1, max: 1000 }).toFloat(),
+    body('papers.*.objMarks').optional({ values: 'null' }).isFloat({ min: 0, max: 1000 }).withMessage('Objective / Oral marks: 0 to the total').toFloat(),
     body('papers.*.passMarks').optional({ values: 'falsy' }).isFloat({ min: 0, max: 1000 }).toFloat(),
     body('papers.*.note').optional({ nullable: true }).isString().trim().isLength({ max: 255 }),
   ],
@@ -53,6 +61,8 @@ module.exports = {
     body('records.*.enrollmentId').isInt({ min: 1 }).toInt(),
     body('records.*.attendance').optional({ nullable: true }).isIn(['present', 'absent', 'exempt']),
     body('records.*.marks').optional({ nullable: true }),
+    body('records.*.objMarks').optional({ nullable: true }),
+    body('records.*.subjMarks').optional({ nullable: true }),
     body('records.*.remarks').optional({ nullable: true }).isString().trim().isLength({ max: 255 }),
     body('records.*.answerSheetNo').optional({ nullable: true }).isString().trim().isLength({ max: 30 }),
   ],

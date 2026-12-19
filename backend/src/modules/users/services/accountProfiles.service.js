@@ -13,7 +13,7 @@ const SALT_ROUNDS = parseInt(process.env.BCRYPT_SALT_ROUNDS) || 12;
 
 const ROLE_LABEL = {
   SUPER_ADMIN: 'Super Admin', SCHOOL_ADMIN: 'School Admin', CAMPUS_ADMIN: 'Campus Admin', PRINCIPAL: 'Principal',
-  TEACHER: 'Teacher', EXAM_CONTROLLER: 'Exam Controller', ACCOUNTANT: 'Accountant', RECEPTIONIST: 'Receptionist',
+  TEACHER: 'Teacher', EXAM_CONTROLLER: 'Exam Controller', ACCOUNTANT: 'Accountant', RECEPTIONIST: 'Receptionist', LIBRARIAN: 'Librarian',
   GUARDIAN: 'Guardian', STUDENT: 'Student',
 };
 
@@ -92,14 +92,34 @@ const globalRoleNames = async (userId) => (await UserGlobalRole.findAll({
   where: { user_id: userId, is_active: 1 }, include: [{ model: Role, as: 'role', attributes: ['name'] }],
 })).map((g) => g.role?.name).filter(Boolean);
 
-// { id, isSuper } of the signed-in person
-const actorOf = async (userId) => ({ id: userId, isSuper: (await globalRoleNames(userId)).includes('SUPER_ADMIN') });
+// { id, isSuper, campusId? } of the signed-in person; campusId = acting through /campuses/:id/users
+// (a Campus Admin managing the accounts of their own campus)
+const actorOf = async (userId, campusId = null) => ({
+  id: userId, isSuper: (await globalRoleNames(userId)).includes('SUPER_ADMIN'), ...(campusId ? { campusId } : {}),
+});
 
+// Campus Admin (actor.campusId): only accounts whose roles are ALL at their campus, never a Campus
+// Admin account (another one, or their own here: Settings is for that) and never admin accounts.
 const assertMayChange = async (actor, userId) => {
   if (actor?.isSuper) return;
   if ((await globalRoleNames(userId)).length) {
     throw new ApiError(403, 'Only the Super Admin can change an admin account (Super Admin / School Admin)');
   }
+  if (actor?.campusId) {
+    const held = await UserRoleCampus.findAll({
+      where: { user_id: userId, is_active: 1 }, attributes: ['campus_id'], include: [{ model: Role, as: 'role', attributes: ['name'] }],
+    });
+    if (!held.length || held.some((r) => r.campus_id !== actor.campusId)) {
+      throw new ApiError(403, 'This account is not only at your campus: ask the School Admin');
+    }
+    if (held.some((r) => r.role?.name === 'CAMPUS_ADMIN')) {
+      throw new ApiError(403, 'Only the School Admin or Super Admin can change a Campus Admin account');
+    }
+  }
+};
+// the roles a Campus Admin may give / take at their own campus (not Campus Admin itself)
+const campusActorRole = (actor, role) => {
+  if (actor?.campusId && role === 'CAMPUS_ADMIN') throw new ApiError(403, 'Only the School Admin or Super Admin can give the Campus Admin role');
 };
 
 const setActive = async ({ userId, isActive, actorId, actor }) => {
@@ -152,19 +172,20 @@ const resetPassword = async ({ userId, mode, password, actor }) => {
 };
 
 // Campus roles Super Admin can give (students / guardians get theirs from admission).
-const ASSIGNABLE = ['CAMPUS_ADMIN', 'PRINCIPAL', 'TEACHER', 'EXAM_CONTROLLER', 'ACCOUNTANT', 'RECEPTIONIST'];
+const ASSIGNABLE = ['CAMPUS_ADMIN', 'PRINCIPAL', 'TEACHER', 'EXAM_CONTROLLER', 'ACCOUNTANT', 'RECEPTIONIST', 'LIBRARIAN'];
 
 // roles: campus roles (given at a campus); globalRoles: School Admin, only for the Super Admin.
 const roleOptions = async ({ actor } = {}) => {
+  const campusActor = actor?.campusId && !actor.isSuper;
   const [roles, globals, campuses] = await Promise.all([
     Role.findAll({ where: { name: ASSIGNABLE, layer: 'campus', is_active: 1 }, attributes: ['id', 'name'] }),
     actor?.isSuper ? Role.findAll({ where: { name: GLOBAL_ASSIGNABLE, layer: 'global', is_active: 1 }, attributes: ['name'] }) : [],
     Campus.findAll({ attributes: ['id', 'name'], order: [['id', 'ASC']] }),
   ]);
   return {
-    roles: ASSIGNABLE.filter((n) => roles.some((r) => r.name === n)).map((n) => ({ value: n, label: ROLE_LABEL[n] })),
+    roles: ASSIGNABLE.filter((n) => roles.some((r) => r.name === n) && !(campusActor && n === 'CAMPUS_ADMIN')).map((n) => ({ value: n, label: ROLE_LABEL[n] })),
     globalRoles: GLOBAL_ASSIGNABLE.filter((n) => globals.some((r) => r.name === n)).map((n) => ({ value: n, label: ROLE_LABEL[n] })),
-    campuses: campuses.map((c) => ({ id: c.id, name: c.name })),
+    campuses: campuses.filter((c) => !campusActor || c.id === actor.campusId).map((c) => ({ id: c.id, name: c.name })),
     isSuper: Boolean(actor?.isSuper),
   };
 };
@@ -203,6 +224,12 @@ const addRole = async ({ userId, role, campusId, allCampuses = false, actor, tra
   await findUser(userId, outer);
   if (GLOBAL_ASSIGNABLE.includes(role)) return giveGlobalRole({ userId, role, actor, transaction: outer });
   if (!outer) await assertMayChange(actor, userId);
+  if (actor?.campusId && !actor.isSuper) {
+    campusActorRole(actor, role);
+    if (allCampuses || (campusId && Number(campusId) !== actor.campusId)) throw new ApiError(403, 'You can give roles at your own campus only');
+    campusId = actor.campusId;
+    allCampuses = false;
+  }
   // a student's login is the student's own: staff roles go on the staff member's account
   if (await Student.findOne({ where: { user_id: userId }, attributes: ['id'], transaction: outer })) {
     throw new ApiError(422, 'This is a student’s account: staff roles cannot be given to it');
@@ -242,6 +269,10 @@ const removeRole = async ({ userId, assignmentId, actor }) => {
   const a = await UserRoleCampus.findOne({ where: { id: assignmentId, user_id: userId, is_active: 1 }, include: [{ model: Role, as: 'role', attributes: ['name'] }] });
   if (!a) throw new ApiError(404, 'Role not found on this account');
   if (!ASSIGNABLE.includes(a.role?.name)) throw new ApiError(422, 'A student / guardian role cannot be removed here');
+  if (actor?.campusId && !actor.isSuper) {
+    if (a.campus_id !== actor.campusId) throw new ApiError(403, 'This role is at another campus');
+    campusActorRole(actor, a.role?.name);
+  }
   await a.update({ is_active: 0 });
   return { ok: true };
 };
@@ -264,6 +295,12 @@ const createAccount = async ({ fullName, gender, username, password, email, phon
   if (!password || String(password).length < 8) throw new ApiError(422, 'The password needs at least 8 characters');
   if (![...ASSIGNABLE, ...GLOBAL_ASSIGNABLE].includes(role)) throw new ApiError(422, 'Choose a role');
   if (GLOBAL_ASSIGNABLE.includes(role) && !actor?.isSuper) throw new ApiError(403, 'Only the Super Admin can create a School Admin account');
+  if (actor?.campusId && !actor.isSuper) {
+    campusActorRole(actor, role);
+    if (allCampuses || (campusId && Number(campusId) !== actor.campusId)) throw new ApiError(403, 'You can create accounts for your own campus only');
+    campusId = actor.campusId;
+    allCampuses = false;
+  }
   if (await User.findOne({ where: { username: clean }, paranoid: false })) throw new ApiError(409, 'This username is already used by another account');
   const mail = email ? String(email).trim().toLowerCase() : null;
   if (mail && await User.findOne({ where: { email: mail }, paranoid: false })) throw new ApiError(409, 'This email is already used by another account');

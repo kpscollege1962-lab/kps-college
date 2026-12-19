@@ -531,3 +531,55 @@ node src/scripts/addStep29.js --apply    # backup, then the table
 ```
 
 (or everything at once: `npm run db:migrate`, then `npm run db:migrate:apply`). Safe to re-run.
+
+## 30. The library and the Librarian role
+
+**Script:** `backend/src/scripts/addStep30.js`
+
+- `roles`: new campus role `LIBRARIAN` (Librarian).
+- `library_books` (titles of a campus library), `library_copies` (each physical copy; accession no
+  unique per campus; status available | issued | lost | damaged | withdrawn), `library_loans`
+  (books lent to students / staff: issued / due / returned, renewals, fine + its status none |
+  unpaid | paid | waived, the cash-book row of a paid fine), `library_settings` (per campus: loan
+  days and book limits for students / staff, fine per day, grace days, renewals).
+
+```
+node src/scripts/addStep30.js            # dry run
+node src/scripts/addStep30.js --apply    # backup, then the role and the tables
+```
+
+(or everything at once: `npm run db:migrate`, then `npm run db:migrate:apply`). Safe to re-run.
+
+## 31. A student who leaves is marked, never deleted
+
+**Script:** `backend/src/scripts/addStep31.js`
+
+- `enrollments`: new columns `left_on` (DATE), `status_reason` (VARCHAR 255), `status_changed_by`,
+  `status_changed_at`: the date, reason and who marked an enrollment Left school (withdrawn) /
+  Transferred. Existing rows are not changed. The Enrollments page now marks a leaving student
+  instead of deleting the enrollment; delete is only allowed for a wrong entry with no records.
+
+```
+node src/scripts/addStep31.js            # dry run
+node src/scripts/addStep31.js --apply    # backup, then the columns
+```
+
+(or everything at once: `npm run db:migrate`, then `npm run db:migrate:apply`). Safe to re-run.
+
+## 32. Marks sheet: Objective / Subjective marks and the overall result
+
+**Script:** `backend/src/scripts/addStep32.js`
+
+- `exam_papers.obj_marks`: the Objective / Oral part of a paper's total (the rest is Subjective;
+  NULL = all subjective, as before).
+- `exam_marks.obj_obtained`, `exam_marks.subj_obtained`: the two parts a student got (`marks`
+  stays the total, so results work as before).
+- `exams.overall_policy` (JSON): how the overall result of the session is worked out on the
+  result card (this exam only, all exams added, or weighted). NULL = this exam only.
+
+```
+node src/scripts/addStep32.js            # dry run
+node src/scripts/addStep32.js --apply    # backup, then the columns
+```
+
+(or everything at once: `npm run db:migrate`, then `npm run db:migrate:apply`). Safe to re-run.

@@ -98,7 +98,7 @@ function ClassView({ exam, cls, printer, branding }) {
                 <td className="px-3 py-2 font-medium">{p.subject}</td>
                 <td className="whitespace-nowrap px-3 py-2">{timeRange(p.startTime, p.durationMinutes) || '—'}</td>
                 <td className="px-3 py-2">{duration(p.durationMinutes) || '—'}</td>
-                <td className="px-3 py-2">{p.totalMarks}</td>
+                <td className="px-3 py-2">{p.totalMarks}{p.objMarks > 0 && <span className="block text-[11px] text-muted-foreground">{p.subjMarks > 0 ? `Obj/Oral ${p.objMarks} + Subj. ${p.subjMarks}` : 'Obj / Oral'}</span>}</td>
                 <td className="px-3 py-2">{p.effectivePassMarks}</td>
                 <td className="px-3 py-2 text-xs text-muted-foreground">{p.note}</td>
               </tr>
@@ -131,10 +131,11 @@ const toRow = (p) => ({
   startTime: p.startTime ?? '',
   endTime: p.startTime && p.durationMinutes ? addMinutes(p.startTime, p.durationMinutes) : '',
   totalMarks: String(p.totalMarks),
+  objMarks: p.objMarks ? String(p.objMarks) : '',
   passMarks: p.passMarks !== null && p.passMarks !== undefined ? String(p.passMarks) : '',
   note: p.note ?? '',
 })
-const strip = (r) => ({ subjectId: r.subjectId, date: r.date, startTime: r.startTime, endTime: r.endTime, totalMarks: r.totalMarks, passMarks: r.passMarks, note: r.note })
+const strip = (r) => ({ subjectId: r.subjectId, date: r.date, startTime: r.startTime, endTime: r.endTime, totalMarks: r.totalMarks, objMarks: r.objMarks, passMarks: r.passMarks, note: r.note })
 
 // One class's date sheet. At the top, once for the class: which papers, start and end time, total
 // and pass marks ("Apply to all papers"). Each row can still be changed by hand for its own day.
@@ -190,7 +191,7 @@ function ClassEditor({ campusId, exam, cls, classes, onSaved, onCopied, printer,
   const setRow = (key, patch) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)))
   const fromTop = (subjectId) => ({
     key: `n${subjectId}`, subjectId: String(subjectId), date: '',
-    startTime: top.startTime, endTime: top.endTime, totalMarks: top.totalMarks, passMarks: top.passMarks, note: '',
+    startTime: top.startTime, endTime: top.endTime, totalMarks: top.totalMarks, objMarks: '', passMarks: top.passMarks, note: '',
   })
   const toggleSubject = (id) => setRows((rs) => (rs.some((r) => r.subjectId === String(id))
     ? rs.filter((r) => r.subjectId !== String(id))
@@ -202,6 +203,7 @@ function ClassEditor({ campusId, exam, cls, classes, onSaved, onCopied, printer,
     if (!r.subjectId) return 'Choose the subject'
     if (!(Number(r.totalMarks) > 0)) return 'Total marks?'
     if (r.passMarks !== '' && (Number(r.passMarks) < 0 || Number(r.passMarks) > Number(r.totalMarks))) return 'Pass marks more than total'
+    if (r.objMarks !== '' && (Number(r.objMarks) < 0 || Number(r.objMarks) > Number(r.totalMarks))) return 'Objective / Oral more than total'
     if (r.startTime && r.endTime && !minutesBetween(r.startTime, r.endTime)) return 'Ends before it starts'
     if (r.date && exam.startDate && r.date < exam.startDate) return 'Before the exam starts'
     if (r.date && exam.endDate && r.date > exam.endDate) return 'After the exam ends'
@@ -221,6 +223,7 @@ function ClassEditor({ campusId, exam, cls, classes, onSaved, onCopied, printer,
       startTime: r.startTime || null,
       durationMinutes: minutesBetween(r.startTime, r.endTime),
       totalMarks: Number(r.totalMarks),
+      objMarks: r.objMarks === '' ? null : Number(r.objMarks),
       passMarks: r.passMarks === '' ? null : Number(r.passMarks),
       note: r.note.trim() || null,
     })))
@@ -304,7 +307,7 @@ function ClassEditor({ campusId, exam, cls, classes, onSaved, onCopied, printer,
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border text-left text-xs text-muted-foreground">
-                {['Paper', 'Date', 'Starts', 'Ends', 'Total', 'Pass', 'Note', ''].map((h, i) => <th key={i} className="px-2 py-2 font-medium">{h}</th>)}
+                {['Paper', 'Date', 'Starts', 'Ends', 'Total', 'Obj / Oral', 'Pass', 'Note', ''].map((h, i) => <th key={i} className="px-2 py-2 font-medium">{h}</th>)}
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
@@ -322,6 +325,11 @@ function ClassEditor({ campusId, exam, cls, classes, onSaved, onCopied, printer,
                     {custom(r) && <p className="mt-0.5 text-[10px] text-amber-700 dark:text-amber-400">own time</p>}
                   </td>
                   <td className="px-2 py-1.5"><Input type="number" min="1" max="1000" step="any" className="h-8 w-20" value={r.totalMarks} onChange={(e) => setRow(r.key, { totalMarks: e.target.value })} /></td>
+                  <td className="px-2 py-1.5">
+                    <Input type="number" min="0" max="1000" step="any" className="h-8 w-20" value={r.objMarks} placeholder="0"
+                      title="Objective / Oral part of the total. The rest is Subjective." onChange={(e) => setRow(r.key, { objMarks: e.target.value })} />
+                    <p className="mt-0.5 text-[10px] text-muted-foreground">Subj. {Math.max(0, (Number(r.totalMarks) || 0) - (Number(r.objMarks) || 0))}</p>
+                  </td>
                   <td className="px-2 py-1.5">
                     <Input type="number" min="0" step="any" className="h-8 w-20" value={r.passMarks}
                       placeholder={Number(r.totalMarks) > 0 ? String(Math.ceil(Math.round(Number(r.totalMarks) * exam.passPercent) / 100)) : ''}
@@ -341,7 +349,7 @@ function ClassEditor({ campusId, exam, cls, classes, onSaved, onCopied, printer,
       )}
 
       <div className="flex flex-wrap items-center gap-2">
-        <p className="text-xs text-muted-foreground">Empty pass marks = {exam.passPercent}% of the total. A row with its own time keeps it until you “Apply to all papers”.</p>
+        <p className="text-xs text-muted-foreground">Empty pass marks = {exam.passPercent}% of the total. Obj / Oral = the objective or oral part of the total (Viva: all of it); the rest is Subjective. A row with its own time keeps it until you “Apply to all papers”.</p>
         <Button type="button" size="sm" className="ml-auto" disabled={saving || !dirty || problems.some(Boolean)} onClick={save}>
           {saving ? 'Saving…' : 'Save date sheet'}
         </Button>

@@ -4,4 +4,6 @@ module.exports = (can, _cannot) => {
   can(['read', 'create', 'update', 'collectFee'], 'EntryTestApplicant');
   // Students' requests at the front desk (document requests, leave, complaints): read and answer.
   can(['read', 'update'], 'StudentRequest');
+  // Students' profile of the campus: view.
+  can('read', 'Student');
 };

@@ -36,6 +36,7 @@ module.exports = {
     body('papers.*.startTime').optional({ values: 'falsy' }).matches(/^\d{2}:\d{2}$/).withMessage('Time as HH:MM'),
     body('papers.*.durationMinutes').optional({ values: 'falsy' }).isInt({ min: 5, max: 600 }).toInt(),
     body('papers.*.totalMarks').isFloat({ min: 1, max: 1000 }).toFloat(),
+    body('papers.*.objMarks').optional({ values: 'null' }).isFloat({ min: 0, max: 1000 }).withMessage('Objective / Oral marks: 0 to the total').toFloat(),
     body('papers.*.passMarks').optional({ values: 'falsy' }).isFloat({ min: 0, max: 1000 }).toFloat(),
     body('papers.*.note').optional({ nullable: true }).isString().trim().isLength({ max: 255 }),
   ],

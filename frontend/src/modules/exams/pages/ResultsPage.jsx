@@ -16,6 +16,7 @@ import { resultsService, saveRemarksService } from '../services/exams.service'
 import { RESULT, cellText, marksText, ordinal } from '../utils/examFormat'
 import { Empty, Stat } from '../components/Bits'
 import { DmcPrint, ResultSheetPrint } from '../components/PrintSheets'
+import OverallPolicy from '../components/OverallPolicy'
 import CardPrint from '@/modules/cards/components/CardPrint'
 import { usePrintDesign } from '@/modules/cards/hooks/usePrintDesign'
 import { resultCardData } from '@/modules/cards/utils/printoutData'
@@ -25,7 +26,7 @@ import { resultCardData } from '@/modules/cards/utils/printoutData'
 // result sheet and the DMCs. The office sees every class; a teacher only the class they are form
 // master of. URL: class, section.
 export default function ResultsPage() {
-  const { campusId, exam, can, printer, branding } = useOutletContext()
+  const { campusId, exam, exams, can, printer, branding, reloadExam } = useOutletContext()
   // the result card design chosen in Cards & certificates → Printouts (null = built-in DMC)
   const resultTpl = usePrintDesign(campusId, 'result_card')
   const office = can('read', 'ExamResults')
@@ -68,9 +69,11 @@ export default function ResultsPage() {
 
   const title = cls ? classLabelText(cls.name, sectionId ? cls.sections.find((s) => s.id === sectionId)?.name : 'All sections') : ''
   const sizesOf = (r) => ({ class: data?.classSize, section: data?.sectionSizes?.[r.sectionId] })
+  // the marks sheet of a student: the session's exams + overall result (server, step 32)
+  const sheetOf = (r) => ({ card: data?.cards?.[r.enrollmentId], policy: data?.policy, declaredOn: data?.declaredOn })
   const printDmcs = (rows) => printer.print(resultTpl.design
-    ? <CardPrint design={resultTpl.design} cards={rows.map((r) => ({ key: r.enrollmentId, data: resultCardData(resultTpl.common, exam, r, data.classInfo.name, sizesOf(r)) }))} />
-    : <DmcPrint exam={exam} rows={rows} classInfo={data.classInfo} titleUrl={branding.titleUrl} watermarkUrl={branding.watermarkUrl} sizesOf={sizesOf} />,
+    ? <CardPrint design={resultTpl.design} cards={rows.map((r) => ({ key: r.enrollmentId, data: resultCardData(resultTpl.common, exam, r, data.classInfo.name, sizesOf(r), sheetOf(r)) }))} />
+    : <DmcPrint exam={exam} rows={rows} classInfo={data.classInfo} titleUrl={branding.titleUrl} watermarkUrl={branding.watermarkUrl} sizesOf={sizesOf} sheetOf={sheetOf} />,
     'portrait',
   )
 
@@ -108,6 +111,7 @@ export default function ResultsPage() {
 
       {data && (
         <>
+          {office && <OverallPolicy campusId={campusId} exam={exam} exams={exams} canEdit={can('update', 'Exam')} onSaved={() => { reloadExam(); q.reload() }} />}
           {data.sections.some((s) => s.listsSubmitted < s.listsTotal) && (
             <Alert>
               <AlertDescription>

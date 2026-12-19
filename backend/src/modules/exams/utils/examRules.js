@@ -41,6 +41,15 @@ const passMarksOf = (paper, exam) => {
   return Math.ceil(round2((num(paper.total_marks) * num(exam.pass_percent)) / 100));
 };
 
+// The two parts of a paper's total (step 32): Objective / Oral and Subjective. obj_marks NULL / 0 =
+// the whole paper is subjective (papers made before). `split` = both parts > 0 (two mark boxes).
+const partsOf = (paper) => {
+  const total = num(paper.total_marks ?? paper.totalMarks) ?? 0;
+  const obj = Math.min(total, Math.max(0, num(paper.obj_marks ?? paper.objMarks) ?? 0));
+  const subj = round2(total - obj);
+  return { total, obj, subj, split: obj > 0 && subj > 0, only: obj > 0 && subj === 0 ? 'obj' : 'subj' };
+};
+
 // "Who teaches what" from the timetable for a campus + session:
 //   Map `${classGroupId}-${sectionId}-${subjectId}` -> [{ id, name }] (staff)
 const subjectTeachers = async (campusId, sessionId) => {
@@ -105,6 +114,6 @@ const actorOf = async (req) => {
 };
 
 module.exports = {
-  DEFAULT_GRADE_SCALE, KINDS, STATUSES, isExamSubject, num, round2, scaleOf, gradeFor, passMarksOf,
+  DEFAULT_GRADE_SCALE, KINDS, STATUSES, isExamSubject, num, round2, scaleOf, gradeFor, passMarksOf, partsOf,
   subjectTeachers, teaches, findExam, actorOf,
 };

@@ -11,6 +11,7 @@ module.exports = (sequelize) => sequelize.define('ExamPaper', {
   start_time: { type: DataTypes.TIME, allowNull: true },
   duration_minutes: { type: DataTypes.SMALLINT.UNSIGNED, allowNull: true },
   total_marks: { type: DataTypes.DECIMAL(6, 2), allowNull: false, defaultValue: 100 },
+  obj_marks: { type: DataTypes.DECIMAL(6, 2), allowNull: true }, // Objective / Oral part of the total; the rest is Subjective (step 32)
   pass_marks: { type: DataTypes.DECIMAL(6, 2), allowNull: true },
   note: { type: DataTypes.STRING(255), allowNull: true },
 }, {

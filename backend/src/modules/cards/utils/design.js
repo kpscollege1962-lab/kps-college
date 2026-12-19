@@ -10,7 +10,8 @@ const TYPES = new Set(['text', 'image', 'photo', 'shape', 'qr', 'table']);
 // Columns: the source's own keys, or 'blank' (an empty column, e.g. for a signature).
 const TABLE_SOURCES = {
   papers: ['date', 'day', 'subject', 'time', 'start', 'end', 'total_marks', 'pass_marks'],
-  marks: ['subject', 'total_marks', 'pass_marks', 'obtained', 'grade', 'status'],
+  marks: ['sr', 'subject', 'total_marks', 'obj_total', 'subj_total', 'pass_marks', 'obtained', 'obj_obtained', 'subj_obtained', 'percent', 'grade', 'status'],
+  exams: ['exam', 'total', 'obtained', 'percentage', 'grade', 'result', 'class_position', 'section_position', 'class_strength', 'attendance'],
   months: ['month', 'fee', 'concession', 'arrears', 'fine', 'total', 'paid', 'balance', 'paid_on', 'receipt_no', 'status'],
   subjects: ['subject', 'total_marks', 'pass_marks'],
   details: ['label', 'value'], // one row per chosen field (table.rows)

@@ -12,4 +12,6 @@ module.exports = (can, _cannot) => {
   // Admission test fees: view applicants and take the fee.
   can(['read', 'collectFee'], 'EntryTestApplicant');
   can('read', 'EntryTest');
+  // Students' profile of the campus: view.
+  can('read', 'Student');
 };

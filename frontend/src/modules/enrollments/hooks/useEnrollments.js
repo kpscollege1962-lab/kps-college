@@ -1,5 +1,6 @@
 import { useState, useCallback, useRef, useEffect } from 'react'
 import { useSessionContext } from '@/shells/portal/hooks/useSessionContext'
+import { useRoleContext } from '@/modules/auth/hooks/useRoleContext'
 import {
   listEnrollmentsService,
   createEnrollmentService,
@@ -12,6 +13,10 @@ const DEFAULT_LIMIT = 30
 
 export const useEnrollments = () => {
   const { activeSession } = useSessionContext()
+  // a campus account (Campus Admin) works on its own campus only
+  const { activeRole } = useRoleContext()
+  const ownCampusId = activeRole?.layer === 'campus' ? activeRole.campusId : null
+  const ownCampusName = activeRole?.campusName
 
   // ── Reference data ────────────────────────────────────────────────────────
   const [campuses, setCampuses]             = useState([])
@@ -20,7 +25,7 @@ export const useEnrollments = () => {
   const [classesLoading,  setClassesLoading]  = useState(false)
 
   // ── Filter / context state ────────────────────────────────────────────────
-  const [campusFilter,  setCampusFilter]  = useState('')
+  const [campusFilter,  setCampusFilter]  = useState(() => (ownCampusId ? String(ownCampusId) : ''))
   const [classFilter,   setClassFilter]   = useState('')
   const [sectionFilter, setSectionFilter] = useState('')
   const [statusFilter,  setStatusFilter]  = useState('active')
@@ -43,10 +48,12 @@ export const useEnrollments = () => {
 
   // ── Fetch campuses once on mount ──────────────────────────────────────────
   useEffect(() => {
+    if (ownCampusId) return // own campus only (campusList below)
     listCampusesService({ limit: 100 }).then(result => {
       if (result.success) setCampuses(result.data?.data ?? [])
     })
-  }, [])
+  }, [ownCampusId])
+  const campusList = ownCampusId ? [{ id: ownCampusId, name: ownCampusName }] : campuses
 
   // ── Fetch classes when campus or session changes ──────────────────────────
   useEffect(() => {
@@ -222,7 +229,7 @@ export const useEnrollments = () => {
 
   return {
     // reference data
-    campuses,
+    campuses: campusList,
     classes,
     sections,
     classesLoading,

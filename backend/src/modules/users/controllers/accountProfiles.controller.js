@@ -4,7 +4,8 @@ const s = require('../services/accountProfiles.service');
 const { saveAccountPhoto, removeAccountPhoto } = require('../../../utils/personPhoto');
 
 // the signed-in person: Super Admin may change every account, School Admin all but admin accounts
-const actor = (req) => s.actorOf(req.user.id);
+// on /campuses/:campusId/users the actor acts for that campus (Campus Admin rules in the service)
+const actor = (req) => s.actorOf(req.user.id, req.params.campusId ? parseInt(req.params.campusId) : null);
 
 module.exports = {
   list: async (req, res) => res.json(ApiResponse.success('Accounts', await s.listAccounts(matchedData(req, { locations: ['query'] })))),

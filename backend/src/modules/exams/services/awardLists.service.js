@@ -4,7 +4,7 @@ const {
 } = require('../../../models');
 const ApiError = require('../../../utils/ApiError');
 const { uploadBufferToCloudinary, deleteFromCloudinary } = require('../../../utils/cloudinaryUpload');
-const { num, passMarksOf, subjectTeachers, teaches, findExam } = require('../utils/examRules');
+const { num, round2, passMarksOf, partsOf, subjectTeachers, teaches, findExam } = require('../utils/examRules');
 const { examDto } = require('./exams.service');
 
 const day = (d) => (d ? String(d).slice(0, 10) : null);
@@ -76,6 +76,8 @@ const rowsFor = async (exam, paper, sectionId) => {
       student: { id: e.student?.id, fullName: e.student?.full_name, fatherName: e.student?.father_name, grNo: e.student?.gr_no },
       attendance: m?.attendance ?? null, // null = nothing entered yet
       marks: m ? num(m.marks) : null,
+      objMarks: m ? num(m.obj_obtained) : null,
+      subjMarks: m ? num(m.subj_obtained) : null,
       remarks: m?.remarks ?? null,
       answerSheetNo: m?.answer_sheet_no ?? null,
       answerSheet: m?.answer_sheet_url ? { url: m.answer_sheet_url, name: m.answer_sheet_name } : null,
@@ -105,6 +107,8 @@ const getAwardList = async (campusId, examId, paperId, sectionId, actor) => {
     paper: {
       id: paper.id, subjectId: paper.subject_id, subject: paper.subject?.name, classGroupId: paper.class_group_id,
       className: paper.classGroup?.name, date: day(paper.paper_date), totalMarks: num(paper.total_marks), passMarks: passMarksOf(paper, exam),
+      // Objective / Oral and Subjective parts: `split` = two mark boxes per student
+      objMarks: partsOf(paper).obj, subjMarks: partsOf(paper).subj, split: partsOf(paper).split,
     },
     section: { id: section.id, name: section.name },
     teachers: teachers.map((t) => t.name),
@@ -133,13 +137,28 @@ const saveAwardList = async (campusId, examId, paperId, sectionId, actor, { reco
     attributes: ['id'],
   });
   const valid = new Set(enrollments.map((e) => e.id));
+  const parts = partsOf(paper);
+  const given = (v) => v !== null && v !== undefined && v !== '';
+  const check = (v, max, label) => {
+    const m = Number(v);
+    if (!Number.isFinite(m) || m < 0 || m > max) throw new ApiError(422, `${label} must be between 0 and ${max}`);
+    if (Math.round(m * 100) !== Math.round(m * 100 * 1e6) / 1e6) throw new ApiError(422, 'Marks can have at most 2 decimals');
+    return m;
+  };
+  // the marks of one record: { marks (total, null = not complete), obj, subj }
+  const marksOf = (r) => {
+    if ((r.attendance ?? 'present') !== 'present') return { marks: null, obj: null, subj: null };
+    if (parts.split) {
+      const obj = given(r.objMarks) ? check(r.objMarks, parts.obj, 'Objective / Oral marks') : null;
+      const subj = given(r.subjMarks) ? check(r.subjMarks, parts.subj, 'Subjective marks') : null;
+      return { marks: obj !== null && subj !== null ? round2(obj + subj) : null, obj, subj };
+    }
+    const m = given(r.marks) ? check(r.marks, total, 'Marks') : null;
+    return parts.only === 'obj' ? { marks: m, obj: m, subj: null } : { marks: m, obj: null, subj: m };
+  };
   for (const r of records) {
     if (!valid.has(r.enrollmentId)) throw new ApiError(422, 'A student in the list is not in this section');
-    if (r.attendance === 'present' && r.marks !== null && r.marks !== undefined && r.marks !== '') {
-      const m = Number(r.marks);
-      if (!Number.isFinite(m) || m < 0 || m > total) throw new ApiError(422, `Marks must be between 0 and ${total}`);
-      if (Math.round(m * 100) !== m * 100) throw new ApiError(422, 'Marks can have at most 2 decimals');
-    }
+    r.parsed = marksOf(r);
   }
 
   await sequelize.transaction(async (transaction) => {
@@ -152,10 +171,12 @@ const saveAwardList = async (campusId, examId, paperId, sectionId, actor, { reco
     const byEnrollment = new Map(existing.map((m) => [m.enrollment_id, m]));
     for (const r of records) {
       const attendance = r.attendance ?? 'present';
-      const hasMarks = attendance === 'present' && r.marks !== null && r.marks !== undefined && r.marks !== '';
+      const hasMarks = r.parsed.marks !== null || r.parsed.obj !== null || r.parsed.subj !== null;
       const values = {
         attendance,
-        marks: hasMarks ? Number(r.marks) : null,
+        marks: r.parsed.marks,
+        obj_obtained: r.parsed.obj,
+        subj_obtained: r.parsed.subj,
         remarks: r.remarks?.trim() || null,
         answer_sheet_no: r.answerSheetNo?.trim() || null,
         entered_by: actor.userId,
@@ -175,7 +196,9 @@ const saveAwardList = async (campusId, examId, paperId, sectionId, actor, { reco
         const m = byEnrollment.get(id);
         return !m || (m.attendance === 'present' && m.marks === null);
       });
-      if (missing.length) throw new ApiError(422, `${missing.length} student(s) have no marks: enter marks or mark them Absent / Exempt`);
+      if (missing.length) throw new ApiError(422, parts.split
+        ? `${missing.length} student(s) have no marks or only one part: enter both Objective / Oral and Subjective marks, or mark them Absent / Exempt`
+        : `${missing.length} student(s) have no marks: enter marks or mark them Absent / Exempt`);
       await list.update({ status: 'submitted', submitted_by: actor.userId, submitted_at: new Date() }, { transaction });
     }
   });

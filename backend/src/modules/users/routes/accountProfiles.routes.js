@@ -61,5 +61,29 @@ campusRouter.get('/',
   query('status').optional({ values: 'falsy' }).isIn(['active', 'inactive']),
   validate, requirePermission('read', 'User'), c.listCampus);
 
+// Campus Admin (manage User at the campus): the same account tools for the campus's own accounts;
+// the service refuses admin accounts, accounts at another campus and the Campus Admin role.
+const campusManage = (...rules) => [authenticate, loadAbility, ...rules, validate, requirePermission('manage', 'User')];
+campusRouter.get('/role-options', ...campusManage(), c.roleOptions);
+campusRouter.post('/', ...campusManage(
+  body('fullName').isString().trim().isLength({ min: 2, max: 120 }).withMessage('Full name: 2 to 120 characters'),
+  body('gender').optional({ values: 'falsy' }).isIn(['male', 'female']),
+  body('username').isString().trim().isLength({ min: 3, max: 50 }).withMessage('Username: 3 to 50 characters')
+    .matches(/^[A-Za-z0-9._@-]+$/).withMessage('Username: letters, numbers and . _ - @ only (no spaces)'),
+  body('password').isString().isLength({ min: 8, max: 100 }).withMessage('The password needs at least 8 characters'),
+  body('email').optional({ values: 'falsy' }).isEmail().withMessage('Email is not valid').isLength({ max: 150 }),
+  body('phone').optional({ values: 'falsy' }).isString().trim().isLength({ max: 20 }),
+  body('role').isString().isLength({ min: 1, max: 30 }).withMessage('Choose a role'),
+  body('campusId').optional({ values: 'null' }).isInt({ min: 1 }).toInt()), c.create);
+campusRouter.patch('/:userId/username', ...campusManage(userParam, body('username').isString().trim().isLength({ min: 3, max: 50 }).withMessage('Username: 3 to 50 characters')), c.setUsername);
+campusRouter.post('/:userId/password', ...campusManage(userParam, body('mode').isIn(['set', 'dob']),
+  body('password').optional({ values: 'falsy' }).isString().isLength({ min: 8, max: 100 }).withMessage('The password needs at least 8 characters')), c.resetPassword);
+campusRouter.post('/:userId/roles', ...campusManage(userParam, body('role').isString().isLength({ max: 30 }),
+  body('campusId').optional({ values: 'null' }).isInt({ min: 1 }).toInt()), c.addRole);
+campusRouter.delete('/:userId/roles/:assignmentId', ...campusManage(userParam, param('assignmentId').isInt({ min: 1 }).toInt()), c.removeRole);
+campusRouter.post('/:userId/photo', ...campusManage(userParam), photoUpload, c.savePhoto);
+campusRouter.delete('/:userId/photo', ...campusManage(userParam), c.removePhoto);
+campusRouter.patch('/:userId/active', ...campusManage(userParam, body('isActive').isBoolean().toBoolean()), c.setActive);
+
 module.exports = router;
 module.exports.campusRouter = campusRouter;

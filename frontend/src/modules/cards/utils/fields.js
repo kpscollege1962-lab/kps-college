@@ -78,6 +78,24 @@ export const FIELD_GROUPS = [
       { key: 'section_size', label: 'Students in section', sample: '32' },
       { key: 'class_size', label: 'Students in class', sample: '96' },
       { key: 'remarks', label: "Form master's remarks", sample: 'Hard working and well behaved.' },
+      { key: 'result_percentage', label: 'Result / percentage (PASSED/83.00%)', sample: 'PASSED/83.00%' },
+      { key: 'obj_total', label: 'Total Objective / Oral marks', sample: '50' },
+      { key: 'subj_total', label: 'Total Subjective marks', sample: '550' },
+      { key: 'obj_obtained', label: 'Objective / Oral marks obtained', sample: '41' },
+      { key: 'subj_obtained', label: 'Subjective marks obtained', sample: '457' },
+      { key: 'attendance', label: 'Attendance (this exam\'s term)', sample: '70/74' },
+      { key: 'class_strength', label: 'Class strength', sample: '37' },
+      { key: 'overall_total', label: 'Overall: total marks', sample: '600' },
+      { key: 'overall_obtained', label: 'Overall: marks obtained', sample: '498' },
+      { key: 'overall_percentage', label: 'Overall: percentage', sample: '83.00%' },
+      { key: 'overall_grade', label: 'Overall: grade', sample: 'A1' },
+      { key: 'overall_result', label: 'Overall: result', sample: 'PASSED' },
+      { key: 'overall_class_position', label: 'Overall: class position', sample: '3rd' },
+      { key: 'overall_section_position', label: 'Overall: section position', sample: '1st' },
+      { key: 'overall_attendance', label: 'Overall: attendance (session)', sample: '138/146' },
+      { key: 'result_declared_on', label: 'Result declared on', sample: 'Sat, 16 Jan 2027' },
+      { key: 'date_of_issue', label: 'Date of issue (printing day)', sample: 'Mon, 18 Jan 2027' },
+      { key: 'policy_note', label: 'Overall result policy note', sample: 'Result declared according to one examination marks policy' },
       { key: 'grade_scale', label: 'Grade scale', sample: 'A1 80%+ · A 70%+ · B 60%+ · C 50%+ · D 40%+ · E 33%+' },
     ],
   },
@@ -165,10 +183,32 @@ export const TABLE_SOURCES = {
   },
   marks: {
     label: 'Subject marks',
-    columns: { subject: 'Subject', total_marks: 'Total marks', pass_marks: 'Pass marks', obtained: 'Obtained', grade: 'Grade', status: 'Status' },
-    sample: [['English', 86], ['Mathematics', 95], ['Urdu', 81], ['General Science', 90], ['Islamiyat', 88], ['Pakistan Studies', 84], ['Computer', 88]]
-      .map(([subject, m]) => ({ subject, total_marks: '100', pass_marks: '33', obtained: String(m), grade: m >= 80 ? 'A1' : 'A', status: 'Pass' })),
-    total: { subject: 'Total', total_marks: '700', obtained: '612', grade: 'A1', status: 'Pass' },
+    columns: {
+      sr: 'Sr.', subject: 'Subject', total_marks: 'Total marks', obj_total: 'Total Obj / Oral', subj_total: 'Total Subj.',
+      obtained: 'Obtained', obj_obtained: 'Obtained Obj / Oral', subj_obtained: 'Obtained Subj.', percent: 'Result %',
+      pass_marks: 'Pass marks', grade: 'Grade', status: 'Status',
+    },
+    sample: [['English Literature', 0, 75, 62], ['Urdu Literature', 0, 75, 58], ['Islamiyat', 0, 100, 81], ['Mathematics', 0, 100, 95],
+      ['Social Studies', 0, 100, 77], ['General Science', 0, 100, 84], ['General Viva', 50, 0, 41]]
+      .map(([subject, o, sj, m], i) => ({
+        sr: String(i + 1), subject, total_marks: String(o + sj), obj_total: o ? String(o) : '', subj_total: sj ? String(sj) : '',
+        obtained: String(m), obj_obtained: o ? String(m) : '', subj_obtained: sj ? String(m) : '', percent: `${(Math.round((m / (o + sj)) * 10000) / 100).toFixed(2)}%`,
+        pass_marks: String(Math.ceil((o + sj) * 0.33)), grade: m / (o + sj) >= 0.8 ? 'A1' : 'A', status: 'Pass',
+      })),
+    total: { subject: 'Total', total_marks: '600', obj_total: '50', subj_total: '550', obtained: '498', obj_obtained: '41', subj_obtained: '457', percent: '83.00%', grade: 'A1', status: 'Pass' },
+  },
+  // the session's examinations on this result card; the total row is the OVERALL result
+  exams: {
+    label: 'Examinations of the session',
+    columns: {
+      exam: 'Examination(s)', total: 'Total marks', obtained: 'Obtained marks', percentage: 'Percentage', grade: 'Grade', result: 'Result',
+      class_position: 'Class position', section_position: 'Section position', class_strength: 'Class strength', attendance: 'Attendance',
+    },
+    sample: [
+      { exam: 'First Term Examinations', total: '600', obtained: '471', percentage: '78.50', grade: 'A', result: 'PASSED', class_position: '4', section_position: '2', class_strength: '37', attendance: '68/72' },
+      { exam: 'Final Term Examinations', total: '600', obtained: '498', percentage: '83.00', grade: 'A1', result: 'PASSED', class_position: '3', section_position: '1', class_strength: '37', attendance: '70/74' },
+    ],
+    total: { exam: 'Overall Result', total: '600', obtained: '498', percentage: '83.00%', grade: 'A1', result: 'PASSED', class_position: '3', section_position: '1', class_strength: '37', attendance: '138/146' },
   },
   months: {
     label: 'Fee months',
@@ -202,10 +242,13 @@ export const TABLE_SOURCES = {
 }
 // the list each printout kind fills
 export const SOURCE_OF_KIND = { admit_card: 'papers', result_card: 'marks', fee_card: 'months', roll_slip: 'subjects' }
+// more lists a printout kind can show (the designer adds a tile for each)
+export const EXTRA_SOURCES_OF_KIND = { result_card: [{ source: 'exams', label: 'Exams', title: 'The session\'s examinations, with the overall result as the last row' }] }
 // a new table's columns (the designer's "Table" button)
 export const DEFAULT_COLUMNS = {
   papers: [['date', 18], ['day', 16], ['subject', 40], ['time', 26]],
-  marks: [['subject', 40], ['total_marks', 15], ['obtained', 16], ['grade', 12], ['status', 15]],
+  marks: [['sr', 6], ['subject', 34], ['obj_total', 12], ['subj_total', 12], ['obj_obtained', 12], ['subj_obtained', 12], ['percent', 12]],
+  exams: [['exam', 24], ['total', 9], ['obtained', 10], ['percentage', 10], ['grade', 7], ['result', 10], ['class_position', 9], ['section_position', 9], ['class_strength', 9], ['attendance', 9]],
   details: [['label', 45], ['value', 55]],
   months: [['month', 14], ['fee', 11], ['concession', 11], ['fine', 8], ['total', 11], ['paid', 11], ['paid_on', 12], ['receipt_no', 12], ['balance', 10]],
   subjects: [['subject', 60], ['total_marks', 40]],
@@ -222,7 +265,7 @@ export const detailsRowsFor = (kind) => (DETAILS_ROWS[kind] ?? [['name', 'Name']
 export const ALL_FIELDS = FIELD_GROUPS.flatMap((g) => g.fields.map((f) => ({ key: f.key, label: f.label, group: g.label })))
 
 export const columnsFor = (source) => (DEFAULT_COLUMNS[source] ?? []).map(([key, width]) => ({
-  key, label: TABLE_SOURCES[source].columns[key], width, align: ['subject', 'month', 'day'].includes(key) ? 'left' : 'center',
+  key, label: TABLE_SOURCES[source].columns[key], width, align: ['subject', 'month', 'day', 'exam'].includes(key) ? 'left' : 'center',
 }))
 
 const SAMPLE_ROWS = {

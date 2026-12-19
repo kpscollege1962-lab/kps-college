@@ -57,6 +57,11 @@ module.exports = (sequelize) => {
       defaultValue: 'active',
       comment: 'active = attending; transferred = moved to another campus mid-session; withdrawn = left school',
     },
+    // step 31: a student who leaves is marked (never deleted): when, why and who
+    left_on: { type: DataTypes.DATEONLY, allowNull: true },
+    status_reason: { type: DataTypes.STRING(255), allowNull: true },
+    status_changed_by: { type: DataTypes.INTEGER.UNSIGNED, allowNull: true },
+    status_changed_at: { type: DataTypes.DATE, allowNull: true },
   }, {
     tableName: 'enrollments',
     timestamps: true,

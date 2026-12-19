@@ -12,16 +12,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import {
-  AlertDialog,
-  AlertDialogContent,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogAction,
-  AlertDialogCancel,
-} from '@/components/ui/alert-dialog'
+import { StatusDialog, ChangeClassDialog, DeleteDialog } from '../components/EnrollmentDialogs'
 
 export default function EnrollmentsPage() {
   const {
@@ -37,15 +28,17 @@ export default function EnrollmentsPage() {
     enrollments, total, page, limit, loading, error,
     fetchEnrollments,
     // crud
-    canEnroll, saving, deleting,
-    createEnrollment, deleteEnrollment,
+    canEnroll, saving,
+    createEnrollment,
   } = useEnrollments()
 
   // ── Dialog state (page-local only) ───────────────────────────────────────
   const [isCreateOpen,  setIsCreateOpen]  = useState(false)
   const [createError,   setCreateError]   = useState(null)
-  const [deleteTarget,  setDeleteTarget]  = useState(null)
-  const [deleteError,   setDeleteError]   = useState(null)
+  // row action: { kind: 'class' | 'withdrawn' | 'transferred' | 'active' | 'delete', enrollment }
+  const [action, setAction] = useState(null)
+  const closeAction = () => setAction(null)
+  const actionDone = () => { setAction(null); fetchEnrollments({}) }
 
   // ── Search debounce ───────────────────────────────────────────────────────
   const isFirstRender = useRef(true)
@@ -76,29 +69,13 @@ export default function EnrollmentsPage() {
     }
   }
 
-  // ── Delete handlers ───────────────────────────────────────────────────────
-  const handleDeleteClick = (enrollment) => {
-    setDeleteError(null)
-    setDeleteTarget(enrollment)
-  }
-
-  const handleDeleteConfirm = async () => {
-    const result = await deleteEnrollment(deleteTarget.id)
-    if (result.success) {
-      setDeleteTarget(null)
-      setDeleteError(null)
-    } else {
-      setDeleteError(result.message)
-    }
-  }
-
   // ── Context display for the form ──────────────────────────────────────────
   // Derive human-readable labels from filter IDs for the form's context summary
   const selectedCampus  = campuses.find(c => String(c.id) === campusFilter)  ?? null
   const selectedClass   = classes.find(c  => String(c.id) === classFilter)   ?? null
   const selectedSection = sections.find(s => String(s.id) === sectionFilter) ?? null
 
-  const columns = getEnrollmentColumns({ page, limit, onDeleteClick: handleDeleteClick, deleting })
+  const columns = getEnrollmentColumns({ page, limit, onAction: (kind, enrollment) => setAction({ kind, enrollment }) })
 
   return (
     <div className="space-y-6">
@@ -168,26 +145,26 @@ export default function EnrollmentsPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Delete confirmation */}
-      <AlertDialog open={!!deleteTarget} onOpenChange={(open) => { if (!open) { setDeleteTarget(null); setDeleteError(null) } }}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete Enrollment?</AlertDialogTitle>
-            <AlertDialogDescription>
-              {deleteTarget && (
-                <>This will permanently delete the enrollment for {deleteTarget.student?.full_name}. This cannot be undone.</>
-              )}
-            </AlertDialogDescription>
-            {deleteError && <p className="text-sm text-destructive mt-1">{deleteError}</p>}
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" disabled={deleting} onClick={handleDeleteConfirm}>
-              {deleting ? 'Deleting…' : 'Delete'}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {/* Row actions: a leaving student is marked (never deleted); delete only a wrong entry */}
+      <StatusDialog
+        key={action && ['withdrawn', 'transferred', 'active'].includes(action.kind) ? `${action.enrollment.id}-${action.kind}` : 'status'}
+        enrollment={action && ['withdrawn', 'transferred', 'active'].includes(action.kind) ? action.enrollment : null}
+        initialStatus={action?.kind === 'transferred' ? 'transferred' : 'withdrawn'}
+        onClose={closeAction}
+        onDone={actionDone}
+      />
+      <ChangeClassDialog
+        key={action?.kind === 'class' ? `class-${action.enrollment.id}` : 'class'}
+        enrollment={action?.kind === 'class' ? action.enrollment : null}
+        onClose={closeAction}
+        onDone={actionDone}
+      />
+      <DeleteDialog
+        enrollment={action?.kind === 'delete' ? action.enrollment : null}
+        onClose={closeAction}
+        onDone={actionDone}
+        onMarkLeft={(enrollment) => setAction({ kind: 'withdrawn', enrollment })}
+      />
 
     </div>
   )
