@@ -12,6 +12,8 @@ import { usePrintJob } from '@/modules/fees/components/FeePrint'
 import { useSheetBranding } from '@/modules/homework/hooks/useSheetBranding'
 import { toLocalDateString } from '@/lib/dateUtils'
 import { myExamsService, myResultService } from '../services/exams.service'
+import { myProgressService } from '../services/examExtras.service'
+import ProgressView from '../components/ProgressView'
 import { RESULT, dateRange, fileKindLabel, kindLabel, marksText, ordinal, shortDate, timeRange } from '../utils/examFormat'
 import { Empty, StatusPill } from '../components/Bits'
 import { AdmitCardsPrint, DmcPrint } from '../components/PrintSheets'
@@ -27,6 +29,7 @@ const VIEWS = [
   { value: 'syllabus', label: 'Course articulation' },
   { value: 'papers', label: 'Papers' },
   { value: 'results', label: 'Roll no. & DMC' },
+  { value: 'progress', label: 'My progress' },
 ]
 
 export default function MyExamsPage() {
@@ -56,8 +59,9 @@ export default function MyExamsPage() {
       </div>
       {q.loading && <Skeleton className="h-48 w-full rounded-2xl" />}
       {q.error && <Alert variant="destructive"><AlertDescription>{q.error}</AlertDescription></Alert>}
-      {data && !data.exams.length && <Empty>No exams yet. The date sheet shows here once the school publishes it.</Empty>}
-      {data?.exams.map((e) => <ExamCard key={`${e.id}-${view}`} view={view} exam={e} data={data} printer={printer} branding={branding} designs={designs} />)}
+      {view === 'progress' && <MyProgress />}
+      {view !== 'progress' && data && !data.exams.length && <Empty>No exams yet. The date sheet shows here once the school publishes it.</Empty>}
+      {view !== 'progress' && data?.exams.map((e) => <ExamCard key={`${e.id}-${view}`} view={view} exam={e} data={data} printer={printer} branding={branding} designs={designs} />)}
       {printer.portal}
     </div>
   )
@@ -73,6 +77,7 @@ function ExamCard({ view, exam, data, printer, branding, designs }) {
     const candidate = {
       enrollmentId: 0,
       rollNo: exam.rollNo,
+      seat: exam.seat,
       classGroupId: data.classInfo.classGroupId,
       className: data.classInfo.className,
       sectionName: data.classInfo.sectionName,
@@ -95,7 +100,10 @@ function ExamCard({ view, exam, data, printer, branding, designs }) {
           <p className="flex flex-wrap items-center gap-2 text-lg font-semibold">{exam.name} <StatusPill status={exam.status} /></p>
           <p className="text-xs text-muted-foreground">{kindLabel(exam.kind)} · {dateRange(exam.startDate, exam.endDate)}</p>
         </div>
-        <div className="ml-auto flex flex-wrap items-center gap-2">
+        {exam.excluded ? (
+          <p className="ml-auto rounded-lg bg-muted px-2.5 py-1 text-sm text-muted-foreground">You do not sit this exam{exam.excluded.reason ? ` (${exam.excluded.reason})` : ''}.</p>
+        ) : <div className="ml-auto flex flex-wrap items-center gap-2">
+          {exam.seat && <span className="rounded-lg border border-border px-2.5 py-1 text-sm">Seat <b>{exam.seat.label}</b></span>}
           <span className="rounded-lg border border-border px-2.5 py-1 text-sm">Roll No. <b className="font-mono">{exam.rollNo ?? 'not given yet'}</b></span>
           <Button type="button" size="sm" variant="outline" onClick={printAdmitCard} disabled={!exam.rollNo}>
             <Printer className="mr-1 size-3.5" />Admit card
@@ -105,11 +113,11 @@ function ExamCard({ view, exam, data, printer, branding, designs }) {
               <FileText className="mr-1 size-3.5" />{showResult ? 'Hide result' : 'View result'}
             </Button>
           )}
-        </div>
+        </div>}
       </div>
 
       {exam.resultPublished && showResult && <MyResult examId={exam.id} printer={printer} branding={branding} design={designs.result} />}
-      {view === 'results' && !exam.resultPublished && (
+      {view === 'results' && !exam.resultPublished && !exam.excluded && (
         <p className="rounded-xl bg-muted/60 px-3 py-2 text-sm text-muted-foreground">The result (DMC) shows here once the school publishes it.{exam.rollNo ? '' : ' Your roll number is not given yet.'}</p>
       )}
 
@@ -154,7 +162,8 @@ function ExamCard({ view, exam, data, printer, branding, designs }) {
           <tbody className="divide-y divide-border">
             {exam.papers.map((p) => (
               <tr key={p.id} className={cn(p.date === today && 'bg-sky-50 dark:bg-sky-950/30', p.date && p.date < today && 'text-muted-foreground')}>
-                <td className="whitespace-nowrap px-3 py-2">{shortDate(p.date)}{p.date === today && <span className="ml-1 text-xs font-semibold text-sky-700 dark:text-sky-400">today</span>}</td>
+                <td className="whitespace-nowrap px-3 py-2">{shortDate(p.date)}{p.date === today && <span className="ml-1 text-xs font-semibold text-sky-700 dark:text-sky-400">today</span>}
+                  {p.postponedFrom && <span className="block text-[11px] font-medium text-amber-700 dark:text-amber-400" title={p.postponeReason || undefined}>Postponed (was {shortDate(p.postponedFrom)}){p.postponeReason ? `: ${p.postponeReason}` : ''}</span>}</td>
                 <td className="px-3 py-2 font-medium">{p.subject}{p.note && <span className="block text-xs font-normal text-muted-foreground">{p.note}</span>}</td>
                 <td className="whitespace-nowrap px-3 py-2">{timeRange(p.startTime, p.durationMinutes) || '—'}</td>
                 <td className="px-3 py-2">{p.totalMarks}</td>
@@ -248,6 +257,66 @@ function Box({ label, value }) {
     <div className="rounded-lg border border-border px-3 py-2">
       <p className="text-xs text-muted-foreground">{label}</p>
       <p className="text-lg font-bold">{value}</p>
+    </div>
+  )
+}
+
+// Student → My exams → My progress (step 38): every published exam of the session with %, grade and
+// positions, each subject across them, class tests / quizzes and exam fines.
+function MyProgress() {
+  const q = useFeeQuery('my-progress', () => myProgressService())
+  const d = q.data
+  if (q.loading) return <Skeleton className="h-48 w-full rounded-2xl" />
+  if (q.error) return <Alert variant="destructive"><AlertDescription>{q.error}</AlertDescription></Alert>
+  if (!d) return null
+  const tests = d.classTests ?? []
+  const fines = (d.fines ?? []).filter((f) => f.status !== 'waived')
+  return (
+    <div className="space-y-4">
+      <section className="space-y-2 rounded-2xl border border-border bg-card p-4">
+        <p className="font-semibold">Exams this session</p>
+        <ProgressView data={d} />
+      </section>
+      <section className="space-y-2 rounded-2xl border border-border bg-card p-4">
+        <p className="font-semibold">Class tests and quizzes</p>
+        {!tests.length ? <p className="text-sm text-muted-foreground">None yet.</p> : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead><tr className="border-b border-border text-left text-xs text-muted-foreground">{['Date', 'Subject', 'Test', 'Marks'].map((h) => <th key={h} className="px-3 py-2 font-medium">{h}</th>)}</tr></thead>
+              <tbody className="divide-y divide-border">
+                {tests.map((t) => (
+                  <tr key={t.id} className={t.status === 'cancelled' ? 'opacity-60' : ''}>
+                    <td className="px-3 py-2 whitespace-nowrap">{shortDate(t.date)}{t.startTime ? ` · ${timeRange(t.startTime, t.durationMinutes)}` : ''}</td>
+                    <td className="px-3 py-2">{t.subject}</td>
+                    <td className="px-3 py-2">{t.kindLabel}: {t.title}{t.topic && <p className="text-xs text-muted-foreground">{t.topic}</p>}{t.status === 'cancelled' && <p className="text-xs text-red-600">Cancelled</p>}</td>
+                    <td className="px-3 py-2">
+                      {!t.mine ? (t.date > toLocalDateString() && t.status === 'scheduled' ? <span className="text-xs text-muted-foreground">Coming up</span> : '—')
+                        : t.mine.attendance === 'absent' ? 'Absent' : `${marksText(t.mine.marks) || '—'}${t.totalMarks ? ` / ${t.totalMarks}` : ''}`}
+                      {t.mine?.remarks && <p className="text-xs text-muted-foreground">{t.mine.remarks}</p>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+      {fines.length > 0 && (
+        <section className="space-y-2 rounded-2xl border border-border bg-card p-4">
+          <p className="font-semibold">Exam fines</p>
+          <ul className="divide-y divide-border text-sm">
+            {fines.map((f) => (
+              <li key={f.id} className="flex flex-wrap items-center gap-2 py-1.5">
+                <span>{f.kindLabel}{f.subject ? ` · ${f.subject}` : ''}{f.note ? ` · ${f.note}` : ''}</span>
+                <span className="ml-auto font-medium">Rs {Number(f.amount).toLocaleString()}</span>
+                <span className={cn('rounded-full px-2 py-0.5 text-xs', f.status === 'paid' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300' : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300')}>
+                  {f.status === 'paid' ? `Paid${f.paidOn ? ` ${shortDate(f.paidOn)}` : ''}` : 'To pay at the office'}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   )
 }

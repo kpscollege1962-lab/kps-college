@@ -23,6 +23,7 @@ module.exports = {
     query('classGroupId').optional({ values: 'falsy' }).isInt({ min: 1 }).toInt(),
     query('sectionId').optional({ values: 'falsy' }).isInt({ min: 1 }).toInt(),
     query('search').optional().isString().trim().isLength({ max: 100 }),
+    query('templateId').optional({ values: 'falsy' }).isInt({ min: 1 }).toInt(),
   ],
   person: [param('type').isIn(['student', 'staff']), id('personId')],
   createIssue: [
@@ -33,6 +34,14 @@ module.exports = {
     body('people').isArray({ min: 1, max: 3000 }).withMessage('Choose who gets it (up to 3000 at a time)'),
     body('people.*.id').isInt({ min: 1 }).toInt(),
     body('people.*.extraText').optional({ nullable: true }).isString().isLength({ max: 300 }),
+  ],
+  documentPrint: [
+    id('templateId'),
+    body('audience').isIn(['student', 'staff']),
+    date('date'),
+    body('extraText').optional({ nullable: true }).isString().isLength({ max: 300 }),
+    body('ids').isArray({ min: 1, max: 1000 }).withMessage('Tick who to print it for (up to 1000 at a time)'),
+    body('ids.*').isInt({ min: 1 }).toInt(),
   ],
   purpose: [param('purpose').isIn(PRINTOUT_KINDS).withMessage('Unknown printout')],
   setUse: [

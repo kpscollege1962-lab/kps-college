@@ -1,7 +1,7 @@
 const { Op } = require('sequelize');
 const {
   sequelize, CourseChapter, ExamSyllabus, QuestionBankItem, ExamQuestionPaper, ExamPaper,
-  ClassGroup, Subject, AcademicSession, User,
+  ClassGroup, Subject, AcademicSession, User, ExamPaperMaker,
 } = require('../../../models');
 const ApiError = require('../../../utils/ApiError');
 const { uploadBufferToCloudinary, deleteFromCloudinary } = require('../../../utils/cloudinaryUpload');
@@ -454,12 +454,28 @@ const qpDto = (p, paper, extra = {}) => ({
   ...extra,
 });
 
+// Paper making belongs to the exam office (step 38): a teacher (write ExamContent only) makes
+// question papers only when the exam office opened it to them for every exam of the campus or
+// for this exam (exam_paper_makers). Readers (principal) may look.
+const mayMakePapers = async (campusId, actor, examId) => {
+  if (actor.manageContent || actor.readContent) return true;
+  if (!actor.staffId) return false;
+  return Boolean(await ExamPaperMaker.findOne({ where: { campus_id: campusId, staff_id: actor.staffId, exam_id: [null, examId] } }));
+};
+const assertPaperMaking = async (campusId, actor, examId) => {
+  if (!(await mayMakePapers(campusId, actor, examId))) {
+    throw new ApiError(403, 'Paper making is done by the exam office. Ask the exam office to open it to you for this exam.');
+  }
+};
+
 const paperScopeCheck = async (campusId, actor, exam, paper, write) => {
+  await assertPaperMaking(campusId, actor, exam.id);
   assertScope(await scopeOf(campusId, actor, exam.session_id), paper.subject_id, paper.classGroup.level, write, actor);
 };
 
 const listQuestionPapers = async (campusId, examId, actor) => {
   const exam = await findExam(campusId, examId);
+  await assertPaperMaking(campusId, actor, exam.id);
   const scope = await scopeOf(campusId, actor, exam.session_id);
   const papers = await ExamPaper.findAll({
     where: { exam_id: exam.id },
@@ -647,5 +663,5 @@ module.exports = {
   listSyllabi, saveSyllabus, reviewSyllabus, approvedSyllabiForClass,
   listQuestions, createQuestion, updateQuestion, deleteQuestion,
   listQuestionPapers, getQuestionPaper, createQuestionPaper, saveQuestionPaper, submitQuestionPaper,
-  reviewQuestionPaper, deleteQuestionPaper, suggestQuestions,
+  reviewQuestionPaper, deleteQuestionPaper, suggestQuestions, mayMakePapers,
 };

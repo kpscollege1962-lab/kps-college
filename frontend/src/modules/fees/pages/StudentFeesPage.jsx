@@ -20,6 +20,8 @@ import { useFeeQuery } from '../hooks/useFeeQuery'
 import { listFeeHeadsService } from '../services/feeHeads.service'
 import { listStudentFeesService, saveStudentFeesService } from '../services/feeOffice.service'
 import { rupees } from '../utils/feeFormat'
+import { useTableSort } from '@/hooks/useTableSort'
+import { SortHead } from '@/components/ui/sort-head'
 
 const ALL = 'all'
 const CAT = { fees: 'Fees', facilities: 'Facilities', fines: 'Fines' }
@@ -85,6 +87,11 @@ export default function StudentFeesPage() {
     return !same || (f.amount !== '' && f.note.trim() !== o.note)
   }
   const changed = students.filter(isChanged)
+  // sort by No / name / GR No / class / class amount (not by the own amount being typed)
+  const sort = useTableSort(visible, {
+    no: (s) => s.classNo, name: (s) => s.student.fullName, gr: (s) => s.student.grNo,
+    cls: (s) => `${s.className ?? ''} ${s.sectionName ?? ''}`, amount: (s) => s.classAmount, note: (s) => s.note,
+  })
   const charged = (s) => {
     const f = form?.[s.enrollmentId]
     if (f && f.amount !== '') return Number(f.amount) || 0
@@ -214,17 +221,17 @@ export default function StudentFeesPage() {
                 <thead className="sticky top-0 z-10 bg-card">
                   <tr className="border-b border-border text-left text-xs text-muted-foreground">
                     {canEdit && <th className="w-8 px-3 py-2"><Checkbox checked={allTicked} onCheckedChange={toggleAll} aria-label="Tick all" /></th>}
-                    <th className="px-3 py-2 font-medium">No</th>
-                    <th className="px-3 py-2 font-medium">Student</th>
-                    <th className="px-3 py-2 font-medium">GR No</th>
-                    {!classId && <th className="px-3 py-2 font-medium">Class</th>}
-                    <th className="px-3 py-2 text-right font-medium">Class amount</th>
+                    <SortHead sort={sort} k="no" className="px-3 py-2 font-medium">No</SortHead>
+                    <SortHead sort={sort} k="name" className="px-3 py-2 font-medium">Student</SortHead>
+                    <SortHead sort={sort} k="gr" className="px-3 py-2 font-medium">GR No</SortHead>
+                    {!classId && <SortHead sort={sort} k="cls" className="px-3 py-2 font-medium">Class</SortHead>}
+                    <SortHead sort={sort} k="amount" className="px-3 py-2 text-right font-medium">Class amount</SortHead>
                     <th className="w-36 px-3 py-2 font-medium">Own amount (Rs)</th>
-                    <th className="px-3 py-2 font-medium">Note</th>
+                    <SortHead sort={sort} k="note" className="px-3 py-2 font-medium">Note</SortHead>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  {visible.map((s) => {
+                  {sort.rows.map((s) => {
                     const f = form[s.enrollmentId]
                     const own = f.amount !== ''
                     return (

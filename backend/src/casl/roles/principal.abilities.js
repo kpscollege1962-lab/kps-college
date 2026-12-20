@@ -15,6 +15,7 @@ module.exports = (can, _cannot) => {
   // Examinations: view everything (date sheets, award lists, results, reports, papers).
   can('read', ['Exam', 'ExamMarks', 'ExamResults', 'ExamPaperFile']);
   can('read', ['ExamContent', 'EntryTest', 'EntryTestApplicant']);
+  can('read', ['ClassTest', 'ExamFine']); // step 38
   // Lecture: course content and the lecture log, class / subject / teacher-wise: view only.
   can('read', 'CourseMaterial');
   // Student portal: notices for the campus, and students' requests (leave, complaints, documents).

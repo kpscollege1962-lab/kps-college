@@ -31,6 +31,7 @@ const noticeDto = (n) => ({
   published: Boolean(n.is_published),
   state: stateOf(n),
   createdBy: userName(n.creator),
+  createdById: n.created_by ?? null,
   createdAt: n.createdAt,
 });
 
@@ -150,4 +151,4 @@ const myNotices = async (userId) => {
   return { notices: rows.map(noticeDto) };
 };
 
-module.exports = { listNotices, createNotice, updateNotice, deleteNotice, myNotices, noticeDto };
+module.exports = { listNotices, createNotice, updateNotice, deleteNotice, myNotices, noticeDto, clean, stateOf, INCLUDE };

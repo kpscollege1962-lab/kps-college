@@ -49,7 +49,8 @@ export default function EvaluationPage() {
       </div>
       {q.loading && <Skeleton className="h-64 w-full rounded-2xl" />}
       {q.error && <Alert variant="destructive"><AlertDescription>{q.error}</AlertDescription></Alert>}
-      {q.data && !q.data.classes.length && <Empty>No papers in this exam yet.</Empty>}
+      {q.data?.mineOnly && <p className="text-xs text-muted-foreground">Your own subjects and sections: how your students did in the papers you teach.</p>}
+      {q.data && !q.data.classes.length && <Empty>{q.data.mineOnly ? 'You teach none of the papers of this exam.' : 'No papers in this exam yet.'}</Empty>}
       {q.data && <Tables data={q.data} />}
     </div>
   )
@@ -65,10 +66,12 @@ function Tables({ data, printing = false }) {
         <div key={c.classInfo.id} className={printing ? '' : 'overflow-hidden rounded-2xl border border-border bg-card'}>
           <div className={cn('flex flex-wrap items-baseline gap-x-4 gap-y-1', printing ? 'mb-1 text-sm' : 'border-b border-border px-4 py-2')}>
             <p className="font-semibold"><RichText text={classNameText(c.classInfo.name)} ordinal /> class</p>
-            <p className="text-xs">
-              {c.summary.students} students · passed {c.summary.passed} · failed {c.summary.failed}
-              {c.summary.pending ? ` · pending ${c.summary.pending}` : ''} · pass {c.summary.passPercent ?? '—'}% · average {c.summary.average ?? '—'}%
-            </p>
+            {c.summary && (
+              <p className="text-xs">
+                {c.summary.students} students · passed {c.summary.passed} · failed {c.summary.failed}
+                {c.summary.pending ? ` · pending ${c.summary.pending}` : ''} · pass {c.summary.passPercent ?? '—'}% · average {c.summary.average ?? '—'}%
+              </p>
+            )}
           </div>
           <div className={printing ? '' : 'overflow-x-auto'}>
             <table className={cn('w-full', printing ? 'border-collapse text-[10px]' : 'text-sm')}>

@@ -14,6 +14,8 @@ import { useFeeQuery } from '@/modules/fees/hooks/useFeeQuery'
 import { entryMarksService, saveEntryMarksService } from '../services/entryTests.service'
 import { RESULT } from '../utils/entryFormat'
 import { MarksSheetPrint } from './EntryPrint'
+import { useTableSort } from '@/hooks/useTableSort'
+import { SortHead } from '@/components/ui/sort-head'
 
 const toDraft = (rows) => Object.fromEntries(rows.map((r) => [r.id, {
   absent: r.absent, marks: Object.fromEntries(r.subjects.map((s) => [s.paperId, s.marks === null ? '' : String(s.marks)])),
@@ -42,6 +44,8 @@ export default function MarksTab({ campusId, test, reload, can, printer, brandin
     }
     return n
   }, [data, draft])
+  // sort by roll / name / saved result (not by the marks being typed: rows must not jump)
+  const sort = useTableSort(data?.rows, { roll: (r) => r.rollNo ?? r.formNo, name: (r) => r.fullName, result: (r) => r.percent ?? r.result })
 
   if (!classes.length) return <div className="rounded-2xl border border-dashed border-border py-12 text-center text-sm text-muted-foreground">Set the subjects and register applicants first.</div>
   const pick = (id) => { const next = new URLSearchParams(params); next.set('class', String(id)); setParams(next, { replace: true }) }
@@ -84,15 +88,15 @@ export default function MarksTab({ campusId, test, reload, can, printer, brandin
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border text-left text-xs text-muted-foreground">
-                <th className="px-3 py-2 font-medium">Roll</th>
-                <th className="px-3 py-2 font-medium">Applicant</th>
+                <SortHead sort={sort} k="roll" className="px-3 py-2 font-medium">Roll</SortHead>
+                <SortHead sort={sort} k="name" className="px-3 py-2 font-medium">Applicant</SortHead>
                 <th className="px-3 py-2 font-medium">Absent</th>
                 {data.papers.map((p) => <th key={p.id} className="px-3 py-2 font-medium">{p.subject} <span className="font-normal">/{p.totalMarks} (pass {p.passMarks})</span></th>)}
-                <th className="px-3 py-2 font-medium">Result (saved)</th>
+                <SortHead sort={sort} k="result" className="px-3 py-2 font-medium">Result (saved)</SortHead>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {data.rows.map((r) => {
+              {sort.rows.map((r) => {
                 const d = draft[r.id]
                 const locked = !editable || r.decision === 'admitted'
                 return (

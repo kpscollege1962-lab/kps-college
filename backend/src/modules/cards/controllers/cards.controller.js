@@ -25,6 +25,12 @@ module.exports = {
     ok(res, 'Details', await s.personPreview(campus(req), d.type, d.personId));
   },
 
+  // the school's own documents: printed for chosen people
+  documentPrint: async (req, res) => {
+    const { templateId, ...rest } = data(req);
+    ok(res, 'Document', await s.documentPrint(campus(req), templateId, rest));
+  },
+
   // printouts: which design each printout uses
   listUses: async (req, res) => ok(res, 'Printouts', await s.listUses(campus(req))),
   setUse: async (req, res) => {

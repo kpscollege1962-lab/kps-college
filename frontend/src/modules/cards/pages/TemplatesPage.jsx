@@ -13,7 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useFeeQuery } from '@/modules/fees/hooks/useFeeQuery'
 import { createTemplateService, templatesService, updateTemplateService } from '../services/cards.service'
 import { useCardSample } from '../hooks/useCardSample'
-import { AUDIENCES, KINDS, SIZES, blankDesign, isCardSize, isPrintoutKind } from '../utils/design'
+import { AUDIENCES, KINDS, SIZES, audienceOfKind, blankDesign, isCardSize, isDocumentKind, isPrintoutKind } from '../utils/design'
 import { PRESETS } from '../utils/presets'
 import CardThumb from '../components/CardThumb'
 
@@ -100,11 +100,14 @@ export default function TemplatesPage() {
                   <div className="mt-auto flex flex-wrap gap-1.5">
                     {mayEdit(t) && !archived && <Button size="sm" variant="outline" onClick={() => open(t)}><Pencil /> Edit</Button>}
                     {!mayEdit(t) && <Button size="sm" variant="outline" onClick={() => setPreview(t)}><Eye /> View</Button>}
-                    {canIssue && !archived && !isPrintoutKind(t.kind) && (
+                    {canIssue && !archived && !isPrintoutKind(t.kind) && !isDocumentKind(t.kind) && (
                       <Button size="sm" onClick={() => navigate(withCampus('/portal/cards/issue', { template: t.id }))}><Send /> Issue</Button>
                     )}
                     {!archived && isPrintoutKind(t.kind) && (
                       <Button size="sm" variant="secondary" onClick={() => navigate(withCampus('/portal/cards/printouts'))} title="Choose where it is used"><Printer /> Use</Button>
+                    )}
+                    {!archived && isDocumentKind(t.kind) && (
+                      <Button size="sm" variant="secondary" onClick={() => navigate(withCampus(`/portal/cards/printouts/documents/${t.id}`))} title="Print it for students or staff"><Printer /> Print</Button>
                     )}
                     {canDesign && !archived && <Button size="sm" variant="ghost" disabled={busy} onClick={() => copy(t)} title="Make a copy"><Copy /></Button>}
                     {mayEdit(t) && (
@@ -194,7 +197,7 @@ function BlankDialog({ open, onOpenChange, busy, onCreate }) {
           <div className="grid grid-cols-2 gap-3">
             <div className="grid gap-1.5">
               <Label>What it is</Label>
-              <Select value={form.kind} onValueChange={(v) => set({ kind: v, size: v === 'id_card' ? 'card-l' : v === 'result_card' ? 'a4-p' : isPrintoutKind(v) ? 'a5-l' : 'a4-l', ...(isPrintoutKind(v) ? { audience: 'student' } : {}) })}>
+              <Select value={form.kind} onValueChange={(v) => set({ kind: v, size: v === 'id_card' ? 'card-l' : ['result_card', 'date_sheet'].includes(v) ? 'a4-p' : v === 'fee_challan' ? 'a4-l' : isPrintoutKind(v) ? 'a5-l' : 'a4-l', ...(isPrintoutKind(v) ? { audience: audienceOfKind(v, 'student') } : {}) })}>
                 <SelectTrigger><SelectValue>{(v) => KINDS[v]}</SelectValue></SelectTrigger>
                 <SelectContent>{Object.entries(KINDS).map(([k, l]) => <SelectItem key={k} value={k}>{l}</SelectItem>)}</SelectContent>
               </Select>

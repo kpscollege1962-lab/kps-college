@@ -619,3 +619,76 @@ node src/scripts/addStep34.js --apply    # backup, then the new table
 ```
 
 (or everything at once: `npm run db:migrate`, then `npm run db:migrate:apply`). Safe to re-run.
+
+## 35. More printouts and the school's own documents (Cards & certificates → Printouts)
+
+**Script:** `backend/src/scripts/addStep35.js`
+
+- `card_templates.kind` gets more values: `document` (a form / letter / slip the school adds
+  and designs on the Printouts tab and prints for chosen students or staff) and the new printouts
+  `fee_challan`, `fee_receipt`, `payslip`, `clearance_slip`, `answer_cover`, `date_sheet`.
+- `card_template_uses.purpose` gets the same six printouts (which design each one uses at a
+  campus). Existing templates and choices are not touched.
+
+```
+node src/scripts/addStep35.js            # dry run
+node src/scripts/addStep35.js --apply    # backup, then the change
+```
+
+(or everything at once: `npm run db:migrate`, then `npm run db:migrate:apply`). Safe to re-run.
+
+## 36. Website announcements also go to the portal accounts
+
+**Script:** `backend/src/scripts/addStep36.js`
+
+- `website_announcements.portal_notice_id` (INT UNSIGNED NULL, FK `portal_notices.id` ON DELETE SET
+  NULL): the portal notice made from an announcement for everyone / students / staff ("Also show
+  in the school portal"). NULL = only on the website. Existing announcements are not changed.
+
+```
+node src/scripts/addStep36.js            # dry run
+node src/scripts/addStep36.js --apply    # backup, then the change
+```
+
+(or everything at once: `npm run db:migrate`, then `npm run db:migrate:apply`). Safe to re-run.
+Must run before the backend with this change starts (the website pages read the new column).
+
+## 37. Exam paper postponement
+
+**Script:** `backend/src/scripts/addStep37.js`
+
+- `exam_papers.postponed_from` (DATE NULL): the paper's ORIGINAL date once it is postponed (kept on a
+  second postponement); `postpone_reason` (VARCHAR 255 NULL); `postponed_at` (DATETIME NULL).
+  Existing papers are not changed (NULL = never postponed).
+
+```
+node src/scripts/addStep37.js            # dry run
+node src/scripts/addStep37.js --apply    # backup, then the change
+```
+
+(or everything at once: `npm run db:migrate`, then `npm run db:migrate:apply`). Safe to re-run.
+Must run before the backend with this change starts (every exam paper query reads the new columns).
+
+## 38. Examination: left-out students, exam fines, class tests / quizzes, sitting plan, extra sheets, paper-making access
+
+**Script:** `backend/src/scripts/addStep38.js`
+
+- New tables (nothing existing is changed):
+  - `exam_exclusions`: a student, a section or a whole class left out of one exam (reason, who, when).
+  - `exam_fines`: fines recorded for an exam (absent, late, admit card, misconduct, answer sheet, other):
+    amount, unpaid / paid / waived, the cash book row when paid (`txn_id`), who waived it and why.
+  - `class_tests` + `class_test_marks`: teachers' class tests and quizzes (outside the exams) and their marks.
+  - `exam_rooms` + `exam_seats`: the campus's exam rooms (rows × desks × seats per desk) and each
+    student's seat for an exam (one seat per student, one student per seat).
+  - `exam_paper_makers`: teachers the exam office has opened paper making to (one exam, or every exam).
+- `exam_marks`: two new columns `extra_sheets` (TINYINT UNSIGNED NULL, the number of extra / continuation
+  sheets) and `extra_sheet_files` (TEXT NULL, the uploaded extra sheets as JSON).
+
+```
+node src/scripts/addStep38.js            # dry run
+node src/scripts/addStep38.js --apply    # backup, then the change
+```
+
+(or everything at once: `npm run db:migrate`, then `npm run db:migrate:apply`). Safe to re-run.
+Must run before the backend with this change starts (every award list query reads the new `exam_marks` columns).
+After deploying, teachers and the School Admin sign in again (or reload the page) so the new rights show.

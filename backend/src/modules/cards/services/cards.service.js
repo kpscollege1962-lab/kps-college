@@ -7,18 +7,18 @@ const { Op } = require('sequelize');
 const {
   sequelize, CardTemplate, CardIssue, CardIssueItem, CardTemplateUse, Campus, User, UserGlobalRole, Student, Staff, WebsiteContent,
 } = require('../../../models');
-const { TEMPLATE_KINDS, PRINTOUT_KINDS } = require('../../../constants/cardKinds');
+const { TEMPLATE_KINDS, PRINTOUT_KINDS, STAFF_PRINTOUTS, DOCUMENT_KINDS } = require('../../../constants/cardKinds');
 const ApiError = require('../../../utils/ApiError');
 const { saveBuffer, extOf } = require('../../../utils/localFiles');
 const { listPhotos } = require('../../photos/services/photos.service');
 const { cleanDesign } = require('../utils/design');
-const { activeSession, commonData, peopleData, day } = require('../utils/cardData');
+const { activeSession, commonData, peopleData, day, shortDate, longDate } = require('../utils/cardData');
 const { merge } = require('../../website/utils/defaults');
 
 const KINDS = TEMPLATE_KINDS;
 // printout designs (admit card, result card, fee card, roll slip) are filled with students' /
 // applicants' details: their "for" is always students
-const audienceFor = (kind, audience) => (PRINTOUT_KINDS.includes(kind) ? 'student' : ['student', 'staff', 'any'].includes(audience) ? audience : 'student');
+const audienceFor = (kind, audience) => (STAFF_PRINTOUTS.includes(kind) ? 'staff' : PRINTOUT_KINDS.includes(kind) ? 'student' : ['student', 'staff', 'any'].includes(audience) ? audience : 'student');
 const today = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -113,9 +113,73 @@ const uploadAsset = async (file) => {
 };
 
 // ── People (the issue picker and the designer's preview) ─────────────────────
-const listPeople = async (campusId, { type, classGroupId, sectionId, search }) => listPhotos({
-  campusId, kind: type === 'staff' ? 'staff' : 'students', classGroupId, sectionId, search,
-});
+// ── No second copy of a card while the first one is still in force ─────────────
+// A card is LIVE while neither it nor its issue is withdrawn and it has not expired ("valid
+// until" empty or today or later). The same card again is refused until the live one is
+// withdrawn or has expired:
+//   - ID cards: ONE live ID card per person (any ID card design, any campus);
+//   - certificates / other: the same design with the same own line (a merit certificate for
+//     another achievement is a different line, so it is allowed).
+const sameCardWhere = (kind, templateId) => (kind === 'id_card' ? { kind: 'id_card' } : { template_id: templateId });
+const liveIssueWhere = () => ({ status: 'issued', [Op.or]: [{ valid_until: null }, { valid_until: { [Op.gte]: today() } }] });
+const isLiveIssue = (issue) => issue.status === 'issued' && (!issue.valid_until || day(issue.valid_until) >= today());
+const lineOf = (text) => String(text ?? '').trim().toLowerCase();
+
+// person id -> their live cards like this one ({ code, title, validUntil, extraText, issueId })
+const liveCardsOf = async ({ audience, ids, kind, templateId, exceptIssueId = null, exceptItemId = null, transaction }) => {
+  if (!ids.length) return new Map();
+  const col = audience === 'staff' ? 'staff_id' : 'student_id';
+  const items = await CardIssueItem.findAll({
+    where: { [col]: ids, status: 'issued', ...(exceptItemId ? { id: { [Op.ne]: exceptItemId } } : {}) },
+    attributes: ['id', 'student_id', 'staff_id', 'code', 'extra_text'],
+    include: [{
+      model: CardIssue, as: 'issue', required: true, attributes: ['id', 'title', 'valid_until', 'kind'],
+      where: { ...liveIssueWhere(), ...sameCardWhere(kind, templateId), ...(exceptIssueId ? { id: { [Op.ne]: exceptIssueId } } : {}) },
+    }],
+    transaction,
+  });
+  const out = new Map();
+  for (const it of items) {
+    const pid = it[col];
+    if (!out.has(pid)) out.set(pid, []);
+    out.get(pid).push({ code: it.code, title: it.issue.title, validUntil: day(it.issue.valid_until), extraText: it.extra_text, issueId: it.issue.id });
+  }
+  return out;
+};
+
+// refuses (409) when any of these people still has the same card in force
+const assertNoLiveCopy = async ({ audience, kind, templateId, people, names, exceptIssueId, exceptItemId, transaction }) => {
+  const live = await liveCardsOf({ audience, ids: people.map((p) => p.id), kind, templateId, exceptIssueId, exceptItemId, transaction });
+  const clashes = [];
+  for (const p of people) {
+    const same = (live.get(p.id) ?? []).filter((c) => kind === 'id_card' || lineOf(c.extraText) === lineOf(p.extraText));
+    if (same.length) {
+      const c = same[0];
+      clashes.push(`${names(p.id)} (card ${c.code}, ${c.validUntil ? `valid until ${shortDate(c.validUntil)}` : 'no end date'})`);
+    }
+  }
+  if (clashes.length) {
+    const what = kind === 'id_card' ? 'an ID card' : 'this card';
+    throw new ApiError(409, `Already ${clashes.length === 1 ? 'has' : 'have'} ${what} in force: ${clashes.slice(0, 10).join('; ')}${clashes.length > 10 ? ` and ${clashes.length - 10} more` : ''}. Withdraw the old card first (Issued → open it → Withdraw), or issue again after it expires.`);
+  }
+};
+
+// templateId (optional): each row also says whether the person already has that card in force
+// (`liveCard`); for an ID card such a person cannot be ticked (`blocked`).
+const listPeople = async (campusId, { type, classGroupId, sectionId, search, templateId }) => {
+  const res = await listPhotos({ campusId, kind: type === 'staff' ? 'staff' : 'students', classGroupId, sectionId, search });
+  if (!templateId) return res;
+  const template = await findTemplate(campusId, templateId);
+  const audience = type === 'staff' ? 'staff' : 'student';
+  const live = await liveCardsOf({ audience, ids: (res.rows ?? []).map((r) => r.id), kind: template.kind, templateId: template.id });
+  return {
+    ...res,
+    rows: (res.rows ?? []).map((r) => {
+      const c = live.get(r.id)?.[0];
+      return c ? { ...r, liveCard: { code: c.code, title: c.title, validUntil: c.validUntil, extraText: c.extraText, blocked: template.kind === 'id_card' } } : r;
+    }),
+  };
+};
 
 const personPreview = async (campusId, type, id) => {
   const { map } = await peopleData(campusId, type, [id]);
@@ -127,6 +191,36 @@ const personPreview = async (campusId, type, id) => {
 
 // the campus's own school / campus details + letterhead for previews before a person is chosen
 const campusSample = async (campusId) => ({ data: await commonData(campusId, await activeSession().catch(() => null)) });
+
+// ── The school's own documents (kind 'document'): printed for chosen people ─────
+// Returns the design and each person's details (the order given), with the document's name as
+// {title}, the date as {issue_date}, and an optional line for everyone as {extra}. Nothing is kept.
+const documentPrint = async (campusId, templateId, { audience, ids, date, extraText }) => {
+  const template = await findTemplate(campusId, templateId);
+  if (!DOCUMENT_KINDS.includes(template.kind)) throw new ApiError(422, 'This design is not one of the school\'s documents');
+  if (template.is_archived) throw new ApiError(422, 'This document is put away: bring it back first');
+  if (template.audience !== 'any' && template.audience !== audience) {
+    throw new ApiError(422, `This document is for ${template.audience === 'staff' ? 'staff' : 'students'}`);
+  }
+  const unique = [...new Set(ids.map(Number))];
+  if (!unique.length) throw new ApiError(422, 'Tick who to print it for');
+  const { map } = await peopleData(campusId, audience, unique);
+  const missing = unique.filter((pid) => !map.has(pid));
+  if (missing.length) throw new ApiError(422, `${missing.length} of the chosen people are not at this campus this session`);
+  const on = date || today();
+  const common = {
+    title: template.name ?? '', issue_date: shortDate(on), issue_date_long: longDate(on), valid_until: '', code: '',
+    extra: String(extraText ?? '').trim().slice(0, 300),
+  };
+  return {
+    design: template.design,
+    name: template.name,
+    items: unique.map((pid) => {
+      const { _sort, ...d } = map.get(pid); // eslint-disable-line no-unused-vars
+      return { id: pid, data: { ...d, ...common } };
+    }),
+  };
+};
 
 // ── Printouts: which design each printout uses at a campus ─────────────────────
 // admit_card (Exams → Roll numbers & admit cards, My exams), result_card (Results & DMCs, My exams),
@@ -244,6 +338,7 @@ const createIssue = async (campusId, userId, { templateId, title, audience, issu
   const template = await findTemplate(campusId, templateId);
   if (template.is_archived) throw new ApiError(422, 'This template is archived: restore it first');
   if (PRINTOUT_KINDS.includes(template.kind)) throw new ApiError(422, 'This is a printout design: choose it in the Printouts tab, it is printed from its own page');
+  if (DOCUMENT_KINDS.includes(template.kind)) throw new ApiError(422, 'This is one of the school\'s documents: print it from the Printouts tab');
   if (template.audience !== 'any' && template.audience !== audience) {
     throw new ApiError(422, `This template is for ${template.audience === 'staff' ? 'staff' : 'students'}`);
   }
@@ -256,6 +351,13 @@ const createIssue = async (campusId, userId, { templateId, title, audience, issu
   if (missing.length) throw new ApiError(422, `${missing.length} of the chosen people are not at this campus this session`);
   const extra = new Map(people.map((p) => [Number(p.id), String(p.extraText ?? '').trim().slice(0, 300) || null]));
   const order = [...ids].sort((a, b) => String(map.get(a)._sort).localeCompare(String(map.get(b)._sort)));
+  // never a second copy while the first is in force (withdraw it first, or wait until it expires)
+  if (!validUntil || validUntil >= today()) {
+    await assertNoLiveCopy({
+      audience, kind: template.kind, templateId: template.id,
+      people: order.map((pid) => ({ id: pid, extraText: extra.get(pid) })), names: (pid) => map.get(pid).name,
+    });
+  }
   // school leaving certificate = the student's accounts are closed: the fee account closed by the
   // accounts office (Fees → Clearance) and library clearance (no book out, no unpaid library fine)
   const finalTitle = (title || template.name || '').trim();
@@ -347,6 +449,16 @@ const updateIssue = async (campusId, id, { title, validUntil }) => {
   if (validUntil !== undefined) {
     if (validUntil && validUntil < day(issue.issue_date)) throw new ApiError(422, '"Valid until" cannot be before the issue date');
     patch.valid_until = validUntil || null;
+    // an expired issue brought back into force: nobody in it may have got the same card since
+    const comesBack = issue.status === 'issued' && !isLiveIssue(issue) && (!patch.valid_until || patch.valid_until >= today());
+    if (comesBack) {
+      const items = await CardIssueItem.findAll({ where: { issue_id: issue.id, status: 'issued' } });
+      await assertNoLiveCopy({
+        audience: issue.audience, kind: issue.kind, templateId: issue.template_id, exceptIssueId: issue.id,
+        people: items.map((it) => ({ id: it.student_id ?? it.staff_id, extraText: it.extra_text, name: it.data?.name })),
+        names: (pid) => items.find((it) => (it.student_id ?? it.staff_id) === pid)?.data?.name ?? 'Someone',
+      });
+    }
   }
   await issue.update(patch);
   return getIssue(campusId, id);
@@ -369,6 +481,14 @@ const updateItem = async (campusId, issueId, itemId, { status, reason, extraText
   if (status === 'withdrawn' && item.status !== 'withdrawn') Object.assign(patch, { status: 'withdrawn', withdrawn_at: new Date(), withdrawn_reason: reason?.trim() || null });
   if (status === 'issued' && item.status !== 'issued') {
     if (issue.status === 'withdrawn') throw new ApiError(409, 'The whole issue is withdrawn');
+    // giving a card back = it is in force again: not while the person has another copy in force
+    if (isLiveIssue(issue)) {
+      await assertNoLiveCopy({
+        audience: issue.audience, kind: issue.kind, templateId: issue.template_id, exceptItemId: item.id,
+        people: [{ id: item.student_id ?? item.staff_id, extraText: extraText !== undefined ? extraText : item.extra_text }],
+        names: () => item.data?.name ?? 'This person',
+      });
+    }
     Object.assign(patch, { status: 'issued', withdrawn_at: null, withdrawn_reason: null });
   }
   await item.update(patch);
@@ -458,7 +578,7 @@ const verify = async (code) => {
 module.exports = {
   listTemplates, getTemplate, createTemplate, updateTemplate, uploadAsset,
   listPeople, personPreview, campusSample,
-  listUses, setUse, printDesign,
+  listUses, setUse, printDesign, documentPrint,
   createIssue, listIssues, getIssue, updateIssue, withdrawIssue, updateItem, reissue,
   myCards, verify, activeSession,
 };

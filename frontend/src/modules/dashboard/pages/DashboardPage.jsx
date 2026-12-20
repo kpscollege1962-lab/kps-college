@@ -10,6 +10,7 @@ import CampusFilter from '@/shells/portal/components/CampusFilter'
 import OfficeDashboard from '../components/OfficeDashboard'
 import TeacherDashboard from '../components/TeacherDashboard'
 import StudentDashboard from '../components/StudentDashboard'
+import AnnouncementsBoard from '@/modules/requests/components/AnnouncementsBoard'
 
 // Same check as the server (GET /dashboard/office): whoever runs a campus.
 const OFFICE = [['read', 'AttendanceReports'], ['read', 'FinanceReports'], ['manage', 'Exam'], ['read', 'EntryTest'], ['read', 'Student']]
@@ -81,6 +82,8 @@ export default function DashboardPage() {
       </div>
       {isOffice && <CampusFilter scope={campus} />}
       </div>
+      {/* every account: the latest announcements (a student's Home lists them in its Notices part) */}
+      {!(role === ROLES.STUDENT || hasRole(ROLES.STUDENT)) && <AnnouncementsBoard />}
       {body}
     </div>
   )

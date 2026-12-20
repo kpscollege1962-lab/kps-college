@@ -5,12 +5,14 @@
 // kinds: the template kinds a group is offered for (missing = every kind). Printout kinds have
 // their own details (exam, result, fees, entry test); issued kinds have "This card".
 const ISSUED = ['id_card', 'certificate', 'other']
-const STUDENT_PRINTOUTS = ['admit_card', 'result_card', 'fee_card']
+const STUDENT_PRINTOUTS = ['admit_card', 'result_card', 'fee_card', 'fee_challan', 'fee_receipt', 'clearance_slip', 'answer_cover']
+const DOCUMENTS = ['document'] // the school's own documents (Printouts tab)
 
 export const FIELD_GROUPS = [
   {
     label: 'Person',
     audience: 'any',
+    notKinds: ['date_sheet'],
     fields: [
       { key: 'name', label: 'Name', sample: 'Mr. MUHAMMAD AHMAD' },
       { key: 'father_name', label: "Father's name", sample: 'Mr. ABDUL RAHMAN' },
@@ -24,10 +26,10 @@ export const FIELD_GROUPS = [
   {
     label: 'Student',
     audience: 'student',
-    kinds: [...ISSUED, ...STUDENT_PRINTOUTS],
+    kinds: [...ISSUED, ...STUDENT_PRINTOUTS, ...DOCUMENTS],
     fields: [
-      { key: 'class', label: 'Class and section', sample: '5th EAGLE' },
-      { key: 'class_name', label: 'Class', sample: '5th' },
+      { key: 'class', label: 'Class and section', sample: '5ᵗʰ EAGLE' },
+      { key: 'class_name', label: 'Class', sample: '5ᵗʰ' },
       { key: 'section', label: 'Section', sample: 'EAGLE' },
       { key: 'roll_no', label: 'Roll / class no', sample: '12' },
       { key: 'gr_no', label: 'GR No', sample: '1756' },
@@ -40,7 +42,7 @@ export const FIELD_GROUPS = [
   {
     label: 'Staff',
     audience: 'staff',
-    kinds: ISSUED,
+    kinds: [...ISSUED, ...DOCUMENTS, 'payslip'],
     fields: [
       { key: 'role', label: 'Role (Teacher, Principal …)', sample: 'Teacher' },
       { key: 'cnic', label: 'CNIC', sample: '15602-0374688-9' },
@@ -51,12 +53,13 @@ export const FIELD_GROUPS = [
   {
     label: 'Exam',
     audience: 'any',
-    kinds: ['admit_card', 'result_card'],
+    kinds: ['admit_card', 'result_card', 'answer_cover', 'date_sheet'],
     fields: [
       { key: 'exam_name', label: 'Exam', sample: 'Annual Examination 2026' },
       { key: 'exam_roll_no', label: 'Exam roll no', sample: '501' },
       { key: 'exam_from', label: 'First paper date', sample: '01/03/2027' },
       { key: 'exam_to', label: 'Last paper date', sample: '10/03/2027' },
+      { key: 'exam_seat', label: 'Seat (sitting plan)', sample: 'Hall A · Row 2, Desk 3' },
       { key: 'exam_rules', label: 'Rules & regulations', sample: '1. Bring this admit card to every paper.\n2. Reach the hall 15 minutes before the paper.\n3. Mobile phones are not allowed.' },
     ],
   },
@@ -112,13 +115,105 @@ export const FIELD_GROUPS = [
     ],
   },
   {
+    label: 'Challan',
+    audience: 'any',
+    kinds: ['fee_challan', 'fee_receipt'],
+    fields: [
+      { key: 'challan_no', label: 'Challan No', sample: 'CH-004512' },
+      { key: 'challan_month', label: 'Fee month', sample: 'December 2026' },
+      { key: 'due_date', label: 'Due date', sample: '10/12/2026' },
+      { key: 'due_date_long', label: 'Due date (in words)', sample: '10 Dec 2026' },
+      { key: 'challan_total', label: 'Total of the challan', sample: 'Rs 3,000' },
+      { key: 'challan_paid', label: 'Already paid', sample: '' },
+      { key: 'challan_balance', label: 'Payable by the due date', sample: 'Rs 3,000' },
+      { key: 'challan_late_total', label: 'Payable after the due date', sample: 'Rs 3,200' },
+      { key: 'late_fine', label: 'Late fine', sample: 'Rs 200' },
+      { key: 'challan_banks', label: 'Bank account(s) to pay into', sample: 'Bank Alfalah, KPS College, A/C 0123-4567890' },
+      { key: 'challan_note', label: 'Note on the challans', sample: 'Fee once paid is not refundable.' },
+    ],
+  },
+  {
+    label: 'Receipt',
+    audience: 'any',
+    kinds: ['fee_receipt'],
+    fields: [
+      { key: 'receipt_no', label: 'Receipt No', sample: 'RC-000123' },
+      { key: 'receipt_date', label: 'Date paid', sample: '08/12/2026' },
+      { key: 'receipt_date_long', label: 'Date paid (in words)', sample: '8 Dec 2026' },
+      { key: 'amount_paid', label: 'Amount received', sample: 'Rs 3,000' },
+      { key: 'pay_method', label: 'Paid by (cash, bank …)', sample: 'Cash' },
+      { key: 'reference_no', label: 'Reference No', sample: '' },
+      { key: 'paid_into', label: 'Paid into (account)', sample: 'Cash in hand' },
+      { key: 'received_by', label: 'Received by', sample: 'Mr. ACCOUNTANT' },
+      { key: 'balance_after', label: 'Balance after this payment', sample: 'Rs 0' },
+      { key: 'voided', label: 'Voided (with the reason)', sample: '' },
+    ],
+  },
+  {
+    label: 'Copy',
+    audience: 'any',
+    kinds: ['fee_receipt', 'clearance_slip'],
+    fields: [
+      { key: 'copy', label: 'Which copy (printed twice: parent / school …)', sample: 'Parent copy' },
+    ],
+  },
+  {
+    label: 'Payslip',
+    audience: 'any',
+    kinds: ['payslip'],
+    fields: [
+      { key: 'pay_month', label: 'Month', sample: 'December 2026' },
+      { key: 'pay_status', label: 'PAID / NOT PAID YET', sample: 'PAID' },
+      { key: 'basic_pay', label: 'Basic pay', sample: 'Rs 30,000' },
+      { key: 'gross_pay', label: 'Gross pay', sample: 'Rs 35,000' },
+      { key: 'total_deductions', label: 'Total deductions', sample: 'Rs 2,000' },
+      { key: 'net_pay', label: 'Net pay', sample: 'Rs 33,000' },
+      { key: 'payslip_note', label: 'Note', sample: '' },
+    ],
+  },
+  {
+    label: 'Fee clearance',
+    audience: 'any',
+    kinds: ['clearance_slip'],
+    fields: [
+      { key: 'clearance_no', label: 'Clearance No', sample: 'FC-00012' },
+      { key: 'closed_on', label: 'Account closed on', sample: '18 Dec 2026' },
+      { key: 'left_on', label: 'Left school on', sample: '15 Dec 2026' },
+      { key: 'billed_up_to', label: 'Fees billed up to', sample: 'December 2026' },
+      { key: 'fee_paid_total', label: 'Total fee paid', sample: 'Rs 30,000' },
+      { key: 'closed_by', label: 'Closed by', sample: 'Mr. ACCOUNTANT' },
+      { key: 'clearance_note', label: 'Note', sample: '' },
+    ],
+  },
+  {
+    label: 'Answer sheet',
+    audience: 'any',
+    kinds: ['answer_cover'],
+    fields: [
+      { key: 'answer_sheet_no', label: 'Answer sheet No', sample: '1042' },
+      { key: 'subject', label: 'Subject', sample: 'Mathematics' },
+      { key: 'paper_date', label: 'Paper date', sample: '02/03/2027' },
+      { key: 'paper_date_long', label: 'Paper date (in words)', sample: '2 Mar 2027' },
+      { key: 'paper_total', label: 'Total marks', sample: '100' },
+      { key: 'paper_pass', label: 'Pass marks', sample: '33' },
+    ],
+  },
+  {
+    label: 'Date sheet',
+    audience: 'any',
+    kinds: ['date_sheet'],
+    fields: [
+      { key: 'sheet_class', label: 'Class', sample: '5ᵗʰ' },
+    ],
+  },
+  {
     label: 'Applicant',
     audience: 'any',
     kinds: ['roll_slip'],
     fields: [
       { key: 'form_no', label: 'Form No', sample: '0042' },
       { key: 'test_roll_no', label: 'Test roll no', sample: '017' },
-      { key: 'class_applied', label: 'Class applied for', sample: '6th' },
+      { key: 'class_applied', label: 'Class applied for', sample: '6ᵗʰ' },
       { key: 'previous_school', label: 'Previous school', sample: 'Govt. Primary School' },
     ],
   },
@@ -149,6 +244,17 @@ export const FIELD_GROUPS = [
     ],
   },
   {
+    label: 'This document',
+    audience: 'any',
+    kinds: DOCUMENTS,
+    fields: [
+      { key: 'title', label: 'Name of the document', sample: 'Admission Form' },
+      { key: 'extra', label: 'Line typed when printing', sample: 'For the annual sports day' },
+      { key: 'issue_date', label: 'Date printed on it', sample: '06/12/2026' },
+      { key: 'issue_date_long', label: 'Date (in words)', sample: '6 December 2026' },
+    ],
+  },
+  {
     label: 'School',
     audience: 'any',
     fields: [
@@ -164,6 +270,7 @@ export const FIELD_GROUPS = [
 
 export const fieldsFor = (audience, kind) => FIELD_GROUPS.filter((g) => (
   (!g.kinds || !kind || g.kinds.includes(kind))
+  && (!g.notKinds || !kind || !g.notKinds.includes(kind))
   && (g.audience === 'any' || audience === 'any' || g.audience === audience)
 ))
 
@@ -233,6 +340,25 @@ export const TABLE_SOURCES = {
     columns: { label: 'Item', value: 'Value' },
     sample: [],
   },
+  challan: {
+    label: 'Challan lines',
+    columns: { sr: 'Sr.', description: 'Description', amount: 'Amount' },
+    sample: [['Tuition fee', 'Rs 2,500'], ['Computer fee', 'Rs 300'], ['Sibling concession', '-Rs 300'], ['Previous dues', 'Rs 500']]
+      .map(([description, amount], i) => ({ sr: String(i + 1), description, amount })),
+    total: { description: 'Total', amount: 'Rs 3,000' },
+  },
+  earnings: {
+    label: 'Payslip earnings',
+    columns: { item: 'Earnings', amount: 'Amount' },
+    sample: [['Basic pay', 'Rs 30,000'], ['House rent', 'Rs 3,000'], ['Conveyance', 'Rs 2,000']].map(([item, amount]) => ({ item, amount })),
+    total: { item: 'Gross', amount: 'Rs 35,000' },
+  },
+  deductions: {
+    label: 'Payslip deductions',
+    columns: { item: 'Deductions', amount: 'Amount' },
+    sample: [['Provident fund', 'Rs 1,000'], ['Advance recovery', 'Rs 1,000']].map(([item, amount]) => ({ item, amount })),
+    total: { item: 'Total', amount: 'Rs 2,000' },
+  },
   subjects: {
     label: 'Entry test subjects',
     columns: { subject: 'Subject', total_marks: 'Total marks', pass_marks: 'Pass marks' },
@@ -241,9 +367,12 @@ export const TABLE_SOURCES = {
   },
 }
 // the list each printout kind fills
-export const SOURCE_OF_KIND = { admit_card: 'papers', result_card: 'marks', fee_card: 'months', roll_slip: 'subjects' }
+export const SOURCE_OF_KIND = { admit_card: 'papers', result_card: 'marks', fee_card: 'months', roll_slip: 'subjects', fee_challan: 'challan', payslip: 'earnings', date_sheet: 'papers' }
 // more lists a printout kind can show (the designer adds a tile for each)
-export const EXTRA_SOURCES_OF_KIND = { result_card: [{ source: 'exams', label: 'Exams', title: 'The session\'s examinations, with the overall result as the last row' }] }
+export const EXTRA_SOURCES_OF_KIND = {
+  result_card: [{ source: 'exams', label: 'Exams', title: 'The session\'s examinations, with the overall result as the last row' }],
+  payslip: [{ source: 'deductions', label: 'Deductions', title: 'The payslip\'s deductions, with their total' }],
+}
 // a new table's columns (the designer's "Table" button)
 export const DEFAULT_COLUMNS = {
   papers: [['date', 18], ['day', 16], ['subject', 40], ['time', 26]],
@@ -252,12 +381,21 @@ export const DEFAULT_COLUMNS = {
   details: [['label', 45], ['value', 55]],
   months: [['month', 14], ['fee', 11], ['concession', 11], ['fine', 8], ['total', 11], ['paid', 11], ['paid_on', 12], ['receipt_no', 12], ['balance', 10]],
   subjects: [['subject', 60], ['total_marks', 40]],
+  challan: [['sr', 10], ['description', 60], ['amount', 30]],
+  earnings: [['item', 65], ['amount', 35]],
+  deductions: [['item', 65], ['amount', 35]],
 }
 // the first rows of a new Details table, per design kind (all can be changed in the table settings)
 const DETAILS_ROWS = {
   result_card: [['percentage', 'Percentage'], ['grade', 'Grade'], ['result', 'Result'], ['section_position', 'Position in section'], ['class_position', 'Position in class']],
   fee_card: [['fee_charged', 'Charged'], ['fee_paid', 'Paid'], ['fee_balance', 'Owed now']],
   admit_card: [['exam_name', 'Exam'], ['exam_roll_no', 'Roll No.'], ['class', 'Class']],
+  fee_challan: [['challan_no', 'Challan No'], ['challan_month', 'Month'], ['due_date', 'Due date'], ['name', 'Student'], ['father_name', 'Father'], ['gr_no', 'GR No'], ['class', 'Class']],
+  fee_receipt: [['receipt_no', 'Receipt No'], ['receipt_date', 'Date'], ['name', 'Student'], ['gr_no', 'GR No'], ['class', 'Class'], ['challan_no', 'Challan'], ['challan_month', 'Month'], ['amount_paid', 'Amount received'], ['pay_method', 'Paid by'], ['paid_into', 'Paid into'], ['balance_after', 'Balance after this payment']],
+  payslip: [['name', 'Name'], ['pay_month', 'Month'], ['pay_status', 'Status']],
+  clearance_slip: [['name', 'Student'], ['father_name', 'Father'], ['gr_no', 'GR No'], ['class', 'Class'], ['session', 'Session'], ['left_on', 'Left school on'], ['billed_up_to', 'Fees billed up to'], ['fee_paid_total', 'Total fee paid'], ['closed_on', 'Account closed on']],
+  answer_cover: [['exam_roll_no', 'Roll No.'], ['answer_sheet_no', 'Answer sheet No'], ['name', 'Name'], ['father_name', "Father's name"], ['class', 'Class'], ['subject', 'Subject'], ['paper_date', 'Date']],
+  date_sheet: [['exam_name', 'Exam'], ['sheet_class', 'Class']],
 }
 export const detailsRowsFor = (kind) => (DETAILS_ROWS[kind] ?? [['name', 'Name'], ['father_name', "Father's name"], ['class', 'Class']])
   .map(([key, label]) => ({ key, label }))
@@ -265,7 +403,7 @@ export const detailsRowsFor = (kind) => (DETAILS_ROWS[kind] ?? [['name', 'Name']
 export const ALL_FIELDS = FIELD_GROUPS.flatMap((g) => g.fields.map((f) => ({ key: f.key, label: f.label, group: g.label })))
 
 export const columnsFor = (source) => (DEFAULT_COLUMNS[source] ?? []).map(([key, width]) => ({
-  key, label: TABLE_SOURCES[source].columns[key], width, align: ['subject', 'month', 'day', 'exam'].includes(key) ? 'left' : 'center',
+  key, label: TABLE_SOURCES[source].columns[key], width, align: ['subject', 'month', 'day', 'exam', 'description', 'item'].includes(key) ? 'left' : key === 'amount' ? 'right' : 'center',
 }))
 
 const SAMPLE_ROWS = {

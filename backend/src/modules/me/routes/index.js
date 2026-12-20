@@ -10,6 +10,7 @@ router.use('/homework', require('./myHomework.routes'));
   const authenticate = require('../../../middlewares/authenticate');
   const exams = require('../../exams/controllers/exams.controller');
   router.get('/exams', authenticate, exams.myExams);
+  router.get('/exams/progress', authenticate, exams.myProgress); // step 38 (before /:examId)
   router.get('/exams/:examId/result', authenticate, exams.myResult);
 }
 // Course content of the student's own class (visible PDFs, by subject and chapter).

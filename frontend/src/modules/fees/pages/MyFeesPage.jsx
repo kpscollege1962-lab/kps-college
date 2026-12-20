@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { useSheetBranding } from '@/modules/homework/hooks/useSheetBranding'
 import { usePrintJob } from '../components/FeePrint'
-import ChallanSheet from '../components/ChallanSheet'
+import { useFeePrintouts } from '../hooks/useFeePrintouts'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { useMyFeeChallans } from '../hooks/useMyFeeChallans'
@@ -26,6 +26,7 @@ export default function MyFeesPage() {
   const view = VIEWS.some((v) => v.value === params.get('view')) ? params.get('view') : 'all'
   const setView = (v) => { const n = new URLSearchParams(params); if (v === 'all') n.delete('view'); else n.set('view', v); setParams(n, { replace: true }) }
   const printer = usePrintJob()
+  const printouts = useFeePrintouts(campusId)
   const branding = useSheetBranding(campusId, Boolean(campusId))
 
   useEffect(() => {
@@ -41,7 +42,7 @@ export default function MyFeesPage() {
   const shown = view === 'pending'
     ? live.filter((c) => c.balance > 0 && c.status !== 'carried').sort((a, b) => String(a.dueDate).localeCompare(String(b.dueDate)))
     : challans
-  const printChallan = (c) => printer.print(<ChallanSheet challan={c} settings={settings} titleUrl={branding.titleUrl} />, 'landscape')
+  const printChallan = (c) => printer.print(printouts.challans([c], settings, branding.titleUrl), 'landscape')
 
   return (
     <div className="space-y-6">

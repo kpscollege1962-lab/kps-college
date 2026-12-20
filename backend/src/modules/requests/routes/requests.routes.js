@@ -33,4 +33,11 @@ meRouter.post('/todos', authenticate, ...v.createTodo, validate, c.createTodo);
 meRouter.patch('/todos/:todoId', authenticate, ...v.updateTodo, validate, c.updateTodo);
 meRouter.delete('/todos/:todoId', authenticate, ...v.todoId, validate, c.deleteTodo);
 
-module.exports = { noticesRouter, requestsRouter, meRouter };
+// Mounted at /campuses/:campusId/announcements (office): ONE place to announce (portal + website)
+const announcementsRouter = Router({ mergeParams: true });
+announcementsRouter.get('/', ...guard('read', 'Notice'), c.announcements);
+announcementsRouter.post('/', ...guard('create', 'Notice', v.createAnnouncement), c.createAnnouncement);
+announcementsRouter.patch('/:key', ...guard('update', 'Notice', v.updateAnnouncement), c.updateAnnouncement);
+announcementsRouter.delete('/:key', ...guard('delete', 'Notice', v.announcementKey), c.deleteAnnouncement);
+
+module.exports = { noticesRouter, announcementsRouter, requestsRouter, meRouter };

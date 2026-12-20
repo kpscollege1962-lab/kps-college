@@ -11,8 +11,8 @@ export const kindLabel = (v) => KINDS.find((k) => k.value === v)?.label ?? v
 // draft -> scheduled -> marking -> published
 export const STATUS = {
   draft: { label: 'Draft', hint: 'Only the exam office sees it. Build the date sheet.', className: 'bg-muted text-muted-foreground' },
-  scheduled: { label: 'Date sheet out', hint: 'Students see the date sheet, roll numbers and admit cards.', className: 'bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-300' },
-  marking: { label: 'Marks entry', hint: 'Teachers enter marks in their award lists.', className: 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300' },
+  scheduled: { label: 'Date sheet out', hint: 'Students see the date sheet, roll numbers and admit cards. Marks open on each paper\'s date, once it is over.', className: 'bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-300' },
+  marking: { label: 'Marks entry', hint: 'All papers are over: teachers finish their award lists.', className: 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300' },
   published: { label: 'Result published', hint: 'Students see their results. Marks are locked.', className: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300' },
 }
 export const STATUS_ORDER = ['draft', 'scheduled', 'marking', 'published']
@@ -74,4 +74,20 @@ export const RESULT = {
   pass: { label: 'Pass', className: 'text-emerald-700 dark:text-emerald-400' },
   fail: { label: 'Fail', className: 'text-red-600 dark:text-red-400' },
   pending: { label: 'Pending', className: 'text-muted-foreground' },
+}
+
+// Gazette serial (step 38): the merit list numbered 1..n in the order of position (default = the
+// server's merit order), roll number or GR No.
+export const GAZETTE_SERIALS = [
+  { value: 'position', label: 'Position' },
+  { value: 'roll', label: 'Roll No.' },
+  { value: 'grno', label: 'GR No.' },
+]
+export const orderGazetteRows = (rows, by = 'position') => {
+  const list = [...(rows ?? [])]
+  const nat = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
+  const cmpText = (a, b) => (a === b ? 0 : a === null || a === undefined || a === '' ? 1 : b === null || b === undefined || b === '' ? -1 : nat.compare(String(a), String(b)))
+  if (by === 'roll') return list.sort((a, b) => cmpText(a.rollNo, b.rollNo))
+  if (by === 'grno') return list.sort((a, b) => cmpText(a.student?.grNo, b.student?.grNo))
+  return list // the server's merit order: passed by position, then failed, then pending
 }

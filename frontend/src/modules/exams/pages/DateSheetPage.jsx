@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link, useOutletContext, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
-import { Copy, Plus, Printer, Trash2 } from 'lucide-react'
+import { CalendarClock, Copy, Plus, Printer, Trash2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -18,6 +18,10 @@ import { updateSchoolExamService } from '../services/schoolExams.service'
 import { duration, shortDate, timeRange } from '../utils/examFormat'
 import { Empty } from '../components/Bits'
 import { DateSheetPrint } from '../components/PrintSheets'
+import PostponeDialog from '../components/PostponeDialog'
+import CardPrint from '@/modules/cards/components/CardPrint'
+import { usePrintDesign } from '@/modules/cards/hooks/usePrintDesign'
+import { dateSheetData } from '@/modules/cards/utils/printoutData'
 
 
 // Examination → Date sheet: the papers of each class (subject, date, time, marks). The office
@@ -25,6 +29,12 @@ import { DateSheetPrint } from '../components/PrintSheets'
 // date sheet (dates × classes) or one class on the campus letterhead.
 export default function DateSheetPage() {
   const { campusId, exam, examLoading, canManage, can, reloadExam, reloadAll, printer, branding } = useOutletContext()
+  // the date sheet in the design chosen in Cards & certificates → Printouts (a page per class);
+  // none = the built-in sheet (several classes side by side)
+  const sheetDesign = usePrintDesign(campusId, 'date_sheet')
+  const printSheet = (list) => printer.print(sheetDesign.design
+    ? <CardPrint design={sheetDesign.design} cards={list.map((c) => ({ key: c.id, data: dateSheetData(sheetDesign.common, exam, c) }))} />
+    : <DateSheetPrint exam={exam} classes={list} titleUrl={branding.titleUrl} />, list.length > 1 ? 'landscape' : 'portrait')
   const [params, setParams] = useSearchParams()
   const classes = exam?.classes ?? []
   const withPapers = classes.filter((c) => c.papers.length)
@@ -57,7 +67,7 @@ export default function DateSheetPage() {
           ))}
         </div>
         <Button type="button" size="sm" variant="outline" className="ml-auto" disabled={!withPapers.length}
-          onClick={() => printer.print(<DateSheetPrint exam={exam} classes={withPapers} titleUrl={branding.titleUrl} />, 'landscape')}>
+          onClick={() => printSheet(withPapers)}>
           <Printer className="mr-1 size-3.5" />Print date sheet
         </Button>
       </div>
@@ -66,21 +76,21 @@ export default function DateSheetPage() {
 
       {selected && (
         editable
-          ? <ClassEditor key={`${selected.id}-${exam.id}`} campusId={campusId} exam={exam} cls={selected} classes={classes}
-              onSaved={reloadExam} onCopied={reloadAll} printer={printer} branding={branding} canEditSubjects={can('update', 'Subject')} />
-          : <ClassView exam={exam} cls={selected} printer={printer} branding={branding} />
+          ? <ClassEditor key={`${selected.id}-${exam.id}-${selected.papers.map((p) => `${p.id}:${p.date}:${p.startTime}`).join(',')}`} campusId={campusId} exam={exam} cls={selected} classes={classes}
+              onSaved={reloadExam} onCopied={reloadAll} printSheet={printSheet} canEditSubjects={can('update', 'Subject')} />
+          : <ClassView cls={selected} printSheet={printSheet} />
       )}
     </div>
   )
 }
 
-function ClassView({ exam, cls, printer, branding }) {
+function ClassView({ cls, printSheet }) {
   if (!cls.papers.length) return <Empty>No papers for this class.</Empty>
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between">
         <p className="font-semibold"><RichText text={classNameText(cls.name)} ordinal /> class</p>
-        <Button type="button" size="xs" variant="ghost" onClick={() => printer.print(<DateSheetPrint exam={exam} classes={[cls]} titleUrl={branding.titleUrl} />, 'portrait')}>
+        <Button type="button" size="xs" variant="ghost" onClick={() => printSheet([cls])}>
           <Printer className="mr-1 size-3.5" />Print this class
         </Button>
       </div>
@@ -94,7 +104,7 @@ function ClassView({ exam, cls, printer, branding }) {
           <tbody className="divide-y divide-border">
             {cls.papers.map((p) => (
               <tr key={p.id}>
-                <td className="whitespace-nowrap px-3 py-2">{shortDate(p.date)}</td>
+                <td className="whitespace-nowrap px-3 py-2">{shortDate(p.date)}{p.postponedFrom && <PostponedTag p={p} />}</td>
                 <td className="px-3 py-2 font-medium">{p.subject}</td>
                 <td className="whitespace-nowrap px-3 py-2">{timeRange(p.startTime, p.durationMinutes) || '—'}</td>
                 <td className="px-3 py-2">{duration(p.durationMinutes) || '—'}</td>
@@ -107,6 +117,15 @@ function ClassView({ exam, cls, printer, branding }) {
         </table>
       </div>
     </div>
+  )
+}
+
+// "Postponed (was Mon 14 Dec)" under a paper's date; the reason on hover
+function PostponedTag({ p }) {
+  return (
+    <span className="mt-0.5 block whitespace-nowrap text-[11px] font-medium text-amber-700 dark:text-amber-400" title={p.postponeReason || undefined}>
+      Postponed (was {shortDate(p.postponedFrom)})
+    </span>
   )
 }
 
@@ -139,7 +158,7 @@ const strip = (r) => ({ subjectId: r.subjectId, date: r.date, startTime: r.start
 
 // One class's date sheet. At the top, once for the class: which papers, start and end time, total
 // and pass marks ("Apply to all papers"). Each row can still be changed by hand for its own day.
-function ClassEditor({ campusId, exam, cls, classes, onSaved, onCopied, printer, branding, canEditSubjects }) {
+function ClassEditor({ campusId, exam, cls, classes, onSaved, onCopied, printSheet, canEditSubjects }) {
   const [rows, setRows] = useState(() => cls.papers.map(toRow))
   const first = cls.papers[0]
   const [top, setTop] = useState(() => ({
@@ -150,6 +169,8 @@ function ClassEditor({ campusId, exam, cls, classes, onSaved, onCopied, printer,
   }))
   const [saving, setSaving] = useState(false)
   const [copyOpen, setCopyOpen] = useState(false)
+  const [postponeOpen, setPostponeOpen] = useState(false)
+  const postponedOf = new Map(cls.papers.filter((p) => p.postponedFrom).map((p) => [`p${p.id}`, p]))
   // extra subjects added by hand (not in this class's timetable)
   const [extra, setExtra] = useState([])
   const subjects = useMemo(() => {
@@ -222,12 +243,20 @@ function ClassEditor({ campusId, exam, cls, classes, onSaved, onCopied, printer,
             title={dirty ? 'Save first' : 'Copy these papers to other classes'}>
             <Copy className="mr-1 size-3.5" />Copy to classes
           </Button>
+          <Button type="button" size="sm" variant="outline" disabled={!cls.papers.some((p) => p.date) || dirty} onClick={() => setPostponeOpen(true)}
+            title={dirty ? 'Save first' : 'Move a paper to a later date and tell the students'}>
+            <CalendarClock className="mr-1 size-3.5" />Postpone a paper
+          </Button>
           <Button type="button" size="sm" variant="ghost" disabled={!cls.papers.length}
-            onClick={() => printer.print(<DateSheetPrint exam={exam} classes={[cls]} titleUrl={branding.titleUrl} />, 'portrait')}>
+            onClick={() => printSheet([cls])}>
             <Printer className="mr-1 size-3.5" />Print
           </Button>
         </div>
       </div>
+      {postponeOpen && (
+        <PostponeDialog open onOpenChange={setPostponeOpen} campusId={campusId} exam={exam} cls={cls}
+          onDone={() => { setPostponeOpen(false); onSaved() }} />
+      )}
 
       {/* Once for the class: the papers and their usual timing / marks */}
       <div className="space-y-3 rounded-2xl border border-border bg-card p-3">
@@ -293,7 +322,10 @@ function ClassEditor({ campusId, exam, cls, classes, onSaved, onCopied, printer,
                     {problems[i] && <p className="mt-0.5 text-[11px] text-destructive">{problems[i]}</p>}
                     {clashes.has(r.key) && <p className="mt-0.5 text-[11px] text-amber-700 dark:text-amber-400">Same date and time as another paper</p>}
                   </td>
-                  <td className="px-2 py-1.5"><DatePicker value={r.date} onChange={(v) => setRow(r.key, { date: v ?? '' })} className="w-36" /></td>
+                  <td className="px-2 py-1.5">
+                    <DatePicker value={r.date} onChange={(v) => setRow(r.key, { date: v ?? '' })} className="w-36" />
+                    {postponedOf.has(r.key) && <PostponedTag p={postponedOf.get(r.key)} />}
+                  </td>
                   <td className="px-2 py-1.5"><Input type="time" className={cn('h-8 w-28', custom(r) && 'border-amber-400')} value={r.startTime} onChange={(e) => setRow(r.key, { startTime: e.target.value })} /></td>
                   <td className="px-2 py-1.5">
                     <Input type="time" className={cn('h-8 w-28', custom(r) && 'border-amber-400')} value={r.endTime} onChange={(e) => setRow(r.key, { endTime: e.target.value })} />

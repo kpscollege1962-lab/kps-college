@@ -15,6 +15,8 @@ import { useFeeQuery } from '../hooks/useFeeQuery'
 import { receivePaymentsBatchService } from '../services/feeOffice.service'
 import { accountLabel, allowedAccounts, entryDateLimits } from '../utils/payAccounts'
 import { METHODS, methodLabel, rupees } from '../utils/feeFormat'
+import { useTableSort } from '@/hooks/useTableSort'
+import { SortHead } from '@/components/ui/sort-head'
 
 const r2 = (n) => Math.round(n * 100) / 100
 const owedOf = (c) => r2(c.balance + (c.pendingFine || 0))
@@ -52,6 +54,10 @@ export default function StudentsPayTable({ campusId, challans, showClass, onDone
   const [paid, setPaid] = useState({}) // enrollmentId -> text
   const [form, setForm] = useState({ method: 'cash', accountId: 'auto', paymentDate: toLocalDateString(), referenceNo: '', printReceipt: true })
   const [saving, setSaving] = useState(false)
+  const sort = useTableSort(rows, {
+    name: (s) => s.student?.fullName, gr: (s) => s.student?.grNo, father: (s) => s.student?.fatherName,
+    cls: (s) => `${s.class?.className ?? ''} ${s.class?.sectionName ?? ''}`, months: (s) => s.months.length, owed: (s) => s.owed,
+  })
 
   const amountOf = (s) => (paid[s.enrollmentId] === undefined || paid[s.enrollmentId] === '' ? 0 : Number(paid[s.enrollmentId]))
   const bad = rows.some((s) => !(amountOf(s) >= 0) || amountOf(s) > s.owed + 0.001)
@@ -105,18 +111,18 @@ export default function StudentsPayTable({ campusId, challans, showClass, onDone
           <thead>
             <tr className="border-b border-border text-left text-xs text-muted-foreground">
               <th className="py-1.5 pr-2 font-medium">#</th>
-              <th className="py-1.5 pr-2 font-medium">Student</th>
-              <th className="py-1.5 pr-2 font-medium">GR No</th>
-              <th className="py-1.5 pr-2 font-medium">Father name</th>
-              {showClass && <th className="py-1.5 pr-2 font-medium">Class</th>}
-              <th className="py-1.5 pr-2 font-medium">Months</th>
-              <th className="py-1.5 text-right font-medium">Owed</th>
+              <SortHead sort={sort} k="name" className="py-1.5 pr-2 font-medium">Student</SortHead>
+              <SortHead sort={sort} k="gr" className="py-1.5 pr-2 font-medium">GR No</SortHead>
+              <SortHead sort={sort} k="father" className="py-1.5 pr-2 font-medium">Father name</SortHead>
+              {showClass && <SortHead sort={sort} k="cls" className="py-1.5 pr-2 font-medium">Class</SortHead>}
+              <SortHead sort={sort} k="months" className="py-1.5 pr-2 font-medium">Months</SortHead>
+              <SortHead sort={sort} k="owed" className="py-1.5 text-right font-medium">Owed</SortHead>
               <th className="py-1.5 text-right font-medium">Paid amount</th>
               <th className="py-1.5 text-right font-medium">Balance</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
-            {rows.map((s, i) => {
+            {sort.rows.map((s, i) => {
               const a = amountOf(s)
               const over = a > s.owed + 0.001
               const fine = s.challans.reduce((t, c) => t + (c.pendingFine || 0), 0)

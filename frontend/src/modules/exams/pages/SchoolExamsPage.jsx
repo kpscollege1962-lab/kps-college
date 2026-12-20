@@ -28,6 +28,8 @@ import CardPrint from '@/modules/cards/components/CardPrint'
 import { printDesignService } from '@/modules/cards/services/cards.service'
 import { admitCardData } from '@/modules/cards/utils/printoutData'
 import { getSheetBrandingService } from '@/modules/homework/services/sheetBranding.service'
+import { useTableSort } from '@/hooks/useTableSort'
+import { SortHead } from '@/components/ui/sort-head'
 
 const STATUSES = [
   { value: 'draft', label: 'Draft' }, { value: 'scheduled', label: 'Scheduled' },
@@ -243,6 +245,10 @@ function RollNumbersTab({ id, levels }) {
     print(<>{blocks}</>, 'portrait')
   }
   const levelLabel = (v) => (v === 'all' ? 'All classes' : levelText(levels.find((l) => String(l.level) === v) ?? { classes: [] }))
+  const sort = useTableSort(cands, {
+    roll: (c) => c.rollNo, name: (c) => c.student?.fullName, gr: (c) => c.student?.grNo,
+    cls: (c) => `${c.className} ${c.sectionName ?? ''}`, campus: (c) => c.campusName,
+  })
   return (
     <div className="space-y-3">
       <div className="flex items-center gap-2 text-sm">
@@ -288,11 +294,11 @@ function RollNumbersTab({ id, levels }) {
           <table className="w-full text-sm">
             <thead className="sticky top-0 bg-card"><tr className="border-b border-border text-left text-xs text-muted-foreground">
               <th className="w-8 py-2 pl-3"><Checkbox checked={allShownPicked} onCheckedChange={toggleShown} aria-label={allShownPicked ? 'Untick the students shown' : 'Tick every student shown'} /></th>
-              <th className="px-3 py-2 font-medium">Roll No</th><th className="px-3 py-2 font-medium">Student</th><th className="px-3 py-2 font-medium">GR No</th>
-              <th className="px-3 py-2 font-medium">Class</th><th className="px-3 py-2 font-medium">Campus</th>
+              <SortHead sort={sort} k="roll" className="px-3 py-2 font-medium">Roll No</SortHead><SortHead sort={sort} k="name" className="px-3 py-2 font-medium">Student</SortHead><SortHead sort={sort} k="gr" className="px-3 py-2 font-medium">GR No</SortHead>
+              <SortHead sort={sort} k="cls" className="px-3 py-2 font-medium">Class</SortHead><SortHead sort={sort} k="campus" className="px-3 py-2 font-medium">Campus</SortHead>
             </tr></thead>
             <tbody className="divide-y divide-border">
-              {cands.map((c) => (
+              {sort.rows.map((c) => (
                 <tr key={`${c.examId}-${c.enrollmentId}`} className={picked.has(keyOf(c)) ? 'bg-primary/5' : ''}>
                   <td className="py-1.5 pl-3"><Checkbox checked={picked.has(keyOf(c))} onCheckedChange={() => togglePick(keyOf(c))} aria-label={`Tick ${c.student?.fullName ?? 'student'} for printing`} /></td>
                   <td className="px-3 py-1.5 font-mono">{c.rollNo ?? <span className="text-muted-foreground">—</span>}</td>
@@ -388,13 +394,18 @@ function ResultsTab({ id, se, levels, level, update }) {
   const q = useFeeQuery(lv !== null ? `school-results|${id}|${lv}` : null, () => svc.schoolResultsService(id, lv))
   const { print, portal } = usePrintJob()
   const d = q.data
+  const sort = useTableSort(d?.rows, {
+    spos: (r) => r.schoolPosition, roll: (r) => r.rollNo, name: (r) => r.student?.fullName, cls: (r) => `${r.className} ${r.sectionName ?? ''}`,
+    campus: (r) => r.campusName, marks: (r) => r.obtained, pct: (r) => Number(r.percent), grade: (r) => (r.grade ? Number(r.percent) : null),
+    result: (r) => r.result, cpos: (r) => r.classPosition,
+  })
   const table = (forPrint) => d && (
     <table className={cn('w-full', forPrint ? 'border-collapse text-[10px] text-black' : 'text-sm')}>
       <thead><tr className={cn('text-left', forPrint ? 'border-b border-black' : 'border-b border-border text-xs text-muted-foreground')}>
-        {['School pos.', 'Roll No', 'Student', 'Class', 'Campus', 'Marks', '%', 'Grade', 'Result', 'Class pos.'].map((h) => <th key={h} className="px-2 py-1.5 font-medium">{h}</th>)}
+        {[['spos', 'School pos.'], ['roll', 'Roll No'], ['name', 'Student'], ['cls', 'Class'], ['campus', 'Campus'], ['marks', 'Marks'], ['pct', '%'], ['grade', 'Grade'], ['result', 'Result'], ['cpos', 'Class pos.']].map(([k, h]) => <SortHead key={k} sort={forPrint ? null : sort} k={k} className="px-2 py-1.5 font-medium">{h}</SortHead>)}
       </tr></thead>
       <tbody className={forPrint ? '' : 'divide-y divide-border'}>
-        {d.rows.map((r) => (
+        {sort.rows.map((r) => (
           <tr key={`${r.campusId}-${r.enrollmentId}`} className={forPrint ? 'border-b border-black/30' : ''}>
             <td className="px-2 py-1 font-semibold">{r.schoolPosition ?? '—'}</td>
             <td className="px-2 py-1 font-mono">{r.rollNo ?? ''}</td>

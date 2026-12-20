@@ -4,8 +4,10 @@ const {
 } = require('../../../models');
 const ApiError = require('../../../utils/ApiError');
 const { uploadBufferToCloudinary, deleteFromCloudinary } = require('../../../utils/cloudinaryUpload');
-const { num, round2, passMarksOf, partsOf, subjectTeachers, teaches, findExam } = require('../utils/examRules');
+const { num, round2, passMarksOf, partsOf, subjectTeachers, teaches, findExam, paperEndsAt, marksClosedReason } = require('../utils/examRules');
 const { examDto } = require('./exams.service');
+const { exclusionsOf, keepIn } = require('../utils/exclusions');
+const { registersOn, examAttendanceOf, REGISTER_LABEL } = require('../utils/registerAttendance');
 
 const day = (d) => (d ? String(d).slice(0, 10) : null);
 
@@ -14,7 +16,9 @@ const lockReason = (exam, list, actor) => {
   if (exam.status === 'published') return 'Results are published: the exam office must unpublish them first';
   if (list?.status === 'submitted') return 'This award list is submitted. Ask the exam office to unlock it to make a change.';
   if (actor.manageMarks) return null;
-  if (exam.status !== 'marking') return 'Marks entry is not open yet for this exam';
+  // marks entry opens BY ITSELF on each paper's date once the paper is over (marksClosedReason):
+  // a teacher only waits while the date sheet is still a draft (step 38)
+  if (exam.status === 'draft') return 'The date sheet of this exam is not published yet';
   return null;
 };
 
@@ -45,12 +49,15 @@ const assertMayOpen = async (exam, paper, sectionId, actor, { write = false } = 
   }
 };
 
-const rowsFor = async (exam, paper, sectionId) => {
-  const enrollments = await Enrollment.findAll({
+// register = that section's daily register of the paper's day (registersOn) or null; with
+// `prefill` (the paper is over) a student with nothing entered yet takes the register's
+// attendance: Absent / Leave = Absent (reason in the remarks), Present / Late = Present.
+const rowsFor = async (exam, paper, sectionId, { register = null, prefill = false } = {}) => {
+  const enrollments = keepIn(await Enrollment.findAll({
     where: { campus_id: exam.campus_id, session_id: exam.session_id, class_group_id: paper.class_group_id, section_id: sectionId, status: 'active' },
-    include: [{ model: Student, as: 'student', attributes: ['id', 'full_name', 'father_name', 'gr_no', 'gender'] }],
+    include: [{ model: Student, as: 'student', attributes: ['id', 'full_name', 'father_name', 'gr_no', 'gender', 'photo_url'] }],
     order: [['class_no', 'ASC']],
-  });
+  }), await exclusionsOf(exam.id)); // left out of the exam (step 38): not on the award list
   const [marks, candidates] = await Promise.all([
     ExamMark.findAll({ where: { exam_paper_id: paper.id, enrollment_id: enrollments.map((e) => e.id) } }),
     ExamCandidate.findAll({ where: { exam_id: exam.id, enrollment_id: enrollments.map((e) => e.id) } }),
@@ -68,19 +75,30 @@ const rowsFor = async (exam, paper, sectionId) => {
   };
   return [...enrollments].sort(byRoll).map((e, i) => {
     const m = markOf.get(e.id);
+    const reg = register?.byStudent.get(e.student_id) ?? null;
+    const fromReg = examAttendanceOf(reg);
+    // nothing entered yet (a row holding only an answer sheet number counts as nothing)
+    const empty = !m || (m.attendance === 'present' && m.marks === null && m.obj_obtained === null && m.subj_obtained === null && !m.remarks);
+    const auto = prefill && empty && fromReg;
     return {
       enrollmentId: e.id,
       serialNo: i + 1,
       classNo: e.class_no,
       rollNo: rollOf.get(e.id) ?? null,
-      student: { id: e.student?.id, fullName: e.student?.full_name, fatherName: e.student?.father_name, grNo: e.student?.gr_no },
-      attendance: m?.attendance ?? null, // null = nothing entered yet
+      student: { id: e.student?.id, fullName: e.student?.full_name, fatherName: e.student?.father_name, grNo: e.student?.gr_no, photoUrl: e.student?.photo_url ?? null },
+      // null = nothing entered yet; from the daily register when nothing was entered
+      attendance: auto ? fromReg.attendance : (empty ? null : m.attendance),
+      attendanceFrom: auto ? 'register' : (empty ? null : 'award_list'),
+      register: reg ? { status: reg.status, label: REGISTER_LABEL[reg.status], remarks: reg.remarks ?? null } : null,
       marks: m ? num(m.marks) : null,
       objMarks: m ? num(m.obj_obtained) : null,
       subjMarks: m ? num(m.subj_obtained) : null,
-      remarks: m?.remarks ?? null,
+      remarks: auto && fromReg.note ? fromReg.note : (m?.remarks ?? null),
       answerSheetNo: m?.answer_sheet_no ?? null,
       answerSheet: m?.answer_sheet_url ? { url: m.answer_sheet_url, name: m.answer_sheet_name } : null,
+      // extra (continuation) sheets given with the answer sheet, and their checked copies (step 38)
+      extraSheets: m?.extra_sheets ?? null,
+      extraSheetFiles: (m?.extra_sheet_files ?? []).map((f) => ({ url: f.url, name: f.name })),
     };
   });
 };
@@ -96,6 +114,9 @@ const getAwardList = async (campusId, examId, paperId, sectionId, actor) => {
   });
   const teachers = (await subjectTeachers(campusId, exam.session_id)).get(`${paper.class_group_id}-${sectionId}-${paper.subject_id}`) ?? [];
   const reason = lockReason(exam, list, actor);
+  // the section's daily register of the paper's day: the exam attendance comes from it
+  const register = (await registersOn({ campusId, sessionId: exam.session_id, sectionIds: [Number(sectionId)], date: day(paper.paper_date) })).get(Number(sectionId)) ?? null;
+  const marksOpenNow = !marksClosedReason(paper);
   let editable = !reason;
   if (editable && !actor.manageMarks) {
     // a reader without write rights (principal) or a teacher of another subject cannot write
@@ -118,8 +139,16 @@ const getAwardList = async (campusId, examId, paperId, sectionId, actor) => {
     unlockReason: list?.unlock_reason ?? null,
     editable,
     lockReason: editable ? null : (reason ?? 'View only'),
+    // the paper is not over yet: no marks / attendance / remarks / checked sheets (answer sheet
+    // numbers may be typed, they go on the covers printed before the paper)
+    marksOpen: marksOpenNow,
+    // { date, status: submitted | draft | null (not taken) }
+    register: { date: day(paper.paper_date), status: register?.status ?? null },
+    marksClosedReason: marksClosedReason(paper),
+    paperEndsAt: paperEndsAt(paper)?.toISOString() ?? null,
     canUnlock: actor.manageMarks && list?.status === 'submitted' && exam.status !== 'published',
-    students: await rowsFor(exam, paper, sectionId),
+    // the prefill only on a list that can still be changed (a submitted list shows what was saved)
+    students: await rowsFor(exam, paper, sectionId, { register, prefill: marksOpenNow && !reason }),
   };
 };
 
@@ -132,10 +161,10 @@ const saveAwardList = async (campusId, examId, paperId, sectionId, actor, { reco
   await assertMayOpen(exam, paper, sectionId, actor, { write: true });
   const total = num(paper.total_marks);
 
-  const enrollments = await Enrollment.findAll({
+  const enrollments = keepIn(await Enrollment.findAll({
     where: { campus_id: campusId, session_id: exam.session_id, class_group_id: paper.class_group_id, section_id: sectionId, status: 'active' },
-    attributes: ['id'],
-  });
+    attributes: ['id', 'class_group_id', 'section_id'],
+  }), await exclusionsOf(exam.id));
   const valid = new Set(enrollments.map((e) => e.id));
   const parts = partsOf(paper);
   const given = (v) => v !== null && v !== undefined && v !== '';
@@ -160,6 +189,9 @@ const saveAwardList = async (campusId, examId, paperId, sectionId, actor, { reco
     if (!valid.has(r.enrollmentId)) throw new ApiError(422, 'A student in the list is not in this section');
     r.parsed = marksOf(r);
   }
+  // before the paper is over only answer sheet numbers may change
+  const closed = marksClosedReason(paper);
+  if (closed && submit) throw new ApiError(409, closed);
 
   await sequelize.transaction(async (transaction) => {
     let list = await ExamAwardList.findOne({ where: { exam_paper_id: paper.id, section_id: sectionId }, transaction, lock: transaction.LOCK.UPDATE });
@@ -169,6 +201,32 @@ const saveAwardList = async (campusId, examId, paperId, sectionId, actor, { reco
 
     const existing = await ExamMark.findAll({ where: { exam_paper_id: paper.id, enrollment_id: [...valid] }, transaction });
     const byEnrollment = new Map(existing.map((m) => [m.enrollment_id, m]));
+    if (closed) {
+      for (const r of records) {
+        const row = byEnrollment.get(r.enrollmentId);
+        // nothing but the sheet number may differ from what is stored (a row holding only a
+        // sheet number is stored as 'present' without marks)
+        const storedAtt = row ? row.attendance : null;
+        const sentAtt = r.attendance ?? null;
+        const attSame = sentAtt === storedAtt || (sentAtt === null && storedAtt === 'present');
+        const same = attSame
+          && r.parsed.marks === (row ? num(row.marks) : null)
+          && r.parsed.obj === (row ? num(row.obj_obtained) : null)
+          && r.parsed.subj === (row ? num(row.subj_obtained) : null)
+          && (r.remarks?.trim() || null) === (row?.remarks ?? null);
+        if (!same) throw new ApiError(409, closed);
+        const sheetNo = r.answerSheetNo?.trim() || null;
+        const extra = r.extraSheets || null;
+        if (row) {
+          if ((row.answer_sheet_no ?? null) !== sheetNo || (row.extra_sheets ?? null) !== extra) {
+            await row.update({ answer_sheet_no: sheetNo, extra_sheets: extra, entered_by: actor.userId }, { transaction });
+          }
+        } else if (sheetNo || extra) {
+          await ExamMark.create({ exam_paper_id: paper.id, enrollment_id: r.enrollmentId, attendance: 'present', marks: null, answer_sheet_no: sheetNo, extra_sheets: extra, entered_by: actor.userId }, { transaction });
+        }
+      }
+      return;
+    }
     for (const r of records) {
       const attendance = r.attendance ?? 'present';
       const hasMarks = r.parsed.marks !== null || r.parsed.obj !== null || r.parsed.subj !== null;
@@ -179,10 +237,11 @@ const saveAwardList = async (campusId, examId, paperId, sectionId, actor, { reco
         subj_obtained: r.parsed.subj,
         remarks: r.remarks?.trim() || null,
         answer_sheet_no: r.answerSheetNo?.trim() || null,
+        extra_sheets: r.extraSheets || null,
         entered_by: actor.userId,
       };
       const row = byEnrollment.get(r.enrollmentId);
-      if (!r.attendance && !hasMarks && !values.remarks && !values.answer_sheet_no && !row?.answer_sheet_url) {
+      if (!r.attendance && !hasMarks && !values.remarks && !values.answer_sheet_no && !values.extra_sheets && !row?.answer_sheet_url && !row?.extra_sheet_files?.length) {
         if (row) await row.destroy({ transaction }); // cleared
         byEnrollment.delete(r.enrollmentId);
         continue;
@@ -242,14 +301,19 @@ const awardListProgress = async (campusId, examId, actor) => {
     ) : [],
     Enrollment.findAll({
       where: { campus_id: campusId, session_id: exam.session_id, status: 'active' },
-      attributes: ['class_group_id', 'section_id', [sequelize.fn('COUNT', sequelize.col('id')), 'n']],
-      group: ['class_group_id', 'section_id'],
+      attributes: ['id', 'class_group_id', 'section_id'],
       raw: true,
     }),
   ]);
+  // students per section, without those left out of the exam (step 38)
+  const ex = await exclusionsOf(exam.id);
+  const studentsOf = new Map();
+  for (const e of keepIn(students, ex)) {
+    const k = `${e.class_group_id}-${e.section_id}`;
+    studentsOf.set(k, (studentsOf.get(k) ?? 0) + 1);
+  }
   const listOf = new Map(lists.map((l) => [`${l.exam_paper_id}-${l.section_id}`, l]));
   const enteredOf = new Map(counts.map((c) => [`${c.paperId}-${c.sectionId}`, Number(c.n)]));
-  const studentsOf = new Map(students.map((s) => [`${s.class_group_id}-${s.section_id}`, Number(s.n)]));
 
   const rows = [];
   for (const p of papers) {
@@ -268,10 +332,11 @@ const awardListProgress = async (campusId, examId, actor) => {
         subjectId: p.subject_id,
         subject: p.subject?.name,
         date: day(p.paper_date),
+        marksOpen: !marksClosedReason(p),
         totalMarks: num(p.total_marks),
         teachers: teacherList.map((t) => t.name),
         status: listOf.get(`${p.id}-${s.id}`)?.status ?? 'none',
-        entered: enteredOf.get(`${p.id}-${s.id}`) ?? 0,
+        entered: Math.min(total, enteredOf.get(`${p.id}-${s.id}`) ?? 0),
         students: total,
       });
     }
@@ -305,7 +370,10 @@ const findMarkRow = async (campusId, examId, paperId, enrollmentId, actor) => {
     where: { id: enrollmentId, campus_id: campusId, session_id: exam.session_id, class_group_id: paper.class_group_id },
   });
   if (!enrollment) throw new ApiError(404, 'Student not found in this class');
+  if ((await exclusionsOf(exam.id)).isOut(enrollment)) throw new ApiError(409, 'This student is left out of the exam');
   await assertMayOpen(exam, paper, enrollment.section_id, actor, { write: true });
+  const closed = marksClosedReason(paper);
+  if (closed) throw new ApiError(409, closed.replace('Marks can be entered', 'Checked answer sheets can be attached'));
   const [row] = await ExamMark.findOrCreate({
     where: { exam_paper_id: paper.id, enrollment_id: enrollment.id },
     defaults: { attendance: 'present', marks: null, entered_by: actor.userId },
@@ -329,6 +397,36 @@ const uploadAnswerSheet = async (campusId, examId, paperId, enrollmentId, actor,
   return { enrollmentId, answerSheet: { url: row.answer_sheet_url, name: row.answer_sheet_name } };
 };
 
+// Extra (continuation) sheets (step 38): the checked copies of the extra sheets a student took
+// with the answer sheet, up to 10 files; the count of extra sheets goes up with them.
+const MAX_EXTRA_FILES = 10;
+const uploadExtraSheet = async (campusId, examId, paperId, enrollmentId, actor, file) => {
+  if (!file) throw new ApiError(422, 'Choose the extra sheet (photo or PDF)');
+  const row = await findMarkRow(campusId, examId, paperId, enrollmentId, actor);
+  const files = row.extra_sheet_files;
+  if (files.length >= MAX_EXTRA_FILES) throw new ApiError(422, `At most ${MAX_EXTRA_FILES} extra sheets per student`);
+  let up;
+  try {
+    up = await uploadBufferToCloudinary(file.buffer, 'exams/answer-sheets');
+  } catch (err) {
+    console.error('[exams] extra sheet upload failed:', err?.message ?? err);
+    throw new ApiError(502, 'The file could not be uploaded right now. Please try again.');
+  }
+  const next = [...files, { url: up.secure_url, publicId: up.public_id, name: file.originalname }];
+  await row.update({ extra_sheet_files: next, extra_sheets: Math.max(row.extra_sheets ?? 0, next.length) });
+  return { enrollmentId, extraSheets: row.extra_sheets, extraSheetFiles: next.map((f) => ({ url: f.url, name: f.name })) };
+};
+
+const removeExtraSheet = async (campusId, examId, paperId, enrollmentId, actor, index) => {
+  const row = await findMarkRow(campusId, examId, paperId, enrollmentId, actor);
+  const files = row.extra_sheet_files;
+  if (!files[index]) throw new ApiError(404, 'Extra sheet not found');
+  const [gone] = files.splice(index, 1);
+  await row.update({ extra_sheet_files: files });
+  if (gone.publicId) await deleteFromCloudinary(gone.publicId);
+  return { enrollmentId, extraSheets: row.extra_sheets, extraSheetFiles: files.map((f) => ({ url: f.url, name: f.name })) };
+};
+
 const removeAnswerSheet = async (campusId, examId, paperId, enrollmentId, actor) => {
   const row = await findMarkRow(campusId, examId, paperId, enrollmentId, actor);
   const old = row.answer_sheet_public_id;
@@ -337,4 +435,6 @@ const removeAnswerSheet = async (campusId, examId, paperId, enrollmentId, actor)
   return { enrollmentId, answerSheet: null };
 };
 
-module.exports = { getAwardList, saveAwardList, unlockAwardList, awardListProgress, myAwardLists, uploadAnswerSheet, removeAnswerSheet };
+module.exports = {
+  getAwardList, saveAwardList, unlockAwardList, awardListProgress, myAwardLists, uploadAnswerSheet, removeAnswerSheet, uploadExtraSheet, removeExtraSheet,
+};

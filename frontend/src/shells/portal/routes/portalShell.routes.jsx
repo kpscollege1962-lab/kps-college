@@ -97,7 +97,8 @@ export const portalShellRoutes = {
             { path: 'website', children: websiteRoutes },                   // Website (public site content)
             { path: 'cards', children: cardsRoutes },                       // Cards & certificates (admins)
             { path: 'my-cards', element: <MyCardsPage /> },                 // own cards & certificates
-            { path: 'notices', element: <NoticesPage /> },                  // notices / alerts (everyone; office posts)
+            { path: 'announcements', element: <NoticesPage /> },             // ONE place to announce (portal + website)
+            { path: 'notices', element: <NoticesPage /> },                  // older address of the same page
             { path: 'my-timetable', element: <MyTimetablePage /> },        // students: own class only
             { path: 'library', children: libraryRoutes },                  // Library (Librarian, office)
             { path: 'my-library', element: <MyLibraryPage /> },             // own library books (students, staff)

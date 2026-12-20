@@ -12,6 +12,11 @@ import PapersPage from '../pages/PapersPage'
 import SyllabusPage from '../pages/SyllabusPage'
 import PaperMakingPage from '../pages/PaperMakingPage'
 import QuestionBankPage from '../pages/QuestionBankPage'
+import ExclusionsPage from '../pages/ExclusionsPage'
+import SittingPlanPage from '../pages/SittingPlanPage'
+import ExamFinesPage from '../pages/ExamFinesPage'
+import ProgressPage from '../pages/ProgressPage'
+import ClassTestsPage from '../pages/ClassTestsPage'
 
 export const examRoutes = [
   {
@@ -30,6 +35,11 @@ export const examRoutes = [
       { path: 'syllabus', element: <SyllabusPage /> },
       { path: 'paper-making', element: <PaperMakingPage /> },
       { path: 'question-bank', element: <QuestionBankPage /> },
+      { path: 'exclusions', element: <ExclusionsPage /> },
+      { path: 'sitting-plan', element: <SittingPlanPage /> },
+      { path: 'fines', element: <ExamFinesPage /> },
+      { path: 'progress', element: <ProgressPage /> },
+      { path: 'class-tests', element: <ClassTestsPage /> },
     ],
   },
 ]

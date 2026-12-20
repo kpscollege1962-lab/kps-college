@@ -1,15 +1,27 @@
 import { Fragment } from 'react'
 import { URDU_FONT } from '../constants/fonts'
+import { plainOrdinal } from '@/lib/classOrdinal'
 
 const ARABIC = '\\u0600-\\u06FF\\u0750-\\u077F\\u08A0-\\u08FF\\uFB50-\\uFDFF\\uFE70-\\uFEFF'
 const URDU_RUN = new RegExp(`([${ARABIC}]+(?:[\\s\\u200c\\u200d]+[${ARABIC}]+)*)`)
 const LEADING_ORDINAL = /^(\d+)(st|nd|rd|th)(?=\s|$)/
+// a class name the server sends as "3ʳᵈ" (Unicode superscript) is drawn as 3<sup>rd</sup> here
+const SUP_ORDINAL_PIECE = /(\d+[ˢᵗⁿᵈʳʰ]{2})/
+const SUP_SPLIT = /^(\d+)([ˢᵗⁿᵈʳʰ]{2})$/
 // Name titles stay "Mr." / "Miss" even where the text is shown in CAPITALS (CSS uppercase).
 const NAME_TITLE = /(\b(?:Mr\.|Mrs\.|Ms\.|Miss)(?=\s))/
 
+const withOrdinals = (text) =>
+  text.split(SUP_ORDINAL_PIECE).map((piece, k) => {
+    const m = k % 2 === 1 ? SUP_SPLIT.exec(piece) : null
+    return m
+      ? <span key={k} className="whitespace-nowrap">{m[1]}<sup className="normal-case">{plainOrdinal(piece).slice(m[1].length)}</sup></span>
+      : <Fragment key={k}>{piece}</Fragment>
+  })
+
 const withNameTitles = (text) =>
   text.split(NAME_TITLE).map((piece, j) =>
-    j % 2 === 1 ? <span key={j} className="normal-case">{piece}</span> : <Fragment key={j}>{piece}</Fragment>
+    j % 2 === 1 ? <span key={j} className="normal-case">{piece}</span> : <Fragment key={j}>{withOrdinals(piece)}</Fragment>
   )
 
 export default function RichText({ text, ordinal = false }) {

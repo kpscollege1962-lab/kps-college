@@ -2,6 +2,7 @@ const { Op } = require('sequelize');
 const { ClassGroup, Section, AcademicSession, sequelize } = require('../../../models');
 const ApiError = require('../../../utils/ApiError');
 const { createDefaultSection } = require('./sections.service');
+const { plainOrdinal } = require('../../../utils/classOrdinal');
 
 // ── Deployment defaults ────────────────────────────────────────────────────────
 // Default class templates are sourced from deployment.json, not the database.
@@ -32,7 +33,7 @@ const getClassById = async (classGroupId, campusId) => {
 const listClasses = async ({ campusId, sessionId, search, academicLevel, page = 1, limit = 20 }) => {
   const where = { campus_id: campusId };
   if (sessionId)     where.session_id    = sessionId;
-  if (search)        where.name          = { [Op.like]: `%${search}%` };
+  if (search)        where.name          = { [Op.like]: `%${plainOrdinal(search)}%` };
   if (academicLevel) where.academic_level = academicLevel;
 
   const offset = (page - 1) * limit;

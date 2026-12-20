@@ -1,12 +1,13 @@
 const { Op } = require('sequelize');
 const {
   sequelize, Exam, SchoolExam, ExamPaper, ExamAwardList, ExamMark, ExamCandidate, ExamPaperFile,
-  ClassGroup, Section, Subject, Enrollment, Student,
+  ClassGroup, Section, Subject, Enrollment, Student, ExamSeat, ExamRoom,
 } = require('../../../models');
 const ApiError = require('../../../utils/ApiError');
 const {
   DEFAULT_GRADE_SCALE, STATUSES, isExamSubject, num, scaleOf, passMarksOf, partsOf, subjectTeachers, findExam,
 } = require('../utils/examRules');
+const { exclusionsOf, keepIn } = require('../utils/exclusions');
 
 const day = (d) => (d ? String(d).slice(0, 10) : null);
 const time = (t) => (t ? String(t).slice(0, 5) : null);
@@ -81,6 +82,9 @@ const paperDto = (p, exam) => ({
   passMarks: num(p.pass_marks),
   effectivePassMarks: passMarksOf(p, exam),
   note: p.note,
+  // postponed (step 37): the original date, shown "Postponed (was …)" (not when moved back to it)
+  postponedFrom: p.postponed_from && day(p.postponed_from) !== day(p.paper_date) ? day(p.postponed_from) : null,
+  postponeReason: p.postponed_from && day(p.postponed_from) !== day(p.paper_date) ? p.postpone_reason : null,
 });
 
 const paperOrder = [['paper_date', 'ASC'], ['start_time', 'ASC'], ['id', 'ASC']];
@@ -249,6 +253,9 @@ const awardListCompletion = async (exam) => {
     raw: true,
   });
   const lists = await ExamAwardList.findAll({ where: { exam_paper_id: papers.map((p) => p.id), status: 'submitted' }, attributes: ['exam_paper_id', 'section_id'], raw: true });
+  // a class / section left out of the exam (step 38) has no award lists to fill
+  const ex = await exclusionsOf(exam.id);
+  for (let i = sections.length - 1; i >= 0; i -= 1) if (ex.sectionOut(sections[i].class_group_id, sections[i].section_id)) sections.splice(i, 1);
   const done = new Set(lists.map((l) => `${l.exam_paper_id}-${l.section_id}`));
   let expected = 0;
   let submitted = 0;
@@ -385,7 +392,8 @@ const listCandidates = async (campusId, examId, { classGroupId, sectionId } = {}
   const where = { campus_id: campusId, session_id: exam.session_id, status: 'active', class_group_id: classIds };
   if (classGroupId) where.class_group_id = classIds.includes(classGroupId) ? classGroupId : -1;
   if (sectionId) where.section_id = sectionId;
-  const enrollments = await Enrollment.findAll({
+  const ex = await exclusionsOf(exam.id);
+  const everyone = await Enrollment.findAll({
     where,
     include: [
       { model: Student, as: 'student', attributes: ['id', 'full_name', 'father_name', 'gr_no', 'gender', 'date_of_birth', 'address', 'photo_url'] },
@@ -394,15 +402,27 @@ const listCandidates = async (campusId, examId, { classGroupId, sectionId } = {}
     ],
     order: [[{ model: ClassGroup, as: 'classGroup' }, 'level', 'ASC'], [{ model: Section, as: 'section' }, 'name', 'ASC'], ['class_no', 'ASC']],
   });
-  const candidates = await ExamCandidate.findAll({ where: { exam_id: exam.id, enrollment_id: enrollments.map((e) => e.id) } });
+  // students left out of the exam (step 38) get no roll number / admit card / seat
+  const enrollments = keepIn(everyone, ex);
+  const [candidates, seats] = await Promise.all([
+    ExamCandidate.findAll({ where: { exam_id: exam.id, enrollment_id: enrollments.map((e) => e.id) } }),
+    ExamSeat.findAll({ where: { exam_id: exam.id }, include: [{ model: ExamRoom, as: 'room', attributes: ['id', 'name', 'seats_per_desk'] }] }),
+  ]);
   const byEnrollment = new Map(candidates.map((c) => [c.enrollment_id, c]));
+  // the sitting plan (step 38): "Room 3 · Row 2, Desk 4 (B)" for the admit card
+  const seatOf = new Map(seats.map((s) => [s.enrollment_id, {
+    roomId: s.room_id, room: s.room?.name, row: s.row_no, col: s.col_no, seat: s.seat_no,
+    label: `${s.room?.name} · Row ${s.row_no}, Desk ${s.col_no}${s.room?.seats_per_desk > 1 ? ` (${'ABC'[s.seat_no - 1]})` : ''}`,
+  }]));
   return {
     exam: examDto(exam),
+    excluded: everyone.length - enrollments.length,
     candidates: enrollments.map((e) => ({
       enrollmentId: e.id,
       classNo: e.class_no,
       classGroupId: e.class_group_id,
       className: e.classGroup?.name,
+      level: e.classGroup?.level ?? null,
       sectionId: e.section_id,
       sectionName: e.section?.name,
       student: {
@@ -411,6 +431,7 @@ const listCandidates = async (campusId, examId, { classGroupId, sectionId } = {}
         photoUrl: e.student?.photo_url ?? null,
       },
       rollNo: byEnrollment.get(e.id)?.roll_no ?? null,
+      seat: seatOf.get(e.id) ?? null,
     })),
   };
 };
@@ -446,6 +467,11 @@ const generateRollNumbers = async (campusId, examId, { overwrite = false, start 
   const inScope = new Set(scope.map((c) => c.enrollmentId));
   // numbers used outside the scope (and inside it when they are kept)
   const taken = new Set([...await siblingRollNumbers(exam), ...all.filter((c) => c.rollNo && (!inScope.has(c.enrollmentId) || !overwrite)).map((c) => c.rollNo)]);
+  // numbers still held by students left out of the exam (kept in case they are brought back)
+  const listed = new Set(all.map((c) => c.enrollmentId));
+  for (const c of await ExamCandidate.findAll({ where: { exam_id: exam.id }, attributes: ['enrollment_id', 'roll_no'], raw: true })) {
+    if (c.roll_no && !listed.has(c.enrollment_id)) taken.add(c.roll_no);
+  }
   // The class's own number (class "3" -> 3...), else its level for named classes (Nursery, Prep).
   const levelOf = new Map((await ClassGroup.findAll({ where: { id: [...new Set(scope.map((c) => c.classGroupId))] }, attributes: ['id', 'name', 'level'] }))
     .map((c) => [c.id, /^\s*\d+\s*$/.test(c.name) ? Number(c.name) : c.level]));
@@ -496,6 +522,7 @@ const setRollNumber = async (campusId, examId, enrollmentId, rollNo) => {
   }
   const enrollment = await Enrollment.findOne({ where: { id: enrollmentId, campus_id: campusId, session_id: exam.session_id } });
   if (!enrollment) throw new ApiError(404, 'Student not found in this exam\'s session');
+  if (value && (await exclusionsOf(exam.id)).isOut(enrollment)) throw new ApiError(409, 'This student is left out of the exam: bring them back first');
   const [row] = await ExamCandidate.findOrCreate({ where: { exam_id: exam.id, enrollment_id: enrollmentId } });
   await row.update({ roll_no: value });
   return { enrollmentId, rollNo: value };

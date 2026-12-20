@@ -64,6 +64,7 @@ router.use('/:campusId/fee-challans', require('../../fees/routes/feeChallans.rou
 router.use('/:campusId/fee-class-setup', require('../../fees/routes/classFeeAssignment.routes'));
 // Student portal: notices / alerts and students' requests (leave, complaints, documents)
 router.use('/:campusId/notices', require('../../requests/routes/requests.routes').noticesRouter);
+router.use('/:campusId/announcements', require('../../requests/routes/requests.routes').announcementsRouter);
 router.use('/:campusId/student-requests', require('../../requests/routes/requests.routes').requestsRouter);
 // Library: catalogue, copies, issue / return, fines, summary (Librarian, Campus Admin)
 router.use('/:campusId/library', require('../../library/routes/library.routes'));
@@ -78,6 +79,8 @@ router.use('/:campusId/fee-clearance', require('../../fees/routes/feeClearance.r
 router.use('/:campusId/finance',         require('../../finance/routes/finance.routes'));
 router.use('/:campusId/exams',           require('../../exams/routes/exams.routes'));
 router.use('/:campusId/exam-content',    require('../../exams/routes/courseContent.routes'));
+router.use('/:campusId/exam-rooms',      require('../../exams/routes/examRooms.routes'));
+router.use('/:campusId/class-tests',     require('../../exams/routes/classTests.routes'));
 router.use('/:campusId/lecture',         require('../../lecture/routes/lecture.routes'));
 router.use('/:campusId/photos',          require('../../photos/routes/photos.routes'));
 router.use('/:campusId/cards',           require('../../cards/routes/cards.routes'));

@@ -11,6 +11,8 @@ import { useFeeQuery } from '@/modules/fees/hooks/useFeeQuery'
 import { loansService, renewLoanService } from '../api/library.api'
 import { FINE_STATUS, fmtDay, rs } from '../utils/libraryFormat'
 import ReturnDialog from '../components/ReturnDialog'
+import { useTableSort } from '@/hooks/useTableSort'
+import { SortHead } from '@/components/ui/sort-head'
 
 const STATES = [['open', 'On loan'], ['overdue', 'Overdue'], ['returned', 'Returned'], ['all', 'All']]
 
@@ -26,6 +28,10 @@ export default function LoansPage() {
   const params = { state, ...(q ? { q } : {}) }
   const list = useFeeQuery(`${campusId}|lib-loans|${JSON.stringify(params)}|${stamp}`, () => loansService(campusId, params))
   const loans = list.data?.loans ?? []
+  const sort = useTableSort(loans, {
+    book: (l) => l.book?.title, copy: (l) => l.accessionNo, who: (l) => l.borrower.name, lent: (l) => l.issuedOn, due: (l) => l.dueOn,
+    back: (l) => l.returnedOn, fine: (l) => (l.open ? l.fineSoFar : l.fine.amount) || null,
+  })
   const renew = async (l) => {
     const r = await renewLoanService(campusId, l.id)
     if (!r.success) { toast.error(r.message); return }
@@ -49,10 +55,10 @@ export default function LoansPage() {
         <div className="overflow-x-auto rounded-2xl border border-border bg-card">
           <table className="w-full text-sm">
             <thead><tr className="border-b border-border text-left text-xs text-muted-foreground">
-              {['Book', 'Copy', 'Borrower', 'Lent', 'Due', 'Returned', 'Fine', ''].map((h, i) => <th key={i} className="px-3 py-2 font-medium">{h}</th>)}
+              {[['book', 'Book'], ['copy', 'Copy'], ['who', 'Borrower'], ['lent', 'Lent'], ['due', 'Due'], ['back', 'Returned'], ['fine', 'Fine'], ['', '']].map(([k, h], i) => <SortHead key={i} sort={sort} k={k} className="px-3 py-2 font-medium">{h}</SortHead>)}
             </tr></thead>
             <tbody className="divide-y divide-border">
-              {loans.map((l) => (
+              {sort.rows.map((l) => (
                 <tr key={l.id} className={cn(l.overdue && 'bg-red-50/60 dark:bg-red-950/20')}>
                   <td className="px-3 py-2 font-medium" dir="auto">{l.book?.title}</td>
                   <td className="px-3 py-2 font-mono text-xs">#{l.accessionNo}</td>

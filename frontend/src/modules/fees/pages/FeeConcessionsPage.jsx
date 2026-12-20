@@ -20,6 +20,8 @@ import { listConcessionsService, createConcessionService, updateConcessionServic
 import { listFeeHeadsService } from '../services/feeHeads.service'
 import { CONCESSION_KINDS, concessionText, kindLabel } from '../utils/feeFormat'
 import StudentSearch from '../components/StudentSearch'
+import { useTableSort } from '@/hooks/useTableSort'
+import { SortHead } from '@/components/ui/sort-head'
 
 // Fees → Concessions: discounts per student for this session (sibling, staff child, merit,
 // need-based, other), a % or a fixed amount, on one fee head or on all monthly fees. They apply to
@@ -35,6 +37,10 @@ export default function FeeConcessionsPage() {
 
   const all = list.data?.concessions ?? []
   const rows = showOff ? all : all.filter((c) => c.isActive)
+  const sort = useTableSort(rows, {
+    name: (c) => c.student?.fullName, cls: (c) => `${c.class?.className ?? ''} ${c.class?.sectionName ?? ''}`, kind: (c) => kindLabel(c.kind),
+    value: (c) => concessionText(c), note: (c) => c.note, by: (c) => c.approvedByName,
+  })
 
   const toggle = async (c) => {
     const result = await updateConcessionService(campusId, c.id, { isActive: !c.isActive })
@@ -69,17 +75,17 @@ export default function FeeConcessionsPage() {
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border text-left text-xs text-muted-foreground">
-                <th className="px-3 py-2 font-medium">Student</th>
-                <th className="px-3 py-2 font-medium">Class</th>
-                <th className="px-3 py-2 font-medium">Kind</th>
-                <th className="px-3 py-2 font-medium">Concession</th>
-                <th className="px-3 py-2 font-medium">Note</th>
-                <th className="px-3 py-2 font-medium">Approved by</th>
+                <SortHead sort={sort} k="name" className="px-3 py-2 font-medium">Student</SortHead>
+                <SortHead sort={sort} k="cls" className="px-3 py-2 font-medium">Class</SortHead>
+                <SortHead sort={sort} k="kind" className="px-3 py-2 font-medium">Kind</SortHead>
+                <SortHead sort={sort} k="value" className="px-3 py-2 font-medium">Concession</SortHead>
+                <SortHead sort={sort} k="note" className="px-3 py-2 font-medium">Note</SortHead>
+                <SortHead sort={sort} k="by" className="px-3 py-2 font-medium">Approved by</SortHead>
                 <th className="px-3 py-2" />
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {rows.map((c) => (
+              {sort.rows.map((c) => (
                 <tr key={c.id} className={cn(!c.isActive && 'text-muted-foreground')}>
                   <td className="px-3 py-2">
                     <p className="font-medium">{c.student?.fullName}</p>

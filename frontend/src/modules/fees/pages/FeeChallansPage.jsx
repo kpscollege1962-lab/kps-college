@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { useNavigate, useOutletContext, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import { useAbility } from '@casl/react'
@@ -24,11 +24,13 @@ import { MONTH_NAMES, rupees } from '../utils/feeFormat'
 import { listFeeHeadsService } from '../services/feeHeads.service'
 import { listAccountsService } from '@/modules/finance/services/finance.service'
 import FamilyChallanSheet from '../components/FamilyChallanSheet'
-import ChallanSheet from '../components/ChallanSheet'
 import { usePrintJob } from '../components/FeePrint'
 import { useFeeCards } from '../hooks/useFeeCards'
+import { useFeePrintouts } from '../hooks/useFeePrintouts'
 import SchoolGenerateDialog from '../components/SchoolGenerateDialog'
 import { StatusBadge } from './FeeCollectPage'
+import { useTableSort } from '@/hooks/useTableSort'
+import { SortHead } from '@/components/ui/sort-head'
 
 const STATUS_FILTERS = [
   { value: 'all', label: 'All' },
@@ -144,10 +146,15 @@ function CampusChallans({ campusId, sessionId, campusQuery, school = null }) {
   const { print, portal } = usePrintJob()
   // fee cards of the class / section picked below (none picked = the whole campus)
   const feeCards = useFeeCards(campusId)
+  const printouts = useFeePrintouts(campusId)
   const [generating, setGenerating] = useState(false)
 
   const s = summary.data
   const rows = list.data?.data ?? []
+  const sort = useTableSort(rows, {
+    roll: (c) => c.class?.classNo, name: (c) => c.student?.fullName, cls: (c) => `${c.class?.className ?? ''} ${c.class?.sectionName ?? ''}`,
+    no: (c) => c.challanNo, total: (c) => c.total, paid: (c) => c.paid, balance: (c) => c.balance, status: (c) => (c.isOverdue ? 'overdue' : c.status),
+  })
   const years = [year - 1, year, year + 1]
 
   // Brothers / sisters on a family challan print together on one sheet; the rest one each.
@@ -163,9 +170,11 @@ function CampusChallans({ campusId, sessionId, campusQuery, school = null }) {
       if (c.familyNo && families.get(c.familyNo).length > 1) {
         if (done.has(c.familyNo)) continue
         done.add(c.familyNo)
-        sheets.push(<FamilyChallanSheet key={c.familyNo} challans={families.get(c.familyNo)} settings={settings.data?.settings} titleUrl={branding.titleUrl} />)
+        const sheet = <FamilyChallanSheet challans={families.get(c.familyNo)} settings={settings.data?.settings} titleUrl={branding.titleUrl} />
+        // a chosen challan design prints without page margins: keep the family sheet's own margin
+        sheets.push(printouts.challanDesigned ? <div key={c.familyNo} style={{ padding: '8mm' }}>{sheet}</div> : <Fragment key={c.familyNo}>{sheet}</Fragment>)
       } else {
-        sheets.push(<ChallanSheet key={c.id} challan={c} settings={settings.data?.settings} titleUrl={branding.titleUrl} />)
+        sheets.push(<Fragment key={c.id}>{printouts.challans([c], settings.data?.settings, branding.titleUrl)}</Fragment>)
       }
     }
     print(<>{sheets}</>, 'landscape')
@@ -270,19 +279,19 @@ function CampusChallans({ campusId, sessionId, campusQuery, school = null }) {
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border text-left text-xs text-muted-foreground">
-                <th className="px-3 py-2 font-medium">Roll</th>
-                <th className="px-3 py-2 font-medium">Student</th>
-                <th className="px-3 py-2 font-medium">Class</th>
-                <th className="px-3 py-2 font-medium">Challan</th>
-                <th className="px-3 py-2 text-right font-medium">Total</th>
-                <th className="px-3 py-2 text-right font-medium">Paid</th>
-                <th className="px-3 py-2 text-right font-medium">Balance</th>
-                <th className="px-3 py-2 font-medium">Status</th>
+                <SortHead sort={sort} k="roll" className="px-3 py-2 font-medium">Roll</SortHead>
+                <SortHead sort={sort} k="name" className="px-3 py-2 font-medium">Student</SortHead>
+                <SortHead sort={sort} k="cls" className="px-3 py-2 font-medium">Class</SortHead>
+                <SortHead sort={sort} k="no" className="px-3 py-2 font-medium">Challan</SortHead>
+                <SortHead sort={sort} k="total" className="px-3 py-2 text-right font-medium">Total</SortHead>
+                <SortHead sort={sort} k="paid" className="px-3 py-2 text-right font-medium">Paid</SortHead>
+                <SortHead sort={sort} k="balance" className="px-3 py-2 text-right font-medium">Balance</SortHead>
+                <SortHead sort={sort} k="status" className="px-3 py-2 font-medium">Status</SortHead>
                 <th className="px-3 py-2" />
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {rows.map((c) => (
+              {sort.rows.map((c) => (
                 <tr key={c.id}>
                   <td className="px-3 py-2 font-mono text-xs text-muted-foreground">{c.class?.classNo}</td>
                   <td className="px-3 py-2">
@@ -298,7 +307,7 @@ function CampusChallans({ campusId, sessionId, campusQuery, school = null }) {
                   <td className="px-3 py-2 text-right">
                     <div className="flex justify-end gap-1">
                       <Button type="button" size="xs" variant="ghost" disabled={!settings.data}
-                        onClick={() => print(<ChallanSheet challan={c} settings={settings.data?.settings} titleUrl={branding.titleUrl} />, 'landscape')}>
+                        onClick={() => print(printouts.challans([c], settings.data?.settings, branding.titleUrl), 'landscape')}>
                         <Printer className="size-3" />
                       </Button>
                       <Button type="button" size="xs" variant="outline" onClick={() => navigate(`/portal/fees/collect${campusQuery || '?'}${campusQuery ? '&' : ''}student=${c.enrollmentId}`)}>Open</Button>

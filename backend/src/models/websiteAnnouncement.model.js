@@ -14,6 +14,8 @@ module.exports = (sequelize) => sequelize.define('WebsiteAnnouncement', {
   ends_on: { type: DataTypes.DATEONLY, allowNull: true },
   is_pinned: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
   is_published: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
+  // the portal notice made from it for everyone / students / staff (step 36); NULL = website only
+  portal_notice_id: { type: DataTypes.INTEGER.UNSIGNED, allowNull: true, references: { model: 'portal_notices', key: 'id' }, onDelete: 'SET NULL', onUpdate: 'CASCADE' },
   created_by: { type: DataTypes.INTEGER.UNSIGNED, allowNull: true, references: { model: 'users', key: 'id' }, onDelete: 'SET NULL', onUpdate: 'CASCADE' },
   updated_by: { type: DataTypes.INTEGER.UNSIGNED, allowNull: true, references: { model: 'users', key: 'id' }, onDelete: 'SET NULL', onUpdate: 'CASCADE' },
 }, {

@@ -23,7 +23,8 @@ import {
 } from '../services/finance.service'
 import { MONTH_NAMES, RUN_STATUS, rupees, longDate, sumLines } from '../utils/financeFormat'
 import { Field, Pill, Stat, Empty } from '../components/Bits'
-import PayslipSheet from '../components/PayslipSheet'
+import { payslipsNode } from '../components/payslipPrint'
+import { usePrintDesign } from '@/modules/cards/hooks/usePrintDesign'
 
 // Finance → Payroll: one payroll per month. Make it (a payslip for every staff member with a
 // salary, advance instalments filled in), adjust unpaid days / bonus / advance recovery while it is a
@@ -127,6 +128,7 @@ function RunView({ campusId, runId, onBack }) {
   const accounts = useFeeQuery(`${campusId}|accounts`, () => listAccountsService(campusId))
   const branding = useCampusPrintBranding(campusId)
   const { print, portal } = usePrintJob()
+  const slipDesign = usePrintDesign(campusId, 'payslip')
   const [confirm, setConfirm] = useState(null) // 'approve' | 'reopen' | 'cancel'
   const [paying, setPaying] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -173,9 +175,7 @@ function RunView({ campusId, runId, onBack }) {
       </table>
     </div>,
   )
-  const printSlips = (slips) => print(
-    <div className="space-y-0">{slips.map((p) => <PayslipSheet key={p.id} slip={p} period={run.period} status={run.status} titleUrl={branding.titleUrl} />)}</div>,
-  )
+  const printSlips = (slips) => print(payslipsNode(slipDesign, slips, { period: run.period, status: run.status, titleUrl: branding.titleUrl }))
 
   return (
     <div className="space-y-4">

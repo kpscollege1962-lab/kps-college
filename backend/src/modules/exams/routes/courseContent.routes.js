@@ -7,6 +7,8 @@ const upload            = require('../../../middlewares/upload');
 const ApiError          = require('../../../utils/ApiError');
 const v = require('../validators/courseContent.validator');
 const c = require('../controllers/courseContent.controller');
+const xv = require('../validators/examExtras.validator');
+const x = require('../controllers/examExtras.controller');
 
 // Mounted at /campuses/:campusId/exam-content
 // read ExamContent = every subject (office, principal, school admin); write ExamContent = a
@@ -20,6 +22,12 @@ const w = (rules = []) => [authenticate, loadAbility, ...rules, validate, WRITE]
 const office = (rules = []) => [authenticate, loadAbility, ...rules, validate, requirePermission('manage', 'ExamContent')];
 
 router.get('/subjects', ...r(), c.subjects);
+
+// Paper making (step 38): the exam office opens it to chosen teachers (every exam or one exam)
+router.get('/paper-making/access', ...r(), x.myPaperMaking);
+router.get('/paper-makers', ...office(), x.makers);
+router.post('/paper-makers', ...office(xv.addMakers), x.addMakers);
+router.delete('/paper-makers/:makerId', ...office(xv.makerId), x.removeMaker);
 
 router.get('/chapters', ...r(v.chapters), c.chapters);
 router.post('/chapters', ...w(v.addChapters), c.addChapters);

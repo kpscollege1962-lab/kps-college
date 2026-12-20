@@ -31,10 +31,9 @@ import OwnFeesCard from '../components/OwnFeesCard'
 import ClearanceCard from '../components/ClearanceCard'
 import PaymentDialog from '../components/PaymentDialog'
 import VoidPaymentDialog from '../components/VoidPaymentDialog'
-import ChallanSheet from '../components/ChallanSheet'
-import ReceiptSheet from '../components/ReceiptSheet'
 import { usePrintJob } from '../components/FeePrint'
 import { useFeeCards } from '../hooks/useFeeCards'
+import { useFeePrintouts } from '../hooks/useFeePrintouts'
 
 // Fees → Collect fee: the counter. Find a student, see what they owe, receive a payment (receipt
 // printed), print the challan, waive a late fine, cancel a challan or void a receipt. The student
@@ -53,6 +52,7 @@ export default function FeeCollectPage() {
   const branding = useCampusPrintBranding(campusId)
   const { print, portal } = usePrintJob()
   const feeCards = useFeeCards(campusId)
+  const printouts = useFeePrintouts(campusId)
 
   const [paying, setPaying] = useState(null)
   const [payingFamily, setPayingFamily] = useState(null)
@@ -70,31 +70,29 @@ export default function FeeCollectPage() {
   const acc = account.data
   const feeSettings = settings.data?.settings
   const printChallan = (challan) => print(
-    <ChallanSheet challan={{ ...challan, student: acc.student, class: acc.class }} settings={feeSettings} titleUrl={branding.titleUrl} />,
+    printouts.challans([{ ...challan, student: acc.student, class: acc.class }], feeSettings, branding.titleUrl),
     'landscape',
   )
   const printReceipt = (challan, payment) => print(
-    <ReceiptSheet challan={{ ...challan, student: acc.student, class: acc.class }} payment={payment} settings={feeSettings} titleUrl={branding.titleUrl} />,
+    printouts.receipts([{ challan: { ...challan, student: acc.student, class: acc.class }, payment }], feeSettings, branding.titleUrl),
   )
 
   const afterPayment = (result, { printReceipt: wantsReceipt }) => {
     account.reload()
     if (wantsReceipt && result?.challan) {
       const payment = result.challan.payments.find((p) => p.id === result.paymentId)
-      if (payment) {
-        print(<ReceiptSheet challan={{ ...result.challan, student: acc.student, class: acc.class }} payment={payment} settings={feeSettings} titleUrl={branding.titleUrl} />)
-      }
+      if (payment) printReceipt(result.challan, payment)
     }
   }
 
   const afterMultiPay = (results, { printReceipt: wants }) => {
     account.reload()
     if (!wants) return
-    const sheets = results.map((r) => {
+    const pairs = results.map((r) => {
       const payment = r.challan.payments.find((p) => p.id === r.paymentId)
-      return payment && <ReceiptSheet key={r.paymentId} challan={{ ...r.challan, student: acc.student, class: acc.class }} payment={payment} settings={feeSettings} titleUrl={branding.titleUrl} />
+      return payment && { challan: { ...r.challan, student: acc.student, class: acc.class }, payment }
     }).filter(Boolean)
-    if (sheets.length) print(<>{sheets}</>)
+    if (pairs.length) print(printouts.receipts(pairs, feeSettings, branding.titleUrl))
   }
 
   // the challans shown in the list on the left (nobody picked)
@@ -105,11 +103,11 @@ export default function FeeCollectPage() {
   const afterListPay = (results, { printReceipt: wants }) => {
     setListStamp((n) => n + 1)
     if (!wants) return
-    const sheets = results.map((r) => {
+    const pairs = results.map((r) => {
       const payment = r.challan.payments.find((p) => p.id === r.paymentId)
-      return payment && <ReceiptSheet key={r.paymentId} challan={{ ...r.challan, student: r.challan.student ?? r.row.student, class: r.challan.class ?? r.row.class }} payment={payment} settings={feeSettings} titleUrl={branding.titleUrl} />
+      return payment && { challan: { ...r.challan, student: r.challan.student ?? r.row.student, class: r.challan.class ?? r.row.class }, payment }
     }).filter(Boolean)
-    if (sheets.length) print(<>{sheets}</>)
+    if (pairs.length) print(printouts.receipts(pairs, feeSettings, branding.titleUrl))
   }
 
   const runConfirm = async () => {

@@ -16,6 +16,8 @@ import { useClassRegister } from '../hooks/useClassRegister'
 import { STATUSES, countMarks, statusMeta, timeOf } from '../utils/attendanceStatus'
 import ParentContacts from './ParentContacts'
 import '../styles/attendance-report-print.css'
+import { useTableSort } from '@/hooks/useTableSort'
+import { SortHead } from '@/components/ui/sort-head'
 
 const longDate = (d) =>
   parseLocalDate(d).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
@@ -29,6 +31,10 @@ export default function AdminClassRegister({ campusId, sectionId, date, onBack, 
   const marks = Object.fromEntries((register?.records ?? []).map((r) => [r.studentId, r]))
   const students = register?.students ?? []
   const counts = countMarks(students, marks)
+  const sort = useTableSort(students, {
+    no: (s) => s.classNo, name: (s) => s.fullName, status: (s) => statusMeta(marks[s.studentId]?.status)?.label,
+    reason: (s) => (marks[s.studentId] && marks[s.studentId].status !== 'present' ? marks[s.studentId].remarks : null),
+  })
   const session = register?.session
   const title = register ? classLabelText(register.class.className, register.class.sectionName) : ''
 
@@ -106,15 +112,15 @@ export default function AdminClassRegister({ campusId, sectionId, date, onBack, 
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="border-b border-border text-left text-xs text-muted-foreground">
-                      <th className="px-3 py-2 font-medium">No</th>
-                      <th className="px-3 py-2 font-medium">Student</th>
-                      <th className="px-3 py-2 font-medium">Status</th>
-                      <th className="px-3 py-2 font-medium">Reason</th>
+                      <SortHead sort={sort} k="no" className="px-3 py-2 font-medium">No</SortHead>
+                      <SortHead sort={sort} k="name" className="px-3 py-2 font-medium">Student</SortHead>
+                      <SortHead sort={sort} k="status" className="px-3 py-2 font-medium">Status</SortHead>
+                      <SortHead sort={sort} k="reason" className="px-3 py-2 font-medium">Reason</SortHead>
                       <th className="px-3 py-2 font-medium">Parent / guardian</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
-                    {students.map((s) => {
+                    {sort.rows.map((s) => {
                       const mark = marks[s.studentId]
                       const meta = statusMeta(mark?.status)
                       const away = mark && mark.status !== 'present'

@@ -54,8 +54,11 @@ export default function AwardListsPage() {
   const t = progress.data?.totals
   return (
     <div className="space-y-3">
-      {exam.status !== 'marking' && exam.status !== 'published' && (
-        <Alert><AlertDescription>Marks entry is not open yet: teachers can enter marks once the exam office presses “Open marks entry”.</AlertDescription></Alert>
+      {exam.status === 'draft' && (
+        <Alert><AlertDescription>The date sheet is still a draft: teachers can enter marks once it is published. After that each paper's marks open by themselves when the paper is over.</AlertDescription></Alert>
+      )}
+      {exam.status === 'scheduled' && (
+        <Alert><AlertDescription>Marks open by themselves on each paper's date, once the paper is over (see “After the paper” on a list).</AlertDescription></Alert>
       )}
       {t && (
         <div className="grid grid-cols-3 gap-2 sm:max-w-lg">
@@ -88,7 +91,9 @@ export default function AwardListsPage() {
                       <p className="truncate text-xs text-muted-foreground"><RichText text={r.teachers.join(', ') || 'No teacher in the timetable'} /></p>
                     </div>
                     <span className="text-xs text-muted-foreground">{r.entered}/{r.students}</span>
-                    <span className={cn('shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium', meta.className)}>{meta.label}</span>
+                    {r.marksOpen === false
+                      ? <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground" title="Marks can be entered once the paper is over">After the paper</span>
+                      : <span className={cn('shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium', meta.className)}>{meta.label}</span>}
                   </button>
                 )
               })}

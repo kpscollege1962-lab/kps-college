@@ -3,6 +3,7 @@
 // `common` = the campus's school / letterhead details (usePrintDesign).
 import { classLabelText, classNameText } from '@/modules/homework/utils/labels'
 import { clock, marksText, ordinal, timeRange } from '@/modules/exams/utils/examFormat'
+import { longDate, methodLabel, rupees } from '@/modules/fees/utils/feeFormat'
 import { dmy, longDay } from './fields'
 
 const weekday = (iso) => (iso ? new Date(`${String(iso).slice(0, 10)}T00:00`).toLocaleDateString('en-GB', { weekday: 'long' }) : '')
@@ -32,6 +33,7 @@ export const admitCardData = (common, exam, c, papers = []) => {
     roll_no: text(c.classNo),
     exam_name: text(exam?.name),
     exam_roll_no: text(c.rollNo),
+    exam_seat: text(c.seat?.label),
     exam_from: dmy(list[0]?.date),
     exam_to: dmy(list[list.length - 1]?.date),
     // the date sheet's Rules & regulations, numbered, one per line
@@ -209,3 +211,155 @@ export const feeCardData = (common, card) => ({
   _rows: { months: card.rows ?? [] },
   _totals: { months: card.totals ?? {} },
 })
+
+// ── Fee challan (Fees → Collect fee, Challans; the student's My fees) ──
+// challan = the challan DTO with { student, class }, settings = readFeeSettings (late fine, note, banks)
+const banksOf = (challan, settings) => (Array.isArray(challan?.bankAccounts) ? challan.bankAccounts
+  : settings?.banks?.length ? settings.banks
+    : (settings?.bankName || settings?.bankAccountNo) ? [{ bankName: settings.bankName, accountTitle: settings.bankAccountTitle, accountNo: settings.bankAccountNo }] : [])
+const studentOf = (challan) => ({
+  name: text(challan.student?.fullName),
+  father_name: text(challan.student?.fatherName),
+  gr_no: text(challan.student?.grNo),
+  photo: text(challan.student?.photoUrl),
+  class: challan.class ? classLabelText(challan.class.className, challan.class.sectionName) : '',
+  class_name: classNameText(challan.class?.className ?? ''),
+  section: text(challan.class?.sectionName),
+  roll_no: text(challan.class?.classNo),
+})
+export const challanData = (common, challan, settings) => {
+  const fine = Number(settings?.lateFineAmount) || 0
+  const hasFine = (challan.items ?? []).some((i) => i.kind === 'fine')
+  const lateTotal = Number(challan.balance) + (!hasFine && !challan.fineWaived && fine > 0 ? fine : 0)
+  return {
+    ...common,
+    ...studentOf(challan),
+    challan_no: text(challan.challanNo),
+    challan_month: text(challan.period),
+    due_date: dmy(challan.dueDate),
+    due_date_long: challan.dueDate ? longDate(challan.dueDate) : '',
+    challan_total: rupees(challan.total),
+    challan_paid: challan.paid > 0 ? rupees(challan.paid) : '',
+    challan_balance: rupees(challan.balance),
+    challan_late_total: lateTotal !== Number(challan.balance) ? rupees(lateTotal) : '',
+    late_fine: fine > 0 ? rupees(fine) : '',
+    challan_note: text(settings?.challanNote),
+    challan_banks: banksOf(challan, settings).map((b) => [b.bankName, b.accountTitle, b.accountNo ? `A/C ${b.accountNo}` : ''].filter(Boolean).join(', ')).join('\n'),
+    _rows: { challan: (challan.items ?? []).map((i, n) => ({ sr: String(n + 1), description: text(i.label), amount: rupees(i.amount) })) },
+    _totals: { challan: { description: 'Total', amount: rupees(challan.total) } },
+  }
+}
+
+// ── Fee receipt (Fees → Collect fee) ──
+export const receiptData = (common, challan, payment) => {
+  const paidUpTo = (challan.payments ?? []).filter((p) => !p.voided && p.id <= payment.id).reduce((sum, p) => sum + p.amount, 0)
+  const after = Math.max(0, Math.round((challan.total - paidUpTo) * 100) / 100)
+  return {
+    ...common,
+    ...studentOf(challan),
+    challan_no: text(challan.challanNo),
+    challan_month: text(challan.period),
+    receipt_no: text(payment.receiptNo),
+    receipt_date: dmy(payment.paymentDate),
+    receipt_date_long: payment.paymentDate ? longDate(payment.paymentDate) : '',
+    amount_paid: rupees(payment.amount),
+    pay_method: text(methodLabel(payment.method)),
+    reference_no: text(payment.referenceNo),
+    paid_into: payment.accountName ? `${payment.accountName}${payment.accountNo ? ` · A/c ${payment.accountNo}` : ''}` : '',
+    received_by: text(payment.receivedByName),
+    balance_after: rupees(after),
+    voided: payment.voided ? `VOIDED: ${text(payment.voidReason)}` : '',
+  }
+}
+
+// ── Staff payslip (Accounts → Payroll; the staff member's My payslips) ──
+export const payslipData = (common, slip, period, status) => {
+  const earnings = [
+    ['Basic pay', slip.basic],
+    ...(slip.allowances ?? []).map((l) => [l.name, l.amount]),
+    ...(slip.bonus ? [['Bonus', slip.bonus]] : []),
+  ]
+  const deductions = [
+    ...(slip.deductions ?? []).map((l) => [l.name, l.amount]),
+    ...(slip.unpaidDeduction ? [[`Unpaid leave (${slip.unpaidDays} day${slip.unpaidDays === 1 ? '' : 's'})`, slip.unpaidDeduction]] : []),
+    ...(slip.advanceRecovery ? [['Advance recovery', slip.advanceRecovery]] : []),
+  ]
+  const row = ([item, amount]) => ({ item: text(item), amount: rupees(amount) })
+  return {
+    ...common,
+    name: text(slip.staffName),
+    pay_month: text(period),
+    pay_status: status === 'paid' ? 'PAID' : 'NOT PAID YET',
+    basic_pay: rupees(slip.basic),
+    gross_pay: rupees(slip.gross),
+    total_deductions: rupees(slip.totalDeductions),
+    net_pay: rupees(slip.net),
+    payslip_note: text(slip.note),
+    _rows: { earnings: earnings.map(row), deductions: deductions.map(row) },
+    _totals: { earnings: { item: 'Gross', amount: rupees(slip.gross) }, deductions: { item: 'Total', amount: rupees(slip.totalDeductions) } },
+  }
+}
+
+// ── Fee clearance slip (Fees → Collect fee / Clearance: account closed for the SLC) ──
+export const clearanceData = (common, student, clearance) => ({
+  ...common,
+  name: text(student.fullName),
+  father_name: text(student.fatherName),
+  gr_no: text(student.grNo),
+  photo: text(student.photoUrl),
+  class: student.className ? classLabelText(student.className, student.sectionName) : '',
+  class_name: classNameText(student.className ?? ''),
+  section: text(student.sectionName),
+  session: text(student.sessionName ?? common.session),
+  left_on: student.leftOn ? longDate(student.leftOn) : '',
+  clearance_no: `FC-${String(clearance.id).padStart(5, '0')}`,
+  closed_on: clearance.closedAt ? longDate(String(clearance.closedAt).slice(0, 10)) : '',
+  billed_up_to: text(clearance.lastMonth ?? '—'),
+  fee_paid_total: rupees(clearance.paidTotal),
+  clearance_note: text(clearance.note),
+  closed_by: text(clearance.closedByName),
+})
+
+// ── Answer sheet cover (Examination → Award lists): one per student of the list ──
+export const answerCoverData = (common, list, s) => ({
+  ...common,
+  ...studentPart(s.student),
+  class: classLabelText(list.paper?.className, list.section?.name),
+  class_name: classNameText(list.paper?.className ?? ''),
+  section: text(list.section?.name),
+  roll_no: text(s.classNo),
+  exam_name: text(list.exam?.name),
+  exam_roll_no: text(s.rollNo),
+  answer_sheet_no: text(s.answerSheetNo),
+  subject: text(list.paper?.subject),
+  paper_date: dmy(list.paper?.date),
+  paper_date_long: list.paper?.date ? longDate(list.paper.date) : '',
+  paper_total: text(list.paper?.totalMarks),
+  paper_pass: text(list.paper?.passMarks),
+})
+
+// ── Date sheet (Examination → Date sheet): one page per class ──
+// cls = { name, papers } as the Date sheet page has it
+export const dateSheetData = (common, exam, cls) => {
+  const list = [...(cls.papers ?? [])].sort((a, b) => `${a.date ?? '9999'} ${a.startTime ?? ''}`.localeCompare(`${b.date ?? '9999'} ${b.startTime ?? ''}`))
+  return {
+    ...common,
+    sheet_class: classNameText(cls.name ?? ''),
+    class: classNameText(cls.name ?? ''),
+    exam_name: text(exam?.name),
+    exam_from: dmy(list[0]?.date ?? exam?.startDate),
+    exam_to: dmy(list[list.length - 1]?.date ?? exam?.endDate),
+    exam_rules: String(exam?.datesheetRules ?? '').split('\n').map((l) => l.trim().replace(/^\d{1,2}\s*[.)-]\s*/, '')).filter(Boolean)
+      .map((l, i) => `${i + 1}. ${l}`).join('\n'),
+    _rows: {
+      papers: list.map((p) => {
+        const range = timeRange(p.startTime, p.durationMinutes)
+        return {
+          date: dmy(p.date), day: weekday(p.date), subject: `${text(p.subject)}${p.note ? ` (${p.note})` : ''}`, time: range,
+          start: clock(p.startTime) || '', end: range.includes(' – ') ? range.split(' – ')[1] : '',
+          total_marks: text(p.totalMarks), pass_marks: text(p.effectivePassMarks ?? p.passMarks),
+        }
+      }),
+    },
+  }
+}

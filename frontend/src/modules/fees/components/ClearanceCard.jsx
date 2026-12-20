@@ -9,7 +9,7 @@ import { useFeeQuery } from '../hooks/useFeeQuery'
 import { clearanceStatusService } from '../services/feeOffice.service'
 import { longDate, rupees } from '../utils/feeFormat'
 import { usePrintJob } from './FeePrint'
-import ClearanceSlip from './ClearanceSlip'
+import { useFeePrintouts } from '../hooks/useFeePrintouts'
 import { CloseAccountDialog, ReopenAccountDialog } from './ClearanceDialogs'
 
 const when = (iso) => (iso ? longDate(String(iso).slice(0, 10)) : '')
@@ -23,6 +23,7 @@ export default function ClearanceCard({ campusId, studentId, stamp = '', campusN
   const q = useFeeQuery(canRead && studentId ? `${campusId}|clearance|${studentId}|${stamp}` : null, () => clearanceStatusService(campusId, studentId))
   const branding = useCampusPrintBranding(campusId)
   const { print, portal } = usePrintJob()
+  const printouts = useFeePrintouts(campusId)
   const [closing, setClosing] = useState(null)
   const [reopening, setReopening] = useState(null)
   if (!canRead || !q.data) return null
@@ -30,7 +31,7 @@ export default function ClearanceCard({ campusId, studentId, stamp = '', campusN
   const c = s.clearance
   const left = s.student.enrollmentStatus !== 'active'
   const done = () => { q.reload(); onChanged?.() }
-  const printSlip = (cl = c) => print(<ClearanceSlip student={s.student} clearance={cl} campusName={campusName} titleUrl={branding.titleUrl} />)
+  const printSlip = (cl = c) => print(printouts.clearanceSlip(s.student, cl, campusName, branding.titleUrl))
 
   const dialogs = (
     <>

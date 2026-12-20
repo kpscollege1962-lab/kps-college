@@ -1,6 +1,6 @@
 import RichText from '@/modules/homework/components/RichText'
 import { classLabelText, classNameText } from '@/modules/homework/utils/labels'
-import { cellText, dateRange, longDate, marksText, ordinal, shortDate, timeRange } from '../utils/examFormat'
+import { cellText, dateRange, longDate, marksText, ordinal, orderGazetteRows, shortDate, timeRange } from '../utils/examFormat'
 import { attendanceText, examsOfCard } from '@/modules/cards/utils/printoutData'
 
 // Printed exam papers, all on the campus letterhead (titleUrl). Each `.fee-page` is one printed
@@ -52,7 +52,10 @@ export function DateSheetPrint({ exam, classes, titleUrl }) {
           <tbody>
             {classes[0].papers.map((p) => (
               <tr key={p.id}>
-                <td className={cellB}>{p.date ? new Date(`${p.date}T00:00`).toLocaleDateString('en-GB') : '—'}</td>
+                <td className={cellB}>
+                  {p.date ? new Date(`${p.date}T00:00`).toLocaleDateString('en-GB') : '—'}
+                  {p.postponedFrom && <span className="block text-[10px] italic">Postponed (was {new Date(`${p.postponedFrom}T00:00`).toLocaleDateString('en-GB')})</span>}
+                </td>
                 <td className={cellB}>{p.date ? new Date(`${p.date}T00:00`).toLocaleDateString('en-GB', { weekday: 'long' }) : ''}</td>
                 <td className={`${cellB} font-semibold`}>{p.subject}{p.note ? <span className="font-normal"> ({p.note})</span> : null}</td>
                 <td className={cellB}>{timeRange(p.startTime, p.durationMinutes)}</td>
@@ -75,7 +78,15 @@ export function DateSheetPrint({ exam, classes, titleUrl }) {
               <tr key={`${r.date}-${r.startTime}`}>
                 <td className={`${cellB} whitespace-nowrap font-semibold`}>{shortDate(r.date)}</td>
                 <td className={`${cellB} whitespace-nowrap`}>{timeRange(r.startTime, r.durationMinutes)}</td>
-                {classes.map((c) => <td key={c.id} className={`${cellB} text-center`}>{r.byClass.get(c.id)?.subject ?? ''}</td>)}
+                {classes.map((c) => {
+                  const p = r.byClass.get(c.id)
+                  return (
+                    <td key={c.id} className={`${cellB} text-center`}>
+                      {p?.subject ?? ''}
+                      {p?.postponedFrom && <span className="block text-[9px] italic">postponed (was {new Date(`${p.postponedFrom}T00:00`).toLocaleDateString('en-GB')})</span>}
+                    </td>
+                  )
+                })}
               </tr>
             ))}
           </tbody>
@@ -189,6 +200,7 @@ function AdmitCard({ exam, c, papers, titleUrl }) {
             <Detail label="Father's name">{c.student.fatherName ?? ''}</Detail>
             <Detail label="Date of birth">{dob}</Detail>
             <Detail label="Address" wide>{c.student.address ?? '—'}</Detail>
+            {c.seat?.label && <Detail label="Seat" wide strong>{c.seat.label}</Detail>}
           </div>
           <div className="flex h-[45mm] w-[35mm] shrink-0 items-center justify-center overflow-hidden rounded-[1mm] bg-white text-[10px] text-gray-500" style={{ border: `1px solid ${INK}` }}>
             {c.student.photoUrl ? <img src={c.student.photoUrl} alt="" className="h-full w-full object-cover" /> : 'Photo'}
@@ -497,7 +509,7 @@ export function AnswerSheetCoversPrint({ list, titleUrl }) {
 }
 
 // ── Result gazette: a summary page, then each class's merit list ────────────
-export function GazettePrint({ data, titleUrl }) {
+export function GazettePrint({ data, titleUrl, serialBy = 'position' }) {
   const { exam, totals, classes } = data
   const res = (r) => (r.result === 'pass' ? 'Pass' : r.result === 'fail' ? 'Fail' : 'Pending')
   return (
@@ -542,16 +554,18 @@ export function GazettePrint({ data, titleUrl }) {
           <table className="w-full border-collapse text-[11px]">
             <thead>
               <tr>
-                {['Pos.', 'Roll', 'Name', "Father's name", 'Sec.'].map((h) => <th key={h} className={`${cellB} text-left`}>{h}</th>)}
+                {['S.No.', 'Pos.', 'Roll', ...(serialBy === 'grno' ? ['GR No.'] : []), 'Name', "Father's name", 'Sec.'].map((h) => <th key={h} className={`${cellB} text-left`}>{h}</th>)}
                 {k.papers.map((p) => <th key={p.id} className={cellB}>{p.subject}<br /><span className="font-normal">({p.totalMarks})</span></th>)}
                 {['Total', '%', 'Grade', 'Result'].map((h) => <th key={h} className={cellB}>{h}</th>)}
               </tr>
             </thead>
             <tbody>
-              {k.rows.map((r) => (
+              {orderGazetteRows(k.rows, serialBy).map((r, i) => (
                 <tr key={r.enrollmentId}>
+                  <td className={`${cellB} text-center`}>{i + 1}</td>
                   <td className={`${cellB} text-center font-semibold`}>{r.classPosition ? ordinal(r.classPosition) : ''}</td>
                   <td className={cellB}>{r.rollNo ?? ''}</td>
+                  {serialBy === 'grno' && <td className={cellB}>{r.student.grNo ?? ''}</td>}
                   <td className={cellB}>{r.student.fullName}</td>
                   <td className={cellB}>{r.student.fatherName ?? ''}</td>
                   <td className={cellB}>{r.sectionName ?? ''}</td>

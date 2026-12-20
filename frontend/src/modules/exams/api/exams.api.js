@@ -47,4 +47,5 @@ export const uploadAnswerSheetApi = (campusId, examId, paperId, enrollmentId, fo
   api.post(`${base(campusId)}/${examId}/papers/${paperId}/answer-sheets/${enrollmentId}`, formData, { headers: { 'Content-Type': 'multipart/form-data' } })
 export const removeAnswerSheetApi = (campusId, examId, paperId, enrollmentId) =>
   api.delete(`${base(campusId)}/${examId}/papers/${paperId}/answer-sheets/${enrollmentId}`)
-export const gazetteApi = (campusId, examId) => api.get(`${base(campusId)}/${examId}/gazette`)
+export const gazetteApi = (campusId, examId, params) => api.get(`${base(campusId)}/${examId}/gazette`, { params })
+export const postponePaperApi = (campusId, examId, paperId, body) => api.post(`/campuses/${campusId}/exams/${examId}/papers/${paperId}/postpone`, body)

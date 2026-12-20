@@ -398,6 +398,147 @@ const rollSlip = () => ({
   ])],
 })
 
+// Fee challan: A4 lying, three copies side by side (bank, school, student)
+const challanCopy = (x, label) => {
+  const w = 94
+  return [
+    R(x, 4, w, 202, '', { stroke: '#111827', strokeWidth: 0.4 }),
+    IMG('{letterhead}', x + 2, 6, w - 4, 16),
+    T('{campus_address} · {campus_phone}', x + 2, 22.5, w - 4, 4, { size: 6.5, align: 'center', color: '#334155', fit: true }),
+    R(x + 2, 27, w - 4, 6, KPS.deep),
+    T('Fee challan', x + 4, 27, 40, 6, { size: 8.5, weight: 700, color: '#ffffff', upper: true, spacing: 2 }),
+    T(label, x + w / 2, 27, w / 2 - 4, 6, { size: 8, weight: 700, color: '#ffffff', align: 'right', upper: true }),
+    T('{challan_banks}', x + 2, 34.5, w - 4, 9, { size: 7, valign: 'top', weight: 600, fit: true }),
+    DETAILS(x + 2, 44, w - 4, 42, [
+      ['challan_no', 'Challan No'], ['challan_month', 'Month'], ['due_date', 'Due date'], ['name', 'Student'],
+      ['father_name', 'Father'], ['gr_no', 'GR No'], ['class', 'Class'],
+    ], { size: 8 }),
+    TABLE('challan', x + 2, 89, w - 4, 62, [['sr', 10], ['description', 60], ['amount', 30]], { size: 8, total: true }),
+    R(x + 2, 154, w - 4, 13, '', { stroke: '#111827', strokeWidth: 0.3 }),
+    T('Payable by {due_date}', x + 4, 154.5, 56, 6, { size: 8.5, weight: 700 }),
+    T('{challan_balance}', x + w - 36, 154.5, 32, 6, { size: 8.5, weight: 700, align: 'right' }),
+    T('Payable after the due date', x + 4, 160.5, 56, 6, { size: 8 }),
+    T('{challan_late_total|—}', x + w - 36, 160.5, 32, 6, { size: 8, align: 'right' }),
+    T('{challan_note}', x + 2, 170, w - 4, 18, { size: 7, valign: 'top', color: '#334155' }),
+    ...sign(x + 4, 197, 36, 'Depositor', 6.5),
+    ...sign(x + w - 40, 197, 36, 'Received by / stamp', 6.5),
+  ]
+}
+const feeChallan = () => ({
+  size: { w: 297, h: 210 },
+  sides: [side('#ffffff', [...challanCopy(4, 'Bank copy'), ...challanCopy(101.5, 'School copy'), ...challanCopy(199, 'Student copy')])],
+})
+
+// Fee receipt: half A4 lying, printed twice (parent copy, school copy)
+const feeReceipt = () => ({
+  size: { w: 210, h: 148 },
+  sides: [side('#ffffff', [
+    R(4, 4, 202, 140, '', { stroke: '#111827', strokeWidth: 0.5 }),
+    IMG('{letterhead}', 10, 7, 190, 20),
+    R(10, 29, 190, 7, KPS.deep),
+    T('Fee receipt {receipt_no}', 13, 29, 110, 7, { size: 10, weight: 700, color: '#ffffff', upper: true, spacing: 2 }),
+    T('{copy}', 120, 29, 77, 7, { size: 9, weight: 700, color: '#ffffff', align: 'right', upper: true }),
+    DETAILS(10, 39, 128, 84, [
+      ['receipt_date', 'Date'], ['name', 'Student'], ['father_name', 'Father'], ['gr_no', 'GR No'], ['class', 'Class'],
+      ['challan_no', 'Challan'], ['challan_month', 'Month'], ['pay_method', 'Paid by'], ['reference_no', 'Reference No'],
+      ['paid_into', 'Paid into'], ['balance_after', 'Balance after this payment'],
+    ], { size: 8.5 }),
+    R(143, 39, 57, 26, '#eef2ff', { stroke: KPS.indigo, strokeWidth: 0.4, radius: 2 }),
+    T('Amount received', 143, 41, 57, 6, { size: 8.5, align: 'center', color: KPS.ink, weight: 600 }),
+    T('{amount_paid}', 143, 48, 57, 13, { size: 17, align: 'center', color: KPS.ink, weight: 800, fit: true }),
+    T('{voided}', 143, 68, 57, 14, { size: 9, align: 'center', color: '#b91c1c', weight: 700 }),
+    T('Received by: {received_by}', 10, 130, 110, 6, { size: 8.5 }),
+    ...sign(150, 133, 46, 'Signature / stamp'),
+  ])],
+})
+
+// Staff payslip: half A4 lying (two per page)
+const payslip = () => ({
+  size: { w: 210, h: 148 },
+  sides: [side('#ffffff', [
+    R(0, 0, 210, 22, GRAD),
+    ...crestBadge(6, 3, 16),
+    T('{school_name}', 26, 3.5, 122, 8, { size: 13, weight: 700, color: '#ffffff', font: 'display', fit: true }),
+    T('{campus_name} · {campus_phone}', 26, 11.5, 122, 5, { size: 7.5, color: '#e0f2fe', fit: true }),
+    T('Payslip', 148, 3.5, 56, 8, { size: 15, weight: 800, color: '#ffffff', align: 'right', upper: true, spacing: 6 }),
+    T('{pay_month}', 148, 12, 56, 5, { size: 8.5, color: '#e0f2fe', align: 'right' }),
+    ...rows([['Name', '{name}'], ['Month', '{pay_month}']], { x: 8, y: 26, step: 7, lw: 24, vw: 100, size: 9, h: 5.5, rule: '#cbd5e1' }),
+    R(150, 26, 52, 7, '', { stroke: KPS.indigo, strokeWidth: 0.4, radius: 3.5 }),
+    T('{pay_status}', 150, 26, 52, 7, { size: 9, weight: 700, color: KPS.indigo, align: 'center' }),
+    TABLE('earnings', 8, 44, 94, 62, [['item', 65], ['amount', 35]], { size: 9, total: true, totalLabel: 'Gross' }),
+    TABLE('deductions', 108, 44, 94, 62, [['item', 65], ['amount', 35]], { size: 9, total: true }),
+    R(8, 110, 194, 10, '#eef2ff', { stroke: KPS.indigo, strokeWidth: 0.4, radius: 1.5 }),
+    T('Net pay: {net_pay}', 12, 110, 186, 10, { size: 12, weight: 800, color: KPS.ink }),
+    T('Note: {payslip_note}', 8, 122, 194, 6, { size: 8, color: '#334155' }),
+    ...sign(14, 136, 46, 'Received by'),
+    ...sign(150, 136, 46, 'Accounts / stamp'),
+  ])],
+})
+
+// Fee clearance slip: half A4 lying, printed twice (student copy, office copy)
+const clearanceSlip = () => ({
+  size: { w: 210, h: 148 },
+  sides: [side('#ffffff', [
+    R(4, 4, 202, 140, '', { stroke: '#111827', strokeWidth: 0.5 }),
+    IMG('{letterhead}', 10, 7, 190, 20),
+    R(10, 29, 190, 7, KPS.deep),
+    T('Fee clearance (account closed) No. {clearance_no}', 13, 29, 130, 7, { size: 9, weight: 700, color: '#ffffff', upper: true, fit: true }),
+    T('{copy}', 140, 29, 57, 7, { size: 9, weight: 700, color: '#ffffff', align: 'right', upper: true }),
+    DETAILS(10, 39, 148, 62, [
+      ['name', 'Student'], ['father_name', 'Father'], ['gr_no', 'GR No'], ['class', 'Class'], ['session', 'Session'],
+      ['left_on', 'Left school on'], ['billed_up_to', 'Fees billed up to'], ['fee_paid_total', 'Total fee paid'], ['closed_on', 'Account closed on'],
+    ], { size: 8.5 }),
+    PHOTO(165, 39, 35, 45, { stroke: '#111827', strokeWidth: 0.4 }),
+    T('Certified that the above student owes no fee dues to the school and that the student\'s fee account has been closed by the accounts office. The school leaving certificate may be issued as far as fees are concerned.',
+      10, 104, 190, 14, { size: 8.5, valign: 'top', lineHeight: 1.35 }),
+    T('Note: {clearance_note}', 10, 119, 190, 5, { size: 8, color: '#334155' }),
+    T('Closed by: {closed_by}', 10, 126, 90, 5, { size: 8 }),
+    ...sign(14, 136, 46, 'Accountant'),
+    ...sign(150, 136, 46, 'Principal / Campus Admin'),
+  ])],
+})
+
+// Answer sheet cover: half A4 (two per page), stapled on the answer sheet
+const answerCover = () => ({
+  size: { w: 210, h: 148 },
+  sides: [side('#ffffff', [
+    R(4, 4, 202, 140, '', { stroke: '#111827', strokeWidth: 0.8 }),
+    IMG('{letterhead}', 10, 7, 190, 18),
+    T('Answer sheet · {exam_name}', 10, 27, 190, 8, { size: 12, weight: 700, align: 'center', upper: true, color: KPS.ink, fit: true }),
+    DETAILS(10, 38, 148, 50, [
+      ['exam_roll_no', 'Roll No.'], ['answer_sheet_no', 'Answer sheet No'], ['name', 'Name'], ['father_name', "Father's name"],
+      ['class', 'Class'], ['subject', 'Subject'], ['paper_date', 'Date'],
+    ], { size: 9.5 }),
+    PHOTO(165, 38, 35, 45, { stroke: '#111827', strokeWidth: 0.4 }),
+    ...[['Total marks', '{paper_total}'], ['Pass marks', '{paper_pass}'], ['Marks obtained', '']].flatMap(([label, value], i) => [
+      R(35 + i * 47, 94, 47, 7, '#e8eaf6', { stroke: '#111827', strokeWidth: 0.3 }),
+      T(label, 35 + i * 47, 94, 47, 7, { size: 9, weight: 700, align: 'center', color: KPS.ink }),
+      R(35 + i * 47, 101, 47, 14, '', { stroke: '#111827', strokeWidth: 0.3 }),
+      T(value, 35 + i * 47, 101, 47, 14, { size: 14, weight: 700, align: 'center' }),
+    ]),
+    T('Write your answers on the sheets attached. Do not write your name inside.', 10, 119, 190, 5, { size: 8, align: 'center', color: '#334155' }),
+    ...sign(14, 135, 46, 'Invigilator'),
+    ...sign(150, 135, 46, 'Examiner'),
+  ])],
+})
+
+// Date sheet: A4 standing, one page per class
+const dateSheet = () => ({
+  size: { w: 210, h: 297 },
+  sides: [side('#ffffff', [
+    R(6, 6, 198, 285, '', { stroke: KPS.deep, strokeWidth: 0.8, radius: 2 }),
+    IMG('{letterhead}', 12, 10, 186, 26),
+    T('Date sheet · {exam_name}', 12, 39, 186, 9, { size: 15, weight: 700, color: KPS.ink, align: 'center', upper: true, fit: true }),
+    T('Class {sheet_class} · {exam_from} to {exam_to}', 12, 48, 186, 6, { size: 10, align: 'center', color: '#475569', weight: 600 }),
+    TABLE('papers', 14, 58, 182, 130, [['date', 18], ['day', 16], ['subject', 34], ['time', 20], ['total_marks', 12]], { size: 10, stripe: '#f8fafc' }),
+    R(14, 193, 182, 66, '', { stroke: KPS.deep, strokeWidth: 0.25, radius: 1 }),
+    T('Rules & regulations', 17, 195, 176, 5, { size: 9, weight: 700, color: KPS.deep, upper: true, spacing: 2 }),
+    T('{exam_rules}', 17, 201, 176, 56, { size: 9, valign: 'top', color: '#1f2937', lineHeight: 1.3, fit: true }),
+    ...sign(20, 276, 50, 'Controller of Examinations', 8),
+    ...sign(140, 276, 50, 'Principal', 8),
+  ], { image: '{watermark}', imageFit: 'free', imageSize: 58, imageX: 50, imageY: 45, imageOpacity: 0.06, imageLayer: 'back' })],
+})
+
 // the ready-made design of a printout (the Fee card has no built-in layout: this is it)
 export const presetFor = (kind) => PRESETS.find((p) => p.kind === kind)
 
@@ -414,4 +555,59 @@ export const PRESETS = [
   { key: 'result-card', name: 'Result card (DMC)', kind: 'result_card', audience: 'student', note: 'A4 marks sheet: Obj / Subj marks, subject %, every exam of the session, overall result', make: resultCard },
   { key: 'fee-card', name: 'Fee card', kind: 'fee_card', audience: 'student', note: 'Half A4 lying, a row per month: fee, paid, receipt, balance', make: feeCard },
   { key: 'roll-slip', name: 'Entry test roll number slip', kind: 'roll_slip', audience: 'student', note: 'Half A4, applicant details, test subjects', make: rollSlip },
+  { key: 'fee-challan', name: 'Fee challan', kind: 'fee_challan', audience: 'student', note: 'A4 lying, bank / school / student copies, challan lines, bank accounts', make: feeChallan },
+  { key: 'fee-receipt', name: 'Fee receipt', kind: 'fee_receipt', audience: 'student', note: 'Half A4, printed as parent copy and school copy', make: feeReceipt },
+  { key: 'payslip', name: 'Staff payslip', kind: 'payslip', audience: 'staff', note: 'Half A4 (two per page), earnings and deductions, net pay', make: payslip },
+  { key: 'clearance-slip', name: 'Fee clearance slip', kind: 'clearance_slip', audience: 'student', note: 'Half A4, printed as student copy and office copy', make: clearanceSlip },
+  { key: 'answer-cover', name: 'Answer sheet cover', kind: 'answer_cover', audience: 'student', note: 'Half A4 (two per page), roll no, sheet no, marks boxes', make: answerCover },
+  { key: 'date-sheet', name: 'Date sheet', kind: 'date_sheet', audience: 'student', note: 'A4, one page per class, papers and rules & regulations', make: dateSheet },
 ]
+
+// ── The school's own documents (Printouts → Add document): a plain start to build on ──
+// Letterhead, the document's name, the date, the person's details (+ photo on a page) and a
+// signature line, scaled to the chosen page. Everything can be changed in the designer.
+const tidy = (d) => {
+  for (const sd of d.sides) for (const e of sd.elements) {
+    for (const key of ['x', 'y', 'w', 'h']) e[key] = Math.round(e[key] * 10) / 10
+    if (e.text) e.text.size = Math.round(e.text.size * 2) / 2
+    if (e.table) e.table.size = Math.round(e.table.size * 2) / 2
+  }
+  return d
+}
+export const documentStarter = (w, h, audience = 'student') => tidy(makeDocument(w, h, audience))
+const makeDocument = (w, h, audience) => {
+  const m = Math.max(3, Math.round(Math.min(w, h) * 0.05))
+  const k = Math.min(w, h) / 210 // 1 on A4 width
+  const small = Math.max(w, h) < 120
+  const rows = audience === 'staff'
+    ? [['name', 'Name'], ['father_name', "Father's name"], ['role', 'Role'], ['cnic', 'CNIC'], ['employee_no', 'Employee No']]
+    : [['name', 'Name'], ['father_name', "Father's name"], ['class', 'Class'], ['gr_no', 'GR No'], ['dob', 'Date of birth']]
+  if (small) {
+    return {
+      size: { w, h },
+      sides: [side('#ffffff', [
+        T('{title}', m, m, w - 2 * m, h * 0.18, { size: 9, weight: 700, color: KPS.deep, align: 'center', upper: true, fit: true }),
+        L(m, m + h * 0.2, w - 2 * m, KPS.indigo, 0.3),
+        DETAILS(m, m + h * 0.25, w - 2 * m, h * 0.55, rows.slice(0, 3), { size: 6 }),
+      ])],
+    }
+  }
+  const headH = Math.min(36 * k, (w - 2 * m) / 5)
+  const y1 = m + headH + 4 * k
+  const photo = { w: 35 * Math.min(1, k * 1.2), h: 45 * Math.min(1, k * 1.2) }
+  return {
+    size: { w, h },
+    sides: [side('#ffffff', [
+      IMG('{letterhead}', m, m, w - 2 * m, headH),
+      L(m, y1, w - 2 * m, KPS.indigo, 0.5),
+      T('{title}', m, y1 + 4 * k, w - 2 * m, 12 * k, { size: Math.max(12, 20 * k), weight: 700, color: KPS.deep, align: 'center', upper: true, spacing: 2, font: 'display', fit: true }),
+      T('Date: {issue_date}', w - m - 60 * k, y1 + 18 * k, 60 * k, 6 * k, { size: Math.max(7, 10 * k), color: '#475569', align: 'right' }),
+      DETAILS(m, y1 + 28 * k, w - 2 * m - photo.w - 6 * k, 48 * k, rows, { size: Math.max(7, 10 * k) }),
+      PHOTO(w - m - photo.w, y1 + 28 * k, photo.w, photo.h, { stroke: KPS.indigo, strokeWidth: 0.4, radius: 1.5 }),
+      T('{extra}', m, y1 + 82 * k, w - 2 * m, 20 * k, { size: Math.max(7, 10 * k), color: '#111827', valign: 'top' }),
+      L(w - m - 55 * k, h - m - 14 * k, 55 * k, '#334155', 0.3),
+      T('Principal', w - m - 55 * k, h - m - 12 * k, 55 * k, 6 * k, { size: Math.max(7, 10 * k), align: 'center', color: '#334155' }),
+      T('{campus_address} · {campus_phone}', m, h - m - 5 * k, w - 2 * m - 60 * k, 5 * k, { size: Math.max(6, 8 * k), color: '#64748b', fit: true }),
+    ])],
+  }
+}

@@ -20,6 +20,8 @@ import { AdmitCardsPrint } from '../components/PrintSheets'
 import CardPrint from '@/modules/cards/components/CardPrint'
 import { usePrintDesign } from '@/modules/cards/hooks/usePrintDesign'
 import { admitCardData } from '@/modules/cards/utils/printoutData'
+import { useTableSort } from '@/hooks/useTableSort'
+import { SortHead } from '@/components/ui/sort-head'
 
 const LEVELS = [
   { value: 'pre_primary', label: 'Pre-Primary' }, { value: 'primary', label: 'Primary' }, { value: 'middle', label: 'Middle' },
@@ -81,6 +83,10 @@ export default function RollNumbersPage() {
   const shown = needle
     ? rows.filter((c) => [c.student.fullName, c.student.fatherName, c.rollNo, c.student.grNo].some((v) => String(v ?? '').toLowerCase().includes(needle)))
     : rows
+  const sort = useTableSort(shown, {
+    roll: (c) => c.rollNo, cls: (c) => `${c.className} ${c.sectionName ?? ''}`, no: (c) => Number(c.classNo) || null,
+    name: (c) => c.student.fullName, father: (c) => c.student.fatherName, gr: (c) => c.student.grNo,
+  })
 
   const pickedRows = all.filter((c) => picked.has(c.enrollmentId)) // in roll order
   const allShownPicked = shown.length > 0 && shown.every((c) => picked.has(c.enrollmentId))
@@ -182,11 +188,11 @@ export default function RollNumbersPage() {
                   <Checkbox checked={allShownPicked} onCheckedChange={toggleShown}
                     aria-label={allShownPicked ? 'Untick the students shown' : 'Tick every student shown'} />
                 </th>
-                {['Roll No.', 'Class', '#', 'Student', "Father's name", 'GR No.', ''].map((h) => <th key={h} className="px-3 py-2 font-medium">{h}</th>)}
+                {[['roll', 'Roll No.'], ['cls', 'Class'], ['no', '#'], ['name', 'Student'], ['father', "Father's name"], ['gr', 'GR No.'], ['', '']].map(([k, h]) => <SortHead key={k || 'x'} sort={sort} k={k} className="px-3 py-2 font-medium">{h}</SortHead>)}
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {shown.map((c) => (
+              {sort.rows.map((c) => (
                 <tr key={c.enrollmentId} className={picked.has(c.enrollmentId) ? 'bg-primary/5' : ''}>
                   <td className="py-1.5 pl-3">
                     <Checkbox checked={picked.has(c.enrollmentId)} onCheckedChange={() => togglePick(c.enrollmentId)} aria-label={`Tick ${c.student.fullName} for printing`} />

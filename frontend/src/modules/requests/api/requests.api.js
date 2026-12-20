@@ -19,3 +19,9 @@ export const todosApi = () => api.get('/me/todos')
 export const createTodoApi = (data) => api.post('/me/todos', data)
 export const updateTodoApi = (id, data) => api.patch(`/me/todos/${id}`, data)
 export const deleteTodoApi = (id) => api.delete(`/me/todos/${id}`)
+
+// one place to announce (portal part and / or website part); key = n<id> | w<id>
+export const announcementsApi = (campusId) => api.get(`/campuses/${campusId}/announcements`)
+export const createAnnouncementApi = (campusId, data) => api.post(`/campuses/${campusId}/announcements`, data)
+export const updateAnnouncementApi = (campusId, key, data) => api.patch(`/campuses/${campusId}/announcements/${key}`, data)
+export const deleteAnnouncementApi = (campusId, key) => api.delete(`/campuses/${campusId}/announcements/${key}`)

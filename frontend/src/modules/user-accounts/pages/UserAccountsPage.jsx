@@ -18,6 +18,8 @@ import { useRoleContext } from '@/modules/auth/hooks/useRoleContext'
 import AccountDialog from '../components/AccountDialog'
 import NewAccountDialog from '../components/NewAccountDialog'
 import { listAccountsService, listCampusAccountsService, setAccountActiveService } from '../services/userAccounts.service'
+import { useTableSort } from '@/hooks/useTableSort'
+import { SortHead } from '@/components/ui/sort-head'
 
 const when = (d) => (d ? new Date(d).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'Never')
 
@@ -66,6 +68,10 @@ export default function UserAccountsPage() {
   // options, Base UI clears the picked role (onValueChange(null)) and the filter undid itself.
   const [roles, setRoles] = useState([])
   if (data?.roles && data.roles !== roles) setRoles(data.roles)
+  const sort = useTableSort(data?.accounts, {
+    name: (u) => u.name || u.username, person: (u) => (u.person ? `${u.person.kind} ${u.person.name}` : null),
+    roles: (u) => u.roles.map((r) => r.label).join(', '), last: (u) => u.lastLoginAt, status: (u) => (u.isActive ? 0 : 1),
+  })
 
   return (
     <div className="space-y-4">
@@ -103,11 +109,11 @@ export default function UserAccountsPage() {
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border text-left text-xs text-muted-foreground">
-                {['', 'Account', 'Belongs to', 'Roles', 'Last sign-in', 'Status', ''].map((h, i) => <th key={i} className="px-3 py-2 font-medium">{h}</th>)}
+                {[['', ''], ['name', 'Account'], ['person', 'Belongs to'], ['roles', 'Roles'], ['last', 'Last sign-in'], ['status', 'Status'], ['', '']].map(([k, h], i) => <SortHead key={i} sort={sort} k={k} className="px-3 py-2 font-medium">{h}</SortHead>)}
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {data.accounts.map((u) => (
+              {sort.rows.map((u) => (
                 <tr key={u.id} onClick={() => setOpenId(u.id)} className={cn('cursor-pointer hover:bg-accent/30', !u.isActive && 'text-muted-foreground')}>
                   <td className="px-3 py-2">
                     {u.photo ? <img src={u.photo} alt="" className="size-8 rounded-full object-cover" />

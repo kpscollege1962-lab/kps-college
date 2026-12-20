@@ -1,3 +1,4 @@
+import { supOrdinal } from '@/lib/classOrdinal'
 // Small helpers for the public website.
 
 export const NAV_LINKS = [
@@ -28,13 +29,13 @@ export const waHref = (phone) => {
   const d = String(phone).replace(/\D/g, '')
   return `https://wa.me/${d.startsWith('0') ? `92${d.slice(1)}` : d}`
 }
-// "3" → "3rd", other class names as they are
+// "3" / "3rd" → "3ʳᵈ" (superscript ordinal, like every class name), other class names as they are
 export const className = (name) => {
   const t = String(name ?? '').trim()
-  if (!/^\d+$/.test(t)) return t
+  if (!/^\d+$/.test(t)) return supOrdinal(t)
   const n = Number(t)
   const s = n % 100 >= 11 && n % 100 <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' }[n % 10] ?? 'th')
-  return `${n}${s}`
+  return supOrdinal(`${n}${s}`)
 }
 // An announcement link: a page of this site (/admissions) or a full web address.
 export const isInternal = (url) => typeof url === 'string' && url.startsWith('/') && !url.startsWith('//')

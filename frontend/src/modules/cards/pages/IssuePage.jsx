@@ -13,7 +13,7 @@ import { classLabelText, classNameText } from '@/modules/homework/utils/labels'
 import { useFeeQuery } from '@/modules/fees/hooks/useFeeQuery'
 import { createIssueService, peopleService, personService, templatesService } from '../services/cards.service'
 import { useCardSample } from '../hooks/useCardSample'
-import { AUDIENCES, KINDS, isCardSize, isPrintoutKind } from '../utils/design'
+import { AUDIENCES, KINDS, isCardSize, isIssuedKind } from '../utils/design'
 import { dmy, longDay, todayIso } from '../utils/fields'
 import CardThumb from '../components/CardThumb'
 
@@ -29,8 +29,8 @@ export default function IssuePage() {
   const sample = useCardSample(campusId)
   const templateId = params.get('template') ?? ''
   const templates = useFeeQuery(`card-templates:${campusId}:false`, () => templatesService(campusId, false))
-  // printout designs (admit card, fee card …) are printed from their own pages, never issued
-  const list = (templates.data?.templates ?? []).filter((t) => !isPrintoutKind(t.kind))
+  // printout designs (admit card, fee card …) and the school's documents are printed, never issued
+  const list = (templates.data?.templates ?? []).filter((t) => isIssuedKind(t.kind))
   const tpl = list.find((t) => String(t.id) === templateId) ?? null
 
   const pickTemplate = (id) => {
@@ -74,8 +74,9 @@ function IssueForm({ tpl, campusId, sample, onDone }) {
   const [busy, setBusy] = useState(false)
   const extra = usesExtra(tpl.design)
 
-  const people = useFeeQuery(`card-people:${campusId}:${audience}:${classId}:${sectionId}`, () => peopleService(campusId, {
+  const people = useFeeQuery(`card-people:${campusId}:${tpl.id}:${audience}:${classId}:${sectionId}`, () => peopleService(campusId, {
     type: audience,
+    templateId: tpl.id, // rows say who already has this card in force
     classGroupId: audience === 'student' && classId !== ALL ? classId : undefined,
     sectionId: audience === 'student' && sectionId !== ALL ? sectionId : undefined,
   }))
@@ -83,7 +84,10 @@ function IssueForm({ tpl, campusId, sample, onDone }) {
   const sections = classes.find((c) => String(c.id) === classId)?.sections ?? []
   const needle = q.trim().toLowerCase()
   const rows = useMemo(() => (people.data?.rows ?? []).filter((r) => !needle || [r.name, r.fatherName, r.code].some((v) => String(v ?? '').toLowerCase().includes(needle))), [people.data, needle])
-  const allShown = rows.length > 0 && rows.every((r) => picked.has(r.id))
+  // an ID card still in force cannot be given again: withdraw it first, or wait until it expires
+  const tickable = rows.filter((r) => !r.liveCard?.blocked)
+  const blockedCount = rows.length - tickable.length
+  const allShown = tickable.length > 0 && tickable.every((r) => picked.has(r.id))
 
   const toggle = (id) => setPicked((m) => {
     const next = new Map(m)
@@ -94,6 +98,7 @@ function IssueForm({ tpl, campusId, sample, onDone }) {
   const tickShown = (on) => setPicked((m) => {
     const next = new Map(m)
     for (const r of rows) {
+      if (on && r.liveCard?.blocked) continue
       if (on && !next.has(r.id)) next.set(r.id, '')
       if (!on) next.delete(r.id)
     }
@@ -191,8 +196,13 @@ function IssueForm({ tpl, campusId, sample, onDone }) {
               <Search className="absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
               <Input className="h-8 pl-7" placeholder={audience === 'student' ? 'Name, father, GR No' : 'Name, father, employee no'} value={q} onChange={(e) => setQ(e.target.value)} />
             </div>
-            <Button size="sm" variant="outline" disabled={!rows.length} onClick={() => tickShown(!allShown)}>{allShown ? 'Untick these' : `Tick all ${rows.length}`}</Button>
+            <Button size="sm" variant="outline" disabled={!tickable.length} onClick={() => tickShown(!allShown)}>{allShown ? 'Untick these' : `Tick all ${tickable.length}`}</Button>
           </div>
+          {blockedCount > 0 && (
+            <p className="border-b bg-amber-50 px-3 py-1.5 text-xs text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+              {blockedCount} already {blockedCount === 1 ? 'has' : 'have'} an ID card in force and cannot get another one. Withdraw the old card first (Issued → open it → Withdraw), or issue again after it expires.
+            </p>
+          )}
 
           <div className="max-h-[56vh] overflow-y-auto">
             {people.loading ? (
@@ -203,15 +213,21 @@ function IssueForm({ tpl, campusId, sample, onDone }) {
               <p className="p-3 text-sm text-muted-foreground">Nobody here.</p>
             ) : rows.map((r) => {
               const on = picked.has(r.id)
+              const live = r.liveCard
               return (
-                <div key={r.id} className={`flex items-center gap-2 border-b px-2 py-1.5 last:border-b-0 ${preview?.id === r.id ? 'bg-primary/5' : ''}`}>
-                  <Checkbox checked={on} onCheckedChange={() => toggle(r.id)} aria-label={`Give to ${r.name}`} />
+                <div key={r.id} className={`flex items-center gap-2 border-b px-2 py-1.5 last:border-b-0 ${preview?.id === r.id ? 'bg-primary/5' : ''} ${live?.blocked ? 'opacity-70' : ''}`}>
+                  <Checkbox checked={on} disabled={live?.blocked && !on} onCheckedChange={() => toggle(r.id)} aria-label={`Give to ${r.name}`} />
                   <PersonPhoto url={r.photoUrl} name={r.name} className="size-8" />
                   <button type="button" className="min-w-0 flex-1 text-left" onClick={() => showPerson(r)} title="See their card">
                     <span className="block truncate text-sm font-medium">{r.name}</span>
                     <span className="block truncate text-xs text-muted-foreground">
                       {[r.className && classLabelText(r.className, r.sectionName), r.code && (audience === 'student' ? `GR ${r.code}` : r.code), r.fatherName && `s/o ${r.fatherName}`, !r.photoUrl && 'no photo'].filter(Boolean).join(' · ')}
                     </span>
+                    {live && (
+                      <span className={`mt-0.5 block truncate text-[11px] font-medium ${live.blocked ? 'text-amber-700 dark:text-amber-300' : 'text-muted-foreground'}`}>
+                        {live.blocked ? 'Has an ID card in force' : 'Already has this'}: {live.code}{live.validUntil ? ` · valid until ${dmy(live.validUntil)}` : ' · no end date'}{!live.blocked && live.extraText ? ` · “${live.extraText}”` : ''}
+                      </span>
+                    )}
                   </button>
                   {extra && on && (
                     <Input className="h-7 w-56 text-xs" placeholder={sameExtra || 'Their own line'} value={picked.get(r.id)} maxLength={300} onChange={(e) => setLine(r.id, e.target.value)} />

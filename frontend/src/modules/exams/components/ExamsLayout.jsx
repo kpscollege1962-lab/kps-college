@@ -17,25 +17,34 @@ import { usePrintJob } from '@/modules/fees/components/FeePrint'
 import { useSheetBranding } from '@/modules/homework/hooks/useSheetBranding'
 import { listExamsService, getExamService, setExamStatusService } from '../services/exams.service'
 import { schoolExamStatusService } from '../services/schoolExams.service'
+import { paperMakingAccessService } from '../services/examExtras.service'
 import { useRoleContext } from '@/modules/auth/hooks/useRoleContext'
 import { STATUS, STATUS_ORDER, dateRange, kindLabel } from '../utils/examFormat'
 import { StatusPill } from './Bits'
 import ExamDialog from './ExamDialog'
 
 // Pages of the Examination area, in four groups that follow the sidebar (Schedule / Papers /
-// Enrollment / Reports): the page shows only the tabs of the group it is in (no second full menu).
+// Enrollment / Reports): the page shows the tabs of the group it is in, and the exam schedule
+// (Exams, Date sheet) stays in front on every group (step 38) so it is always one click away.
+// `examFree` = the page belongs to no exam (no exam picker / exam card).
 const TABS = [
-  { path: 'list', label: 'Exams', group: 'schedule', show: (can) => can('read', 'Exam') },
-  { path: 'date-sheet', label: 'Date sheet', group: 'schedule', show: (can) => can('read', 'Exam'), needsExam: true },
+  { path: 'list', label: 'Exams', group: 'schedule', pinned: true, show: (can) => can('read', 'Exam') },
+  { path: 'date-sheet', label: 'Date sheet', group: 'schedule', pinned: true, show: (can) => can('read', 'Exam'), needsExam: true },
   { path: 'syllabus', label: 'Course articulation', group: 'schedule', show: (can) => can('read', 'ExamContent') || can('write', 'ExamContent'), needsExam: true },
-  { path: 'question-bank', label: 'Question bank', group: 'papers', show: (can) => can('read', 'ExamContent') || can('write', 'ExamContent') },
+  { path: 'class-tests', label: 'Class tests & quizzes', group: 'schedule', examFree: true, show: (can) => can('read', 'ClassTest') || can('schedule', 'ClassTest') },
+  { path: 'question-bank', label: 'Question bank', group: 'papers', examFree: true, show: (can) => can('read', 'ExamContent') || can('write', 'ExamContent') },
   { path: 'papers', label: 'Papers (question / answer / model)', group: 'papers', show: (can) => can('read', 'ExamPaperFile') || can('upload', 'ExamPaperFile'), needsExam: true },
-  { path: 'paper-making', label: 'Paper making', group: 'papers', show: (can) => can('read', 'ExamContent') || can('write', 'ExamContent'), needsExam: true },
+  // the exam office and the admins; a teacher only where the exam office opened it (paperMaking)
+  { path: 'paper-making', label: 'Paper making', group: 'papers', show: (can, flags) => can('manage', 'ExamContent') || flags.paperMaking, needsExam: true },
   { path: 'roll-numbers', label: 'Roll numbers & admit cards', group: 'enrollment', show: (can) => can('read', 'ExamResults'), needsExam: true },
+  { path: 'exclusions', label: 'Left out of the exam', group: 'enrollment', show: (can) => can('read', 'ExamResults'), needsExam: true },
+  { path: 'sitting-plan', label: 'Sitting plan', group: 'enrollment', show: (can) => can('read', 'ExamResults'), needsExam: true },
   { path: 'award-lists', label: 'Award lists', group: 'enrollment', show: (can) => can('read', 'ExamMarks') || can('enter', 'ExamMarks'), needsExam: true },
   { path: 'results', label: 'Results & DMCs', group: 'reports', show: (can) => can('read', 'ExamResults') || can('enter', 'ExamMarks'), needsExam: true },
   { path: 'gazette', label: 'Gazette', group: 'reports', show: (can) => can('read', 'ExamResults'), needsExam: true },
-  { path: 'reports', label: 'Evaluation', group: 'reports', show: (can) => can('read', 'ExamResults'), needsExam: true },
+  { path: 'reports', label: 'Evaluation', group: 'reports', show: (can) => can('read', 'ExamResults') || can('enter', 'ExamMarks'), needsExam: true },
+  { path: 'progress', label: 'Progress reports', group: 'reports', examFree: true, show: (can) => can('read', 'ExamResults') || can('enter', 'ExamMarks') },
+  { path: 'fines', label: 'Exam fines', group: 'reports', show: (can) => can('read', 'ExamFine'), needsExam: true },
   { path: 'attendance', label: 'Exam attendance', group: 'reports', show: (can) => can('read', 'ExamResults'), needsExam: true },
 ]
 
@@ -57,6 +66,10 @@ export default function ExamsLayout() {
   const [busy, setBusy] = useState(false)
   const printer = usePrintJob()
   const branding = useSheetBranding(campusId)
+  // a teacher: paper making only where the exam office opened it (step 38)
+  const askAccess = Boolean(campusId) && can('write', 'ExamContent') && !can('manage', 'ExamContent')
+  const access = useFeeQuery(askAccess ? `${campusId}|paper-making-access` : null, () => paperMakingAccessService(campusId))
+  const flags = { paperMaking: Boolean(access.data?.allowed) }
 
   const exams = useFeeQuery(campusId && sessionId ? `${campusId}|${sessionId}|exams` : null, () => listExamsService(campusId, { sessionId }))
   const list = exams.data?.exams ?? []
@@ -123,8 +136,9 @@ export default function ExamsLayout() {
 
   // only the tabs of the group of the page that is open (see TABS)
   const here = TABS.find((t) => pathname.split('/').includes(t.path))
-  const tabs = TABS.filter((t) => t.show(can) && t.group === (here?.group ?? 'schedule'))
-  const examFree = here?.path === 'question-bank' // the bank belongs to no exam: no exam picker / exam card
+  const group = here?.group ?? 'schedule'
+  const tabs = TABS.filter((t) => t.show(can, flags) && (t.group === group || t.pinned))
+  const examFree = Boolean(here?.examFree) // the bank, class tests, progress: no exam picker / exam card
   const idx = current ? STATUS_ORDER.indexOf(current.status) : -1
   const next = idx >= 0 && idx < STATUS_ORDER.length - 1 ? STATUS_ORDER[idx + 1] : null
   const prev = idx > 0 ? STATUS_ORDER[idx - 1] : null
@@ -188,7 +202,7 @@ export default function ExamsLayout() {
               )}
               {next && (
                 <Button type="button" size="sm" disabled={busy} onClick={() => move(next)}>
-                  {next === 'scheduled' ? 'Publish date sheet' : next === 'marking' ? 'Open marks entry' : 'Publish result'}
+                  {next === 'scheduled' ? 'Publish date sheet' : next === 'marking' ? 'All papers over' : 'Publish result'}
                   <ChevronRight className="ml-0.5 size-3.5" />
                 </Button>
               )}
@@ -198,7 +212,10 @@ export default function ExamsLayout() {
       )}
 
       {tabs.filter((t) => !t.needsExam || examId).length > 1 && <nav className="flex gap-1 overflow-x-auto overflow-y-hidden border-b border-border">
-        {tabs.filter((t) => !t.needsExam || examId).map((t) => (
+        {tabs.filter((t) => !t.needsExam || examId).map((t, i, shown) => [
+          // a thin line between the pinned schedule tabs and the group's own tabs
+          group !== 'schedule' && i > 0 && shown[i - 1].pinned && !t.pinned
+            ? <span key={`${t.path}-sep`} aria-hidden className="my-2 w-px shrink-0 bg-border" /> : null,
           <NavLink
             key={t.path}
             to={`${t.path}${query()}`}
@@ -208,8 +225,8 @@ export default function ExamsLayout() {
             )}
           >
             {t.label}
-          </NavLink>
-        ))}
+          </NavLink>,
+        ])}
       </nav>}
 
       {!campusId || !sessionId ? (
@@ -234,6 +251,7 @@ export default function ExamsLayout() {
           campusId, sessionId, exams: list, examId, exam: current, examLoading: exam.loading, examError: exam.error,
           reloadExam: exam.reload, reloadAll, pickExam, query, canManage, can, printer, branding,
           canWriteContent: can('manage', 'ExamContent') || can('write', 'ExamContent'),
+          paperMaking: can('manage', 'ExamContent') || flags.paperMaking,
           newExam: () => setEditing({}),
         }} />
       )}

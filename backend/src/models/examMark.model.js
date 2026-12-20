@@ -17,6 +17,19 @@ module.exports = (sequelize) => sequelize.define('ExamMark', {
   answer_sheet_url: { type: DataTypes.STRING(500), allowNull: true },
   answer_sheet_public_id: { type: DataTypes.STRING(255), allowNull: true },
   answer_sheet_name: { type: DataTypes.STRING(255), allowNull: true },
+  // Extra (continuation) sheets tied to the answer sheet (step 38): how many were given in the
+  // hall, and their checked copies [{ url, publicId, name }] (photo / PDF).
+  extra_sheets: { type: DataTypes.TINYINT.UNSIGNED, allowNull: true },
+  extra_sheet_files: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+    get() {
+      const raw = this.getDataValue('extra_sheet_files');
+      if (!raw) return [];
+      try { const v = JSON.parse(raw); return Array.isArray(v) ? v : []; } catch { return []; }
+    },
+    set(v) { this.setDataValue('extra_sheet_files', Array.isArray(v) && v.length ? JSON.stringify(v) : null); },
+  },
   entered_by: { type: DataTypes.INTEGER.UNSIGNED, allowNull: true, references: { model: 'users', key: 'id' }, onDelete: 'SET NULL', onUpdate: 'CASCADE' },
 }, {
   tableName: 'exam_marks',

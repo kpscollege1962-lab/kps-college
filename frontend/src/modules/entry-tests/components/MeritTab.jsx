@@ -14,6 +14,8 @@ import { meritListService, decisionService } from '../services/entryTests.servic
 import { DECISION, RESULT, ordinal } from '../utils/entryFormat'
 import AdmitDialog from './AdmitDialog'
 import { MeritListPrint } from './EntryPrint'
+import { useTableSort } from '@/hooks/useTableSort'
+import { SortHead } from '@/components/ui/sort-head'
 
 // Merit list per class (passed by position, then failed, absent) and the admission decisions:
 // Admit (creates the student), Waiting list, Not admitted. Admitting someone who failed needs a
@@ -47,45 +49,7 @@ export default function MeritTab({ campusId, test, reload, can, printer, brandin
             </p>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-border text-left text-xs text-muted-foreground">
-                  {['Merit', 'Roll', 'Applicant', ...k.papers.map((p) => `${p.subject} /${p.totalMarks}`), 'Total', '%', 'Result', 'Decision', ''].map((h, i) => <th key={i} className="px-3 py-2 font-medium">{h}</th>)}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {k.rows.map((r) => (
-                  <tr key={r.id} className={cn(r.decision === 'admitted' && 'bg-emerald-50/60 dark:bg-emerald-950/20')}>
-                    <td className="px-3 py-1.5 font-semibold">{r.position ? ordinal(r.position) : '—'}</td>
-                    <td className="px-3 py-1.5 font-mono text-xs">{r.rollNo ?? r.formNo}</td>
-                    <td className="px-3 py-1.5"><p className="font-medium">{r.fullName}</p><p className="text-xs text-muted-foreground">{r.fatherName}</p></td>
-                    {r.subjects.map((s) => (
-                      <td key={s.paperId} className={cn('px-3 py-1.5', s.passed === false && 'font-semibold text-red-600 dark:text-red-400')}>{r.result === 'absent' ? '' : s.marks ?? '…'}</td>
-                    ))}
-                    <td className="whitespace-nowrap px-3 py-1.5">{r.result === 'absent' ? '' : `${r.obtained}/${r.max}`}</td>
-                    <td className="px-3 py-1.5">{r.percent ?? ''}</td>
-                    <td className={cn('px-3 py-1.5 font-medium', RESULT[r.result].className)}>{RESULT[r.result].label}</td>
-                    <td className={cn('px-3 py-1.5 text-xs', DECISION[r.decision].className)}>
-                      {DECISION[r.decision].label}{r.admittedGrNo ? ` · GR ${r.admittedGrNo}` : ''}
-                      {r.decisionNote && <span className="block text-[11px] text-muted-foreground">{r.decisionNote}</span>}
-                    </td>
-                    <td className="px-3 py-1.5">
-                      {canAdmit && r.decision !== 'admitted' && (
-                        <div className="flex flex-wrap gap-1">
-                          <Button type="button" size="xs" disabled={!declared || (r.result !== 'pass' && !r.decisionNote)}
-                            title={!declared ? 'Declare the result first' : r.result !== 'pass' && !r.decisionNote ? 'Did not pass: write a note first (Waiting list / Note)' : ''}
-                            onClick={() => setAdmitting(r)}>
-                            <UserCheck className="mr-1 size-3.5" />Admit
-                          </Button>
-                          <Button type="button" size="xs" variant="outline" onClick={() => setDeciding({ applicant: r, decision: 'waiting' })}>Waiting</Button>
-                          <Button type="button" size="xs" variant="ghost" onClick={() => setDeciding({ applicant: r, decision: 'rejected' })}>Not admitted</Button>
-                        </div>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <MeritTable k={k} canAdmit={canAdmit} declared={declared} onAdmit={setAdmitting} onDecide={setDeciding} />
           </div>
         </div>
       ))}
@@ -99,6 +63,58 @@ export default function MeritTab({ campusId, test, reload, can, printer, brandin
           return true
         }} />
     </div>
+  )
+}
+
+
+// one class's merit list; every heading sorts (merit order until one is clicked)
+function MeritTable({ k, canAdmit, declared, onAdmit, onDecide }) {
+  const sort = useTableSort(k.rows, {
+    pos: (r) => r.position, roll: (r) => r.rollNo ?? r.formNo, name: (r) => r.fullName,
+    ...Object.fromEntries(k.papers.map((p) => [`p${p.id}`, (r) => (r.result === 'absent' ? null : r.subjects.find((x) => x.paperId === p.id)?.marks)])),
+    total: (r) => (r.result === 'absent' ? null : r.obtained), pct: (r) => (r.percent === null || r.percent === undefined ? null : Number(r.percent)),
+    result: (r) => RESULT[r.result]?.label, decision: (r) => DECISION[r.decision]?.label,
+  })
+  return (
+    <table className="w-full text-sm">
+      <thead>
+        <tr className="border-b border-border text-left text-xs text-muted-foreground">
+          {[['pos', 'Merit'], ['roll', 'Roll'], ['name', 'Applicant'], ...k.papers.map((p) => [`p${p.id}`, `${p.subject} /${p.totalMarks}`]), ['total', 'Total'], ['pct', '%'], ['result', 'Result'], ['decision', 'Decision'], ['', '']].map(([key, h], i) => <SortHead key={i} sort={sort} k={key} className="px-3 py-2 font-medium">{h}</SortHead>)}
+        </tr>
+      </thead>
+      <tbody className="divide-y divide-border">
+        {sort.rows.map((r) => (
+          <tr key={r.id} className={cn(r.decision === 'admitted' && 'bg-emerald-50/60 dark:bg-emerald-950/20')}>
+            <td className="px-3 py-1.5 font-semibold">{r.position ? ordinal(r.position) : '—'}</td>
+            <td className="px-3 py-1.5 font-mono text-xs">{r.rollNo ?? r.formNo}</td>
+            <td className="px-3 py-1.5"><p className="font-medium">{r.fullName}</p><p className="text-xs text-muted-foreground">{r.fatherName}</p></td>
+            {r.subjects.map((s) => (
+              <td key={s.paperId} className={cn('px-3 py-1.5', s.passed === false && 'font-semibold text-red-600 dark:text-red-400')}>{r.result === 'absent' ? '' : s.marks ?? '…'}</td>
+            ))}
+            <td className="whitespace-nowrap px-3 py-1.5">{r.result === 'absent' ? '' : `${r.obtained}/${r.max}`}</td>
+            <td className="px-3 py-1.5">{r.percent ?? ''}</td>
+            <td className={cn('px-3 py-1.5 font-medium', RESULT[r.result].className)}>{RESULT[r.result].label}</td>
+            <td className={cn('px-3 py-1.5 text-xs', DECISION[r.decision].className)}>
+              {DECISION[r.decision].label}{r.admittedGrNo ? ` · GR ${r.admittedGrNo}` : ''}
+              {r.decisionNote && <span className="block text-[11px] text-muted-foreground">{r.decisionNote}</span>}
+            </td>
+            <td className="px-3 py-1.5">
+              {canAdmit && r.decision !== 'admitted' && (
+                <div className="flex flex-wrap gap-1">
+                  <Button type="button" size="xs" disabled={!declared || (r.result !== 'pass' && !r.decisionNote)}
+                    title={!declared ? 'Declare the result first' : r.result !== 'pass' && !r.decisionNote ? 'Did not pass: write a note first (Waiting list / Note)' : ''}
+                    onClick={() => onAdmit(r)}>
+                    <UserCheck className="mr-1 size-3.5" />Admit
+                  </Button>
+                  <Button type="button" size="xs" variant="outline" onClick={() => onDecide({ applicant: r, decision: 'waiting' })}>Waiting</Button>
+                  <Button type="button" size="xs" variant="ghost" onClick={() => onDecide({ applicant: r, decision: 'rejected' })}>Not admitted</Button>
+                </div>
+              )}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   )
 }
 

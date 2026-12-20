@@ -1,4 +1,5 @@
 const { query, body, param } = require('express-validator');
+const { plainOrdinal } = require('../../../utils/classOrdinal');
 
 // ── :classGroupId param ────────────────────────────────────────────────────────
 const classIdParamRules = [
@@ -32,6 +33,7 @@ const createRules = [
     .isInt({ min: 1 }).withMessage('sessionId is required and must be a positive integer'),
   body('name')
     .trim()
+    .customSanitizer(plainOrdinal) // "3ʳᵈ" typed / kept from the screen is stored "3rd"
     .notEmpty().withMessage('Class name is required')
     .isLength({ max: 100 }).withMessage('Class name must not exceed 100 characters'),
   body('level')
@@ -47,6 +49,7 @@ const updateRules = [
   body('name')
     .optional({ values: 'falsy' })
     .trim()
+    .customSanitizer(plainOrdinal)
     .notEmpty().withMessage('Class name must not be empty')
     .isLength({ max: 100 }).withMessage('Class name must not exceed 100 characters'),
   body('level')

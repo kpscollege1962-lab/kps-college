@@ -33,17 +33,38 @@ export const isCardSize = (size) => Math.max(size.w, size.h) < 100
 export const KINDS = {
   id_card: 'ID card', certificate: 'Certificate', other: 'Other',
   admit_card: 'Admit card', result_card: 'Result card (DMC)', fee_card: 'Fee card', roll_slip: 'Roll number slip',
+  fee_challan: 'Fee challan', fee_receipt: 'Fee receipt', payslip: 'Staff payslip', clearance_slip: 'Fee clearance slip',
+  answer_cover: 'Answer sheet cover', date_sheet: 'Date sheet',
+  document: 'Document',
 }
 // issued to people (Issue cards) vs designs for a printout made elsewhere (Printouts tab)
 export const ISSUED_KINDS = ['id_card', 'certificate', 'other']
-export const PRINTOUT_KINDS = ['admit_card', 'result_card', 'fee_card', 'roll_slip']
+export const PRINTOUT_KINDS = [
+  'admit_card', 'result_card', 'fee_card', 'roll_slip',
+  'fee_challan', 'fee_receipt', 'payslip', 'clearance_slip', 'answer_cover', 'date_sheet',
+]
 export const isPrintoutKind = (kind) => PRINTOUT_KINDS.includes(kind)
+// printouts about a staff member (the others are about a student)
+export const STAFF_PRINTOUTS = ['payslip']
+// who a template of this kind is for (printouts are fixed; others keep their own choice)
+export const audienceOfKind = (kind, audience) => (STAFF_PRINTOUTS.includes(kind) ? 'staff' : PRINTOUT_KINDS.includes(kind) ? 'student' : audience)
+// the school's own documents (admission form, bonafide letter, library card …): added and printed
+// on the Printouts tab for chosen students or staff; never issued
+export const DOCUMENT_KINDS = ['document']
+export const isDocumentKind = (kind) => DOCUMENT_KINDS.includes(kind)
+export const isIssuedKind = (kind) => ISSUED_KINDS.includes(kind)
 // where each printout is printed from (shown on the Printouts tab)
 export const PRINTOUTS = {
   admit_card: { label: 'Admit card', where: 'Examination → Roll numbers & admit cards, and the student\'s My exams' },
   result_card: { label: 'Result card (DMC)', where: 'Examination → Results & DMCs, and the student\'s My exams' },
   fee_card: { label: 'Fee card', where: 'Fees → Collect fee (one student) and Challans (a whole class)' },
   roll_slip: { label: 'Roll number slip', where: 'Entry tests → Applicants' },
+  fee_challan: { label: 'Fee challan', where: 'Fees → Collect fee and Challans, and the student\'s My fees (family challans keep the built-in layout)' },
+  fee_receipt: { label: 'Fee receipt', where: 'Fees → Collect fee (after a payment, and from the history)' },
+  payslip: { label: 'Staff payslip', where: 'Accounts → Payroll, and the staff member\'s My payslips' },
+  clearance_slip: { label: 'Fee clearance slip', where: 'Fees → Collect fee / Clearance, when an account is closed for the SLC' },
+  answer_cover: { label: 'Answer sheet cover', where: 'Examination → Award lists (one per student)' },
+  date_sheet: { label: 'Date sheet', where: 'Examination → Date sheet (one page per class)' },
 }
 export const AUDIENCES = { student: 'Students', staff: 'Staff', any: 'Students or staff' }
 

@@ -36,6 +36,7 @@ router.get('/sample', ...guard('read', 'CardTemplate'), c.sample);
 router.get('/uses', ...guard('read', 'CardTemplate'), c.listUses);
 router.put('/uses/:purpose', ...guard('update', 'CardTemplate', v.setUse), c.setUse);
 router.get('/print-design/:purpose', authenticate, ...v.purpose, validate, c.printDesign);
+router.post('/documents/:templateId/print', ...guard('read', 'CardIssue', v.documentPrint), c.documentPrint);
 router.get('/people', ...guard('read', 'CardIssue', v.people), c.people);
 router.get('/people/:type/:personId', ...guard('read', 'CardTemplate', v.person), c.person);
 

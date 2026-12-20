@@ -13,6 +13,8 @@ import { getFeeSettingsService, listClearancesService } from '../services/feeOff
 import { longDate, rupees } from '../utils/feeFormat'
 import StudentSearch from '../components/StudentSearch'
 import ClearanceCard from '../components/ClearanceCard'
+import { useTableSort } from '@/hooks/useTableSort'
+import { SortHead } from '@/components/ui/sort-head'
 
 const VIEWS = [
   { id: 'waiting', label: 'Left, account open' },
@@ -47,6 +49,10 @@ export default function FeeClearancePage() {
   const settings = useFeeQuery(`${campusId}|settings`, () => getFeeSettingsService(campusId))
   const campusName = settings.data?.settings?.campus?.name
   const rows = list.data ?? []
+  const sort = useTableSort(rows, {
+    name: (r) => (r.student ?? r).fullName, cls: (r) => `${r.className ?? ''} ${r.sectionName ?? ''}`, left: (r) => r.leftOn,
+    owed: (r) => r.owed, closed: (r) => r.closedAt, paid: (r) => r.paidTotal, reopened: (r) => r.reopenedAt,
+  })
 
   return (
     <div className="space-y-4">
@@ -94,13 +100,13 @@ export default function FeeClearancePage() {
           <table className="w-full text-sm">
             <thead className="bg-muted/50 text-left text-xs text-muted-foreground">
               {view === 'waiting' ? (
-                <tr><th className="px-3 py-2">Student</th><th className="px-3 py-2">Class</th><th className="px-3 py-2">Left</th><th className="px-3 py-2 text-right">Owed</th><th className="px-3 py-2" /></tr>
+                <tr><SortHead sort={sort} k="name" className="px-3 py-2">Student</SortHead><SortHead sort={sort} k="cls" className="px-3 py-2">Class</SortHead><SortHead sort={sort} k="left" className="px-3 py-2">Left</SortHead><SortHead sort={sort} k="owed" className="px-3 py-2 text-right">Owed</SortHead><th className="px-3 py-2" /></tr>
               ) : (
-                <tr><th className="px-3 py-2">Student</th><th className="px-3 py-2">Class</th><th className="px-3 py-2">Closed</th><th className="px-3 py-2 text-right">Paid</th>{view === 'reopened' && <th className="px-3 py-2">Reopened</th>}<th className="px-3 py-2" /></tr>
+                <tr><SortHead sort={sort} k="name" className="px-3 py-2">Student</SortHead><SortHead sort={sort} k="cls" className="px-3 py-2">Class</SortHead><SortHead sort={sort} k="closed" className="px-3 py-2">Closed</SortHead><SortHead sort={sort} k="paid" className="px-3 py-2 text-right">Paid</SortHead>{view === 'reopened' && <SortHead sort={sort} k="reopened" className="px-3 py-2">Reopened</SortHead>}<th className="px-3 py-2" /></tr>
               )}
             </thead>
             <tbody className="divide-y divide-border">
-              {rows.map((r) => {
+              {sort.rows.map((r) => {
                 const st = view === 'waiting' ? r : r.student
                 const id = view === 'waiting' ? r.id : r.student?.id
                 return (

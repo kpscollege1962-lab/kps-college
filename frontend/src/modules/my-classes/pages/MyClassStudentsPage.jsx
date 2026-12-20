@@ -19,6 +19,8 @@ import { useMyFormMasterClasses } from '../hooks/useMyFormMasterClasses'
 import {
   listFormClassStudentsService, updateFormClassStudentService, saveFormClassPhotoService, removeFormClassPhotoService,
 } from '../services/myClasses.service'
+import { useTableSort } from '@/hooks/useTableSort'
+import { SortHead } from '@/components/ui/sort-head'
 
 // Students tab of a class. The class in-charge (form master = own Period 1 teacher; a rota cover
 // does not count) sees every student's contact details and may change them: phone numbers,
@@ -100,8 +102,13 @@ function InChargeStudents({ campusId, classGroupId, sectionId }) {
   }
 
   const q = search.trim().toLowerCase()
-  const shown = (rows ?? []).filter(({ student: s }) => (!missingOnly || !s.photo_url)
+  const matched = (rows ?? []).filter(({ student: s }) => (!missingOnly || !s.photo_url)
     && (!q || [s.full_name, s.gr_no, s.father_name, primaryPhone(s)].some((v) => String(v ?? '').toLowerCase().includes(q))))
+  const sort = useTableSort(matched, {
+    no: (x) => x.classNo, name: (x) => x.student.full_name, gr: (x) => x.student.gr_no, father: (x) => x.student.father_name,
+    phone: (x) => primaryPhone(x.student), cnic: (x) => x.student.father_cnic, email: (x) => x.student.email || x.student.father_email,
+  })
+  const shown = sort.rows // "One after another" follows the order on screen
   const withPhoto = (rows ?? []).filter((x) => x.student.photo_url).length
 
   const setPhotoUrl = (id, url) =>
@@ -159,13 +166,13 @@ function InChargeStudents({ campusId, classGroupId, sectionId }) {
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-border text-left text-xs text-muted-foreground">
-              <th className="px-3 py-2.5 font-medium">Class No</th>
-              <th className="px-3 py-2.5 font-medium">Student</th>
-              <th className="px-3 py-2.5 font-medium">GR No</th>
-              <th className="px-3 py-2.5 font-medium">Father</th>
-              <th className="px-3 py-2.5 font-medium">Phone</th>
-              <th className="px-3 py-2.5 font-medium">Father CNIC</th>
-              <th className="px-3 py-2.5 font-medium">Email</th>
+              <SortHead sort={sort} k="no" className="px-3 py-2.5 font-medium">Class No</SortHead>
+              <SortHead sort={sort} k="name" className="px-3 py-2.5 font-medium">Student</SortHead>
+              <SortHead sort={sort} k="gr" className="px-3 py-2.5 font-medium">GR No</SortHead>
+              <SortHead sort={sort} k="father" className="px-3 py-2.5 font-medium">Father</SortHead>
+              <SortHead sort={sort} k="phone" className="px-3 py-2.5 font-medium">Phone</SortHead>
+              <SortHead sort={sort} k="cnic" className="px-3 py-2.5 font-medium">Father CNIC</SortHead>
+              <SortHead sort={sort} k="email" className="px-3 py-2.5 font-medium">Email</SortHead>
               <th />
             </tr>
           </thead>
@@ -283,6 +290,7 @@ function PlainStudents({ campusId, classGroupId, sectionId }) {
       else setError(result.message)
     })
   }, [campusId, sessionId, classGroupId, sectionId])
+  const sort = useTableSort(students, { no: (e) => e.class_no, name: (e) => e.student?.full_name, gr: (e) => e.student?.gr_no })
 
   if (loading) return <ListSkeleton />
   if (error) return <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>
@@ -293,13 +301,13 @@ function PlainStudents({ campusId, classGroupId, sectionId }) {
       <table className="w-full text-sm">
         <thead>
           <tr className="border-b border-border text-left text-xs text-muted-foreground">
-            <th className="px-4 py-2.5 font-medium">Class No</th>
-            <th className="px-4 py-2.5 font-medium">Student</th>
-            <th className="px-4 py-2.5 font-medium">GR No</th>
+            <SortHead sort={sort} k="no" className="px-4 py-2.5 font-medium">Class No</SortHead>
+            <SortHead sort={sort} k="name" className="px-4 py-2.5 font-medium">Student</SortHead>
+            <SortHead sort={sort} k="gr" className="px-4 py-2.5 font-medium">GR No</SortHead>
           </tr>
         </thead>
         <tbody className="divide-y divide-border">
-          {students.map((enr) => (
+          {sort.rows.map((enr) => (
             <tr key={enr.id}>
               <td className="px-4 py-3">
                 <span className="font-mono text-xs bg-muted text-muted-foreground px-1.5 py-0.5 rounded">{enr.class_no}</span>

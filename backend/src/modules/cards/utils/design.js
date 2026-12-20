@@ -15,6 +15,9 @@ const TABLE_SOURCES = {
   months: ['month', 'fee', 'concession', 'arrears', 'fine', 'total', 'paid', 'balance', 'paid_on', 'receipt_no', 'status'],
   subjects: ['subject', 'total_marks', 'pass_marks'],
   details: ['label', 'value'], // one row per chosen field (table.rows)
+  challan: ['sr', 'description', 'amount'], // fee challan lines
+  earnings: ['item', 'amount'], // payslip
+  deductions: ['item', 'amount'], // payslip
 };
 const MAX_ELEMENTS = 150;
 

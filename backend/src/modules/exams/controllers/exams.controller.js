@@ -36,6 +36,14 @@ module.exports = {
     const d = data(req);
     ok(res, 'Date sheet saved', { exam: await exams.saveClassPapers(campus(req), d.examId, d.classGroupId, d.papers) });
   },
+  postponePaper: async (req, res) => {
+    const d = data(req);
+    const result = await require('../services/postpone.service').postponePaper({
+      campusId: campus(req), examId: d.examId, paperId: d.paperId, date: d.date, startTime: d.startTime || null, reason: d.reason,
+      tellStudents: d.tellStudents !== false, tellStaff: Boolean(d.tellStaff), bothCampuses: d.bothCampuses !== false, userId: req.user.id,
+    });
+    ok(res, 'Paper postponed', result);
+  },
   copyPapers: async (req, res) => {
     const d = data(req);
     ok(res, 'Papers copied', await exams.copyClassPapers(campus(req), d.examId, d.fromClassGroupId, d.toClassGroupIds));
@@ -83,12 +91,20 @@ module.exports = {
   },
   analysis: async (req, res) => {
     const d = data(req);
-    ok(res, 'Analysis', await results.analysis(campus(req), d.examId, d));
+    ok(res, 'Analysis', await results.analysis(campus(req), d.examId, d, await actorOf(req)));
   },
-  gazette: async (req, res) => ok(res, 'Gazette', await results.gazette(campus(req), data(req).examId)),
+  gazette: async (req, res) => ok(res, 'Gazette', await results.gazette(campus(req), data(req).examId, data(req))),
   uploadAnswerSheet: async (req, res) => {
     const d = data(req);
     ok(res, 'Answer sheet attached', await lists.uploadAnswerSheet(campus(req), d.examId, d.paperId, d.enrollmentId, await actorOf(req), req.file));
+  },
+  uploadExtraSheet: async (req, res) => {
+    const d = data(req);
+    ok(res, 'Extra sheet attached', await lists.uploadExtraSheet(campus(req), d.examId, d.paperId, d.enrollmentId, await actorOf(req), req.file));
+  },
+  removeExtraSheet: async (req, res) => {
+    const d = data(req);
+    ok(res, 'Extra sheet removed', await lists.removeExtraSheet(campus(req), d.examId, d.paperId, d.enrollmentId, await actorOf(req), d.index));
   },
   removeAnswerSheet: async (req, res) => {
     const d = data(req);
@@ -117,5 +133,6 @@ module.exports = {
 
   // student (/me/exams)
   myExams: async (req, res) => ok(res, 'My exams', await mine.listMyExams(req.user.id)),
+  myProgress: async (req, res) => ok(res, 'My progress', await mine.myProgress(req.user.id)),
   myResult: async (req, res) => ok(res, 'My result', await mine.myResult(req.user.id, Number(req.params.examId))),
 };

@@ -18,7 +18,7 @@ import { EXAM_KINDS, usePreviewExams, usePreviewLists } from '../hooks/usePrevie
 import { useSessionContext } from '@/shells/portal/hooks/useSessionContext'
 import { useDesignHistory } from '../hooks/useDesignHistory'
 import {
-  AUDIENCES, KINDS, PX_PER_MM, addElement, blankSide, clone, isCardSize, isPrintoutKind, moveElement, newImage, newPhoto, newQr, newShape, passportBox,
+  AUDIENCES, KINDS, PX_PER_MM, addElement, audienceOfKind, blankSide, clone, isCardSize, isDocumentKind, isPrintoutKind, moveElement, newImage, newPhoto, newQr, newShape, passportBox,
   newTable, newText, removeElement, round1, uid, updateElement,
 } from '../utils/design'
 import { EXTRA_SOURCES_OF_KIND, SOURCE_OF_KIND, columnsFor, detailsRowsFor, fieldsFor } from '../utils/fields'
@@ -242,7 +242,7 @@ function Designer({ tpl, campusId, readOnly, canShare, canIssue, onBack, onIssue
       <div className="flex flex-wrap items-center gap-2 border-b px-2 py-1.5">
         <Button size="icon-sm" variant="ghost" onClick={onBack} title="Back to templates"><ArrowLeft /></Button>
         <Input className="h-8 w-56 font-medium" value={meta.name} maxLength={120} disabled={readOnly} onChange={(e) => setMeta((m) => ({ ...m, name: e.target.value }))} aria-label="Template name" />
-        <Select value={meta.kind} disabled={readOnly} onValueChange={(v) => setMeta((m) => ({ ...m, kind: v, ...(isPrintoutKind(v) ? { audience: 'student' } : {}) }))}>
+        <Select value={meta.kind} disabled={readOnly} onValueChange={(v) => setMeta((m) => ({ ...m, kind: v, ...(isPrintoutKind(v) ? { audience: audienceOfKind(v, 'student') } : {}) }))}>
           <SelectTrigger className="h-8 w-40"><SelectValue>{(v) => KINDS[v]}</SelectValue></SelectTrigger>
           <SelectContent>{Object.entries(KINDS).map(([k, l]) => <SelectItem key={k} value={k}>{l}</SelectItem>)}</SelectContent>
         </Select>
@@ -288,7 +288,7 @@ function Designer({ tpl, campusId, readOnly, canShare, canIssue, onBack, onIssue
           {!person && meta.kind !== 'roll_slip' && (
             <Button size="sm" variant="ghost" onClick={() => setPicking(true)} title={printout ? 'See the design with a real student and their real lists (exam papers, result, fee months)' : 'See the design with a real student / staff member'}><UserRound /> Preview a person</Button>
           )}
-          {canIssue && !printout && (
+          {canIssue && !printout && !isDocumentKind(meta.kind) && (
             <Button size="sm" variant="outline" onClick={async () => {
               if (dirty && !(await save())) return
               leaving.current = true
@@ -380,7 +380,7 @@ function Designer({ tpl, campusId, readOnly, canShare, canIssue, onBack, onIssue
         )}
       </div>
 
-      <PersonPicker open={picking} onOpenChange={setPicking} campusId={campusId} audience={printout ? 'student' : meta.audience} onPick={pickPerson} />
+      <PersonPicker open={picking} onOpenChange={setPicking} campusId={campusId} audience={printout ? audienceOfKind(meta.kind, 'student') : meta.audience} onPick={pickPerson} />
 
       <AlertDialog open={blocker.state === 'blocked'} onOpenChange={(v) => !v && blocker.reset?.()}>
         <AlertDialogContent>

@@ -13,6 +13,8 @@ import { useFeeQuery } from '../hooks/useFeeQuery'
 import { feeCollectionService } from '../services/feeOffice.service'
 import { longDate, methodLabel, rupees } from '../utils/feeFormat'
 import { usePrintJob } from '../components/FeePrint'
+import { useTableSort } from '@/hooks/useTableSort'
+import { SortHead } from '@/components/ui/sort-head'
 
 const isDay = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v ?? '')
 
@@ -49,6 +51,10 @@ function FeeCollectionReportPageCampus({ campusId }) {
 
   const { data, error, loading } = useFeeQuery(`${campusId}|${from}|${to}`, () => feeCollectionService(campusId, { from, to }))
   const { print, portal } = usePrintJob()
+  const sort = useTableSort(data?.receipts, {
+    receipt: (r) => r.receiptNo, date: (r) => r.date, name: (r) => r.student.fullName, cls: (r) => `${r.class.className} ${r.class.sectionName ?? ''}`,
+    challan: (r) => r.challanNo, method: (r) => methodLabel(r.method), by: (r) => r.receivedByName, amount: (r) => r.amount,
+  })
 
   const report = (forPrint) => data && (
     <div className={cn('space-y-3', forPrint && 'fee-page text-[11px] text-black')}>
@@ -68,13 +74,13 @@ function FeeCollectionReportPageCampus({ campusId }) {
         <table className={cn('w-full', forPrint ? 'border-collapse' : 'text-sm')}>
           <thead>
             <tr className={cn('text-left', !forPrint && 'border-b border-border text-xs text-muted-foreground')}>
-              {['Receipt', 'Date', 'Student', 'Class', 'Challan', 'Method', 'By', 'Amount'].map((h) => (
-                <th key={h} className={cn('px-3 py-2 font-medium', forPrint && 'border border-black px-1 py-0.5', h === 'Amount' && 'text-right')}>{h}</th>
+              {[['receipt', 'Receipt'], ['date', 'Date'], ['name', 'Student'], ['cls', 'Class'], ['challan', 'Challan'], ['method', 'Method'], ['by', 'By'], ['amount', 'Amount']].map(([k, h]) => (
+                <SortHead key={k} sort={forPrint ? null : sort} k={k} className={cn('px-3 py-2 font-medium', forPrint && 'border border-black px-1 py-0.5', h === 'Amount' && 'text-right')}>{h}</SortHead>
               ))}
             </tr>
           </thead>
           <tbody className={forPrint ? '' : 'divide-y divide-border'}>
-            {data.receipts.map((r) => {
+            {sort.rows.map((r) => {
               const cell = cn('px-3 py-1.5', forPrint && 'border border-black px-1 py-0.5', r.voided && 'text-muted-foreground line-through')
               return (
                 <tr key={r.id}>

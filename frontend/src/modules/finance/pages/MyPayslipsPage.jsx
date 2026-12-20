@@ -7,13 +7,19 @@ import { usePrintJob } from '@/modules/fees/components/FeePrint'
 import { myPayslipsService } from '../services/finance.service'
 import { RUN_STATUS, rupees, longDate } from '../utils/financeFormat'
 import { Pill, Empty } from '../components/Bits'
-import PayslipSheet from '../components/PayslipSheet'
+import { printDesignService } from '@/modules/cards/services/cards.service'
+import { payslipsNode } from '../components/payslipPrint'
 
 // Staff → My payslips: approved and paid payrolls, newest first, printable.
 export default function MyPayslipsPage() {
   const { data, error, loading } = useFeeQuery('my-payslips', () => myPayslipsService())
   const { print, portal } = usePrintJob()
   const slips = data?.payslips ?? []
+  // the payslip design chosen at the campus that paid it (none = the software's own payslip)
+  const printSlip = async (s) => {
+    const r = s.campusId ? await printDesignService(s.campusId, 'payslip') : null
+    print(payslipsNode(r?.success ? r.data : null, [{ ...s, staffName: data.staffName }]))
+  }
   return (
     <div className="space-y-4">
       <div>
@@ -33,7 +39,7 @@ export default function MyPayslipsPage() {
             </div>
             <Pill meta={RUN_STATUS[s.status]} />
             <p className="text-lg font-bold tabular-nums">{rupees(s.net)}</p>
-            <Button type="button" size="sm" variant="outline" onClick={() => print(<PayslipSheet slip={{ ...s, staffName: data.staffName }} period={s.period} status={s.status} />)}>
+            <Button type="button" size="sm" variant="outline" onClick={() => printSlip(s)}>
               <Printer className="mr-1.5 size-3.5" />Print
             </Button>
           </div>

@@ -35,3 +35,5 @@ export const printDesignApi = (campusId, purpose)         => api.get(`${base(cam
 // own cards; public check
 export const myCardsApi = () => api.get('/me/cards')
 export const verifyApi  = (code) => api.get(`/public/cards/${encodeURIComponent(code)}`)
+// the school's own documents: the design + each chosen person's details, to print
+export const documentPrintApi = (campusId, templateId, body) => api.post(`${base(campusId)}/documents/${templateId}/print`, body)

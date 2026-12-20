@@ -11,6 +11,8 @@ import { getStatusListReportService } from '../services/attendanceReports.servic
 import { statusMeta } from '../utils/attendanceStatus'
 import ParentContacts from './ParentContacts'
 import '../styles/attendance-report-print.css'
+import { useTableSort } from '@/hooks/useTableSort'
+import { SortHead } from '@/components/ui/sort-head'
 
 const ORDER = { absent: 0, leave: 1, late: 2 }
 
@@ -33,10 +35,14 @@ export default function AbsenteesList({ campusId, sessionId, date, reloadKey }) 
     return () => { alive = false }
   }, [key, campusId, sessionId, date])
 
+  const sort = useTableSort([...state.rows].sort((a, b) => (ORDER[a.status] ?? 9) - (ORDER[b.status] ?? 9)), {
+    cls: (r) => `${r.className ?? ''} ${r.sectionName ?? ''}`, name: (r) => r.studentName, status: (r) => ORDER[r.status] ?? 9, reason: (r) => r.remarks,
+  })
+
   if (state.key !== key) return <Skeleton className="h-48 w-full rounded-2xl" />
   if (state.error) return <Alert variant="destructive"><AlertDescription>{state.error}</AlertDescription></Alert>
 
-  const rows = [...state.rows].sort((a, b) => (ORDER[a.status] ?? 9) - (ORDER[b.status] ?? 9))
+  const rows = sort.rows
   if (rows.length === 0) {
     return (
       <div className="rounded-2xl border border-dashed border-border py-14 text-center text-sm text-muted-foreground">
@@ -60,10 +66,10 @@ export default function AbsenteesList({ campusId, sessionId, date, reloadKey }) 
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border text-left text-xs text-muted-foreground">
-                <th className="px-3 py-2 font-medium">Class</th>
-                <th className="px-3 py-2 font-medium">Student</th>
-                <th className="px-3 py-2 font-medium">Status</th>
-                <th className="px-3 py-2 font-medium">Reason</th>
+                <SortHead sort={sort} k="cls" className="px-3 py-2 font-medium">Class</SortHead>
+                <SortHead sort={sort} k="name" className="px-3 py-2 font-medium">Student</SortHead>
+                <SortHead sort={sort} k="status" className="px-3 py-2 font-medium">Status</SortHead>
+                <SortHead sort={sort} k="reason" className="px-3 py-2 font-medium">Reason</SortHead>
                 <th className="px-3 py-2 font-medium">Parent / guardian</th>
               </tr>
             </thead>

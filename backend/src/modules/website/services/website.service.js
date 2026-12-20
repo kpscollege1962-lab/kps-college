@@ -1,6 +1,6 @@
 const { Op, fn, literal } = require('sequelize');
 const {
-  WebsiteAnnouncement, WebsiteGalleryPhoto, WebsiteContent, Campus, AcademicSession, Enrollment, StaffPosting,
+  WebsiteAnnouncement, WebsiteGalleryPhoto, WebsiteContent, Campus, AcademicSession, Enrollment, StaffPosting, PortalNotice,
   EntryTest, EntryTestPaper, ClassGroup,
 } = require('../../../models');
 const ApiError = require('../../../utils/ApiError');
@@ -29,6 +29,8 @@ const announcementDto = (a, today = localToday()) => ({
   isPinned: Boolean(a.is_pinned),
   isPublished: Boolean(a.is_published),
   live: isLive(a, today),
+  // who also sees it in the school portal (a linked notice): none | everyone | students | staff
+  portalAudience: a.portalNotice?.audience ?? 'none',
   createdBy: a.creator ? [a.creator.first_name, a.creator.last_name].filter(Boolean).join(' ') : null,
   updatedAt: a.updated_at ?? a.updatedAt,
 });
@@ -145,7 +147,34 @@ const removePrincipalPhoto = async (userId) => {
 };
 
 // ── Announcements ─────────────────────────────────────────────────────────────────────────────
-const ANN_INCLUDE = [{ model: Campus, as: 'campus', attributes: ['id', 'name'] }];
+const ANN_INCLUDE = [
+  { model: Campus, as: 'campus', attributes: ['id', 'name'] },
+  { model: PortalNotice, as: 'portalNotice', attributes: ['id', 'audience'] },
+];
+
+// The announcement in the people's portal accounts: a notice kept in step with it (title, text,
+// campus, dates, important, shown). audience = none | everyone | students | staff; undefined =
+// keep the current choice (an edit of a linked announcement updates its notice).
+const syncPortalNotice = async (a, audience, userId) => {
+  const linked = a.portal_notice_id ? await PortalNotice.findByPk(a.portal_notice_id) : null;
+  const want = audience === undefined ? (linked ? linked.audience : 'none') : audience;
+  if (want === 'none') {
+    if (linked) await linked.destroy();
+    if (a.portal_notice_id) await a.update({ portal_notice_id: null });
+    return;
+  }
+  const link = a.link_url ? `\n\n${a.link_label || 'More'}: ${a.link_url}` : '';
+  const fields = {
+    title: a.title, body: `${a.body ?? ''}${link}`.trim() || null, audience: want,
+    campus_id: a.campus_id ?? null, class_group_id: null, starts_on: a.starts_on, ends_on: a.ends_on ?? null,
+    is_important: Boolean(a.is_pinned), is_published: Boolean(a.is_published), updated_by: userId,
+  };
+  if (linked) await linked.update(fields);
+  else {
+    const n = await PortalNotice.create({ ...fields, created_by: userId });
+    await a.update({ portal_notice_id: n.id });
+  }
+};
 
 const campusList = async () => (await Campus.findAll({ attributes: ['id', 'name'], order: [['id', 'ASC']], raw: true }));
 
@@ -190,6 +219,7 @@ const createAnnouncement = async (data, userId) => {
   checkDates(fields.starts_on, fields.ends_on);
   await assertCampus(fields.campus_id);
   const a = await WebsiteAnnouncement.create({ ...fields, created_by: userId, updated_by: userId });
+  await syncPortalNotice(a, data.portalAudience ?? 'none', userId);
   return announcementDto(await a.reload({ include: ANN_INCLUDE }));
 };
 
@@ -201,12 +231,14 @@ const updateAnnouncement = async (id, data, userId) => {
   checkDates(fields.starts_on ?? a.starts_on, fields.ends_on === undefined ? a.ends_on : fields.ends_on);
   await assertCampus(fields.campus_id);
   await a.update({ ...fields, updated_by: userId });
+  await syncPortalNotice(a, data.portalAudience, userId);
   return announcementDto(await a.reload({ include: ANN_INCLUDE }));
 };
 
 const deleteAnnouncement = async (id) => {
   const a = await WebsiteAnnouncement.findByPk(id);
   if (!a) throw new ApiError(404, 'Announcement not found');
+  if (a.portal_notice_id) await PortalNotice.destroy({ where: { id: a.portal_notice_id } });
   await a.destroy();
   return { id };
 };

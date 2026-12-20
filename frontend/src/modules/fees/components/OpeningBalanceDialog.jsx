@@ -11,6 +11,8 @@ import { classNameText } from '@/modules/homework/utils/labels'
 import { useFeeQuery } from '../hooks/useFeeQuery'
 import { listOpeningBalancesService, saveOpeningBalancesService } from '../services/feeOffice.service'
 import { rupees } from '../utils/feeFormat'
+import { useTableSort } from '@/hooks/useTableSort'
+import { SortHead } from '@/components/ui/sort-head'
 
 // Fee setup → Opening balance: choose a class, type each student's old unpaid fee (baqaya).
 // It is added to the student's next challan as "Previous dues" (arrears) with the monthly fee.
@@ -30,6 +32,9 @@ export default function OpeningBalanceDialog({ open, onOpenChange, campusId, ses
   const [saving, setSaving] = useState(false)
 
   const students = data?.students ?? []
+  const sort = useTableSort(students, {
+    no: (s) => s.classNo, name: (s) => s.student.fullName, gr: (s) => s.student.grNo, sec: (s) => s.sectionName,
+  })
   const shown = form && formFor === data
   const changed = shown ? students.filter((s) => !s.addedTo && (Number(form[s.enrollmentId]) || 0) !== s.amount) : []
   const total = shown ? students.reduce((sum, s) => sum + (s.addedTo ? s.amount : Number(form[s.enrollmentId]) || 0), 0) : 0
@@ -83,15 +88,15 @@ export default function OpeningBalanceDialog({ open, onOpenChange, campusId, ses
                 <table className="w-full text-sm">
                   <thead className="sticky top-0 bg-card">
                     <tr className="border-b border-border text-left text-xs text-muted-foreground">
-                      <th className="px-3 py-2 font-medium">No</th>
-                      <th className="px-3 py-2 font-medium">Student</th>
-                      <th className="px-3 py-2 font-medium">GR No</th>
-                      <th className="px-3 py-2 font-medium">Section</th>
+                      <SortHead sort={sort} k="no" className="px-3 py-2 font-medium">No</SortHead>
+                      <SortHead sort={sort} k="name" className="px-3 py-2 font-medium">Student</SortHead>
+                      <SortHead sort={sort} k="gr" className="px-3 py-2 font-medium">GR No</SortHead>
+                      <SortHead sort={sort} k="sec" className="px-3 py-2 font-medium">Section</SortHead>
                       <th className="px-3 py-2 font-medium w-40">Unpaid amount (Rs)</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
-                    {students.map((s) => (
+                    {sort.rows.map((s) => (
                       <tr key={s.enrollmentId}>
                         <td className="px-3 py-1.5 font-mono text-xs">{s.classNo}</td>
                         <td className="px-3 py-1.5">

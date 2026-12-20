@@ -48,6 +48,10 @@ const STEPS = [
   ['32', 'Marks sheet: Objective / Subjective marks and the overall result of the session', 'addStep32.js'],
   ['33', 'Subjects: used for timetable / exams / both, and exam papers split from a subject', 'addStep33.js'],
   ['34', 'Fee clearance: the accounts office closes a student\'s fee account before the SLC', 'addStep34.js'],
+  ['35', 'More printouts and the school\'s own documents on Cards & certificates → Printouts', 'addStep35.js'],
+  ['36', 'Website announcements also go to the portal accounts (notices)', 'addStep36.js'],
+  ['37', 'Exam paper postponement (postponed_from, reason)', 'addStep37.js'],
+  ['38', 'Examination: exclusions, exam fines, class tests / quizzes, sitting plan, extra sheets, paper-making access', 'addStep38.js'],
 ];
 
 const backendDir = path.resolve(__dirname, '..', '..');

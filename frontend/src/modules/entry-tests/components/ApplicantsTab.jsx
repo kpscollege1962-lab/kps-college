@@ -17,6 +17,8 @@ import { RollSlipsPrint } from './EntryPrint'
 import CardPrint from '@/modules/cards/components/CardPrint'
 import { usePrintDesign } from '@/modules/cards/hooks/usePrintDesign'
 import { rollSlipData } from '@/modules/cards/utils/printoutData'
+import { useTableSort } from '@/hooks/useTableSort'
+import { SortHead } from '@/components/ui/sort-head'
 
 // Applicants: register (admission form), edit, take the test fee (goes into the cash book), give
 // roll numbers, print roll number slips. Search by name, father, form / roll no. or phone.
@@ -28,6 +30,10 @@ export default function ApplicantsTab({ campusId, test, reload, can, printer, br
   const params = { ...(classId !== 'all' ? { classGroupId: classId } : {}), ...(q ? { q } : {}) }
   const list = useFeeQuery(`${campusId}|applicants|${test.id}|${JSON.stringify(params)}`, () => applicantsService(campusId, test.id, params))
   const rows = useMemo(() => list.data?.applicants ?? [], [list.data])
+  const sort = useTableSort(rows, {
+    form: (a) => a.formNo, roll: (a) => a.rollNo, name: (a) => a.fullName, cls: (a) => a.className, phone: (a) => a.phone,
+    school: (a) => [a.previousSchool, a.previousClass].filter(Boolean).join(' · '), fee: (a) => (a.feePaid ? 1 : 0), decision: (a) => a.decision,
+  })
   const papersByClass = useMemo(() => new Map(test.classes.map((c) => [c.id, c.papers])), [test])
   // the roll slip design chosen in Cards & certificates → Printouts (null = built-in)
   const slipTpl = usePrintDesign(campusId, 'roll_slip')
@@ -85,11 +91,11 @@ export default function ApplicantsTab({ campusId, test, reload, can, printer, br
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border text-left text-xs text-muted-foreground">
-                {['Form', 'Roll', '', 'Applicant', 'Class', 'Phone', 'Previous school', 'Fee', 'Decision', ''].map((h, i) => <th key={i} className="px-3 py-2 font-medium">{h}</th>)}
+                {[['form', 'Form'], ['roll', 'Roll'], ['', ''], ['name', 'Applicant'], ['cls', 'Class'], ['phone', 'Phone'], ['school', 'Previous school'], ['fee', 'Fee'], ['decision', 'Decision'], ['', '']].map(([k, h], i) => <SortHead key={i} sort={sort} k={k} className="px-3 py-2 font-medium">{h}</SortHead>)}
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {rows.map((a) => (
+              {sort.rows.map((a) => (
                 <tr key={a.id}>
                   <td className="px-3 py-1.5 font-mono text-xs">{a.formNo}</td>
                   <td className="px-3 py-1.5 font-mono text-xs">{a.rollNo ?? '—'}</td>

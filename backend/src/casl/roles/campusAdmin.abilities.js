@@ -28,6 +28,7 @@ module.exports = (can, _cannot) => {
   // Examinations of the campus: everything the Exam Controller does.
   can('manage', ['Exam', 'ExamMarks', 'ExamResults', 'ExamPaperFile']);
   can('manage', ['ExamContent', 'EntryTest', 'EntryTestApplicant']); // incl. admit applicants
+  can('manage', ['ClassTest', 'ExamFine']); // step 38: class tests, exam fines (incl. waive)
   // Lecture: every class's course content (upload, chapters, hide, delete / restore), lecture log.
   can('manage', 'CourseMaterial');
   // Student portal: notices / alerts for the campus, and students' requests (leave, complaints,

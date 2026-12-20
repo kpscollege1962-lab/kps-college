@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { useOutletContext } from 'react-router'
 import { toast } from 'sonner'
-import { ArrowLeft, ExternalLink, FileUp, Lock, Printer, Unlock, X } from 'lucide-react'
+import { ArrowLeft, ClipboardCheck, Clock, ExternalLink, FilePlus2, FileUp, Lock, Printer, Unlock, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import DocumentScanner from '@/components/scan/DocumentScanner'
@@ -13,9 +13,15 @@ import RichText from '@/modules/homework/components/RichText'
 import { classLabelText } from '@/modules/homework/utils/labels'
 import { useFeeQuery } from '@/modules/fees/hooks/useFeeQuery'
 import { getAwardListService, saveAwardListService, unlockAwardListService, uploadAnswerSheetService, removeAnswerSheetService } from '../services/exams.service'
+import { removeExtraSheetService, uploadExtraSheetService } from '../services/examExtras.service'
 import { longDate, marksText } from '../utils/examFormat'
 import { Stat } from './Bits'
 import { AnswerSheetCoversPrint, AwardListPrint } from './PrintSheets'
+import CardPrint from '@/modules/cards/components/CardPrint'
+import { usePrintDesign } from '@/modules/cards/hooks/usePrintDesign'
+import { answerCoverData } from '@/modules/cards/utils/printoutData'
+import { useTableSort } from '@/hooks/useTableSort'
+import { SortHead } from '@/components/ui/sort-head'
 
 const ATT = [
   { value: 'present', short: 'P', label: 'Present' },
@@ -35,6 +41,17 @@ const markOf = (d, paper) => {
   return { m: round2(Number(d.obj) + Number(d.subj)), partial: false, invalid }
 }
 
+// where a student's P / A came from: the daily register (not saved yet), or a different mark in
+// the register than on this list
+function RegisterHint({ s, d }) {
+  if (!s.register) return null
+  const regAbsent = s.register.status === 'absent' || s.register.status === 'leave'
+  const differs = d.attendance && d.attendance !== 'exempt' && (d.attendance === 'absent') !== regAbsent
+  if (differs) return <p className="mt-0.5 text-[11px] text-amber-700 dark:text-amber-400">Register: {s.register.label}</p>
+  if (s.attendanceFrom === 'register' && d.attendance === s.attendance) return <p className="mt-0.5 text-[11px] text-muted-foreground">From the register{s.register.status === 'late' ? ' (late)' : ''}</p>
+  return null
+}
+
 const toDraft = (students) => Object.fromEntries(students.map((s) => [s.enrollmentId, {
   attendance: s.attendance,
   marks: s.marks === null || s.marks === undefined ? '' : String(s.marks),
@@ -42,6 +59,7 @@ const toDraft = (students) => Object.fromEntries(students.map((s) => [s.enrollme
   subj: s.subjMarks === null || s.subjMarks === undefined ? '' : String(s.subjMarks),
   remarks: s.remarks ?? '',
   answerSheetNo: s.answerSheetNo ?? '',
+  extraSheets: s.extraSheets === null || s.extraSheets === undefined ? '' : String(s.extraSheets),
 }]))
 
 // The marks sheet of one paper for one section. Teachers (their subjects) and the exam office
@@ -49,6 +67,8 @@ const toDraft = (students) => Object.fromEntries(students.map((s) => [s.enrollme
 // (every student needs marks or Absent / Exempt); only the exam office can unlock it.
 export default function AwardListEditor({ paperId, sectionId, onBack }) {
   const { campusId, exam, printer, branding, can } = useOutletContext()
+  // answer sheet covers in the design chosen in Cards & certificates → Printouts (none = built-in)
+  const coverDesign = usePrintDesign(campusId, 'answer_cover')
   const q = useFeeQuery(`${campusId}|al|${exam.id}|${paperId}|${sectionId}`, () => getAwardListService(campusId, exam.id, paperId, sectionId))
   const list = q.data?.list
   const [draft, setDraft] = useState(null)
@@ -88,6 +108,10 @@ export default function AwardListEditor({ paperId, sectionId, onBack }) {
     }
   }, [list, draft, pass])
   const dirty = list && draft && JSON.stringify(draft) !== JSON.stringify(toDraft(list.students))
+  // sort by serial / roll / sheet no / name (not by marks: rows must not jump while marks are typed)
+  const sort = useTableSort(list?.students, {
+    sno: (s) => s.serialNo, roll: (s) => s.rollNo, sheet: (s) => draft?.[s.enrollmentId]?.answerSheetNo, name: (s) => s.student.fullName,
+  })
 
   if (q.loading) return <Skeleton className="h-80 w-full rounded-2xl" />
   if (q.error) {
@@ -100,6 +124,9 @@ export default function AwardListEditor({ paperId, sectionId, onBack }) {
   }
   if (!list || !draft) return null
   const editable = list.editable
+  // marks, attendance and remarks only once the paper is over (answer sheet numbers any time)
+  const marksOpen = list.marksOpen !== false
+  const markEditable = editable && marksOpen
 
   const set = (id, patch) => setDraft((d) => ({ ...d, [id]: { ...d[id], ...patch } }))
   const setAttendance = (id, value) => {
@@ -123,6 +150,7 @@ export default function AwardListEditor({ paperId, sectionId, onBack }) {
         ...(split ? { objMarks: present && d.obj !== '' ? Number(d.obj) : null, subjMarks: present && d.subj !== '' ? Number(d.subj) : null } : {}),
         remarks: d.remarks.trim() || null,
         answerSheetNo: d.answerSheetNo.trim() || null,
+        extraSheets: d.extraSheets === '' ? null : Number(d.extraSheets),
       }
     })
     const result = await saveAwardListService(campusId, exam.id, paperId, { sectionId, records, submit })
@@ -133,8 +161,8 @@ export default function AwardListEditor({ paperId, sectionId, onBack }) {
     q.setData(result.data)
   }
 
-  const canSheets = exam.status !== 'published' && (list.editable || list.status === 'submitted') && can('enter', 'ExamMarks')
-  const pickSheet = (enrollmentId) => { setSheetFor(enrollmentId); fileRef.current?.click() }
+  const canSheets = marksOpen && exam.status !== 'published' && (list.editable || list.status === 'submitted') && can('enter', 'ExamMarks')
+  const pickSheet = (enrollmentId, extra = false) => { setSheetFor({ enrollmentId, extra }); fileRef.current?.click() }
   // Update just that student's sheet; marks typed but not saved stay as they are.
   const patchSheet = (enrollmentId, answerSheet) => {
     const next = { ...list, students: list.students.map((st) => (st.enrollmentId === enrollmentId ? { ...st, answerSheet } : st)) }
@@ -142,24 +170,41 @@ export default function AwardListEditor({ paperId, sectionId, onBack }) {
     q.setData({ list: next })
   }
   // photos of the checked sheet go through the scanner first (several photos = one PDF)
-  const sendSheet = async (enrollmentId, file) => {
+  // extra (continuation) sheets: their files + count; the typed count in the draft follows the server
+  const patchExtra = (enrollmentId, { extraSheets, extraSheetFiles }) => {
+    const next = { ...list, students: list.students.map((st) => (st.enrollmentId === enrollmentId ? { ...st, extraSheets, extraSheetFiles } : st)) }
+    setDraftFor(next)
+    setDraft((d) => ({ ...d, [enrollmentId]: { ...d[enrollmentId], extraSheets: extraSheets === null || extraSheets === undefined ? '' : String(extraSheets) } }))
+    q.setData({ list: next })
+  }
+  const sendSheet = async (enrollmentId, file, extra = false) => {
     if (file.size > 10 * 1024 * 1024) { toast.error('At most 10 MB'); return }
     setSheetBusy(enrollmentId)
     const fd = new FormData()
     fd.append('file', file)
-    const result = await uploadAnswerSheetService(campusId, exam.id, paperId, enrollmentId, fd)
+    const result = extra
+      ? await uploadExtraSheetService(campusId, exam.id, paperId, enrollmentId, fd)
+      : await uploadAnswerSheetService(campusId, exam.id, paperId, enrollmentId, fd)
     setSheetBusy(null)
     if (!result.success) { toast.error(result.message); return }
-    toast.success('Answer sheet attached')
-    patchSheet(enrollmentId, result.data.answerSheet)
+    toast.success(extra ? 'Extra sheet attached' : 'Answer sheet attached')
+    if (extra) patchExtra(enrollmentId, result.data)
+    else patchSheet(enrollmentId, result.data.answerSheet)
   }
   const uploadSheet = (e) => {
     const files = [...(e.target.files ?? [])]
     e.target.value = ''
     if (!files.length || !sheetFor) return
     const photos = files.filter((f) => f.type.startsWith('image/'))
-    if (photos.length) { setSheetScan({ key: Date.now(), files: photos, enrollmentId: sheetFor }); return }
-    sendSheet(sheetFor, files[0])
+    if (photos.length) { setSheetScan({ key: Date.now(), files: photos, enrollmentId: sheetFor.enrollmentId, extra: sheetFor.extra }); return }
+    sendSheet(sheetFor.enrollmentId, files[0], sheetFor.extra)
+  }
+  const removeExtra = async (enrollmentId, index) => {
+    setSheetBusy(enrollmentId)
+    const result = await removeExtraSheetService(campusId, exam.id, paperId, enrollmentId, index)
+    setSheetBusy(null)
+    if (!result.success) { toast.error(result.message); return }
+    patchExtra(enrollmentId, result.data)
   }
   const removeSheet = async (enrollmentId) => {
     setSheetBusy(enrollmentId)
@@ -192,7 +237,9 @@ export default function AwardListEditor({ paperId, sectionId, onBack }) {
             <Button type="button" size="sm" variant="outline" onClick={() => setUnlockOpen(true)}><Unlock className="mr-1 size-3.5" />Unlock</Button>
           )}
           <Button type="button" size="sm" variant="ghost"
-            onClick={() => printer.print(<AnswerSheetCoversPrint list={list} titleUrl={branding.titleUrl} />, 'portrait')}>
+            onClick={() => printer.print(coverDesign.design
+              ? <CardPrint design={coverDesign.design} cards={list.students.map((s) => ({ key: s.enrollmentId, data: answerCoverData(coverDesign.common, list, s) }))} />
+              : <AnswerSheetCoversPrint list={list} titleUrl={branding.titleUrl} />, 'portrait')}>
             <Printer className="mr-1 size-3.5" />Answer sheet covers
           </Button>
           <Button type="button" size="sm" variant="ghost" disabled={dirty}
@@ -209,6 +256,24 @@ export default function AwardListEditor({ paperId, sectionId, onBack }) {
           <AlertDescription>
             {list.lockReason}
             {list.status === 'submitted' && list.submittedAt && ` Submitted ${new Date(list.submittedAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}${list.submittedBy ? ` by ${list.submittedBy}` : ''}.`}
+          </AlertDescription>
+        </Alert>
+      )}
+      {editable && marksOpen && list.register?.date && (
+        <Alert>
+          <ClipboardCheck className="size-4" />
+          <AlertDescription>
+            {list.register.status
+              ? <>P / A come from the daily register of {longDate(list.register.date)}{list.register.status === 'draft' ? ' (not submitted yet)' : ''}: absent or on leave there = Absent here. Change one only if the student missed this paper for another reason. Save or Submit keeps them.</>
+              : <>The daily register of {longDate(list.register.date)} is not taken yet. P / A fill in from it once the form master marks it (open this list again), or mark them here.</>}
+          </AlertDescription>
+        </Alert>
+      )}
+      {editable && !marksOpen && (
+        <Alert>
+          <Clock className="size-4" />
+          <AlertDescription>
+            {list.marksClosedReason} Answer sheet numbers can be typed and saved now.
           </AlertDescription>
         </Alert>
       )}
@@ -232,26 +297,26 @@ export default function AwardListEditor({ paperId, sectionId, onBack }) {
         <DocumentScanner key={sheetScan.key} open initialFiles={sheetScan.files} maxBytes={9.5 * 1024 * 1024}
           name={`answer-sheet-${list.students.find((x) => x.enrollmentId === sheetScan.enrollmentId)?.rollNo ?? sheetScan.enrollmentId}`}
           onClose={() => setSheetScan(null)}
-          onDone={(file) => { const id = sheetScan.enrollmentId; setSheetScan(null); sendSheet(id, file) }} />
+          onDone={(file) => { const { enrollmentId: id, extra } = sheetScan; setSheetScan(null); sendSheet(id, file, extra) }} />
       )}
       <div className="overflow-x-auto rounded-2xl border border-border bg-card">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-border text-left text-xs text-muted-foreground">
-              {['S.No.', 'Roll', 'Sheet no.', 'Student',
-                ...(list.paper.split ? [`Obj / Oral (/${list.paper.objMarks})`, `Subj. (/${list.paper.subjMarks})`, `Total (/${total})`] : [`Marks (/${total})`]),
-                'Attendance', 'Remarks', 'Answer sheet'].map((h) => <th key={h} className="px-3 py-2 font-medium">{h}</th>)}
+              {[['sno', 'S.No.'], ['roll', 'Roll'], ['sheet', 'Sheet no.'], ['', 'Extra sheets'], ['name', 'Student'],
+                ...(list.paper.split ? [`Obj / Oral (/${list.paper.objMarks})`, `Subj. (/${list.paper.subjMarks})`, `Total (/${total})`] : [`Marks (/${total})`]).map((h) => ['', h]),
+                ['', 'Attendance'], ['', 'Remarks'], ['', 'Answer sheet']].map(([k, h]) => <SortHead key={h} sort={sort} k={k} className="px-3 py-2 font-medium">{h}</SortHead>)}
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
-            {list.students.map((s, i) => {
+            {sort.rows.map((s, i) => {
               const d = draft[s.enrollmentId]
               const { m, partial, invalid } = markOf(d, list.paper)
               const below = m !== null && !invalid && m < pass
               const off = d.attendance === 'absent' || d.attendance === 'exempt'
               const partBox = (field, max, idx, label) => (
                 <td className="px-3 py-1.5">
-                  {editable ? (
+                  {markEditable ? (
                     <Input data-mark-index={idx} type="number" inputMode="decimal" min="0" max={max} step="any" aria-label={label}
                       className={cn('h-8 w-20', bad(d[field], max) && 'border-destructive')} value={d[field]} disabled={off}
                       onChange={(e) => set(s.enrollmentId, { [field]: e.target.value, ...(e.target.value !== '' && !d.attendance ? { attendance: 'present' } : {}) })}
@@ -270,6 +335,12 @@ export default function AwardListEditor({ paperId, sectionId, onBack }) {
                       : <span className="font-mono text-xs">{d.answerSheetNo}</span>}
                   </td>
                   <td className="px-3 py-1.5">
+                    {editable
+                      ? <Input type="number" min="0" max="50" step="1" aria-label="Extra sheets" className={cn('h-8 w-16 text-xs', d.extraSheets !== '' && !/^\d{1,2}$/.test(d.extraSheets) && 'border-destructive')}
+                        value={d.extraSheets} onChange={(e) => set(s.enrollmentId, { extraSheets: e.target.value })} />
+                      : <span className="text-xs">{d.extraSheets || ''}</span>}
+                  </td>
+                  <td className="px-3 py-1.5">
                     <p className="font-medium">{s.student.fullName}</p>
                     <p className="text-xs text-muted-foreground">{s.student.fatherName}</p>
                   </td>
@@ -284,7 +355,7 @@ export default function AwardListEditor({ paperId, sectionId, onBack }) {
                     </>
                   ) : (
                     <td className="px-3 py-1.5">
-                      {editable ? (
+                      {markEditable ? (
                         <Input
                           data-mark-index={i}
                           type="number" inputMode="decimal" min="0" max={total} step="any"
@@ -305,20 +376,21 @@ export default function AwardListEditor({ paperId, sectionId, onBack }) {
                   <td className="px-3 py-1.5">
                     <div className="flex gap-1">
                       {ATT.map((a) => (
-                        <button key={a.value} type="button" disabled={!editable} title={a.label}
+                        <button key={a.value} type="button" disabled={!markEditable} title={a.label}
                           onClick={() => setAttendance(s.enrollmentId, a.value)}
                           className={cn('h-7 min-w-8 rounded-md border px-1.5 text-xs font-medium',
                             d.attendance === a.value
                               ? a.value === 'absent' ? 'border-red-500 bg-red-500 text-white' : a.value === 'exempt' ? 'border-slate-500 bg-slate-500 text-white' : 'border-emerald-600 bg-emerald-600 text-white'
                               : 'border-border text-muted-foreground',
-                            !editable && 'cursor-default')}>
+                            !markEditable && 'cursor-default')}>
                           {a.short}
                         </button>
                       ))}
                     </div>
+                    <RegisterHint s={s} d={d} />
                   </td>
                   <td className="px-3 py-1.5">
-                    {editable
+                    {markEditable
                       ? <Input className="h-8 w-48" maxLength={255} value={d.remarks} onChange={(e) => set(s.enrollmentId, { remarks: e.target.value })} placeholder={d.attendance === 'exempt' ? 'Reason' : ''} />
                       : <span className="text-xs">{d.remarks}</span>}
                   </td>
@@ -337,6 +409,19 @@ export default function AwardListEditor({ paperId, sectionId, onBack }) {
                         <FileUp className="mr-1 size-3.5" />{sheetBusy === s.enrollmentId ? 'Uploading…' : 'Attach'}
                       </Button>
                     ) : <span className="text-xs text-muted-foreground">—</span>}
+                    {(s.extraSheetFiles ?? []).map((f, x) => (
+                      <span key={f.url} className="mt-0.5 flex items-center gap-1 text-xs">
+                        <a href={f.url} target="_blank" rel="noreferrer" className="inline-flex max-w-32 items-center gap-1 truncate text-primary hover:underline">
+                          <ExternalLink className="size-3 shrink-0" />Extra {x + 1}
+                        </a>
+                        {canSheets && <button type="button" title="Remove" disabled={sheetBusy === s.enrollmentId} onClick={() => removeExtra(s.enrollmentId, x)}><X className="size-3" /></button>}
+                      </span>
+                    ))}
+                    {canSheets && s.answerSheet && (s.extraSheetFiles ?? []).length < 10 && (
+                      <Button type="button" size="xs" variant="ghost" className="mt-0.5" disabled={sheetBusy === s.enrollmentId} onClick={() => pickSheet(s.enrollmentId, true)}>
+                        <FilePlus2 className="mr-1 size-3.5" />Extra sheet
+                      </Button>
+                    )}
                   </td>
                 </tr>
               )
@@ -347,16 +432,18 @@ export default function AwardListEditor({ paperId, sectionId, onBack }) {
 
       {editable && (
         <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" size="sm" variant="ghost" onClick={markRestPresent}>Mark the rest present</Button>
-          <p className="text-xs text-muted-foreground">Enter moves to the next student. Click P / A / Ex again to clear it.</p>
+          {marksOpen && <Button type="button" size="sm" variant="ghost" onClick={markRestPresent}>Mark the rest present</Button>}
+          <p className="text-xs text-muted-foreground">{marksOpen ? 'Enter moves to the next student. Click P / A / Ex again to clear it.' : 'Marks open once the paper is over.'}</p>
           <div className="ml-auto flex gap-2">
             <Button type="button" size="sm" variant="outline" disabled={saving || !dirty || stats?.bad > 0} onClick={() => save(false)}>
               {saving ? 'Saving…' : 'Save'}
             </Button>
-            <Button type="button" size="sm" disabled={saving || stats?.bad > 0 || stats?.missing > 0} onClick={() => setConfirm(true)}
-              title={stats?.missing ? 'Every student needs marks, or Absent / Exempt' : ''}>
-              Submit award list
-            </Button>
+            {marksOpen && (
+              <Button type="button" size="sm" disabled={saving || stats?.bad > 0 || stats?.missing > 0} onClick={() => setConfirm(true)}
+                title={stats?.missing ? 'Every student needs marks, or Absent / Exempt' : ''}>
+                Submit award list
+              </Button>
+            )}
           </div>
         </div>
       )}

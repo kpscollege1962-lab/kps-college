@@ -5,12 +5,11 @@ import { AbilityContext } from '@/casl/AbilityProvider'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
-// Portal → Website: what the public website shows. Announcements and Gallery: Super Admin and
-// School Admin; Page content (the text of the pages): Super Admin.
+// Portal → Website: what the public website shows. Gallery: Super Admin and School Admin; Page
+// content (the text of the pages): Super Admin. Announcements are on the Announcements page.
 export default function WebsiteLayout() {
   const ability = useAbility(AbilityContext)
   const tabs = [
-    ability.can('read', 'WebsiteAnnouncement') && { path: 'announcements', label: 'Announcements' },
     ability.can('read', 'WebsiteGallery') && { path: 'gallery', label: 'Gallery' },
     ability.can('update', 'WebsiteContent') && { path: 'content', label: 'Page content' },
   ].filter(Boolean)

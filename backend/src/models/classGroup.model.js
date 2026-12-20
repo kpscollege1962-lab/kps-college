@@ -39,6 +39,7 @@ module.exports = (sequelize) => {
     },
   }, {
     tableName: 'class_groups',
+    classOrdinal: ['name'], // reads "3ʳᵈ", stored "3rd" (utils/classOrdinal.js)
     timestamps: true,
     paranoid: false,
     indexes: [

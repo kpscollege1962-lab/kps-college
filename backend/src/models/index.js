@@ -1,9 +1,11 @@
 const { sequelize } = require('../config/database');
 const { installPersonTitles } = require('../utils/personTitle');
+const { installClassOrdinals } = require('../utils/classOrdinal');
 
 // Every person's name reads "Mr. NAME" / "Miss NAME" by gender, for every model with a `gender`
 // column, now and in future. Must run before any model is defined. See utils/personTitle.js.
 installPersonTitles(sequelize);
+installClassOrdinals(sequelize); // "3rd" reads "3ʳᵈ" everywhere (utils/classOrdinal.js)
 
 // ── Model factories ───────────────────────────────────────────────────────────
 const defineUser               = require('./user.model');
@@ -63,6 +65,13 @@ const defineExamAwardList = require('./examAwardList.model');
 const defineExamMark = require('./examMark.model');
 const defineExamCandidate = require('./examCandidate.model');
 const defineExamPaperFile = require('./examPaperFile.model');
+const defineExamExclusion = require('./examExclusion.model');
+const defineExamFine = require('./examFine.model');
+const defineClassTest = require('./classTest.model');
+const defineClassTestMark = require('./classTestMark.model');
+const defineExamRoom = require('./examRoom.model');
+const defineExamSeat = require('./examSeat.model');
+const defineExamPaperMaker = require('./examPaperMaker.model');
 const defineFeeOpeningBalance = require('./feeOpeningBalance.model');
 const defineFeeClearance = require('./feeClearance.model');
 const defineStudentFeeItem = require('./studentFeeItem.model');
@@ -154,6 +163,13 @@ const ExamAwardList = defineExamAwardList(sequelize);
 const ExamMark = defineExamMark(sequelize);
 const ExamCandidate = defineExamCandidate(sequelize);
 const ExamPaperFile = defineExamPaperFile(sequelize);
+const ExamExclusion = defineExamExclusion(sequelize);
+const ExamFine = defineExamFine(sequelize);
+const ClassTest = defineClassTest(sequelize);
+const ClassTestMark = defineClassTestMark(sequelize);
+const ExamRoom = defineExamRoom(sequelize);
+const ExamSeat = defineExamSeat(sequelize);
+const ExamPaperMaker = defineExamPaperMaker(sequelize);
 const FeeOpeningBalance = defineFeeOpeningBalance(sequelize);
 const FeeClearance = defineFeeClearance(sequelize);
 const StudentFeeItem = defineStudentFeeItem(sequelize);
@@ -247,6 +263,13 @@ const db = {
   ExamMark,
   ExamCandidate,
   ExamPaperFile,
+  ExamExclusion,
+  ExamFine,
+  ClassTest,
+  ClassTestMark,
+  ExamRoom,
+  ExamSeat,
+  ExamPaperMaker,
   FeeOpeningBalance,
   FeeClearance,
   StudentFeeItem,

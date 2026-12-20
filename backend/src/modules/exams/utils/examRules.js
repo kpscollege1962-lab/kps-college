@@ -136,10 +136,40 @@ const actorOf = async (req) => {
     manageContent: req.ability.can('manage', 'ExamContent'),
     readContent: req.ability.can('read', 'ExamContent'),
     writeContent: req.ability.can('write', 'ExamContent'),
+    // class tests / quizzes (step 38): manage = the exam office, read = viewers, schedule = teachers
+    manageTests: req.ability.can('manage', 'ClassTest'),
+    readTests: req.ability.can('read', 'ClassTest'),
   };
 };
 
+// When a paper is over (the server's local clock = the school's): its date + start time + its
+// minutes. No start time = the end of the paper's day. No date = not held yet (null).
+const paperEndsAt = (paper) => {
+  const date = paper?.paper_date ? String(paper.paper_date).slice(0, 10) : null;
+  if (!date) return null;
+  const [y, m, d] = date.split('-').map(Number);
+  if (!paper.start_time) return new Date(y, m - 1, d + 1, 0, 0, 0);
+  const [hh, mm] = String(paper.start_time).split(':').map(Number);
+  return new Date(y, m - 1, d, hh, mm + (Number(paper.duration_minutes) || 0), 0);
+};
+const endText = (end, timed) => {
+  const dayText = end.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+  if (!timed) {
+    const last = new Date(end.getTime() - 1);
+    return `after ${last.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}`;
+  }
+  return `${dayText} at ${end.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
+};
+// Marks of a paper are entered only once the paper is over (everyone, the exam office too):
+// null = open, else the reason.
+const marksClosedReason = (paper, now = new Date()) => {
+  const end = paperEndsAt(paper);
+  if (!end) return 'This paper has no date on the date sheet yet: marks can be entered once the paper has been held.';
+  if (now < end) return `Marks can be entered once the paper is over: ${endText(end, Boolean(paper.start_time))}.`;
+  return null;
+};
+
 module.exports = {
-  DEFAULT_GRADE_SCALE, KINDS, STATUSES, isExamSubject, num, round2, scaleOf, gradeFor, passMarksOf, partsOf,
+  DEFAULT_GRADE_SCALE, KINDS, STATUSES, isExamSubject, num, round2, scaleOf, gradeFor, passMarksOf, partsOf, paperEndsAt, marksClosedReason,
   subjectTeachers, teaches, findExam, actorOf,
 };

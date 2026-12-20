@@ -199,7 +199,14 @@ test('exams: a teacher gets 403 on the exam office endpoints', async () => {
     ['POST',   `${e}/${MISSING_ID}/roll-numbers`, {}],
     ['PUT',    `${e}/${MISSING_ID}/candidates/${MISSING_ID}/roll-number`, { rollNo: 'x' }],
     ['POST',   `${e}/${MISSING_ID}/papers/${MISSING_ID}/award-list/unlock`, { sectionId: MISSING_ID }],
-    ['GET',    `${e}/${MISSING_ID}/analysis`],
+    // (analysis: teachers see their own papers since step 38, narrowed in the service)
+    ['GET',    `${e}/${MISSING_ID}/gazette`],
+    ['POST',   `${e}/${MISSING_ID}/exclusions`, { classGroupId: MISSING_ID }],
+    ['GET',    `${e}/${MISSING_ID}/fines`],
+    ['POST',   `${e}/${MISSING_ID}/fines/${MISSING_ID}/collect`, {}],
+    ['POST',   `${e}/${MISSING_ID}/sitting-plan`, { roomIds: [MISSING_ID] }],
+    ['POST',   `/campuses/${teacher.campusId}/exam-rooms`, { name: 'x', rows: 2, cols: 2 }],
+    ['GET',    `/campuses/${teacher.campusId}/exam-content/paper-makers`],
     ['GET',    `${e}/${MISSING_ID}/absentees`],
     ['PATCH',  `${e}/${MISSING_ID}/files/${MISSING_ID}`, { approve: true }],
   ];

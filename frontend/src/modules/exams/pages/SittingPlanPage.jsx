@@ -1,0 +1,358 @@
+import { useMemo, useState } from 'react'
+import { useOutletContext } from 'react-router'
+import { toast } from 'sonner'
+import { ArrowDown, ArrowUp, Armchair, DoorOpen, Pencil, Plus, Printer, Shuffle, Trash2 } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import RichText from '@/modules/homework/components/RichText'
+import { classLabelText, classNameText } from '@/modules/homework/utils/labels'
+import { useFeeQuery } from '@/modules/fees/hooks/useFeeQuery'
+import {
+  addExamRoomService, clearSittingPlanService, makeSittingPlanService, moveSeatService, removeExamRoomService, sittingPlanService, updateExamRoomService,
+} from '../services/examExtras.service'
+import { Empty, FieldLabel, Stat } from '../components/Bits'
+
+const SEAT = ['A', 'B', 'C']
+// a soft colour per class (screen and print), so mixing is visible at a glance
+const TINTS = ['#dbeafe', '#fde68a', '#bbf7d0', '#fbcfe8', '#ddd6fe', '#fed7aa', '#a5f3fc', '#e5e7eb', '#fecaca', '#d9f99d']
+
+// Examination → Sitting plan (step 38): the campus's exam rooms (rows x desks, 1-3 students a
+// desk) and, after the roll numbers are given, every candidate's room / desk / seat. "Mix classes"
+// puts students of different classes next to each other. Prints a chart per room for the door
+// and a seat list; the seat shows on the admit card.
+export default function SittingPlanPage() {
+  const { campusId, exam, canManage, printer, branding } = useOutletContext()
+  const q = useFeeQuery(exam ? `${campusId}|sitting|${exam.id}` : null, () => sittingPlanService(campusId, exam.id))
+  const [roomEdit, setRoomEdit] = useState(null) // {} new | room
+  const [making, setMaking] = useState(false)
+  const [moving, setMoving] = useState(null) // seat
+  const [busy, setBusy] = useState(false)
+  const data = q.data
+  const classTint = useMemo(() => {
+    const ids = [...new Set((data?.plan ?? []).flatMap((r) => r.seats.map((s) => s.classGroupId)))]
+    return new Map(ids.map((id, i) => [id, TINTS[i % TINTS.length]]))
+  }, [data])
+  if (!exam) return null
+  const open = canManage && exam.status !== 'published'
+
+  const clear = async () => {
+    setBusy(true)
+    const r = await clearSittingPlanService(campusId, exam.id)
+    setBusy(false)
+    if (!r.success) return toast.error(r.message)
+    toast.success('Sitting plan cleared')
+    q.reload()
+  }
+
+  const printCharts = () => printer.print(
+    <>
+      {data.plan.map((room) => (
+        <div key={room.id} className="fee-page bg-white text-black" style={{ width: '281mm' }}>
+          {branding.titleUrl && <img src={branding.titleUrl} alt="" className="mb-1 w-full object-contain" style={{ maxHeight: '22mm' }} />}
+          <h1 className="text-center text-lg font-bold uppercase">Sitting plan · {room.name}</h1>
+          <p className="mb-2 text-center text-xs">{exam.name} · {room.seats.length} students · <DoorList room={room} /></p>
+          <p className="mb-1 text-center text-[10px] uppercase tracking-wider">Front of the room (board)</p>
+          <RoomGrid room={room} tint={classTint} printing />
+        </div>
+      ))}
+    </>,
+    'landscape',
+  )
+  const printList = () => printer.print(
+    <div className="fee-page bg-white text-black" style={{ width: '194mm' }}>
+      {branding.titleUrl && <img src={branding.titleUrl} alt="" className="mb-1 w-full object-contain" style={{ maxHeight: '22mm' }} />}
+      <h1 className="mb-2 text-center text-lg font-bold uppercase">Seat list · {exam.name}</h1>
+      <table className="w-full border-collapse text-xs">
+        <thead><tr>{['Roll No', 'Student', 'Class', 'Room', 'Seat'].map((h) => <th key={h} className="border border-black px-1.5 py-1 text-left">{h}</th>)}</tr></thead>
+        <tbody>
+          {data.plan.flatMap((r) => r.seats.map((s) => ({ ...s, roomName: r.name, spd: r.seatsPerDesk })))
+            .sort((a, b) => String(a.rollNo).localeCompare(String(b.rollNo), undefined, { numeric: true }))
+            .map((s) => (
+              <tr key={s.enrollmentId}>
+                <td className="border border-black px-1.5 py-0.5 font-mono">{s.rollNo}</td>
+                <td className="border border-black px-1.5 py-0.5">{s.student.fullName}</td>
+                <td className="border border-black px-1.5 py-0.5"><RichText text={classLabelText(s.className, s.sectionName)} ordinal /></td>
+                <td className="border border-black px-1.5 py-0.5">{s.roomName}</td>
+                <td className="border border-black px-1.5 py-0.5">Row {s.row}, Desk {s.col}{s.spd > 1 ? ` (${SEAT[s.seat - 1]})` : ''}</td>
+              </tr>
+            ))}
+        </tbody>
+      </table>
+    </div>,
+  )
+
+  return (
+    <div className="space-y-4">
+      {q.loading && <Skeleton className="h-48 w-full rounded-2xl" />}
+      {q.error && <Alert variant="destructive"><AlertDescription>{q.error}</AlertDescription></Alert>}
+      {data && (
+        <>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <Stat label="Sit the exam" value={data.totals.candidates} />
+            <Stat label="With a roll number" value={data.totals.withRollNo} tone={data.totals.withoutRollNo ? 'warn' : null} />
+            <Stat label="Seated" value={data.totals.seated} tone={data.totals.seated && !data.totals.notSeated ? 'good' : null} />
+            <Stat label="Not seated yet" value={data.totals.notSeated} tone={data.totals.notSeated ? 'warn' : null} />
+          </div>
+          {!data.totals.withRollNo && <Alert><AlertDescription>Give roll numbers first (Roll numbers & admit cards): the sitting plan seats students by roll number.</AlertDescription></Alert>}
+          {data.totals.withoutRollNo > 0 && data.totals.withRollNo > 0 && <Alert><AlertDescription>{data.totals.withoutRollNo} student(s) have no roll number yet and cannot be seated.</AlertDescription></Alert>}
+
+          <section className="rounded-2xl border border-border bg-card">
+            <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2">
+              <p className="flex items-center gap-1.5 font-semibold"><DoorOpen className="size-4" />Exam rooms</p>
+              <span className="text-xs text-muted-foreground">{data.rooms.filter((r) => r.isActive).reduce((a, r) => a + r.capacity, 0)} seats in the active rooms</span>
+              {canManage && <Button type="button" size="sm" variant="outline" className="ml-auto" onClick={() => setRoomEdit({})}><Plus className="mr-1 size-3.5" />Add room</Button>}
+            </div>
+            {!data.rooms.length ? <p className="px-4 py-6 text-center text-sm text-muted-foreground">No exam rooms yet. Add the rooms (e.g. Hall A: 6 rows, 5 desks, 2 students a desk).</p> : (
+              <div className="flex flex-wrap gap-2 p-3">
+                {data.rooms.map((r) => (
+                  <div key={r.id} className={cn('flex items-center gap-2 rounded-xl border border-border px-3 py-1.5 text-sm', !r.isActive && 'opacity-50')}>
+                    <span className="font-medium">{r.name}</span>
+                    <span className="text-xs text-muted-foreground">{r.rows} × {r.cols}{r.seatsPerDesk > 1 ? ` × ${r.seatsPerDesk}` : ''} = {r.capacity}{!r.isActive ? ' · off' : ''}</span>
+                    {canManage && <Button type="button" size="icon-xs" variant="ghost" title="Edit" onClick={() => setRoomEdit(r)}><Pencil className="size-3" /></Button>}
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {open && <Button type="button" size="sm" disabled={!data.totals.withRollNo || !data.rooms.some((r) => r.isActive)} onClick={() => setMaking(true)}><Shuffle className="mr-1 size-3.5" />{data.plan.length ? 'Make the plan again' : 'Make the sitting plan'}</Button>}
+            {open && data.plan.length > 0 && <Button type="button" size="sm" variant="outline" disabled={busy} onClick={clear}><Trash2 className="mr-1 size-3.5" />Clear</Button>}
+            <div className="ml-auto flex gap-2">
+              <Button type="button" size="sm" variant="outline" disabled={!data.plan.length} onClick={printCharts}><Printer className="mr-1 size-3.5" />Room charts</Button>
+              <Button type="button" size="sm" variant="outline" disabled={!data.plan.length} onClick={printList}><Printer className="mr-1 size-3.5" />Seat list</Button>
+            </div>
+          </div>
+
+          {!data.plan.length ? <Empty>No sitting plan yet.</Empty> : data.plan.map((room) => (
+            <section key={room.id} className="overflow-hidden rounded-2xl border border-border bg-card">
+              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-border px-4 py-2">
+                <p className="font-semibold">{room.name}</p>
+                <p className="text-xs text-muted-foreground">{room.seats.length} of {room.capacity} seats · <DoorList room={room} /></p>
+              </div>
+              <div className="overflow-x-auto p-3">
+                <p className="mb-1 text-center text-[10px] uppercase tracking-wider text-muted-foreground">Front of the room (board)</p>
+                <RoomGrid room={room} tint={classTint} onPick={open ? (seat) => setMoving({ ...seat, roomId: room.id }) : null} />
+              </div>
+            </section>
+          ))}
+          {open && data.plan.length > 0 && <p className="text-xs text-muted-foreground">Click a student to move them to another seat (a student already there swaps places).</p>}
+        </>
+      )}
+      {roomEdit && <RoomDialog campusId={campusId} room={roomEdit} onClose={() => setRoomEdit(null)} onDone={() => { setRoomEdit(null); q.reload() }} />}
+      {making && data && <MakeDialog campusId={campusId} exam={exam} rooms={data.rooms.filter((r) => r.isActive)} needed={data.totals.withRollNo}
+        onClose={() => setMaking(false)} onDone={() => { setMaking(false); q.reload() }} />}
+      {moving && data && <MoveDialog campusId={campusId} exam={exam} seat={moving} rooms={data.rooms} onClose={() => setMoving(null)} onDone={() => { setMoving(null); q.reload() }} />}
+    </div>
+  )
+}
+
+// "3rd: 301–315 · 5th: 501–510": the roll numbers of each class in the room (for the door)
+function DoorList({ room }) {
+  const by = new Map()
+  for (const s of room.seats) {
+    if (!by.has(s.classGroupId)) by.set(s.classGroupId, { name: s.className, rolls: [] })
+    by.get(s.classGroupId).rolls.push(s.rollNo)
+  }
+  const sorted = (a) => [...a].sort((x, y) => String(x).localeCompare(String(y), undefined, { numeric: true }))
+  return [...by.values()].map((c, i) => {
+    const r = sorted(c.rolls)
+    return <span key={i}>{i ? ' · ' : ''}<RichText text={classNameText(c.name)} ordinal />: {r[0]}{r.length > 1 ? `–${r[r.length - 1]}` : ''} ({r.length})</span>
+  })
+}
+
+function RoomGrid({ room, tint, printing = false, onPick }) {
+  const at = new Map(room.seats.map((s) => [`${s.row}-${s.col}-${s.seat}`, s]))
+  return (
+    <div className="mx-auto grid w-fit gap-1.5" style={{ gridTemplateColumns: `repeat(${room.cols}, minmax(0, auto))` }}>
+      {Array.from({ length: room.rows }, (_, r) => Array.from({ length: room.cols }, (__, c) => (
+        <div key={`${r}-${c}`} className={cn('flex gap-0.5 rounded-md border p-0.5', printing ? 'border-black' : 'border-border')}>
+          {Array.from({ length: room.seatsPerDesk }, (___, k) => {
+            const s = at.get(`${r + 1}-${c + 1}-${k + 1}`)
+            const Tag = onPick && s ? 'button' : 'div'
+            return (
+              <Tag key={k} type={Tag === 'button' ? 'button' : undefined} onClick={onPick && s ? () => onPick(s) : undefined}
+                title={s ? `${s.student.fullName} · Row ${r + 1}, Desk ${c + 1}` : `Row ${r + 1}, Desk ${c + 1}: empty`}
+                className={cn('flex w-[4.6rem] flex-col items-center justify-center rounded px-0.5 py-1 text-center leading-tight',
+                  printing ? 'text-[9px]' : 'text-[11px]', !s && 'text-muted-foreground', onPick && s && 'hover:ring-2 hover:ring-primary')}
+                style={s ? { backgroundColor: tint.get(s.classGroupId), color: '#111' } : undefined}>
+                {s ? <>
+                  <span className="font-mono font-semibold">{s.rollNo}</span>
+                  <span className="max-w-full truncate"><RichText text={classLabelText(s.className, s.sectionName)} ordinal /></span>
+                </> : <Armchair className="size-3 opacity-40" />}
+              </Tag>
+            )
+          })}
+        </div>
+      )))}
+    </div>
+  )
+}
+
+function RoomDialog({ campusId, room, onClose, onDone }) {
+  const editing = Boolean(room.id)
+  const [f, setF] = useState({ name: room.name ?? '', rows: room.rows ?? 6, cols: room.cols ?? 5, seatsPerDesk: room.seatsPerDesk ?? 1, note: room.note ?? '', isActive: room.isActive ?? true })
+  const [busy, setBusy] = useState(false)
+  const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }))
+  const save = async () => {
+    setBusy(true)
+    const body = { ...f, rows: Number(f.rows), cols: Number(f.cols), seatsPerDesk: Number(f.seatsPerDesk) }
+    const r = editing ? await updateExamRoomService(campusId, room.id, body) : await addExamRoomService(campusId, body)
+    setBusy(false)
+    if (!r.success) return toast.error(r.message)
+    toast.success(editing ? 'Room saved' : 'Room added')
+    onDone()
+  }
+  const remove = async () => {
+    setBusy(true)
+    const r = await removeExamRoomService(campusId, room.id)
+    setBusy(false)
+    if (!r.success) return toast.error(r.message)
+    toast.success(r.data.switchedOff ? 'The room is used in a sitting plan: switched off instead' : 'Room removed')
+    onDone()
+  }
+  return (
+    <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{editing ? `Edit ${room.name}` : 'Add an exam room'}</DialogTitle>
+          <DialogDescription>Desks in rows (front to back) and desks per row; 1 to 3 students a desk.</DialogDescription>
+        </DialogHeader>
+        <div className="grid grid-cols-2 gap-3">
+          <div className="col-span-2 space-y-1"><FieldLabel>Name</FieldLabel><Input value={f.name} onChange={set('name')} placeholder="e.g. Hall A, Room 12" maxLength={60} /></div>
+          <div className="space-y-1"><FieldLabel>Rows (front to back)</FieldLabel><Input type="number" min="1" max="50" value={f.rows} onChange={set('rows')} /></div>
+          <div className="space-y-1"><FieldLabel>Desks per row</FieldLabel><Input type="number" min="1" max="50" value={f.cols} onChange={set('cols')} /></div>
+          <div className="space-y-1">
+            <FieldLabel>Students per desk</FieldLabel>
+            <Select value={String(f.seatsPerDesk)} onValueChange={(v) => setF((x) => ({ ...x, seatsPerDesk: Number(v) }))}>
+              <SelectTrigger className="h-9 w-full"><SelectValue /></SelectTrigger>
+              <SelectContent>{[1, 2, 3].map((n) => <SelectItem key={n} value={String(n)}>{n}</SelectItem>)}</SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1"><FieldLabel>Seats</FieldLabel><p className="py-2 text-sm font-semibold">{(Number(f.rows) || 0) * (Number(f.cols) || 0) * (Number(f.seatsPerDesk) || 1)}</p></div>
+          <div className="col-span-2 space-y-1"><FieldLabel>Note (optional)</FieldLabel><Input value={f.note} onChange={set('note')} maxLength={255} placeholder="e.g. Ground floor, near the office" /></div>
+          {editing && <label className="col-span-2 flex items-center gap-2 text-sm"><Checkbox checked={f.isActive} onCheckedChange={(v) => setF((x) => ({ ...x, isActive: Boolean(v) }))} />In use (switched off rooms are not offered for new plans)</label>}
+        </div>
+        <DialogFooter className="sm:justify-between">
+          {editing ? <Button type="button" variant="ghost" disabled={busy} onClick={remove}><Trash2 className="mr-1 size-3.5" />Remove</Button> : <span />}
+          <div className="flex gap-2">
+            <Button type="button" variant="outline" disabled={busy} onClick={onClose}>Cancel</Button>
+            <Button type="button" disabled={busy || !f.name.trim()} onClick={save}>Save</Button>
+          </div>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function MakeDialog({ campusId, exam, rooms, needed, onClose, onDone }) {
+  const [order, setOrder] = useState(rooms.map((r) => r.id))
+  const [on, setOn] = useState(new Set(rooms.map((r) => r.id)))
+  const [mode, setMode] = useState('mix')
+  const [busy, setBusy] = useState(false)
+  const chosen = order.filter((id) => on.has(id))
+  const seats = chosen.reduce((a, id) => a + (rooms.find((r) => r.id === id)?.capacity ?? 0), 0)
+  const moveUp = (i, d) => setOrder((o) => { const n = [...o]; [n[i], n[i + d]] = [n[i + d], n[i]]; return n })
+  const save = async () => {
+    setBusy(true)
+    const r = await makeSittingPlanService(campusId, exam.id, { roomIds: chosen, mode })
+    setBusy(false)
+    if (!r.success) return toast.error(r.message)
+    toast.success(`${r.data.seated} students seated in ${r.data.rooms} room(s)`)
+    onDone()
+  }
+  return (
+    <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Make the sitting plan</DialogTitle>
+          <DialogDescription>{needed} students with a roll number. Rooms fill in the order below, desk by desk from the front. Making it again replaces the plan.</DialogDescription>
+        </DialogHeader>
+        <div className="space-y-3">
+          <div className="space-y-1">
+            {order.map((id, i) => {
+              const r = rooms.find((x) => x.id === id)
+              return (
+                <div key={id} className="flex items-center gap-2 rounded-lg border border-border px-2 py-1 text-sm">
+                  <Checkbox checked={on.has(id)} onCheckedChange={(v) => setOn((s) => { const n = new Set(s); if (v) n.add(id); else n.delete(id); return n })} />
+                  <span className="flex-1">{r.name} <span className="text-xs text-muted-foreground">{r.capacity} seats</span></span>
+                  <Button type="button" size="icon-xs" variant="ghost" disabled={i === 0} onClick={() => moveUp(i, -1)}><ArrowUp className="size-3" /></Button>
+                  <Button type="button" size="icon-xs" variant="ghost" disabled={i === order.length - 1} onClick={() => moveUp(i, 1)}><ArrowDown className="size-3" /></Button>
+                </div>
+              )
+            })}
+          </div>
+          <p className={cn('text-sm', seats < needed ? 'text-red-600' : 'text-muted-foreground')}>{seats} seats for {needed} students{seats < needed ? `: ${needed - seats} more seats needed` : ''}</p>
+          <div className="grid gap-2">
+            {[['mix', 'Mix the classes', 'Students next to each other (and in front / behind) are of different classes'], ['class', 'Class by class', 'Each class together in roll number order']].map(([v, l, h]) => (
+              <button key={v} type="button" onClick={() => setMode(v)}
+                className={cn('rounded-xl border px-3 py-2 text-left text-sm', mode === v ? 'border-primary bg-primary/5' : 'border-border')}>
+                <p className="font-medium">{l}</p><p className="text-xs text-muted-foreground">{h}</p>
+              </button>
+            ))}
+          </div>
+        </div>
+        <DialogFooter>
+          <Button type="button" variant="outline" disabled={busy} onClick={onClose}>Cancel</Button>
+          <Button type="button" disabled={busy || !chosen.length || seats < needed} onClick={save}>Make the plan</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function MoveDialog({ campusId, exam, seat, rooms, onClose, onDone }) {
+  const [roomId, setRoomId] = useState(String(seat.roomId))
+  const room = rooms.find((r) => String(r.id) === roomId)
+  const [row, setRow] = useState(seat.row)
+  const [col, setCol] = useState(seat.col)
+  const [s, setS] = useState(seat.seat)
+  const [busy, setBusy] = useState(false)
+  const save = async () => {
+    setBusy(true)
+    const r = await moveSeatService(campusId, exam.id, seat.enrollmentId, { roomId: Number(roomId), row: Number(row), col: Number(col), seat: Number(s) })
+    setBusy(false)
+    if (!r.success) return toast.error(r.message)
+    toast.success('Seat changed')
+    onDone()
+  }
+  const num = (n) => Array.from({ length: n }, (_, i) => i + 1)
+  return (
+    <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Move {seat.rollNo}</DialogTitle>
+          <DialogDescription><RichText text={seat.student.fullName} /> · now {seat.label}. A student already on the new seat swaps places.</DialogDescription>
+        </DialogHeader>
+        <div className="grid grid-cols-2 gap-3">
+          <div className="col-span-2 space-y-1">
+            <FieldLabel>Room</FieldLabel>
+            <Select value={roomId} onValueChange={(v) => { setRoomId(v); setRow(1); setCol(1); setS(1) }}>
+              <SelectTrigger className="h-9 w-full"><SelectValue>{(v) => rooms.find((r) => String(r.id) === v)?.name}</SelectValue></SelectTrigger>
+              <SelectContent>{rooms.filter((r) => r.isActive || String(r.id) === roomId).map((r) => <SelectItem key={r.id} value={String(r.id)}>{r.name}</SelectItem>)}</SelectContent>
+            </Select>
+          </div>
+          {[['Row', row, setRow, room?.rows ?? 1], ['Desk', col, setCol, room?.cols ?? 1], ...(room?.seatsPerDesk > 1 ? [['Seat on the desk', s, setS, room.seatsPerDesk]] : [])].map(([label, v, set, n]) => (
+            <div key={label} className="space-y-1">
+              <FieldLabel>{label}</FieldLabel>
+              <Select value={String(v)} onValueChange={(x) => set(Number(x))}>
+                <SelectTrigger className="h-9 w-full"><SelectValue>{(x) => (label.startsWith('Seat') ? SEAT[Number(x) - 1] : x)}</SelectValue></SelectTrigger>
+                <SelectContent>{num(n).map((i) => <SelectItem key={i} value={String(i)}>{label.startsWith('Seat') ? SEAT[i - 1] : i}</SelectItem>)}</SelectContent>
+              </Select>
+            </div>
+          ))}
+        </div>
+        <DialogFooter>
+          <Button type="button" variant="outline" disabled={busy} onClick={onClose}>Cancel</Button>
+          <Button type="button" disabled={busy} onClick={save}>Move</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}

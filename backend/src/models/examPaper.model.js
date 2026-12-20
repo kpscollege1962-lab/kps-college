@@ -14,6 +14,10 @@ module.exports = (sequelize) => sequelize.define('ExamPaper', {
   obj_marks: { type: DataTypes.DECIMAL(6, 2), allowNull: true }, // Objective / Oral part of the total; the rest is Subjective (step 32)
   pass_marks: { type: DataTypes.DECIMAL(6, 2), allowNull: true },
   note: { type: DataTypes.STRING(255), allowNull: true },
+  // postponement (step 37): the ORIGINAL date (kept on a second postponement), why, when
+  postponed_from: { type: DataTypes.DATEONLY, allowNull: true },
+  postpone_reason: { type: DataTypes.STRING(255), allowNull: true },
+  postponed_at: { type: DataTypes.DATE, allowNull: true },
 }, {
   tableName: 'exam_papers',
   timestamps: true,

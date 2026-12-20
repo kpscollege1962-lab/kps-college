@@ -1,6 +1,7 @@
 import { Outlet } from 'react-router'
 import Sidebar from './parts/Sidebar'
 import Topbar from './parts/Topbar'
+import NoticeAlerts from '@/modules/requests/components/NoticeAlerts'
 
 export default function PortalLayout() {
   return (
@@ -14,6 +15,8 @@ export default function PortalLayout() {
           <Outlet />
         </main>
       </div>
+      {/* new announcements pop up with a chime, for every account */}
+      <NoticeAlerts />
     </div>
   )
 }

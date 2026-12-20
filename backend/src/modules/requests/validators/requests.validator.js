@@ -3,10 +3,9 @@ const { body, param, query } = require('express-validator');
 const day = (f) => body(f).optional({ values: 'falsy' }).isISO8601().withMessage('Not a date').customSanitizer((v) => String(v).slice(0, 10));
 const id = (f) => param(f).isInt({ min: 1 }).toInt();
 
-const noticeFields = [
+const commonFields = () => [
   body('title').optional().isString().isLength({ max: 200 }),
   body('body').optional({ nullable: true }).isString().isLength({ max: 10000 }),
-  body('audience').optional().isIn(['everyone', 'students', 'staff']),
   body('allCampuses').optional().isBoolean().toBoolean(),
   body('campusId').optional({ values: 'null' }).isInt({ min: 1 }).toInt(), // edit: move to this campus
   body('classGroupId').optional({ values: 'null' }).isInt({ min: 1 }).toInt(),
@@ -14,6 +13,16 @@ const noticeFields = [
   body('important').optional().isBoolean().toBoolean(),
   body('published').optional().isBoolean().toBoolean(),
 ];
+const noticeFields = [...commonFields(), body('audience').optional().isIn(['everyone', 'students', 'staff'])];
+
+const announcementFields = [
+  ...commonFields(),
+  body('audience').optional().isIn(['everyone', 'students', 'staff', 'none']),
+  body('website').optional().isBoolean().toBoolean(),
+  body('linkUrl').optional({ values: 'null' }).isString().trim().isLength({ max: 500 }),
+  body('linkLabel').optional({ values: 'null' }).isString().trim().isLength({ max: 60 }),
+];
+const annKey = param('key').matches(/^[nw]\d{1,10}$/).withMessage('Announcement not found');
 
 const todoFields = [
   body('note').optional({ nullable: true }).isString().isLength({ max: 2000 }),
@@ -28,6 +37,9 @@ module.exports = {
   createNotice: [body('title').isString().trim().notEmpty().withMessage('Write a title'), ...noticeFields],
   updateNotice: [id('noticeId'), ...noticeFields],
   noticeId: [id('noticeId')],
+  createAnnouncement: [body('title').isString().trim().notEmpty().withMessage('Write a title'), ...announcementFields],
+  updateAnnouncement: [annKey, body('title').isString().trim().notEmpty().withMessage('Write a title'), ...announcementFields],
+  announcementKey: [annKey],
   // multipart from the student (attachment): values are strings; the service checks the rest
   createMine: [
     body('type').isIn(['leave', 'complaint', 'document']).withMessage('Choose leave, complaint or document'),

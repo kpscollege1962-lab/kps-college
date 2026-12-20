@@ -1,16 +1,19 @@
 import { useMemo, useState } from 'react'
 import { useNavigate, useOutletContext } from 'react-router'
 import { toast } from 'sonner'
-import { Pencil, Printer, Sparkles } from 'lucide-react'
+import { Archive, FilePlus2, Pencil, Printer, Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useFeeQuery } from '@/modules/fees/hooks/useFeeQuery'
-import { createTemplateService, setUseService, templatesService, usesService } from '../services/cards.service'
+import { createTemplateService, setUseService, templatesService, updateTemplateService, usesService } from '../services/cards.service'
 import { useCardSample } from '../hooks/useCardSample'
-import { PRINTOUTS, PRINTOUT_KINDS, isCardSize } from '../utils/design'
-import { presetFor } from '../utils/presets'
+import { AUDIENCES, PRINTOUTS, PRINTOUT_KINDS, SIZES, isCardSize, isDocumentKind } from '../utils/design'
+import { documentStarter, presetFor } from '../utils/presets'
 import CardThumb from '../components/CardThumb'
 
 const BUILT_IN = {
@@ -18,7 +21,20 @@ const BUILT_IN = {
   result_card: 'The software\'s own DMC (A4).',
   fee_card: 'The ready-made KPS fee card (two per A4 page).',
   roll_slip: 'The software\'s own roll number slip (two per A4 page).',
+  fee_challan: 'The software\'s own challan (A4 lying, three copies).',
+  fee_receipt: 'The software\'s own receipt (parent and school copy on one A4 page).',
+  payslip: 'The software\'s own payslip.',
+  clearance_slip: 'The software\'s own clearance slip (student and office copy on one A4 page).',
+  answer_cover: 'The software\'s own answer sheet cover (two per A4 page).',
+  date_sheet: 'The software\'s own date sheet (several classes side by side on one page).',
 }
+
+// the printouts, by the part of the software that prints them
+const PRINTOUT_GROUPS = [
+  { label: 'Fees and accounts', kinds: ['fee_challan', 'fee_receipt', 'fee_card', 'clearance_slip', 'payslip'] },
+  { label: 'Examination', kinds: ['admit_card', 'result_card', 'date_sheet', 'answer_cover'] },
+  { label: 'Admissions', kinds: ['roll_slip'] },
+]
 
 // Cards & certificates → Printouts: which design each printout uses at this campus. Built-in = the
 // software's own layout; or a ready-made / own design of that kind (made in the designer). The
@@ -33,6 +49,15 @@ export default function PrintoutsPage() {
   const presets = useMemo(() => Object.fromEntries(PRINTOUT_KINDS.map((k) => [k, presetFor(k)?.make()])), [])
   const templates = list.data?.templates ?? []
   const canShare = Boolean(list.data?.canShare)
+  const documents = templates.filter((t) => isDocumentKind(t.kind))
+  const [adding, setAdding] = useState(false)
+  const putAway = async (t) => {
+    if (!window.confirm(`Put away "${t.name}"? It can be brought back from Templates → Put away.`)) return
+    const r = await updateTemplateService(campusId, t.id, { archived: true })
+    if (!r.success) { toast.error(r.message); return }
+    toast.success('Put away')
+    list.reload()
+  }
 
   const choose = async (purpose, templateId) => {
     setBusy(purpose)
@@ -65,8 +90,11 @@ export default function PrintoutsPage() {
           Choose the design each printout uses at this campus: the built-in layout, or a design made in Templates (ready-made or your own). Printing anywhere in the software uses the choice at once.
         </p>
       </div>
+      {PRINTOUT_GROUPS.map((group) => (
+      <div key={group.label} className="space-y-2">
+      <p className="pt-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{group.label}</p>
       <div className="grid gap-3 lg:grid-cols-2">
-        {PRINTOUT_KINDS.map((purpose) => {
+        {group.kinds.map((purpose) => {
           const use = (uses.data?.uses ?? []).find((u) => u.purpose === purpose)
           const options = templates.filter((t) => t.kind === purpose)
           const chosen = options.find((t) => t.id === use?.templateId) ?? null
@@ -109,6 +137,128 @@ export default function PrintoutsPage() {
           )
         })}
       </div>
+      </div>
+      ))}
+
+      <div className="flex flex-wrap items-end justify-between gap-2 pt-4">
+        <div>
+          <h2 className="flex items-center gap-1.5 text-base font-semibold"><FilePlus2 className="size-4" /> School&apos;s own documents</h2>
+          <p className="text-xs text-muted-foreground">
+            Any form, letter or slip the school needs (admission form, bonafide letter, library card, leave slip …): add it, design it, then print it for the students or staff you tick, each filled with their own details.
+          </p>
+        </div>
+        {canDesign && <Button size="sm" onClick={() => setAdding(true)}><FilePlus2 /> Add document</Button>}
+      </div>
+      {!documents.length ? (
+        <div className="rounded-xl border border-dashed py-8 text-center text-sm text-muted-foreground">
+          No documents yet.{canDesign ? ' Press “Add document” to make the first one.' : ''}
+        </div>
+      ) : (
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {documents.map((t) => {
+            const mayEdit = canDesign && (!t.shared || canShare)
+            return (
+              <div key={t.id} className="flex flex-col overflow-hidden rounded-xl border bg-card">
+                <button type="button" className="flex h-48 items-center justify-center bg-muted/40 p-3" onClick={() => navigate(withCampus(`/portal/cards/printouts/documents/${t.id}`))} title="Print it">
+                  <CardThumb design={t.design} data={{ ...sample, title: t.name }} box={isCardSize(t.design.size) ? 140 : 170} sides="front" />
+                </button>
+                <div className="flex flex-1 flex-col gap-2 p-3">
+                  <div>
+                    <p className="font-medium leading-tight">{t.name}</p>
+                    <div className="mt-1 flex flex-wrap gap-1">
+                      <Badge variant="outline">{AUDIENCES[t.audience]}</Badge>
+                      {t.shared && <Badge variant="outline" className="border-primary/40 text-primary">Both campuses</Badge>}
+                    </div>
+                  </div>
+                  <div className="mt-auto flex flex-wrap gap-1.5">
+                    <Button size="sm" onClick={() => navigate(withCampus(`/portal/cards/printouts/documents/${t.id}`))}><Printer /> Print</Button>
+                    {mayEdit && <Button size="sm" variant="outline" onClick={() => navigate(withCampus(`/portal/cards/templates/${t.id}`))}><Pencil /> Edit design</Button>}
+                    {mayEdit && <Button size="sm" variant="ghost" onClick={() => putAway(t)} title="Put away"><Archive /></Button>}
+                  </div>
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      )}
+      {adding && (
+        <AddDocumentDialog campusId={campusId} canShare={canShare} onClose={() => setAdding(false)}
+          onCreated={(id) => { setAdding(false); navigate(withCampus(`/portal/cards/templates/${id}`)) }} />
+      )}
     </div>
+  )
+}
+
+// Add document: a name, who it is for and the paper size; it starts from a plain layout
+// (letterhead, name of the document, date, the person's details, signature) and opens the designer.
+function AddDocumentDialog({ campusId, canShare, onClose, onCreated }) {
+  const [form, setForm] = useState({ name: '', audience: 'student', size: 'a4-p', w: '', h: '', shared: false })
+  const [busy, setBusy] = useState(false)
+  const set = (p) => setForm((f) => ({ ...f, ...p }))
+  const custom = form.size === 'custom'
+  const dims = custom ? { w: Number(form.w), h: Number(form.h) } : SIZES.find((x) => x.key === form.size)
+  const badSize = custom && !(dims.w >= 30 && dims.w <= 600 && dims.h >= 30 && dims.h <= 600)
+  const create = async () => {
+    if (!form.name.trim()) { toast.error('Name the document'); return }
+    if (badSize) { toast.error('Width and height: 30 to 600 mm'); return }
+    setBusy(true)
+    const r = await createTemplateService(campusId, {
+      name: form.name.trim(), kind: 'document', audience: form.audience,
+      design: documentStarter(dims.w, dims.h, form.audience === 'staff' ? 'staff' : 'student'),
+      ...(canShare && form.shared ? { shared: true } : {}),
+    })
+    setBusy(false)
+    if (!r.success) { toast.error(r.message); return }
+    toast.success('Document added: change the design, save, then print it')
+    onCreated(r.data.template.id)
+  }
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Add a document</DialogTitle>
+          <DialogDescription>It starts from a plain layout on the campus letterhead; change anything in the designer.</DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-3">
+          <div className="grid gap-1.5">
+            <Label htmlFor="doc-name">Name</Label>
+            <Input id="doc-name" autoFocus value={form.name} maxLength={120} placeholder="e.g. Admission form, Bonafide letter, Library card" onChange={(e) => set({ name: e.target.value })} />
+          </div>
+          <div className="grid gap-1.5">
+            <Label>For</Label>
+            <Select value={form.audience} onValueChange={(v) => v && set({ audience: v })}>
+              <SelectTrigger className="w-full"><SelectValue>{(v) => AUDIENCES[v]}</SelectValue></SelectTrigger>
+              <SelectContent>{Object.entries(AUDIENCES).map(([k, l]) => <SelectItem key={k} value={k}>{l}</SelectItem>)}</SelectContent>
+            </Select>
+          </div>
+          <div className="grid gap-1.5">
+            <Label>Paper size</Label>
+            <Select value={form.size} onValueChange={(v) => v && set({ size: v })}>
+              <SelectTrigger className="w-full"><SelectValue>{(v) => (v === 'custom' ? 'My own size' : SIZES.find((x) => x.key === v)?.label)}</SelectValue></SelectTrigger>
+              <SelectContent>
+                {SIZES.map((x) => <SelectItem key={x.key} value={x.key}>{x.label}</SelectItem>)}
+                <SelectItem value="custom">My own size</SelectItem>
+              </SelectContent>
+            </Select>
+            {custom && (
+              <div className="flex items-center gap-2">
+                <Input type="number" min="30" max="600" placeholder="Width mm" value={form.w} onChange={(e) => set({ w: e.target.value })} />
+                <span className="text-muted-foreground">×</span>
+                <Input type="number" min="30" max="600" placeholder="Height mm" value={form.h} onChange={(e) => set({ h: e.target.value })} />
+              </div>
+            )}
+          </div>
+          {canShare && (
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={form.shared} onChange={(e) => set({ shared: e.target.checked })} /> Use at both campuses
+            </label>
+          )}
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button disabled={busy} onClick={create}><FilePlus2 /> {busy ? 'Adding…' : 'Add and design'}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }

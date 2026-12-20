@@ -1,7 +1,7 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useOutletContext, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
-import { Plus, Trash2 } from 'lucide-react'
+import { Plus, Trash2, UserCog } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -14,11 +14,14 @@ import { REVIEW_STATUS } from '../utils/contentFormat'
 import { shortDate } from '../utils/examFormat'
 import { Empty, Stat } from '../components/Bits'
 import QuestionPaperBuilder from '../components/QuestionPaperBuilder'
+import PaperMakersDialog from '../components/PaperMakersDialog'
 
 // Examination → Paper making: every paper of the exam (teachers: the ones they teach) with its
 // question paper sets. Start a set, open it in the builder (?qp=<id>; Back closes it).
 export default function PaperMakingPage() {
-  const { campusId, exam, canWriteContent } = useOutletContext()
+  const { campusId, exam, canWriteContent, can } = useOutletContext()
+  const office = can('manage', 'ExamContent')
+  const [makers, setMakers] = useState(false)
   const [params, setParams] = useSearchParams()
   const q = useFeeQuery(exam ? `${campusId}|qps|${exam.id}` : null, () => questionPapersService(campusId, exam.id))
   const papers = useMemo(() => q.data?.papers ?? [], [q.data])
@@ -58,7 +61,11 @@ export default function PaperMakingPage() {
         <Stat label="Waiting for approval" value={all.filter((s) => s.status === 'submitted').length} tone={all.some((s) => s.status === 'submitted') ? 'warn' : null} />
         <Stat label="Approved" value={all.filter((s) => s.status === 'approved').length} tone="good" />
       </div>
-      <p className="text-xs text-muted-foreground">Questions come from the Question bank. Write the course articulation first: “Pick for me” then uses its chapters.</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="text-xs text-muted-foreground">Questions come from the Question bank. Write the course articulation first: “Pick for me” then uses its chapters.</p>
+        {office && <Button type="button" size="sm" variant="outline" className="ml-auto" onClick={() => setMakers(true)}><UserCog className="mr-1 size-3.5" />Teachers who make papers</Button>}
+      </div>
+      {makers && <PaperMakersDialog campusId={campusId} exam={exam} onClose={() => setMakers(false)} />}
       {q.loading && <Skeleton className="h-48 w-full rounded-2xl" />}
       {q.error && <Alert variant="destructive"><AlertDescription>{q.error}</AlertDescription></Alert>}
       {q.data && !papers.length && <Empty>{q.data.canManage ? 'No papers in the date sheet yet.' : 'You teach none of the subjects in this exam.'}</Empty>}

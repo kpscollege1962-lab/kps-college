@@ -3,13 +3,12 @@ import { useAbility } from '@casl/react'
 import { AbilityContext } from '@/casl/AbilityProvider'
 import { cn } from '@/lib/utils'
 import { useCampusScope } from '@/shells/portal/hooks/useCampusScope'
-import { useRoleContext } from '@/modules/auth/hooks/useRoleContext'
-import ROLES from '@/constants/roles'
 import CampusFilter from '@/shells/portal/components/CampusFilter'
 
-// Library. The LIBRARIAN's own account does the work: Desk (issue / return), Books (catalogue +
-// copies), Loans, Fines (collect), Rules. Admins (Super Admin, School Admin, Campus Admin) and the
-// Principal oversee: Summary first, the other tabs view only, no Desk; admins may waive a fine.
+// Library. The Librarian and the higher authority (Campus Admin, Super Admin, School Admin: anyone
+// who can update Library) do the work: Desk (issue / return), Books (catalogue + copies), Loans,
+// Fines (collect), Rules; admins also waive fines. The Principal oversees: Summary first, the other
+// tabs view only, no Desk.
 const TABS = [
   { path: 'desk', label: 'Desk', write: true },
   { path: 'books', label: 'Books & stock' },
@@ -22,9 +21,8 @@ const TABS = [
 export default function LibraryLayout() {
   const scope = useCampusScope()
   const ability = useAbility(AbilityContext)
-  const { hasRole } = useRoleContext()
-  // the library is run from the librarian's account; everyone else only looks (and admins waive)
-  const canWrite = hasRole(ROLES.LIBRARIAN) && ability.can('update', 'Library')
+  // the librarian and the admins run the library; read-only roles (Principal) only look
+  const canWrite = ability.can('update', 'Library')
   const canWaive = ability.can('waiveFine', 'Library')
   // the rules (loan days, limits, fines) are school policy: admins set them too
   const canSetRules = ability.can('update', 'Library')
@@ -37,7 +35,7 @@ export default function LibraryLayout() {
           <h1 className="text-2xl font-bold tracking-tight">Library</h1>
           <p className="mt-0.5 text-sm text-muted-foreground">{canWrite
             ? 'Books and stock, lending to students and staff, returns, fines and the library record.'
-            : 'The library record of the campus: stock, books lent, overdue books and fines. The librarian runs the library from their own account.'}</p>
+            : 'The library record of the campus: stock, books lent, overdue books and fines (view only).'}</p>
         </div>
         <CampusFilter scope={scope} />
       </div>

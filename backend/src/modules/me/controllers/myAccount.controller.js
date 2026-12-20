@@ -11,8 +11,18 @@ const { getUserRoleContexts } = require('../../users/services/users.service');
 // Also the roles as they are NOW (`contexts`): a role given / removed in Users' profile shows
 // without signing out and in again.
 const accountCtrl = async (req, res) => {
-  const [user, contexts] = await Promise.all([getMyUser(req.user.id), getUserRoleContexts(req.user.id)]);
-  res.json(ApiResponse.success('Account fetched', { user, contexts }));
+  const [user, contexts, paperMaking] = await Promise.all([getMyUser(req.user.id), getUserRoleContexts(req.user.id), paperMakingOf(req.user.id)]);
+  res.json(ApiResponse.success('Account fetched', { user: { ...user.toJSON(), paperMaking }, contexts }));
+};
+
+// Campuses where the exam office opened paper making to this teacher (step 38): [campusId, ...]
+// (the sidebar shows "Paper making" to a teacher only there).
+const paperMakingOf = async (userId) => {
+  const { Staff, ExamPaperMaker } = require('../../../models');
+  const staff = await Staff.findOne({ where: { user_id: userId }, attributes: ['id'] });
+  if (!staff) return [];
+  const rows = await ExamPaperMaker.findAll({ where: { staff_id: staff.id }, attributes: ['campus_id'], raw: true });
+  return [...new Set(rows.map((r) => r.campus_id))];
 };
 
 // ── GET /me/profile ─────────────────────────────────────────────────────────────

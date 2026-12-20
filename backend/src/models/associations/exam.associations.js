@@ -4,7 +4,30 @@ module.exports = (db) => {
     Exam, ExamPaper, ExamAwardList, ExamMark, ExamCandidate, ExamPaperFile,
     CourseChapter, ExamSyllabus, QuestionBankItem, ExamQuestionPaper,
     EntryTest, EntryTestPaper, EntryTestApplicant, EntryTestMark, Student, SchoolExam,
+    ExamExclusion, ExamFine, ClassTest, ClassTestMark, ExamRoom, ExamSeat, ExamPaperMaker, Staff,
   } = db;
+
+  // Step 38: exclusions, exam fines, class tests / quizzes, sitting plan, paper makers
+  Exam.hasMany(ExamExclusion, { foreignKey: 'exam_id', as: 'exclusions' });
+  ExamExclusion.belongsTo(Exam, { foreignKey: 'exam_id', as: 'exam' });
+  ExamExclusion.belongsTo(ClassGroup, { foreignKey: 'class_group_id', as: 'classGroup' });
+  ExamExclusion.belongsTo(Section, { foreignKey: 'section_id', as: 'section' });
+  ExamExclusion.belongsTo(Enrollment, { foreignKey: 'enrollment_id', as: 'enrollment' });
+  ExamExclusion.belongsTo(User, { foreignKey: 'created_by', as: 'createdByUser' });
+  ExamFine.belongsTo(Exam, { foreignKey: 'exam_id', as: 'exam' });
+  ExamFine.belongsTo(ExamPaper, { foreignKey: 'exam_paper_id', as: 'paper' });
+  ExamFine.belongsTo(Enrollment, { foreignKey: 'enrollment_id', as: 'enrollment' });
+  ClassTest.belongsTo(ClassGroup, { foreignKey: 'class_group_id', as: 'classGroup' });
+  ClassTest.belongsTo(Section, { foreignKey: 'section_id', as: 'section' });
+  ClassTest.belongsTo(Subject, { foreignKey: 'subject_id', as: 'subject' });
+  ClassTest.belongsTo(Staff, { foreignKey: 'staff_id', as: 'staff' });
+  ClassTest.hasMany(ClassTestMark, { foreignKey: 'class_test_id', as: 'marks' });
+  ClassTestMark.belongsTo(ClassTest, { foreignKey: 'class_test_id', as: 'test' });
+  ClassTestMark.belongsTo(Enrollment, { foreignKey: 'enrollment_id', as: 'enrollment' });
+  ExamSeat.belongsTo(ExamRoom, { foreignKey: 'room_id', as: 'room' });
+  ExamSeat.belongsTo(Enrollment, { foreignKey: 'enrollment_id', as: 'enrollment' });
+  ExamPaperMaker.belongsTo(Staff, { foreignKey: 'staff_id', as: 'staff' });
+  ExamPaperMaker.belongsTo(Exam, { foreignKey: 'exam_id', as: 'exam' });
 
   // School exams (both campuses): one exam per campus linked by school_exam_id
   SchoolExam.hasMany(Exam, { foreignKey: 'school_exam_id', as: 'exams' });

@@ -25,3 +25,4 @@ export const printDesignService = (campusId, purpose)       => handleApiCall(() 
 
 export const myCardsService = () => handleApiCall(() => a.myCardsApi(), 'Your cards could not be loaded')
 export const verifyService  = (code) => handleApiCall(() => a.verifyApi(code), 'This number could not be checked')
+export const documentPrintService = (campusId, templateId, body) => handleApiCall(() => a.documentPrintApi(campusId, templateId, body), 'The document could not be prepared')

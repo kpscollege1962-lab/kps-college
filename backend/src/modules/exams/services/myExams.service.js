@@ -1,10 +1,12 @@
-const { Exam, ExamPaper, ExamPaperFile, ExamCandidate, Subject, Campus, ClassGroup, Section } = require('../../../models');
+const { Exam, ExamPaper, ExamPaperFile, ExamCandidate, ExamSeat, ExamRoom, Subject, Campus, ClassGroup, Section } = require('../../../models');
 const ApiError = require('../../../utils/ApiError');
 const { getMyActiveEnrollment } = require('../../me/services/myFees.service');
 const { num, passMarksOf } = require('../utils/examRules');
 const { examDto } = require('./exams.service');
 const { classResults, sessionCards } = require('./results.service');
 const { approvedSyllabiForClass } = require('./courseContent.service');
+const { exclusionsOf } = require('../utils/exclusions');
+const { seatLabel } = require('./sittingPlan.service');
 
 const day = (d) => (d ? String(d).slice(0, 10) : null);
 const time = (t) => (t ? String(t).slice(0, 5) : null);
@@ -34,11 +36,17 @@ const listMyExams = async (userId) => {
       order: [['paper_date', 'ASC'], ['start_time', 'ASC'], ['id', 'ASC']],
     });
     if (!papers.length) continue;
-    const candidate = await ExamCandidate.findOne({ where: { exam_id: exam.id, enrollment_id: enrollment.id } });
+    // left out of this exam (step 38): the date sheet stays, no roll number / admit card / result
+    const leftOut = (await exclusionsOf(exam.id)).ruleOf(enrollment);
+    const candidate = leftOut ? null : await ExamCandidate.findOne({ where: { exam_id: exam.id, enrollment_id: enrollment.id } });
     const syllabi = await approvedSyllabiForClass(exam, enrollment.class_group_id);
+    // the sitting plan (step 38): where the student sits
+    const seat = leftOut ? null : await ExamSeat.findOne({ where: { exam_id: exam.id, enrollment_id: enrollment.id }, include: [{ model: ExamRoom, as: 'room' }] });
     out.push({
       ...examDto(exam),
       rollNo: candidate?.roll_no ?? null,
+      seat: seat?.room ? { room: seat.room.name, label: seatLabel(seat.room, seat.row_no, seat.col_no, seat.seat_no) } : null,
+      excluded: leftOut ? { reason: leftOut.reason ?? null } : null,
       papers: papers.map((p) => ({
         id: p.id,
         subject: p.subject?.name,
@@ -48,11 +56,13 @@ const listMyExams = async (userId) => {
         totalMarks: num(p.total_marks),
         passMarks: passMarksOf(p, exam),
         note: p.note,
+        postponedFrom: p.postponed_from && day(p.postponed_from) !== day(p.paper_date) ? day(p.postponed_from) : null,
+        postponeReason: p.postponed_from && day(p.postponed_from) !== day(p.paper_date) ? p.postpone_reason : null,
         files: (p.files ?? []).map((f) => ({ id: f.id, kind: f.kind, fileUrl: f.file_url, fileName: f.file_name, note: f.note })),
         // course articulation: what the paper covers (approved by the exam office)
         syllabus: syllabi.get(p.id) ?? null,
       })),
-      resultPublished: exam.status === 'published',
+      resultPublished: exam.status === 'published' && !leftOut,
     });
   }
   return {
@@ -69,6 +79,7 @@ const myResult = async (userId, examId) => {
   const exam = await Exam.findOne({ where: { id: examId, campus_id: enrollment.campus_id, session_id: activeSession.id } });
   if (!exam) throw new ApiError(404, 'Exam not found');
   if (exam.status !== 'published') throw new ApiError(409, 'The result of this exam is not published yet');
+  if ((await exclusionsOf(exam.id)).isOut(enrollment)) throw new ApiError(404, 'You did not sit this exam');
   const data = await classResults(exam, enrollment.class_group_id);
   const row = data.rows.find((r) => r.enrollmentId === enrollment.id);
   if (!row) throw new ApiError(404, 'You have no result in this exam');
@@ -87,4 +98,19 @@ const myResult = async (userId, examId) => {
   };
 };
 
-module.exports = { listMyExams, myResult };
+// Student → My exams → Progress (step 38): their own progress over the session's PUBLISHED exams,
+// their class tests / quizzes (with their marks) and their exam fines.
+const myProgress = async (userId) => {
+  const { enrollment } = await getMyActiveEnrollment(userId);
+  const { studentProgress } = require('./progress.service');
+  const { testsOfEnrollment } = require('./classTests.service');
+  const { finesOfEnrollment } = require('./examFines.service');
+  const [progress, classTests, fines] = await Promise.all([
+    studentProgress(enrollment, { publishedOnly: true }),
+    testsOfEnrollment(enrollment),
+    finesOfEnrollment(enrollment.id),
+  ]);
+  return { ...progress, classTests, fines };
+};
+
+module.exports = { listMyExams, myResult, myProgress };

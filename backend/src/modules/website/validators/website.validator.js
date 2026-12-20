@@ -18,6 +18,7 @@ const announcementRules = (create) => [
   day('endsOn'),
   flag('isPinned'),
   flag('isPublished'),
+  body('portalAudience').optional().isIn(['none', 'everyone', 'students', 'staff']).withMessage('Choose who sees it in the portal'),
 ];
 
 // multipart: the text fields arrive as strings

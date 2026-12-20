@@ -21,6 +21,8 @@ import { useFeeQuery } from '@/modules/fees/hooks/useFeeQuery'
 import { studentRequestsService, answerRequestService } from '../services/requests.service'
 import { OFFICE_STATUSES, REQUEST_KINDS, STATUS, fmtDay, fmtWhen, kindLabel, leaveDays } from '../utils/requestFormat'
 import StatusPill from '../components/StatusPill'
+import { useTableSort } from '@/hooks/useTableSort'
+import { SortHead } from '@/components/ui/sort-head'
 
 const STATUS_FILTERS = [['open', 'Not finished'], ['all', 'All'], ...Object.entries(STATUS).map(([v, s]) => [v, s.label])]
 
@@ -47,6 +49,10 @@ export default function StudentRequestsPage() {
   const query = { ...(kind !== 'all' ? { type: kind } : {}), ...(status !== 'all' ? { status } : {}), ...(search ? { q: search } : {}) }
   const q = useFeeQuery(campusId ? `${campusId}|student-requests|${JSON.stringify(query)}` : null, () => studentRequestsService(campusId, query))
   const rows = q.data?.requests ?? []
+  const sort = useTableSort(rows, {
+    sent: (r) => r.createdAt, name: (r) => r.student?.name, cls: (r) => `${r.className ?? ''} ${r.sectionName ?? ''}`,
+    kind: (r) => kindLabel(r.type), subject: (r) => r.subject, status: (r) => r.status,
+  })
   const openCounts = q.data?.open ?? {}
 
   return (
@@ -89,11 +95,11 @@ export default function StudentRequestsPage() {
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border text-left text-xs text-muted-foreground">
-                {['Sent', 'Student', 'Class', 'Kind', 'Request', 'Status'].map((h) => <th key={h} className="px-3 py-2 font-medium">{h}</th>)}
+                {[['sent', 'Sent'], ['name', 'Student'], ['cls', 'Class'], ['kind', 'Kind'], ['subject', 'Request'], ['status', 'Status']].map(([k, h]) => <SortHead key={k} sort={sort} k={k} className="px-3 py-2 font-medium">{h}</SortHead>)}
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {rows.map((r) => (
+              {sort.rows.map((r) => (
                 <tr key={r.id} onClick={() => setOpen(r)} className="cursor-pointer hover:bg-accent/30">
                   <td className="whitespace-nowrap px-3 py-2 text-xs">{fmtWhen(r.createdAt)}</td>
                   <td className="px-3 py-2"><p className="font-medium">{r.student?.name}</p><p className="font-mono text-[11px] text-muted-foreground">{r.student?.grNo}</p></td>

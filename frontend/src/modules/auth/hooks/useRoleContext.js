@@ -17,7 +17,13 @@ export const useRoleContext = () => {
     (state) => state.roleContext
   )
   const contexts = useSelector((state) => state.auth.contexts)
-  const activeRole = baseRole
+  // campuses where the exam office opened paper making to this teacher (/me/account, step 38)
+  const paperMakingKey = useSelector((state) => (state.auth.user?.paperMaking ?? []).join(','))
+  const activeRole = useMemo(() => {
+    if (!baseRole) return baseRole
+    const paperMaking = paperMakingKey.split(',').includes(String(baseRole.campusId))
+    return paperMaking === Boolean(baseRole.paperMaking) ? baseRole : { ...baseRole, paperMaking }
+  }, [baseRole, paperMakingKey])
 
   const roleNames = useMemo(
     () => (baseRole ? baseRole.roleNames ?? [baseRole.roleName] : []),

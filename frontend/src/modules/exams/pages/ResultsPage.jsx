@@ -20,6 +20,8 @@ import OverallPolicy from '../components/OverallPolicy'
 import CardPrint from '@/modules/cards/components/CardPrint'
 import { usePrintDesign } from '@/modules/cards/hooks/usePrintDesign'
 import { resultCardData } from '@/modules/cards/utils/printoutData'
+import { useTableSort } from '@/hooks/useTableSort'
+import { SortHead } from '@/components/ui/sort-head'
 
 // Examination → Results & DMCs: the result sheet of a class (or one section): every subject's
 // marks, total, %, grade, positions and pass / fail; the form master's remarks; printing of the
@@ -147,6 +149,12 @@ function ResultTable({ data, campusId, exam, classId, sectionId, onPrintOne, onS
   const [saving, setSaving] = useState(false)
   const changed = data.rows.filter((r) => (remarks[r.enrollmentId] ?? '') !== (r.remarks ?? ''))
   const canEdit = data.canEditRemarks && Boolean(sectionId)
+  const sort = useTableSort(data.rows, {
+    roll: (r) => r.rollNo ?? r.classNo, name: (r) => r.student.fullName, sec: (r) => r.sectionName,
+    ...Object.fromEntries(data.papers.map((p) => [`p${p.id}`, (r) => r.subjects.find((x) => x.paperId === p.id)?.marks])),
+    total: (r) => r.obtained, pct: (r) => (r.result === 'pending' ? null : Number(r.percent)), grade: (r) => (r.grade ? Number(r.percent) : null),
+    spos: (r) => r.sectionPosition, cpos: (r) => r.classPosition, result: (r) => RESULT[r.result]?.label,
+  })
 
   const save = async () => {
     setSaving(true)
@@ -166,17 +174,17 @@ function ResultTable({ data, campusId, exam, classId, sectionId, onPrintOne, onS
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-border text-left text-xs text-muted-foreground">
-              <th className="px-2 py-2 font-medium">Roll</th>
-              <th className="px-2 py-2 font-medium">Student</th>
-              {!sectionId && <th className="px-2 py-2 font-medium">Sec.</th>}
-              {data.papers.map((p) => <th key={p.id} className="px-2 py-2 text-center font-medium">{p.subject}<br /><span className="font-normal">/{p.totalMarks}</span></th>)}
-              {['Total', '%', 'Grade', 'Sec. pos.', 'Class pos.', 'Result'].map((h) => <th key={h} className="px-2 py-2 text-center font-medium">{h}</th>)}
+              <SortHead sort={sort} k="roll" className="px-2 py-2 font-medium">Roll</SortHead>
+              <SortHead sort={sort} k="name" className="px-2 py-2 font-medium">Student</SortHead>
+              {!sectionId && <SortHead sort={sort} k="sec" className="px-2 py-2 font-medium">Sec.</SortHead>}
+              {data.papers.map((p) => <SortHead key={p.id} sort={sort} k={`p${p.id}`} className="px-2 py-2 text-center font-medium">{p.subject}<br /><span className="font-normal">/{p.totalMarks}</span></SortHead>)}
+              {[['total', 'Total'], ['pct', '%'], ['grade', 'Grade'], ['spos', 'Sec. pos.'], ['cpos', 'Class pos.'], ['result', 'Result']].map(([k, h]) => <SortHead key={k} sort={sort} k={k} className="px-2 py-2 text-center font-medium">{h}</SortHead>)}
               <th className="px-2 py-2 font-medium">Remarks (on the DMC)</th>
               <th className="px-2 py-2" />
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
-            {data.rows.map((r) => (
+            {sort.rows.map((r) => (
               <tr key={r.enrollmentId} className={cn(r.result === 'fail' && 'bg-red-50/50 dark:bg-red-950/15')}>
                 <td className="px-2 py-1.5 font-mono text-xs">{r.rollNo ?? r.classNo}</td>
                 <td className="px-2 py-1.5">

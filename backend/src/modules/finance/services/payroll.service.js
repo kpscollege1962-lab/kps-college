@@ -296,7 +296,7 @@ const myPayslips = async (userId) => {
     staffName: staff.full_name,
     payslips: slips
       .sort((a, b) => (b.run.year * 12 + b.run.month) - (a.run.year * 12 + a.run.month))
-      .map((p) => ({ ...slipDto(p), period: periodLabel(p.run.month, p.run.year), month: p.run.month, year: p.run.year, status: p.run.status, paidDate: p.run.paid_date })),
+      .map((p) => ({ ...slipDto(p), period: periodLabel(p.run.month, p.run.year), month: p.run.month, year: p.run.year, status: p.run.status, paidDate: p.run.paid_date, campusId: p.run.campus_id })),
   };
 };
 

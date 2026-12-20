@@ -14,6 +14,8 @@ import { useFeeQuery } from '../hooks/useFeeQuery'
 import { feeDefaultersService } from '../services/feeOffice.service'
 import { longDate, rupees } from '../utils/feeFormat'
 import { usePrintJob } from '../components/FeePrint'
+import { useTableSort } from '@/hooks/useTableSort'
+import { SortHead } from '@/components/ui/sort-head'
 
 // Fees → Defaulters: students whose challan is past its due date and not fully paid, biggest
 // amount first, with how many months, the late fine waiting and the parents' numbers.
@@ -58,7 +60,11 @@ function FeeDefaultersPageCampus({ campusId, sessionId, campusQuery }) {
   const all = data?.rows ?? []
   const classes = [...new Map(all.map((r) => [`${r.class.classGroupId}-${r.class.sectionId}`, r.class])).entries()]
     .sort((a, b) => a[1].level - b[1].level || String(a[1].sectionName).localeCompare(String(b[1].sectionName)))
-  const rows = classKey === 'all' ? all : all.filter((r) => `${r.class.classGroupId}-${r.class.sectionId}` === classKey)
+  const sort = useTableSort(classKey === 'all' ? all : all.filter((r) => `${r.class.classGroupId}-${r.class.sectionId}` === classKey), {
+    name: (r) => r.student.fullName, cls: (r) => `${String(r.class.level ?? '').padStart(3, '0')} ${r.class.className} ${r.class.sectionName ?? ''}`,
+    months: (r) => r.monthsPending, since: (r) => r.dueDate, owed: (r) => r.balance, parent: (r) => r.student.fatherName,
+  })
+  const rows = sort.rows // the print follows the order chosen on screen
   const total = rows.reduce((s, r) => s + r.balance, 0)
 
   const setClass = (v) => {
@@ -73,8 +79,8 @@ function FeeDefaultersPageCampus({ campusId, sessionId, campusQuery }) {
     <table className={cn('w-full text-sm', forPrint && 'border-collapse text-[11px] text-black')}>
       <thead>
         <tr className={cn('text-left', forPrint ? '' : 'border-b border-border text-xs text-muted-foreground')}>
-          {['Student', 'Class', 'Months', 'Since', 'Owed', 'Parent / guardian'].map((h) => (
-            <th key={h} className={cn('px-3 py-2 font-medium', forPrint && 'border border-black px-1.5 py-1', h === 'Owed' && 'text-right')}>{h}</th>
+          {[['name', 'Student'], ['cls', 'Class'], ['months', 'Months'], ['since', 'Since'], ['owed', 'Owed'], ['parent', 'Parent / guardian']].map(([k, h]) => (
+            <SortHead key={k} sort={forPrint ? null : sort} k={k} className={cn('px-3 py-2 font-medium', forPrint && 'border border-black px-1.5 py-1', h === 'Owed' && 'text-right')}>{h}</SortHead>
           ))}
           {!forPrint && <th className="px-3 py-2" />}
         </tr>

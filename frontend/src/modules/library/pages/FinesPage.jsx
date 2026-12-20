@@ -9,6 +9,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { useFeeQuery } from '@/modules/fees/hooks/useFeeQuery'
 import { collectFineService, finesService, waiveFineService } from '../api/library.api'
 import { fmtDay, rs } from '../utils/libraryFormat'
+import { useTableSort } from '@/hooks/useTableSort'
+import { SortHead } from '@/components/ui/sort-head'
 
 const STATUSES = [['unpaid', 'Unpaid'], ['paid', 'Paid'], ['waived', 'Waived'], ['all', 'All']]
 
@@ -21,6 +23,10 @@ export default function FinesPage() {
   const [waiving, setWaiving] = useState(null)
   const list = useFeeQuery(`${campusId}|lib-fines|${status}|${stamp}`, () => finesService(campusId, { status }))
   const fines = list.data?.fines ?? []
+  const sort = useTableSort(fines, {
+    who: (l) => l.borrower.name, book: (l) => l.book?.title, back: (l) => l.returnedOn, why: (l) => l.fine.reason,
+    amount: (l) => l.fine.amount, status: (l) => l.fine.status,
+  })
   const collect = async (l) => {
     if (!window.confirm(`Collect ${rs(l.fine.amount)} from ${l.borrower.name}? It goes into the cash book.`)) return
     const r = await collectFineService(campusId, l.id, {})
@@ -41,10 +47,10 @@ export default function FinesPage() {
         <div className="overflow-x-auto rounded-2xl border border-border bg-card">
           <table className="w-full text-sm">
             <thead><tr className="border-b border-border text-left text-xs text-muted-foreground">
-              {['Borrower', 'Book', 'Returned', 'Why', 'Amount', 'Status', ''].map((h, i) => <th key={i} className="px-3 py-2 font-medium">{h}</th>)}
+              {[['who', 'Borrower'], ['book', 'Book'], ['back', 'Returned'], ['why', 'Why'], ['amount', 'Amount'], ['status', 'Status'], ['', '']].map(([k, h], i) => <SortHead key={i} sort={sort} k={k} className="px-3 py-2 font-medium">{h}</SortHead>)}
             </tr></thead>
             <tbody className="divide-y divide-border">
-              {fines.map((l) => (
+              {sort.rows.map((l) => (
                 <tr key={l.id}>
                   <td className="px-3 py-2">{l.borrower.name}<span className="block text-[11px] text-muted-foreground">{l.borrower.type === 'staff' ? 'Staff' : `GR ${l.borrower.grNo ?? ''}`}</span></td>
                   <td className="px-3 py-2" dir="auto">{l.book?.title} <span className="font-mono text-xs text-muted-foreground">#{l.accessionNo}</span></td>

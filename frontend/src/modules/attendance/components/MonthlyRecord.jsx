@@ -12,6 +12,8 @@ import { usePrintJob } from '@/modules/fees/components/FeePrint'
 import { useFeeQuery } from '@/modules/fees/hooks/useFeeQuery'
 import { STATUSES, statusMeta } from '../utils/attendanceStatus'
 import { getMonthlyService } from '../services/attendance.service'
+import { useTableSort } from '@/hooks/useTableSort'
+import { SortHead } from '@/components/ui/sort-head'
 
 const LOW = 75 // attendance % below this is shown in red
 
@@ -49,6 +51,10 @@ export default function MonthlyRecord({ campusId, sectionId }) {
   const firstMonth = data?.session?.startDate?.slice(0, 7)
   const lastMonth = [data?.session?.endDate?.slice(0, 7), thisMonth].filter(Boolean).sort()[0]
   const drafts = (data?.days ?? []).filter((d) => d.status !== 'submitted').length
+  const sort = useTableSort(data?.students, {
+    no: (st) => st.classNo, name: (st) => st.name, pct: (st) => st.percent,
+    ...Object.fromEntries(STATUSES.map((x) => [x.value, (st) => st.totals[x.value] || 0])),
+  })
 
   return (
     <div className="space-y-3">
@@ -61,7 +67,7 @@ export default function MonthlyRecord({ campusId, sectionId }) {
         {month !== thisMonth && <Button type="button" size="sm" variant="ghost" onClick={() => setMonth(thisMonth)}>This month</Button>}
         {data?.days?.length > 0 && (
           <Button type="button" size="sm" variant="outline" className="ml-auto" disabled={printer.printing}
-            onClick={() => printer.print(<MonthlyPrint data={data} titleUrl={branding.titleUrl} />, 'landscape')}>
+            onClick={() => printer.print(<MonthlyPrint data={{ ...data, students: sort.rows }} titleUrl={branding.titleUrl} />, 'landscape')}>
             <Printer className="size-4" /> Print
           </Button>
         )}
@@ -90,8 +96,8 @@ export default function MonthlyRecord({ campusId, sectionId }) {
                 <table className="w-full border-collapse text-xs">
                   <thead>
                     <tr className="border-b border-border text-muted-foreground">
-                      <th className="sticky left-0 z-10 w-8 min-w-8 bg-card px-2 py-2 text-left font-medium">No</th>
-                      <th className="sticky left-8 z-10 min-w-44 bg-card px-2 py-2 text-left font-medium">Student</th>
+                      <SortHead sort={sort} k="no" className="sticky left-0 z-10 w-8 min-w-8 bg-card px-2 py-2 text-left font-medium">No</SortHead>
+                      <SortHead sort={sort} k="name" className="sticky left-8 z-10 min-w-44 bg-card px-2 py-2 text-left font-medium">Student</SortHead>
                       {data.days.map((d) => (
                         <th key={d.date} className={cn('min-w-8 border-l border-border px-1 py-1 text-center font-medium', d.status !== 'submitted' && 'bg-amber-50 dark:bg-amber-950/30')}
                           title={`${weekday(d.date)} ${d.date}${d.status !== 'submitted' ? ' (not submitted)' : ''}`}>
@@ -99,12 +105,12 @@ export default function MonthlyRecord({ campusId, sectionId }) {
                           <span className="block text-[10px]">{weekday(d.date).slice(0, 2)}</span>
                         </th>
                       ))}
-                      {STATUSES.map((s) => <th key={s.value} className="border-l border-border px-1.5 py-2 text-center font-medium" title={s.label}>{s.short}</th>)}
-                      <th className="border-l border-border px-2 py-2 text-center font-medium">%</th>
+                      {STATUSES.map((s) => <SortHead key={s.value} sort={sort} k={s.value} className="border-l border-border px-1.5 py-2 text-center font-medium" title={s.label}>{s.short}</SortHead>)}
+                      <SortHead sort={sort} k="pct" className="border-l border-border px-2 py-2 text-center font-medium">%</SortHead>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
-                    {data.students.map((st) => (
+                    {sort.rows.map((st) => (
                       <tr key={st.studentId} className="hover:bg-muted/40">
                         <td className="sticky left-0 z-10 w-8 min-w-8 bg-card px-2 py-1.5 font-mono text-muted-foreground">{st.classNo}</td>
                         <td className="sticky left-8 z-10 bg-card px-2 py-1.5">

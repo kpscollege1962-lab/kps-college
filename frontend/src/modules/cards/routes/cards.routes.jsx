@@ -5,6 +5,7 @@ import IssuePage from '../pages/IssuePage'
 import IssuedPage from '../pages/IssuedPage'
 import IssueDetailPage from '../pages/IssueDetailPage'
 import PrintoutsPage from '../pages/PrintoutsPage'
+import DocumentPrintPage from '../pages/DocumentPrintPage'
 
 // /portal/cards (Cards & certificates): Templates, the designer, Issue cards, Issued, Printouts.
 // Own cards: /portal/my-cards (MyCardsPage); the public QR check: /verify/:code (VerifyPage).
@@ -18,6 +19,7 @@ export const cardsRoutes = [
       { path: 'issued', element: <IssuedPage /> },
       { path: 'issued/:issueId', element: <IssueDetailPage /> },
       { path: 'printouts', element: <PrintoutsPage /> },
+      { path: 'printouts/documents/:templateId', element: <DocumentPrintPage /> },
     ],
   },
 ]
