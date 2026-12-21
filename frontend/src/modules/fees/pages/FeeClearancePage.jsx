@@ -13,6 +13,7 @@ import { getFeeSettingsService, listClearancesService } from '../services/feeOff
 import { longDate, rupees } from '../utils/feeFormat'
 import StudentSearch from '../components/StudentSearch'
 import ClearanceCard from '../components/ClearanceCard'
+import LeaversReport from '../components/LeaversReport'
 import { useTableSort } from '@/hooks/useTableSort'
 import { SortHead } from '@/components/ui/sort-head'
 
@@ -20,7 +21,9 @@ const VIEWS = [
   { id: 'waiting', label: 'Left, account open' },
   { id: 'closed', label: 'Closed accounts' },
   { id: 'reopened', label: 'Reopened' },
+  { id: 'leavers', label: 'Students who left: SLC status' },
 ]
+const LEAVER_STATES = ['all', 'blocked', 'ready', 'issued']
 const day = (iso) => (iso ? longDate(String(iso).slice(0, 10)) : '')
 
 // Fees → Clearance: the accounts office closes the fee account of a student who leaves (only when
@@ -45,7 +48,8 @@ export default function FeeClearancePage() {
     for (const [k, v] of Object.entries(patch)) { if (v == null || v === '') next.delete(k); else next.set(k, String(v)) }
     setParams(next)
   }
-  const list = useFeeQuery(`${campusId}|clearances|${view}|${q}|${stamp}`, () => listClearancesService(campusId, { view, ...(q ? { q } : {}) }))
+  const leavers = view === 'leavers'
+  const list = useFeeQuery(leavers ? null : `${campusId}|clearances|${view}|${q}|${stamp}`, () => listClearancesService(campusId, { view, ...(q ? { q } : {}) }))
   const settings = useFeeQuery(`${campusId}|settings`, () => getFeeSettingsService(campusId))
   const campusName = settings.data?.settings?.campus?.name
   const rows = list.data ?? []
@@ -78,7 +82,7 @@ export default function FeeClearancePage() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex gap-1 rounded-lg bg-muted p-0.5">
           {VIEWS.map((v) => (
-            <button key={v.id} type="button" onClick={() => set({ view: v.id === 'waiting' ? null : v.id })}
+            <button key={v.id} type="button" onClick={() => set({ view: v.id === 'waiting' ? null : v.id, state: null, from: null, to: null })}
               className={cn('rounded-md px-3 py-1 text-sm', view === v.id ? 'bg-background font-medium shadow-sm' : 'text-muted-foreground hover:text-foreground')}>
               {v.label}
             </button>
@@ -90,8 +94,14 @@ export default function FeeClearancePage() {
         </div>
       </div>
 
-      {list.error && <Alert variant="destructive"><AlertDescription>{list.error}</AlertDescription></Alert>}
-      {list.loading ? <Skeleton className="h-40 w-full rounded-2xl" /> : !rows.length ? (
+      {leavers && (
+        <LeaversReport campusId={campusId} campusName={campusName} q={q} stamp={stamp} set={set}
+          state={LEAVER_STATES.includes(params.get('state')) ? params.get('state') : 'all'}
+          from={params.get('from')} to={params.get('to')}
+          onOpen={(id) => { set({ student: id }); window.scrollTo({ top: 0, behavior: 'smooth' }) }} />
+      )}
+      {!leavers && list.error && <Alert variant="destructive"><AlertDescription>{list.error}</AlertDescription></Alert>}
+      {leavers ? null : list.loading ? <Skeleton className="h-40 w-full rounded-2xl" /> : !rows.length ? (
         <p className="rounded-2xl border border-dashed border-border py-10 text-center text-sm text-muted-foreground">
           {view === 'waiting' ? 'No student who left is waiting for fee clearance.' : view === 'closed' ? 'No fee account has been closed yet.' : 'No account was reopened.'}
         </p>

@@ -26,10 +26,13 @@ import { AdmitCardsPrint } from '../components/PrintSheets'
 import { ROLL_MODES } from '../utils/rollModes'
 import CardPrint from '@/modules/cards/components/CardPrint'
 import { printDesignService } from '@/modules/cards/services/cards.service'
+import { resolvePrintDesign } from '@/modules/cards/hooks/usePrintDesign'
 import { admitCardData } from '@/modules/cards/utils/printoutData'
 import { getSheetBrandingService } from '@/modules/homework/services/sheetBranding.service'
 import { useTableSort } from '@/hooks/useTableSort'
 import { SortHead } from '@/components/ui/sort-head'
+import { PaperModeToggle } from '../components/PaperMode'
+import { guessPaperMode } from '../utils/paperMode'
 
 const STATUSES = [
   { value: 'draft', label: 'Draft' }, { value: 'scheduled', label: 'Scheduled' },
@@ -109,7 +112,7 @@ function SchoolExam({ id, tab, level, update }) {
   )
 }
 
-const blankPaper = () => ({ subjectId: '', date: '', startTime: '', durationMinutes: '', totalMarks: '', objMarks: '', passMarks: '' })
+const blankPaper = () => ({ subjectId: '', date: '', startTime: '', durationMinutes: '', totalMarks: '', objMarks: '', mode: 'written', passMarks: '' })
 
 function DateSheetTab({ id, data, level, update, onSaved }) {
   const ability = useAbility(AbilityContext)
@@ -123,7 +126,7 @@ function DateSheetTab({ id, data, level, update, onSaved }) {
     const src = current.classes.find((c) => c.papers.length)?.papers ?? []
     setRows(src.length ? src.map((p) => ({
       subjectId: String(p.subjectId), subjectName: p.subject ?? '', date: p.date ?? '', startTime: p.startTime ?? '', durationMinutes: p.durationMinutes ? String(p.durationMinutes) : '',
-      totalMarks: p.totalMarks ? String(p.totalMarks) : '', objMarks: p.objMarks ? String(p.objMarks) : '', passMarks: p.passMarks != null ? String(p.passMarks) : '',
+      totalMarks: p.totalMarks ? String(p.totalMarks) : '', objMarks: p.objMarks ? String(p.objMarks) : '', mode: p.mode ?? 'written', passMarks: p.passMarks != null ? String(p.passMarks) : '',
     })) : [blankPaper()])
   }
   const [busy, setBusy] = useState(false)
@@ -134,6 +137,7 @@ function DateSheetTab({ id, data, level, update, onSaved }) {
       ...(r.date ? { date: r.date } : {}), ...(r.startTime ? { startTime: r.startTime } : {}),
       ...(r.durationMinutes ? { durationMinutes: Number(r.durationMinutes) } : {}), ...(r.passMarks !== '' ? { passMarks: Number(r.passMarks) } : {}),
       objMarks: r.objMarks !== '' ? Number(r.objMarks) : null,
+      mode: r.mode ?? 'written',
     }))
     if (papers.some((p) => !(p.totalMarks > 0))) { toast.error('Every paper needs its total marks'); return }
     if (papers.some((p) => p.objMarks !== null && (p.objMarks < 0 || p.objMarks > p.totalMarks))) { toast.error('Objective / Oral marks cannot be more than the total'); return }
@@ -162,14 +166,14 @@ function DateSheetTab({ id, data, level, update, onSaved }) {
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead><tr className="text-left text-xs text-muted-foreground">
-                <th className="px-1 py-1 font-medium">Subject</th><th className="px-1 py-1 font-medium">Date</th><th className="px-1 py-1 font-medium">Starts</th>
+                <th className="px-1 py-1 font-medium">Subject</th><th className="px-1 py-1 font-medium">Written / Oral</th><th className="px-1 py-1 font-medium">Date</th><th className="px-1 py-1 font-medium">Starts</th>
                 <th className="px-1 py-1 font-medium">Minutes</th><th className="px-1 py-1 font-medium">Total</th><th className="px-1 py-1 font-medium" title="Objective / Oral part of the total; the rest is Subjective">Obj / Oral</th><th className="px-1 py-1 font-medium">Pass (blank = %)</th><th />
               </tr></thead>
               <tbody>
                 {rows.map((r, i) => (
                   <tr key={i}>
                     <td className="px-1 py-1">
-                      <Select value={r.subjectId} disabled={!canManage} onValueChange={(v) => setRow(i, { subjectId: v })}>
+                      <Select value={r.subjectId} disabled={!canManage} onValueChange={(v) => setRow(i, { subjectId: v, mode: guessPaperMode(data.allSubjects.find((s) => String(s.id) === v)?.name) })}>
                         <SelectTrigger className="h-8 w-48"><SelectValue>{(v) => data.allSubjects.find((s) => String(s.id) === v)?.name ?? (r.subjectName || 'Subject')}</SelectValue></SelectTrigger>
                         <SelectContent>{data.allSubjects.map((s) => <SelectItem key={s.id} value={String(s.id)}>{s.name}{s.splitFrom ? ` (from ${s.splitFrom})` : s.examOnly ? ' (exam paper)' : ''}</SelectItem>)}</SelectContent>
                       </Select>
@@ -177,6 +181,7 @@ function DateSheetTab({ id, data, level, update, onSaved }) {
                         <span className="block text-[11px] text-amber-700 dark:text-amber-400">Not an exam subject: remove it</span>
                       )}
                     </td>
+                    <td className="px-1 py-1"><PaperModeToggle value={r.mode ?? 'written'} disabled={!canManage} onChange={(v) => setRow(i, { mode: v })} /></td>
                     <td className="px-1 py-1"><Input type="date" className="h-8" disabled={!canManage} value={r.date} onChange={(e) => setRow(i, { date: e.target.value })} /></td>
                     <td className="px-1 py-1"><Input type="time" className="h-8 w-28" disabled={!canManage} value={r.startTime} onChange={(e) => setRow(i, { startTime: e.target.value })} /></td>
                     <td className="px-1 py-1"><Input type="number" min="5" className="h-8 w-20" disabled={!canManage} value={r.durationMinutes} onChange={(e) => setRow(i, { durationMinutes: e.target.value })} /></td>
@@ -236,7 +241,7 @@ function RollNumbersTab({ id, levels }) {
       if (!ex.success) { setPrinting(false); toast.error(`${g.campusName}: ${ex.message}`); return }
       const exam = ex.data.exam
       const papersByClass = new Map((exam.classes ?? []).map((c) => [c.id, c.papers]))
-      const tpl = design.success ? design.data : null
+      const tpl = design.success ? { ...design.data, design: resolvePrintDesign(design.data, 'admit_card') } : null
       blocks.push(tpl?.design
         ? <CardPrint key={examId} design={tpl.design} cards={g.list.map((c) => ({ key: `${examId}-${c.enrollmentId}`, data: admitCardData(tpl.common ?? {}, exam, c, papersByClass.get(c.classGroupId) ?? []) }))} />
         : <AdmitCardsPrint key={examId} exam={exam} candidates={g.list} papersByClass={papersByClass} titleUrl={brand.success ? brand.data.branding?.titleUrl : null} />)

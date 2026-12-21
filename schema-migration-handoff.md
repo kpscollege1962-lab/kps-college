@@ -692,3 +692,118 @@ node src/scripts/addStep38.js --apply    # backup, then the change
 (or everything at once: `npm run db:migrate`, then `npm run db:migrate:apply`). Safe to re-run.
 Must run before the backend with this change starts (every award list query reads the new `exam_marks` columns).
 After deploying, teachers and the School Admin sign in again (or reload the page) so the new rights show.
+
+## 39. Subject papers: exam papers of a subject per class level, who enters their marks
+
+**Script:** `backend/src/scripts/addStep39.js`
+
+- New tables (nothing existing is changed):
+  - `subject_level_papers` (subject_id, level, paper_subject_id, sort_order, updated_by; unique
+    (subject_id, level, paper_subject_id)): the exam papers of a timetable subject in one class level,
+    both campuses (English in 3rd = English Textbook, English Grammar, English Oral). No rows = one paper,
+    the subject itself.
+  - `exam_paper_teachers` (campus_id, section_id, subject_id, staff_id NULL = exam office, set_by; unique
+    (section_id, subject_id)): who enters a paper's marks in a section. No row = the subject's timetable teacher.
+- Drops `subject_markers` (the first version of this step, 20 Dec 2026) when it is empty; kept otherwise.
+
+```
+node src/scripts/addStep39.js            # dry run
+node src/scripts/addStep39.js --apply    # backup, then the change
+```
+
+(or everything at once: `npm run db:migrate`, then `npm run db:migrate:apply`). Safe to re-run.
+Must run before the backend with this change starts (the date sheet and every award list / exam teacher check read the tables).
+Applied on the development database `edusphere` on 20 Dec 2026 (backup `edusphere-full-before-step39-2026-12-20T17-32-51-749Z.sql`).
+
+## 40. Award list: numbers of the extra answer sheets
+
+**Script:** `backend/src/scripts/addStep40.js`
+
+- `exam_marks`: new column `extra_sheet_nos` (TEXT NULL, JSON list of strings) after `extra_sheet_files`: the
+  numbers of the extra (continuation) sheets a student was given in the hall, typed on the award list.
+  `extra_sheets` stays (= how many: the numbers, or the checked copies when more). Nothing else changes.
+
+```
+node src/scripts/addStep40.js            # dry run
+node src/scripts/addStep40.js --apply    # backup, then the change
+```
+
+(or everything at once: `npm run db:migrate`, then `npm run db:migrate:apply`). Safe to re-run.
+Must run before the backend with this change starts (every award list query reads the column).
+Applied on the development database `edusphere` on 20 Dec 2026 (backup `edusphere-full-before-step40-2026-12-20T17-46-05-025Z.sql`).
+
+## 41. Printouts: ready-made designs are the default
+
+**Script:** `backend/src/scripts/addStep41.js` (data only, no table change)
+
+- From now on a printout with nothing chosen (no `card_template_uses` row) prints its READY-MADE design from
+  Cards & certificates; a row with `template_id` NULL means "the old built-in layout, chosen on purpose".
+- Removes the old `card_template_uses` rows with `template_id` NULL (they meant "nothing chosen" before), so
+  those printouts use the ready-made designs too. Rows with a design are kept.
+
+```
+node src/scripts/addStep41.js            # dry run (lists the rows)
+node src/scripts/addStep41.js --apply    # backup, then the change
+```
+
+(or everything at once: `npm run db:migrate`, then `npm run db:migrate:apply`). Safe to re-run.
+Run it with this change deployed (before: the old built-in layout stays for those printouts).
+Applied on the development database `edusphere` on 20 Dec 2026 (backup `edusphere-full-before-step41-2026-12-20T17-58-08-805Z.sql`;
+Male Campus result_card and roll_slip went to the ready-made design).
+
+## 42. Exams: written / oral papers, superintendent, deputy and hall supervisors
+
+**Script:** `backend/src/scripts/addStep42.js`
+
+- `exam_papers.paper_mode` ENUM('written','oral') NOT NULL DEFAULT 'written': an oral paper has no answer
+  sheets, and its class needs no seat in the sitting plan that day. Existing papers stay 'written'.
+- New table `exam_duties` (exam_id, role superintendent | deputy | supervisor, duty_date, room_id, staff_id,
+  set_by): the superintendent and deputy superintendent of an exam (duty_date and room_id NULL) and the
+  supervisors of each hall (exam room) per paper day. The supervisor on duty writes the answer sheet and
+  continuation sheet numbers of the students seated in that hall.
+
+```
+node src/scripts/addStep42.js            # dry run
+node src/scripts/addStep42.js --apply    # backup, then the change
+```
+
+(or everything at once: `npm run db:migrate`, then `npm run db:migrate:apply`). Safe to re-run.
+Must run before the backend with this change starts (every exam paper query reads the column).
+Applied on the development database `edusphere` on 21 Dec 2026 (backup `edusphere-full-before-step42-2026-12-21T14-19-10-337Z.sql`).
+
+## 43. Exams: the ongoing annual exam counts every student present
+
+**Script:** `backend/src/scripts/addStep43.js`
+
+- `exams.attendance_from_register` TINYINT(1) NOT NULL DEFAULT 1: every exam (and every new one) takes the
+  paper-day attendance from the daily register (step 40 rule).
+- The Dec 2026 annual exam (exams not published that start between 14 and 23 Dec 2026; or `--exams=1,2`) gets 0:
+  every student counts present on the award list, the Exam hall page and the exam attendance page; Absent /
+  Exempt can still be marked by hand on the award list (user's request: "just for this exam which is ongoing").
+
+```
+node src/scripts/addStep43.js            # dry run (lists the exams)
+node src/scripts/addStep43.js --apply    # backup, then the change
+```
+
+(or everything at once: `npm run db:migrate`, then `npm run db:migrate:apply`). Safe to re-run.
+Must run before the backend with this change starts (every exam query reads the column).
+Applied on the development database `edusphere` on 21 Dec 2026 (backup `edusphere-full-before-step43-2026-12-21T14-26-25-912Z.sql`;
+exams #1 Male Campus and #2 Female Campus Annual Examination).
+
+## 44. Students: the student's own phone number
+
+**Script:** `backend/src/scripts/addStep44.js`
+
+- `students.phone` VARCHAR(20) NULL: the student's own phone, on the Personal tab of the student form (next to
+  Student Email), the profile card and the class in-charge's edit. Parents / guardians stay in `student_contacts`
+  (Contacts tab: Relation, Guardian Name, Guardian Phone).
+
+```
+node src/scripts/addStep44.js            # dry run
+node src/scripts/addStep44.js --apply    # backup, then the change
+```
+
+(or everything at once: `npm run db:migrate`, then `npm run db:migrate:apply`). Safe to re-run.
+Must run before the backend with this change starts (every student query reads the column).
+Applied on the development database `edusphere` on 21 Dec 2026 (backup `edusphere-full-before-step44-2026-12-21T14-42-26-894Z.sql`).

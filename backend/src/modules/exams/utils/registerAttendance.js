@@ -5,8 +5,11 @@ const { AttendanceSession, AttendanceRecord } = require('../../../models');
 // not sit the paper; Present / Late did. Nothing is taken twice.
 
 // { sectionId → { status: draft | submitted, byStudent: Map(studentId → { status, remarks }) } }
-const registersOn = async ({ campusId, sessionId, sectionIds, date }) => {
+// `exam`: an exam whose attendance_from_register is false (step 43) uses no register (empty map):
+// every student counts present unless the award list says otherwise.
+const registersOn = async ({ campusId, sessionId, sectionIds, date, exam }) => {
   const out = new Map();
+  if (exam && exam.attendance_from_register === false) return out;
   if (!date || !sectionIds?.length) return out;
   const sessions = await AttendanceSession.findAll({
     where: { campus_id: campusId, session_id: sessionId, section_id: [...new Set(sectionIds)], date },

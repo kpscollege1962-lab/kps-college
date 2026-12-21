@@ -1,5 +1,5 @@
 const { Op } = require('sequelize');
-const { TimetableSlot, ClassGroup, Subject, Staff, Exam } = require('../../../models');
+const { TimetableSlot, ClassGroup, Section, Subject, Staff, StaffPosting, ExamPaperTeacher, SubjectLevelPaper, Exam } = require('../../../models');
 const ApiError = require('../../../utils/ApiError');
 const { subjectsForTeacher } = require('../../teacher/utils/slotSubjects');
 
@@ -59,10 +59,13 @@ const partsOf = (paper) => {
 
 // "Who teaches what" from the timetable for a campus + session:
 //   Map `${classGroupId}-${sectionId}-${subjectId}` -> [{ id, name }] (staff)
-// An exam paper split from a subject (English Grammar from English Textbook, step 33) gets the
-// teachers of its parent in each class + section (`withParts`, default on; the Lecture module
-// leaves it off: a split paper is never taught on its own).
-const subjectTeachers = async (campusId, sessionId, { withParts = true } = {}) => {
+// `withParts` (default on): an exam paper of a subject (English Grammar of English, Examination →
+// Subject papers, step 39) gets that subject's teachers in each class + section. `withAppointed`
+// (default the same): who enters a paper's marks in a section as set on Subject papers
+// (exam_paper_teachers) replaces them: a named teacher (still posted at the campus), or nobody =
+// the exam office. Lecture passes withParts false (nothing to teach); class tests pass
+// withAppointed false (their own timetable classes only).
+const subjectTeachers = async (campusId, sessionId, { withParts = true, withAppointed = withParts } = {}) => {
   const slots = await TimetableSlot.findAll({
     include: [
       { model: ClassGroup, as: 'classGroup', required: true, attributes: ['id'], where: { campus_id: campusId, session_id: sessionId } },
@@ -86,6 +89,7 @@ const subjectTeachers = async (campusId, sessionId, { withParts = true } = {}) =
   }
   if (!withParts) return out;
   const parts = await Subject.findAll({ where: { used_for: 'exam', parent_subject_id: { [Op.ne]: null } }, attributes: ['id', 'parent_subject_id'], raw: true });
+  if (withAppointed && !parts.length) { await addAppointed(out, campusId, sessionId); return out; }
   if (!parts.length) return out;
   const partsOfParent = new Map();
   for (const p of parts) {
@@ -100,7 +104,51 @@ const subjectTeachers = async (campusId, sessionId, { withParts = true } = {}) =
       for (const s of staff) if (!out.get(partKey).some((x) => x.id === s.id)) out.get(partKey).push(s);
     }
   }
+  if (withAppointed) await addAppointed(out, campusId, sessionId);
   return out;
+};
+
+// Subject papers appointments of the campus's sections this session (step 39): a teacher
+// replaces the timetable teachers of that paper + section; NULL = the exam office (nobody). A
+// teacher no longer posted at the campus is skipped (the timetable teacher counts again).
+const addAppointed = async (out, campusId, sessionId) => {
+  const rows = await ExamPaperTeacher.findAll({
+    where: { campus_id: campusId },
+    attributes: ['section_id', 'subject_id', 'staff_id'],
+    include: [
+      { model: Section, as: 'section', required: true, attributes: ['id', 'class_group_id'],
+        include: [{ model: ClassGroup, as: 'classGroup', required: true, attributes: [], where: { campus_id: campusId, session_id: sessionId } }] },
+      { model: Staff, as: 'staff', attributes: ['id', 'full_name', 'gender'] },
+    ],
+  });
+  if (!rows.length) return;
+  const staffIds = rows.map((r) => r.staff_id).filter(Boolean);
+  const posted = new Set(staffIds.length ? (await StaffPosting.findAll({
+    where: { campus_id: campusId, staff_id: staffIds, is_active: true }, attributes: ['staff_id'], raw: true,
+  })).map((p) => p.staff_id) : []);
+  for (const r of rows) {
+    const key = `${r.section.class_group_id}-${r.section_id}-${r.subject_id}`;
+    if (r.staff_id == null) out.delete(key);
+    else if (posted.has(r.staff_id) && r.staff) out.set(key, [{ id: r.staff.id, name: r.staff.full_name }]);
+  }
+};
+
+// The exam papers of every subject per class level (Subject papers, step 39):
+//   Map `${subjectId}-${level}` -> [{ id, name }] (paper subjects, in order).
+// No entry = one paper, the subject itself.
+const levelPaperMap = async (options = {}) => {
+  const rows = await SubjectLevelPaper.findAll({
+    include: [{ model: Subject, as: 'paper', required: true, attributes: ['id', 'name', 'used_for'] }],
+    order: [['subject_id', 'ASC'], ['level', 'ASC'], ['sort_order', 'ASC'], ['id', 'ASC']],
+    ...options,
+  });
+  const map = new Map();
+  for (const r of rows) {
+    const key = `${r.subject_id}-${r.level}`;
+    if (!map.has(key)) map.set(key, []);
+    map.get(key).push({ id: r.paper.id, name: r.paper.name, usedFor: r.paper.used_for });
+  }
+  return map;
 };
 
 // Does this staff member teach `subjectId` in class (+ section, or any section)?
@@ -171,5 +219,5 @@ const marksClosedReason = (paper, now = new Date()) => {
 
 module.exports = {
   DEFAULT_GRADE_SCALE, KINDS, STATUSES, isExamSubject, num, round2, scaleOf, gradeFor, passMarksOf, partsOf, paperEndsAt, marksClosedReason,
-  subjectTeachers, teaches, findExam, actorOf,
+  subjectTeachers, levelPaperMap, teaches, findExam, actorOf,
 };

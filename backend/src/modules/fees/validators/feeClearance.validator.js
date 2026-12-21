@@ -13,4 +13,10 @@ const reopenRules = [
   param('clearanceId').isInt({ min: 1 }).toInt(),
   body('reason').isString().trim().isLength({ min: 1, max: 300 }).withMessage('Write why the account is reopened'),
 ];
-module.exports = { listRules, studentRules, closeRules, reopenRules };
+const leaversRules = [
+  query('status').optional().isIn(['all', 'blocked', 'ready', 'issued']).withMessage('Unknown status'),
+  query('q').optional().isString().isLength({ max: 80 }),
+  query('from').optional({ values: 'falsy' }).isISO8601().withMessage('From: a date'),
+  query('to').optional({ values: 'falsy' }).isISO8601().withMessage('To: a date'),
+];
+module.exports = { listRules, studentRules, closeRules, reopenRules, leaversRules };

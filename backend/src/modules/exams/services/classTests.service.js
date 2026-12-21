@@ -66,7 +66,7 @@ const testDto = (t, actor, extra = {}) => ({
 // The class + section + subject pairs the teacher teaches (office: every pair of the timetable).
 const options = async (campusId, actor) => {
   const session = await activeSession();
-  const map = await subjectTeachers(campusId, session.id);
+  const map = await subjectTeachers(campusId, session.id, { withAppointed: false });
   const [classes, subjects] = await Promise.all([
     ClassGroup.findAll({ where: { campus_id: campusId, session_id: session.id }, attributes: ['id', 'name', 'level'], include: [{ model: Section, as: 'sections', attributes: ['id', 'name'] }] }),
     Subject.findAll({ attributes: ['id', 'name'], raw: true }),
@@ -99,7 +99,7 @@ const listTests = async (campusId, actor, { from, to, classGroupId, sectionId, m
   if (mine && actor.staffId) where.staff_id = actor.staffId;
   let rows = await ClassTest.findAll({ where, include: INCLUDE, order: [['test_date', 'ASC'], ['start_time', 'ASC'], ['id', 'ASC']] });
   if (!actor.readTests) {
-    const map = await subjectTeachers(campusId, session.id);
+    const map = await subjectTeachers(campusId, session.id, { withAppointed: false });
     const mySections = new Set();
     for (const [key, staff] of map) if (staff.some((s) => s.id === actor.staffId)) mySections.add(key.split('-').slice(0, 2).join('-'));
     rows = rows.filter((t) => t.staff_id === actor.staffId || mySections.has(`${t.class_group_id}-${t.section_id}`));
@@ -131,7 +131,7 @@ const check = async (campusId, session, actor, d, selfId = null, transaction = n
   if (!cg || !section) throw new ApiError(404, 'Class / section not found in the active session');
   if (!subject) throw new ApiError(404, 'Subject not found');
   if (d.date < localToday()) throw new ApiError(422, 'A class test cannot be arranged for a past date');
-  const map = await subjectTeachers(campusId, session.id);
+  const map = await subjectTeachers(campusId, session.id, { withAppointed: false });
   let staffId = actor.staffId;
   if (!actor.manageTests) {
     if (!teaches(map, actor.staffId, d.classGroupId, d.subjectId, d.sectionId)) {

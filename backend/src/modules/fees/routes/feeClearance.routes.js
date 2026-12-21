@@ -12,6 +12,8 @@ const guard = (action, subject, rules = []) => [authenticate, loadAbility, ...ru
 // Mounted at /campuses/:campusId/fee-clearance: the accounts office closes a student's fee
 // account (nothing owed anywhere) before the school leaving certificate.
 router.get('/', ...guard('read', 'FeeClearance', v.listRules), ctrl.list);
+// the administration's report: students who left and their SLC state (fees, library, certificate)
+router.get('/leavers', ...guard('read', 'FeeClearance', v.leaversRules), ctrl.leavers);
 router.get('/students/:studentId', ...guard('read', 'FeeClearance', v.studentRules), ctrl.status);
 router.post('/students/:studentId/close', ...guard('create', 'FeeClearance', v.closeRules), ctrl.close);
 router.post('/:clearanceId/reopen', ...guard('reopen', 'FeeClearance', v.reopenRules), ctrl.reopen);

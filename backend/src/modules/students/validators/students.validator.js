@@ -8,6 +8,13 @@ const emailRule = (field, label) => body(field)
   .custom((v) => !v || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)).withMessage(`${label} is not a valid email address`)
   .customSanitizer((v) => (v ? v.toLowerCase() : v));
 
+// the student's own phone (step 44): optional, digits with + - ( ) and spaces
+const phoneRule = () => body('phone')
+  .optional({ values: 'null' })
+  .trim()
+  .isLength({ max: 20 }).withMessage('Student phone must not exceed 20 characters')
+  .custom((v) => !v || /^[+\d][\d\s()-]{5,19}$/.test(v)).withMessage('Student phone is not a valid phone number');
+
 const REGISTER_LEVELS = ['pre_primary', 'primary', 'middle', 'secondary', 'higher_secondary'];
 
 const listRules = [
@@ -110,6 +117,7 @@ const createRules = [
     .isLength({ max: 100 }).withMessage('Domicile district must not exceed 100 characters'),
 
   emailRule('email', 'Student email'),
+  phoneRule(),
   emailRule('father_email', 'Father email'),
 
   body('contacts')
@@ -117,17 +125,17 @@ const createRules = [
 
   body('contacts.*.label')
     .trim()
-    .notEmpty().withMessage('Contact label is required')
+    .notEmpty().withMessage('Relation is required')
     .isLength({ max: 50 }).withMessage('Label must not exceed 50 characters'),
 
   body('contacts.*.name')
     .optional()
     .trim()
-    .isLength({ max: 100 }).withMessage('Contact name must not exceed 100 characters'),
+    .isLength({ max: 100 }).withMessage('Guardian name must not exceed 100 characters'),
 
   body('contacts.*.phone')
     .trim()
-    .notEmpty().withMessage('Contact phone is required')
+    .notEmpty().withMessage('Guardian phone is required')
     .isLength({ max: 20 }).withMessage('Phone must not exceed 20 characters'),
 
   body('contacts.*.is_primary')
@@ -237,6 +245,7 @@ const updateRules = [
     .isLength({ max: 100 }).withMessage('Domicile district must not exceed 100 characters'),
 
   emailRule('email', 'Student email'),
+  phoneRule(),
   emailRule('father_email', 'Father email'),
 
   body('contacts')
@@ -246,18 +255,18 @@ const updateRules = [
   body('contacts.*.label')
     .optional()
     .trim()
-    .notEmpty().withMessage('Contact label is required')
+    .notEmpty().withMessage('Relation is required')
     .isLength({ max: 50 }).withMessage('Label must not exceed 50 characters'),
 
   body('contacts.*.name')
     .optional()
     .trim()
-    .isLength({ max: 100 }).withMessage('Contact name must not exceed 100 characters'),
+    .isLength({ max: 100 }).withMessage('Guardian name must not exceed 100 characters'),
 
   body('contacts.*.phone')
     .optional()
     .trim()
-    .notEmpty().withMessage('Contact phone is required')
+    .notEmpty().withMessage('Guardian phone is required')
     .isLength({ max: 20 }).withMessage('Phone must not exceed 20 characters'),
 
   body('contacts.*.is_primary')

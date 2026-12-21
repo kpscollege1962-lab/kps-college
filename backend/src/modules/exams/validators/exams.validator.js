@@ -42,6 +42,7 @@ module.exports = {
     body('papers.*.startTime').optional({ values: 'falsy' }).matches(/^\d{2}:\d{2}$/).withMessage('Time as HH:MM'),
     body('papers.*.durationMinutes').optional({ values: 'falsy' }).isInt({ min: 5, max: 600 }).toInt(),
     body('papers.*.totalMarks').isFloat({ min: 1, max: 1000 }).toFloat(),
+    body('papers.*.mode').optional({ values: 'null' }).isIn(['written', 'oral']).withMessage('A paper is written or oral'),
     body('papers.*.objMarks').optional({ values: 'null' }).isFloat({ min: 0, max: 1000 }).withMessage('Objective / Oral marks: 0 to the total').toFloat(),
     body('papers.*.passMarks').optional({ values: 'falsy' }).isFloat({ min: 0, max: 1000 }).toFloat(),
     body('papers.*.note').optional({ nullable: true }).isString().trim().isLength({ max: 255 }),
@@ -71,7 +72,9 @@ module.exports = {
     body('records.*.marks').optional({ nullable: true }),
     body('records.*.objMarks').optional({ nullable: true }),
     body('records.*.subjMarks').optional({ nullable: true }),
-    body('records.*.extraSheets').optional({ nullable: true, values: 'falsy' }).isInt({ min: 0, max: 50 }).withMessage('Extra sheets: 0 to 50').toInt(),
+    // numbers of the extra answer sheets given in the hall (step 40)
+    body('records.*.extraSheetNos').optional({ nullable: true }).isArray({ max: 20 }).withMessage('At most 20 extra sheets per student'),
+    body('records.*.extraSheetNos.*').isString().trim().isLength({ min: 1, max: 30 }).withMessage('Extra sheet number: up to 30 letters'),
     body('records.*.remarks').optional({ nullable: true }).isString().trim().isLength({ max: 255 }),
     body('records.*.answerSheetNo').optional({ nullable: true }).isString().trim().isLength({ max: 30 }),
   ],

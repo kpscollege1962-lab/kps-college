@@ -30,6 +30,8 @@ import ExamDialog from './ExamDialog'
 const TABS = [
   { path: 'list', label: 'Exams', group: 'schedule', pinned: true, show: (can) => can('read', 'Exam') },
   { path: 'date-sheet', label: 'Date sheet', group: 'schedule', pinned: true, show: (can) => can('read', 'Exam'), needsExam: true },
+  // papers of a subject per class level + who enters their marks (step 39)
+  { path: 'subject-papers', label: 'Subject papers', group: 'schedule', examFree: true, show: (can) => can('read', 'ExamResults') || can('update', 'Exam') },
   { path: 'syllabus', label: 'Course articulation', group: 'schedule', show: (can) => can('read', 'ExamContent') || can('write', 'ExamContent'), needsExam: true },
   { path: 'class-tests', label: 'Class tests & quizzes', group: 'schedule', examFree: true, show: (can) => can('read', 'ClassTest') || can('schedule', 'ClassTest') },
   { path: 'question-bank', label: 'Question bank', group: 'papers', examFree: true, show: (can) => can('read', 'ExamContent') || can('write', 'ExamContent') },
@@ -39,6 +41,8 @@ const TABS = [
   { path: 'roll-numbers', label: 'Roll numbers & admit cards', group: 'enrollment', show: (can) => can('read', 'ExamResults'), needsExam: true },
   { path: 'exclusions', label: 'Left out of the exam', group: 'enrollment', show: (can) => can('read', 'ExamResults'), needsExam: true },
   { path: 'sitting-plan', label: 'Sitting plan', group: 'enrollment', show: (can) => can('read', 'ExamResults'), needsExam: true },
+  // the hall supervisor writes the answer sheet / continuation sheet numbers of their hall (step 42)
+  { path: 'hall', label: 'Exam hall', group: 'enrollment', show: (can) => can('read', 'Exam'), needsExam: true },
   { path: 'award-lists', label: 'Award lists', group: 'enrollment', show: (can) => can('read', 'ExamMarks') || can('enter', 'ExamMarks'), needsExam: true },
   { path: 'results', label: 'Results & DMCs', group: 'reports', show: (can) => can('read', 'ExamResults') || can('enter', 'ExamMarks'), needsExam: true },
   { path: 'gazette', label: 'Gazette', group: 'reports', show: (can) => can('read', 'ExamResults'), needsExam: true },

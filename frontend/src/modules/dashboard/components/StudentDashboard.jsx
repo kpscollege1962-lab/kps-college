@@ -85,6 +85,7 @@ export default function StudentDashboard() {
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="text-base font-semibold">Notices</h2>
           <Link to="/portal/announcements" className="text-xs text-primary hover:underline">All announcements</Link>
+          <Link to="/portal/my-requests" className="text-xs text-primary hover:underline">My requests</Link>
           <div className="ml-auto flex gap-1">
             <Button type="button" size="xs" variant="outline" onClick={() => navigate('/portal/my-requests?kind=leave&new=1')}>Apply for leave</Button>
             <Button type="button" size="xs" variant="outline" onClick={() => navigate('/portal/my-requests?kind=document&new=1')}>Ask for a document</Button>

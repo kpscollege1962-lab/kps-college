@@ -17,9 +17,9 @@ export default function ContactsTab({
 
       {/* Column headers — desktop only */}
       <div className="hidden sm:grid grid-cols-[7rem_1fr_1fr_auto_auto] gap-2 items-center px-1">
-        <span className="text-xs font-medium text-muted-foreground">Label</span>
-        <span className="text-xs font-medium text-muted-foreground">Name</span>
-        <span className="text-xs font-medium text-muted-foreground">Phone</span>
+        <span className="text-xs font-medium text-muted-foreground">Relation</span>
+        <span className="text-xs font-medium text-muted-foreground">Guardian Name</span>
+        <span className="text-xs font-medium text-muted-foreground">Guardian Phone</span>
         <span className="text-xs font-medium text-muted-foreground">Primary</span>
         <span />
       </div>
@@ -39,13 +39,15 @@ export default function ContactsTab({
                 value={contact.label}
                 onChange={(e) => handleContactChange(i, 'label', e.target.value)}
                 placeholder="e.g. Father"
+                aria-label="Relation"
                 maxLength={50}
                 disabled={saving}
               />
               <Input
                 value={contact.name}
                 onChange={(e) => handleContactChange(i, 'name', e.target.value)}
-                placeholder="e.g. Muhammad Ali"
+                placeholder="Guardian name, e.g. Muhammad Ali"
+                aria-label="Guardian name"
                 maxLength={100}
                 disabled={saving}
               />
@@ -55,7 +57,8 @@ export default function ContactsTab({
             <Input
               value={contact.phone}
               onChange={(e) => handleContactChange(i, 'phone', e.target.value)}
-              placeholder="e.g. 03001234567"
+              placeholder="Guardian phone, e.g. 03001234567"
+              aria-label="Guardian phone"
               maxLength={20}
               disabled={saving}
             />

@@ -393,7 +393,7 @@ const absentees = async (campusId, examId, { date } = {}) => {
   }), await exclusionsOf(exam.id));
   const [marks, registers, candidates] = await Promise.all([
     ExamMark.findAll({ where: { exam_paper_id: papers.map((p) => p.id), enrollment_id: enrollments.map((e) => e.id) } }),
-    registersOn({ campusId, sessionId: exam.session_id, sectionIds: enrollments.map((e) => e.section_id), date: onDay }),
+    registersOn({ exam, campusId, sessionId: exam.session_id, sectionIds: enrollments.map((e) => e.section_id), date: onDay }),
     ExamCandidate.findAll({ where: { exam_id: exam.id, enrollment_id: enrollments.map((e) => e.id) } }),
   ]);
   const markOf = new Map(marks.map((m) => [`${m.exam_paper_id}-${m.enrollment_id}`, m]));
@@ -405,12 +405,12 @@ const absentees = async (campusId, examId, { date } = {}) => {
     for (const e of enrollments.filter((x) => x.class_group_id === p.class_group_id)) {
       const m = markOf.get(`${p.id}-${e.id}`);
       let source = null; let remarks = null;
-      if (entered(m)) {
-        if (m.attendance === 'absent') { source = 'award_list'; remarks = m.remarks; }
-      } else {
-        const reg = examAttendanceOf(registers.get(e.section_id)?.byStudent.get(e.student_id));
-        if (reg?.attendance === 'absent') { source = 'register'; remarks = reg.note; }
-      }
+      // the daily register decides (as on the award list); the award list only for a student
+      // not in the register; Exempt is never absent
+      const reg = examAttendanceOf(registers.get(e.section_id)?.byStudent.get(e.student_id));
+      if (m?.attendance === 'exempt') source = null;
+      else if (reg) { if (reg.attendance === 'absent') { source = 'register'; remarks = reg.note; } }
+      else if (entered(m) && m.attendance === 'absent') { source = 'award_list'; remarks = m.remarks; }
       if (source) found.push({ p, e, source, remarks });
     }
   }

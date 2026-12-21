@@ -16,6 +16,7 @@ import { AUDIENCES, PRINTOUTS, PRINTOUT_KINDS, SIZES, isCardSize, isDocumentKind
 import { documentStarter, presetFor } from '../utils/presets'
 import CardThumb from '../components/CardThumb'
 
+// the old built-in layouts (a choice; the ready-made design is the default since Dec 2026)
 const BUILT_IN = {
   admit_card: 'The software\'s own admit card (two per A4 page).',
   result_card: 'The software\'s own DMC (A4).',
@@ -36,9 +37,9 @@ const PRINTOUT_GROUPS = [
   { label: 'Admissions', kinds: ['roll_slip'] },
 ]
 
-// Cards & certificates → Printouts: which design each printout uses at this campus. Built-in = the
-// software's own layout; or a ready-made / own design of that kind (made in the designer). The
-// pages that print them (Exams, Fees, Entry tests) use the choice at once.
+// Cards & certificates → Printouts: which design each printout uses at this campus: the READY-MADE
+// design (default: nothing chosen), a design made in Templates, or the old built-in layout. The
+// pages that print them (Exams, Fees, Entry tests, Payroll) use the choice at once.
 export default function PrintoutsPage() {
   const { campusId, canDesign, withCampus } = useOutletContext()
   const navigate = useNavigate()
@@ -59,12 +60,13 @@ export default function PrintoutsPage() {
     list.reload()
   }
 
+  // templateId: a design id | 'builtin' | null (the ready-made default)
   const choose = async (purpose, templateId) => {
     setBusy(purpose)
     const r = await setUseService(campusId, purpose, templateId)
     setBusy(null)
     if (!r.success) { toast.error(r.message); return }
-    toast.success(templateId ? 'Saved: this design is printed from now on' : 'Saved: the built-in layout is printed')
+    toast.success(templateId === 'builtin' ? 'Saved: the old built-in layout is printed' : templateId ? 'Saved: this design is printed from now on' : 'Saved: the ready-made design is printed')
     uses.setData(r.data)
   }
   // a copy of the ready-made design to change, used at once
@@ -87,7 +89,7 @@ export default function PrintoutsPage() {
       <div>
         <h2 className="flex items-center gap-1.5 text-base font-semibold"><Printer className="size-4" /> Printouts</h2>
         <p className="text-xs text-muted-foreground">
-          Choose the design each printout uses at this campus: the built-in layout, or a design made in Templates (ready-made or your own). Printing anywhere in the software uses the choice at once.
+          Every printout uses its ready-made design unless you choose another: your own design made in Templates, or the old built-in layout. Printing anywhere in the software uses the choice at once.
         </p>
       </div>
       {PRINTOUT_GROUPS.map((group) => (
@@ -98,7 +100,9 @@ export default function PrintoutsPage() {
           const use = (uses.data?.uses ?? []).find((u) => u.purpose === purpose)
           const options = templates.filter((t) => t.kind === purpose)
           const chosen = options.find((t) => t.id === use?.templateId) ?? null
-          const design = chosen?.design ?? (purpose === 'fee_card' ? presets.fee_card : null)
+          const builtin = use?.mode === 'builtin' && purpose !== 'fee_card'
+          const design = chosen?.design ?? (builtin ? null : presets[purpose])
+          const value = chosen ? String(chosen.id) : builtin ? 'builtin' : 'default'
           const mayEdit = chosen && canDesign && (!chosen.shared || canShare)
           return (
             <div key={purpose} className="flex flex-col overflow-hidden rounded-xl border bg-card sm:flex-row">
@@ -112,17 +116,18 @@ export default function PrintoutsPage() {
                   <p className="font-medium">{PRINTOUTS[purpose].label}</p>
                   <p className="text-[11px] text-muted-foreground">Printed from {PRINTOUTS[purpose].where}.</p>
                 </div>
-                <Select value={use?.templateId ? String(use.templateId) : 'builtin'} disabled={!canDesign || busy === purpose}
-                  onValueChange={(v) => v != null && choose(purpose, v === 'builtin' ? null : Number(v))}>
-                  <SelectTrigger className="h-8 w-full"><SelectValue>{(v) => (v === 'builtin' ? 'Built-in layout' : options.find((t) => String(t.id) === v)?.name ?? use?.templateName ?? 'Design')}</SelectValue></SelectTrigger>
+                <Select value={value} disabled={!canDesign || busy === purpose}
+                  onValueChange={(v) => v != null && v !== value && choose(purpose, v === 'default' ? null : v === 'builtin' ? 'builtin' : Number(v))}>
+                  <SelectTrigger className="h-8 w-full"><SelectValue>{(v) => (v === 'default' ? 'Ready-made design (default)' : v === 'builtin' ? 'Built-in layout (old)' : options.find((t) => String(t.id) === v)?.name ?? use?.templateName ?? 'Design')}</SelectValue></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="builtin">Built-in layout</SelectItem>
+                    <SelectItem value="default">Ready-made design (default)</SelectItem>
+                    {purpose !== 'fee_card' && <SelectItem value="builtin">Built-in layout (old)</SelectItem>}
                     {options.map((t) => <SelectItem key={t.id} value={String(t.id)}>{t.name}{t.shared ? ' (both campuses)' : ''}</SelectItem>)}
                   </SelectContent>
                 </Select>
                 <p className="text-[11px] text-muted-foreground">
-                  {chosen ? <>Using <b>{chosen.name}</b>{chosen.shared && <Badge variant="outline" className="ml-1 h-4 px-1 text-[10px]">Both campuses</Badge>}</> : BUILT_IN[purpose]}
-                  {!options.length && ' No design of this kind yet.'}
+                  {chosen ? <>Using <b>{chosen.name}</b>{chosen.shared && <Badge variant="outline" className="ml-1 h-4 px-1 text-[10px]">Both campuses</Badge>}</>
+                    : builtin ? BUILT_IN[purpose] : <>Using the ready-made <b>{presetFor(purpose)?.name}</b>, the same look as Cards &amp; certificates.</>}
                 </p>
                 {canDesign && (
                   <div className="mt-auto flex flex-wrap gap-1.5">

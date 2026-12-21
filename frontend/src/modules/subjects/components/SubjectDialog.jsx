@@ -11,7 +11,6 @@ export default function SubjectDialog({
   open,
   onOpenChange,
   initialData,
-  parents,
   onSubmit,
   saving,
   error,
@@ -30,7 +29,6 @@ export default function SubjectDialog({
         </DialogHeader>
         <SubjectForm
           initialData={initialData}
-          parents={parents}
           onSubmit={onSubmit}
           onCancel={() => onOpenChange(false)}
           saving={saving}

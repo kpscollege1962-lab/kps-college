@@ -39,6 +39,7 @@ export default function StudentForm({ initialData = null, onSubmit, onCancel, sa
     address: initialData?.address?.toUpperCase() ?? '',
     email: initialData?.email ?? '',
     father_email: initialData?.father_email ?? '',
+    phone: initialData?.phone ?? '',
 
     // Enrollment tab (create mode only)
     admission_no: '',
@@ -155,13 +156,15 @@ export default function StudentForm({ initialData = null, onSubmit, onCancel, sa
     if (form.father_occupation.trim()) payload.father_occupation = form.father_occupation.trim()
     if (form.domicile_district.trim()) payload.domicile_district = form.domicile_district.trim()
 
-    // emails: on edit a blank clears it
+    // emails and the student's phone: on edit a blank clears it
     if (initialData) {
       payload.email = form.email.trim()
       payload.father_email = form.father_email.trim()
+      payload.phone = form.phone.trim()
     } else {
       if (form.email.trim()) payload.email = form.email.trim()
       if (form.father_email.trim()) payload.father_email = form.father_email.trim()
+      if (form.phone.trim()) payload.phone = form.phone.trim()
     }
 
     if (limited) {

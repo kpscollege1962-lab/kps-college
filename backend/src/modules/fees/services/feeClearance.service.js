@@ -1,7 +1,7 @@
 const { Op } = require('sequelize');
 const {
   sequelize, FeeClearance, FeeChallan, FeeChallanItem, FeeOpeningBalance, Enrollment, Student, ClassGroup, Section,
-  Campus, AcademicSession, User,
+  Campus, AcademicSession, User, CardIssue, CardIssueItem, CardTemplate,
 } = require('../../../models');
 const ApiError = require('../../../utils/ApiError');
 const { money, OPEN, periodLabel, periodIndex, getFeeSettings, fineDueOn, localToday } = require('../utils/feeMath');
@@ -236,6 +236,92 @@ const reopenAccount = async ({ campusId, clearanceId, reason, userId }) => {
   return clearanceDto(await FeeClearance.findByPk(row.id, { include: clearanceIncludes() }));
 };
 
+// ── Students who left: SLC status (the administration's report) ─────────────
+// One row per student marked Left school / Transferred at this campus (latest such enrollment;
+// a student active anywhere again is left out): fees owed at every campus, library (books out,
+// unpaid fines), the fee account (closed or open) and the school leaving certificate:
+//   issued  = a live leaving certificate (title / design name "leaving" / SLC, not withdrawn)
+//   ready   = fee account closed, nothing owed, library clear: the SLC can be issued
+//   blocked = anything else, with the reasons
+const SLC_RE = /leaving|\bSLC\b/i;
+const leaversReport = async ({ campusId, status = 'all', q, from, to, limit = 500 }) => {
+  const { clearanceOf } = require('../../library/services/library.service');
+  const text = String(q ?? '').trim();
+  const studentWhere = text ? { [Op.or]: [{ full_name: { [Op.like]: `%${text}%` } }, { gr_no: { [Op.like]: `%${text}%` } }] } : undefined;
+  const where = { campus_id: campusId, status: { [Op.in]: LEFT } };
+  if (from || to) where.left_on = { ...(from ? { [Op.gte]: from } : {}), ...(to ? { [Op.lte]: to } : {}) };
+  const left = await Enrollment.findAll({
+    where,
+    include: [
+      { model: Student, as: 'student', attributes: ['id', 'full_name', 'father_name', 'gr_no', 'gender'], ...(studentWhere ? { where: studentWhere } : {}) },
+      { model: ClassGroup, as: 'classGroup', attributes: ['id', 'name'] },
+      { model: Section, as: 'section', attributes: ['id', 'name'] },
+      { model: AcademicSession, as: 'session', attributes: ['id', 'name'] },
+    ],
+    order: [['left_on', 'DESC'], ['id', 'DESC']],
+  });
+  const ids = [...new Set(left.map((e) => e.student_id))];
+  if (!ids.length) return { rows: [], totals: { all: 0, blocked: 0, ready: 0, issued: 0, owed: 0 } };
+  const [active, clearances, slcItems] = await Promise.all([
+    Enrollment.findAll({ where: { student_id: { [Op.in]: ids }, status: 'active' }, attributes: ['student_id'], raw: true }),
+    FeeClearance.findAll({ where: { student_id: { [Op.in]: ids }, status: 'closed' }, attributes: ['student_id', 'closed_at'], raw: true }),
+    CardIssueItem.findAll({
+      where: { student_id: { [Op.in]: ids }, status: 'issued' },
+      attributes: ['student_id', 'code'],
+      include: [{
+        model: CardIssue, as: 'issue', required: true, attributes: ['id', 'title', 'issue_date'], where: { kind: 'certificate', status: 'issued' },
+        include: [{ model: CardTemplate, as: 'template', attributes: ['id', 'name'] }],
+      }],
+    }),
+  ]);
+  const stillHere = new Set(active.map((a) => a.student_id));
+  const closedOn = new Map(clearances.map((c) => [c.student_id, c.closed_at]));
+  const slcOf = new Map();
+  for (const it of slcItems) {
+    if (!SLC_RE.test(`${it.issue.title} ${it.issue.template?.name ?? ''}`)) continue;
+    const prev = slcOf.get(it.student_id);
+    if (!prev || String(it.issue.issue_date) > String(prev.issuedOn)) slcOf.set(it.student_id, { code: it.code, title: it.issue.title, issuedOn: it.issue.issue_date });
+  }
+  const seen = new Set();
+  const people = [];
+  for (const e of left) {
+    if (seen.has(e.student_id) || stillHere.has(e.student_id)) continue;
+    seen.add(e.student_id);
+    people.push(e);
+  }
+  const rows = [];
+  for (const e of people) {
+    const [owed, library] = await Promise.all([owedOf(e.student_id), clearanceOf(e.student_id)]);
+    const closed = closedOn.has(e.student_id);
+    const slc = slcOf.get(e.student_id) ?? null;
+    const reasons = [];
+    if (owed.owed > 0) reasons.push(`Fees owed Rs ${owed.owed}`);
+    else if (!closed) reasons.push('Fee account not closed');
+    if (library.books) reasons.push(`${library.books} library book(s) not returned`);
+    if (library.fines > 0) reasons.push(`Library fine Rs ${library.fines}`);
+    const state = slc ? 'issued' : reasons.length ? 'blocked' : 'ready';
+    rows.push({
+      ...studentDto(e),
+      reason: e.status_reason ?? null,
+      owed: owed.owed, openChallans: owed.challans.length, oldDues: owed.oldDues,
+      library,
+      feeAccount: closed ? { closed: true, closedAt: closedOn.get(e.student_id) } : { closed: false },
+      slc,
+      state,
+      reasons,
+    });
+  }
+  const totals = {
+    all: rows.length,
+    blocked: rows.filter((r) => r.state === 'blocked').length,
+    ready: rows.filter((r) => r.state === 'ready').length,
+    issued: rows.filter((r) => r.state === 'issued').length,
+    owed: money(rows.reduce((t, r) => t + r.owed, 0)),
+  };
+  const shown = status === 'all' ? rows : rows.filter((r) => r.state === status);
+  return { rows: shown.slice(0, limit), totals };
+};
+
 module.exports = {
-  owedOf, activeClearance, closedStudentIds, clearanceStatus, listClearances, closeAccount, reopenAccount,
+  owedOf, activeClearance, closedStudentIds, clearanceStatus, listClearances, closeAccount, reopenAccount, leaversReport,
 };

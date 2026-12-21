@@ -1,4 +1,4 @@
-module.exports = ({ Campus, ClassGroup, Section, Subject, Staff,
+module.exports = ({ Campus, ClassGroup, Section, Subject, Staff, SubjectLevelPaper, ExamPaperTeacher,
                     TimetablePeriod, TimetablePeriodTiming, TimetableSlot }) => {
 
   // Campus -> Periods
@@ -25,6 +25,13 @@ module.exports = ({ Campus, ClassGroup, Section, Subject, Staff,
   // exam papers split from a subject (step 33)
   Subject.belongsTo(Subject, { foreignKey: 'parent_subject_id', as: 'parent' });
   Subject.hasMany(Subject,   { foreignKey: 'parent_subject_id', as: 'parts' });
+  // exam papers of a subject per class level + who enters their marks per section (step 39)
+  Subject.hasMany(SubjectLevelPaper, { foreignKey: 'subject_id', as: 'levelPapers' });
+  SubjectLevelPaper.belongsTo(Subject, { foreignKey: 'subject_id', as: 'subject' });
+  SubjectLevelPaper.belongsTo(Subject, { foreignKey: 'paper_subject_id', as: 'paper' });
+  ExamPaperTeacher.belongsTo(Subject, { foreignKey: 'subject_id', as: 'subject' });
+  ExamPaperTeacher.belongsTo(Section, { foreignKey: 'section_id', as: 'section' });
+  ExamPaperTeacher.belongsTo(Staff, { foreignKey: 'staff_id', as: 'staff' });
   Subject.hasMany(TimetableSlot,          { foreignKey: 'subject_id_1', as: 'primarySlots' });
   TimetableSlot.belongsTo(Subject,        { foreignKey: 'subject_id_1', as: 'subject1' });
 

@@ -14,10 +14,8 @@ import {
 } from '@/components/ui/select'
 import { cn } from '@/lib/utils'
 import { useSubjects } from '../hooks/useSubjects'
-import { listSubjectsService } from '../services/subjects.service'
 import SubjectRow from '../components/SubjectRow'
 import SubjectDialog from '../components/SubjectDialog'
-import SplitSubjectDialog from '../components/SplitSubjectDialog'
 import { USED_FOR } from '../utils/usage'
 
 const CATEGORIES = [
@@ -48,25 +46,19 @@ export default function SubjectsPage() {
   const [search, setSearch]       = useState('')
   const [category, setCategory]   = useState('')
   const [usedFor, setUsedFor]     = useState('')
-  const [split, setSplit]         = useState(null)
-  // every subject on one page (a school has a few dozen); also the "split from" choices
-  const [parents, setParents]     = useState([])
   const debounceRef               = useRef(null)
 
-  const loadParents = () => listSubjectsService({ usableFor: 'timetable', limit: 100 })
-    .then((r) => { if (r.success) setParents(r.data.data ?? []) })
-
+  // timetable subjects only (Timetable and exams + Timetable only); exam papers live on
+  // Examination → Subject papers
   useEffect(() => {
-    fetchSubjects({ limit: 100 })
-    loadParents()
+    fetchSubjects({ limit: 100, usableFor: 'timetable' })
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const reloadAll = () => { fetchSubjects(); loadParents() }
+  const reloadAll = () => fetchSubjects()
 
   const handleDelete = async (id) => {
     const r = await deleteSubject(id)
     if (!r.success) toast.error(r.message)
-    else loadParents()
   }
 
   const openCreate = () => {
@@ -96,7 +88,6 @@ export default function SubjectsPage() {
 
     if (result.success) {
       setDialog({ open: false, data: null })
-      loadParents()
     } else {
       setFormError(result.message)
       const fe = result.data?.errors?.fieldErrors ?? result.data?.fieldErrors ?? {}
@@ -122,7 +113,7 @@ export default function SubjectsPage() {
   const handleUsedForChange = (val) => {
     const next = val === '__all__' ? '' : val
     setUsedFor(next)
-    fetchSubjects({ usedFor: next || undefined, page: 1 })
+    fetchSubjects({ usedFor: next || undefined, usableFor: 'timetable', page: 1 })
   }
 
   return (
@@ -180,11 +171,11 @@ export default function SubjectsPage() {
         <Select value={usedFor || '__all__'} onValueChange={handleUsedForChange}>
           <SelectTrigger className="w-48">
             <span className={cn('flex flex-1 text-left text-sm', !usedFor && 'text-muted-foreground')}>
-              {USED_FOR.find(u => u.value === usedFor)?.label ?? 'Timetable and exams: all'}
+              {USED_FOR.find(u => u.value === usedFor)?.label ?? 'All timetable subjects'}
             </span>
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="__all__">Timetable and exams: all</SelectItem>
+            <SelectItem value="__all__">All timetable subjects</SelectItem>
             {USED_FOR.map((u) => (
               <SelectItem key={u.value} value={u.value}>{u.label}</SelectItem>
             ))}
@@ -236,7 +227,6 @@ export default function SubjectsPage() {
               saving={saving}
               deleting={deleting}
               onEdit={openEdit}
-              onSplit={setSplit}
               onDelete={handleDelete}
             />
           </div>
@@ -248,17 +238,11 @@ export default function SubjectsPage() {
         open={dialog.open}
         onOpenChange={handleDialogOpenChange}
         initialData={dialog.data}
-        parents={parents}
         onSubmit={handleFormSubmit}
         saving={saving}
         error={formError}
         fieldErrors={formFieldErrors}
       />
-
-      {split && (
-        <SplitSubjectDialog key={split.id} subject={split} open={Boolean(split)}
-          onOpenChange={(open) => { if (!open) setSplit(null) }} onDone={reloadAll} />
-      )}
 
     </div>
   )

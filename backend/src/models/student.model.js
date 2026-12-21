@@ -68,6 +68,11 @@ module.exports = (sequelize) => {
       type: DataTypes.STRING(150),
       allowNull: true,
     },
+    // the student's own phone number (step 44); parents / guardians stay in student_contacts
+    phone: {
+      type: DataTypes.STRING(20),
+      allowNull: true,
+    },
     admission_date: {
       type: DataTypes.DATEONLY,
       allowNull: true,

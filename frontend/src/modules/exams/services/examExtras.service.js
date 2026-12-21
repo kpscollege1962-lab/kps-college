@@ -14,6 +14,9 @@ export const sittingPlanService = (campusId, examId) => handleApiCall(() => a.si
 export const makeSittingPlanService = (campusId, examId, body) => handleApiCall(() => a.makeSittingPlanApi(campusId, examId, body), 'Could not make the sitting plan')
 export const clearSittingPlanService = (campusId, examId) => handleApiCall(() => a.clearSittingPlanApi(campusId, examId), 'Could not clear the sitting plan')
 export const moveSeatService = (campusId, examId, enrollmentId, body) => handleApiCall(() => a.moveSeatApi(campusId, examId, enrollmentId, body), 'Could not move the student')
+export const saveExamDutiesService = (campusId, examId, body) => handleApiCall(() => a.saveExamDutiesApi(campusId, examId, body), 'Could not save the duties')
+export const examHallService = (campusId, examId, date) => handleApiCall(() => a.examHallApi(campusId, examId, date), 'Could not load the exam hall')
+export const saveExamHallService = (campusId, examId, body) => handleApiCall(() => a.saveExamHallApi(campusId, examId, body), 'Could not save the sheet numbers')
 export const examRoomsService = (campusId) => handleApiCall(() => a.examRoomsApi(campusId), 'Could not load the rooms')
 export const addExamRoomService = (campusId, body) => handleApiCall(() => a.addExamRoomApi(campusId, body), 'Could not add the room')
 export const updateExamRoomService = (campusId, roomId, body) => handleApiCall(() => a.updateExamRoomApi(campusId, roomId, body), 'Could not save the room')
@@ -35,3 +38,8 @@ export const addPaperMakersService = (campusId, body) => handleApiCall(() => a.a
 export const removePaperMakerService = (campusId, id) => handleApiCall(() => a.removePaperMakerApi(campusId, id), 'Could not close paper making')
 export const uploadExtraSheetService = (campusId, examId, paperId, enrollmentId, formData) => handleApiCall(() => a.uploadExtraSheetApi(campusId, examId, paperId, enrollmentId, formData), 'Could not upload the extra sheet')
 export const removeExtraSheetService = (campusId, examId, paperId, enrollmentId, index) => handleApiCall(() => a.removeExtraSheetApi(campusId, examId, paperId, enrollmentId, index), 'Could not remove the extra sheet')
+
+// Step 39: Subject papers
+export const subjectPapersService = (campusId, params) => handleApiCall(() => a.subjectPapersApi(campusId, params), 'Could not load the subject papers')
+export const saveSubjectPapersService = (campusId, subjectId, level, body) => handleApiCall(() => a.saveSubjectPapersApi(campusId, subjectId, level, body), 'Could not save the papers')
+export const savePaperTeachersService = (campusId, body) => handleApiCall(() => a.savePaperTeachersApi(campusId, body), 'Could not save who enters the marks')

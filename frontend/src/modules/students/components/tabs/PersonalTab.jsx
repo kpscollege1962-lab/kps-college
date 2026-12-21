@@ -157,6 +157,23 @@ export default function PersonalTab({ form, handleChange, setForm, fieldErrors, 
         )}
       </div>
 
+      <div className="space-y-1.5">
+        <Label>Student Phone</Label>
+        <Input
+          type="tel"
+          inputMode="tel"
+          name="phone"
+          value={form.phone}
+          onChange={handleChange}
+          placeholder="e.g. 03001234567"
+          maxLength={20}
+          disabled={saving}
+        />
+        {fieldErrors.phone && (
+          <p className="text-xs text-destructive">{fieldErrors.phone}</p>
+        )}
+      </div>
+
       <div className="space-y-1.5 sm:col-start-1">
         <Label>Father Name <span className="text-destructive">*</span> {locked.has('father_name') && <OfficeOnly />}</Label>
         <Input

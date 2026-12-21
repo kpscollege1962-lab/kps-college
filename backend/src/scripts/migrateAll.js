@@ -52,6 +52,12 @@ const STEPS = [
   ['36', 'Website announcements also go to the portal accounts (notices)', 'addStep36.js'],
   ['37', 'Exam paper postponement (postponed_from, reason)', 'addStep37.js'],
   ['38', 'Examination: exclusions, exam fines, class tests / quizzes, sitting plan, extra sheets, paper-making access', 'addStep38.js'],
+  ['39', 'Subject papers: exam papers of a subject per class level, who enters their marks per section', 'addStep39.js'],
+  ['40', 'Award list: numbers of the extra answer sheets', 'addStep40.js'],
+  ['41', 'Printouts: ready-made designs are the default (old empty choices removed)', 'addStep41.js'],
+  ['42', 'Exams: written / oral papers, superintendent, deputy and hall supervisors', 'addStep42.js'],
+  ['43', 'Exams: the ongoing exam counts every student present (no daily register)', 'addStep43.js'],
+  ['44', "Students: the student's own phone number", 'addStep44.js'],
 ];
 
 const backendDir = path.resolve(__dirname, '..', '..');

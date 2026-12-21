@@ -131,7 +131,7 @@ const createStudent = async (data) => {
     gr_no, full_name, gender, date_of_birth,
     b_form_no, religion, nationality, blood_group,
     address, admission_date,
-    father_name, father_cnic, father_occupation, domicile_district, email, father_email,
+    father_name, father_cnic, father_occupation, domicile_district, email, father_email, phone,
     contacts, classGroupId, sectionId, admission_no,
     campusId, sessionId,
   } = data;
@@ -169,6 +169,7 @@ const createStudent = async (data) => {
       domicile_district: domicile_district || null,
       email: email || null,
       father_email: father_email || null,
+      phone: phone || null,
     }, { transaction: t });
 
     if (contacts && contacts.length > 0) {
@@ -254,6 +255,7 @@ const updateStudent = async (studentId, data) => {
       ...(data.domicile_district !== undefined && { domicile_district: data.domicile_district }),
       ...(data.email !== undefined && { email: data.email || null }),
       ...(data.father_email !== undefined && { father_email: data.father_email || null }),
+      ...(data.phone !== undefined && { phone: data.phone || null }),
     }, { transaction: t });
 
     if (data.contacts !== undefined) {

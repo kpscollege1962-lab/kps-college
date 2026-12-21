@@ -1,6 +1,6 @@
 const { matchedData } = require('express-validator');
 const ApiResponse = require('../../../utils/ApiResponse');
-const { listSubjects, getSubjectById, createSubject, updateSubject, splitSubject, deleteSubject } = require('../services/subjects.service');
+const { listSubjects, getSubjectById, createSubject, updateSubject, deleteSubject } = require('../services/subjects.service');
 
 // ── GET /subjects ──────────────────────────────────────────────────────────────
 
@@ -41,15 +41,6 @@ const updateCtrl = async (req, res) => {
   res.json(ApiResponse.success('Subject updated', { subject }));
 };
 
-// ── POST /subjects/:subjectId/split ────────────────────────────────────────────
-
-const splitCtrl = async (req, res) => {
-  const { subjectId } = matchedData(req, { locations: ['params'] });
-  const { parts, keepParent } = matchedData(req, { locations: ['body'] });
-  const subject = await splitSubject(parseInt(subjectId), { parts, keepParent: keepParent !== false });
-  res.json(ApiResponse.success('Subject split for exams', { subject }));
-};
-
 // ── DELETE /subjects/:subjectId ────────────────────────────────────────────────
 
 const deleteCtrl = async (req, res) => {
@@ -58,4 +49,4 @@ const deleteCtrl = async (req, res) => {
   res.json(ApiResponse.success('Subject deleted successfully'));
 };
 
-module.exports = { list: listCtrl, getOne: getOneCtrl, create: createCtrl, update: updateCtrl, split: splitCtrl, delete: deleteCtrl };
+module.exports = { list: listCtrl, getOne: getOneCtrl, create: createCtrl, update: updateCtrl, delete: deleteCtrl };

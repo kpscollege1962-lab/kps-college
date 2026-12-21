@@ -5,7 +5,7 @@ const {
 } = require('../../../models');
 const ApiError = require('../../../utils/ApiError');
 const {
-  DEFAULT_GRADE_SCALE, STATUSES, isExamSubject, num, scaleOf, passMarksOf, partsOf, subjectTeachers, findExam,
+  DEFAULT_GRADE_SCALE, STATUSES, isExamSubject, num, scaleOf, passMarksOf, partsOf, subjectTeachers, levelPaperMap, findExam,
 } = require('../utils/examRules');
 const { exclusionsOf, keepIn } = require('../utils/exclusions');
 
@@ -65,6 +65,7 @@ const examDto = (exam, extra = {}) => ({
   schoolExamId: exam.school_exam_id ?? null,
   resultsPublishedAt: exam.results_published_at,
   overallPolicy: policyOf(exam),
+  attendanceFromRegister: exam.attendance_from_register !== false,
   ...extra,
 });
 
@@ -79,6 +80,8 @@ const paperDto = (p, exam) => ({
   totalMarks: num(p.total_marks),
   objMarks: partsOf(p).obj,
   subjMarks: partsOf(p).subj,
+  // written = answer sheets + a seat in the sitting plan; oral = neither (step 42)
+  mode: p.paper_mode === 'oral' ? 'oral' : 'written',
   passMarks: num(p.pass_marks),
   effectivePassMarks: passMarksOf(p, exam),
   note: p.note,
@@ -122,10 +125,10 @@ const getExam = async (campusId, examId) => {
       order: [['level', 'ASC'], ['name', 'ASC'], [{ model: Section, as: 'sections' }, 'name', 'ASC']],
     }),
     ExamPaper.findAll({ where: { exam_id: exam.id }, include: [{ model: Subject, as: 'subject', attributes: ['id', 'name'] }], order: paperOrder }),
-    subjectTeachers(campusId, exam.session_id),
+    // the timetable only (no papers, no appointments): what each class is taught
+    subjectTeachers(campusId, exam.session_id, { withParts: false }),
   ]);
-  const subjectIds = new Set();
-  for (const key of teachers.keys()) subjectIds.add(Number(key.split('-')[2]));
+  const lists = await levelPaperMap();
   // every exam subject of the school (Subjects page: "Timetable and exams" or "Exams only"): the
   // date sheet can add a paper outside the class's timetable
   const all = await Subject.findAll({
@@ -141,11 +144,14 @@ const getExam = async (campusId, examId) => {
   return examDto(exam, {
     allSubjects,
     classes: classes.map((c) => {
+      // the class's exam papers: each subject taught here (timetable), or the papers set for it
+      // in this class level on Examination → Subject papers (English → Textbook, Grammar, Oral)
       const timetableSubjects = new Map();
       for (const key of teachers.keys()) {
         const [cg, , subj] = key.split('-').map(Number);
-        // the class's own exam subjects: taught here (timetable) + papers split from them
-        if (cg === c.id && subjectIds.has(subj) && examSubject.has(subj)) timetableSubjects.set(subj, examSubject.get(subj).name);
+        if (cg !== c.id || !examSubject.has(subj)) continue;
+        const papersOf = lists.get(`${subj}-${c.level}`) ?? [{ id: subj }];
+        for (const p of papersOf) if (examSubject.has(p.id)) timetableSubjects.set(p.id, examSubject.get(p.id).name);
       }
       return {
         id: c.id,
@@ -334,6 +340,7 @@ const saveClassPapers = async (campusId, examId, classGroupId, papers) => {
         duration_minutes: p.durationMinutes || null,
         total_marks: p.totalMarks,
         obj_marks: p.objMarks ? Number(p.objMarks) : null,
+        ...(p.mode ? { paper_mode: p.mode === 'oral' ? 'oral' : 'written' } : {}),
         pass_marks: p.passMarks === '' || p.passMarks === undefined ? null : p.passMarks,
         note: p.note?.trim() || null,
       };
@@ -375,7 +382,7 @@ const copyClassPapers = async (campusId, examId, fromClassGroupId, toClassGroupI
     if (!cls) continue;
     await ExamPaper.bulkCreate(source.map((p) => ({
       exam_id: exam.id, class_group_id: cg, subject_id: p.subject_id, paper_date: p.paper_date, start_time: p.start_time,
-      duration_minutes: p.duration_minutes, total_marks: p.total_marks, obj_marks: p.obj_marks, pass_marks: p.pass_marks, note: p.note,
+      duration_minutes: p.duration_minutes, total_marks: p.total_marks, obj_marks: p.obj_marks, paper_mode: p.paper_mode, pass_marks: p.pass_marks, note: p.note,
     })));
     copied += 1;
   }

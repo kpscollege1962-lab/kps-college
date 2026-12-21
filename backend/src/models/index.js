@@ -71,7 +71,10 @@ const defineClassTest = require('./classTest.model');
 const defineClassTestMark = require('./classTestMark.model');
 const defineExamRoom = require('./examRoom.model');
 const defineExamSeat = require('./examSeat.model');
+const defineExamDuty = require('./examDuty.model');
 const defineExamPaperMaker = require('./examPaperMaker.model');
+const defineSubjectLevelPaper = require('./subjectLevelPaper.model');
+const defineExamPaperTeacher = require('./examPaperTeacher.model');
 const defineFeeOpeningBalance = require('./feeOpeningBalance.model');
 const defineFeeClearance = require('./feeClearance.model');
 const defineStudentFeeItem = require('./studentFeeItem.model');
@@ -169,7 +172,10 @@ const ClassTest = defineClassTest(sequelize);
 const ClassTestMark = defineClassTestMark(sequelize);
 const ExamRoom = defineExamRoom(sequelize);
 const ExamSeat = defineExamSeat(sequelize);
+const ExamDuty = defineExamDuty(sequelize);
 const ExamPaperMaker = defineExamPaperMaker(sequelize);
+const SubjectLevelPaper = defineSubjectLevelPaper(sequelize);
+const ExamPaperTeacher = defineExamPaperTeacher(sequelize);
 const FeeOpeningBalance = defineFeeOpeningBalance(sequelize);
 const FeeClearance = defineFeeClearance(sequelize);
 const StudentFeeItem = defineStudentFeeItem(sequelize);
@@ -269,7 +275,10 @@ const db = {
   ClassTestMark,
   ExamRoom,
   ExamSeat,
+  ExamDuty,
   ExamPaperMaker,
+  SubjectLevelPaper,
+  ExamPaperTeacher,
   FeeOpeningBalance,
   FeeClearance,
   StudentFeeItem,

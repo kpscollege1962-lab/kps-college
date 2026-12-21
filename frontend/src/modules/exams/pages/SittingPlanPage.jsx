@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
-import { useOutletContext } from 'react-router'
+import { useOutletContext, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
-import { ArrowDown, ArrowUp, Armchair, DoorOpen, Pencil, Plus, Printer, Shuffle, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Armchair, CalendarDays, Copy, DoorOpen, Pencil, Plus, Printer, ShieldCheck, Shuffle, Trash2, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -14,9 +14,11 @@ import RichText from '@/modules/homework/components/RichText'
 import { classLabelText, classNameText } from '@/modules/homework/utils/labels'
 import { useFeeQuery } from '@/modules/fees/hooks/useFeeQuery'
 import {
-  addExamRoomService, clearSittingPlanService, makeSittingPlanService, moveSeatService, removeExamRoomService, sittingPlanService, updateExamRoomService,
+  addExamRoomService, clearSittingPlanService, makeSittingPlanService, moveSeatService, removeExamRoomService, saveExamDutiesService, sittingPlanService, updateExamRoomService,
 } from '../services/examExtras.service'
 import { Empty, FieldLabel, Stat } from '../components/Bits'
+import { OralTag } from '../components/PaperMode'
+import { longDate, shortDate } from '../utils/examFormat'
 
 const SEAT = ['A', 'B', 'C']
 // a soft colour per class (screen and print), so mixing is visible at a glance
@@ -26,8 +28,12 @@ const TINTS = ['#dbeafe', '#fde68a', '#bbf7d0', '#fbcfe8', '#ddd6fe', '#fed7aa',
 // desk) and, after the roll numbers are given, every candidate's room / desk / seat. "Mix classes"
 // puts students of different classes next to each other. Prints a chart per room for the door
 // and a seat list; the seat shows on the admit card.
+// Step 42: two students of the same class never share a desk; one seat per student for the whole
+// exam, and a paper DAY (`?day=`) shows only the classes with a written paper that day (oral
+// papers need no seat); the superintendent, deputy and hall supervisors (duty sheet print).
 export default function SittingPlanPage() {
   const { campusId, exam, canManage, printer, branding } = useOutletContext()
+  const [params, setParams] = useSearchParams()
   const q = useFeeQuery(exam ? `${campusId}|sitting|${exam.id}` : null, () => sittingPlanService(campusId, exam.id))
   const [roomEdit, setRoomEdit] = useState(null) // {} new | room
   const [making, setMaking] = useState(false)
@@ -40,6 +46,12 @@ export default function SittingPlanPage() {
   }, [data])
   if (!exam) return null
   const open = canManage && exam.status !== 'published'
+  const writtenDays = (data?.days ?? []).filter((d) => d.written.length)
+  const day = writtenDays.find((d) => d.date === params.get('day')) ?? null
+  const writing = day ? new Set(day.written.map((p) => p.classGroupId)) : null
+  const setDay = (v) => setParams((p) => { const n = new URLSearchParams(p); if (v) n.set('day', v); else n.delete('day'); return n }, { replace: true })
+  const sitsToday = (s) => !writing || writing.has(s.classGroupId)
+  const plan = (data?.plan ?? []).map((r) => ({ ...r, seats: r.seats.filter(sitsToday) })).filter((r) => r.seats.length || !writing)
 
   const clear = async () => {
     setBusy(true)
@@ -50,15 +62,18 @@ export default function SittingPlanPage() {
     q.reload()
   }
 
+  const dayTitle = day ? ` · ${longDate(day.date)}` : ''
   const printCharts = () => printer.print(
     <>
-      {data.plan.map((room) => (
+      {plan.map((room) => (
         <div key={room.id} className="fee-page bg-white text-black" style={{ width: '281mm' }}>
           {branding.titleUrl && <img src={branding.titleUrl} alt="" className="mb-1 w-full object-contain" style={{ maxHeight: '22mm' }} />}
           <h1 className="text-center text-lg font-bold uppercase">Sitting plan · {room.name}</h1>
-          <p className="mb-2 text-center text-xs">{exam.name} · {room.seats.length} students · <DoorList room={room} /></p>
-          <p className="mb-1 text-center text-[10px] uppercase tracking-wider">Front of the room (board)</p>
+          <p className="text-center text-xs">{exam.name}{dayTitle} · {room.seats.length} students · <DoorList room={room} /></p>
+          {day && <p className="text-center text-[11px]"><DayPapers day={day} /></p>}
+          <p className="mb-1 mt-1 text-center text-[10px] uppercase tracking-wider">Front of the room (board)</p>
           <RoomGrid room={room} tint={classTint} printing />
+          <SupervisorLine duties={data.duties} room={room} day={day} />
         </div>
       ))}
     </>,
@@ -67,11 +82,11 @@ export default function SittingPlanPage() {
   const printList = () => printer.print(
     <div className="fee-page bg-white text-black" style={{ width: '194mm' }}>
       {branding.titleUrl && <img src={branding.titleUrl} alt="" className="mb-1 w-full object-contain" style={{ maxHeight: '22mm' }} />}
-      <h1 className="mb-2 text-center text-lg font-bold uppercase">Seat list · {exam.name}</h1>
+      <h1 className="mb-2 text-center text-lg font-bold uppercase">Seat list · {exam.name}{dayTitle}</h1>
       <table className="w-full border-collapse text-xs">
         <thead><tr>{['Roll No', 'Student', 'Class', 'Room', 'Seat'].map((h) => <th key={h} className="border border-black px-1.5 py-1 text-left">{h}</th>)}</tr></thead>
         <tbody>
-          {data.plan.flatMap((r) => r.seats.map((s) => ({ ...s, roomName: r.name, spd: r.seatsPerDesk })))
+          {plan.flatMap((r) => r.seats.map((s) => ({ ...s, roomName: r.name, spd: r.seatsPerDesk })))
             .sort((a, b) => String(a.rollNo).localeCompare(String(b.rollNo), undefined, { numeric: true }))
             .map((s) => (
               <tr key={s.enrollmentId}>
@@ -97,7 +112,7 @@ export default function SittingPlanPage() {
             <Stat label="Sit the exam" value={data.totals.candidates} />
             <Stat label="With a roll number" value={data.totals.withRollNo} tone={data.totals.withoutRollNo ? 'warn' : null} />
             <Stat label="Seated" value={data.totals.seated} tone={data.totals.seated && !data.totals.notSeated ? 'good' : null} />
-            <Stat label="Not seated yet" value={data.totals.notSeated} tone={data.totals.notSeated ? 'warn' : null} />
+            <Stat label="Not seated" value={data.totals.notSeated} tone={data.totals.notSeated ? 'warn' : null} />
           </div>
           {!data.totals.withRollNo && <Alert><AlertDescription>Give roll numbers first (Roll numbers & admit cards): the sitting plan seats students by roll number.</AlertDescription></Alert>}
           {data.totals.withoutRollNo > 0 && data.totals.withRollNo > 0 && <Alert><AlertDescription>{data.totals.withoutRollNo} student(s) have no roll number yet and cannot be seated.</AlertDescription></Alert>}
@@ -125,16 +140,32 @@ export default function SittingPlanPage() {
             {open && <Button type="button" size="sm" disabled={!data.totals.withRollNo || !data.rooms.some((r) => r.isActive)} onClick={() => setMaking(true)}><Shuffle className="mr-1 size-3.5" />{data.plan.length ? 'Make the plan again' : 'Make the sitting plan'}</Button>}
             {open && data.plan.length > 0 && <Button type="button" size="sm" variant="outline" disabled={busy} onClick={clear}><Trash2 className="mr-1 size-3.5" />Clear</Button>}
             <div className="ml-auto flex gap-2">
-              <Button type="button" size="sm" variant="outline" disabled={!data.plan.length} onClick={printCharts}><Printer className="mr-1 size-3.5" />Room charts</Button>
-              <Button type="button" size="sm" variant="outline" disabled={!data.plan.length} onClick={printList}><Printer className="mr-1 size-3.5" />Seat list</Button>
+              <Button type="button" size="sm" variant="outline" disabled={!plan.length} onClick={printCharts}><Printer className="mr-1 size-3.5" />Room charts{day ? ' (this day)' : ''}</Button>
+              <Button type="button" size="sm" variant="outline" disabled={!plan.length} onClick={printList}><Printer className="mr-1 size-3.5" />Seat list{day ? ' (this day)' : ''}</Button>
             </div>
           </div>
 
-          {!data.plan.length ? <Empty>No sitting plan yet.</Empty> : data.plan.map((room) => (
+          {data.plan.length > 0 && writtenDays.length > 0 && (
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <CalendarDays className="size-4 text-muted-foreground" />
+                {[{ date: null }, ...writtenDays].map((d) => (
+                  <button key={d.date ?? 'all'} type="button" onClick={() => setDay(d.date)}
+                    className={cn('rounded-full border px-2.5 py-1 text-xs', (day?.date ?? null) === d.date ? 'border-primary bg-primary text-primary-foreground' : 'border-border hover:bg-muted')}>
+                    {d.date ? shortDate(d.date) : 'Whole exam'}
+                  </button>
+                ))}
+              </div>
+              {day && <p className="text-xs text-muted-foreground"><DayPapers day={day} /></p>}
+            </div>
+          )}
+
+          {!data.plan.length ? <Empty>No sitting plan yet.</Empty> : !plan.length ? <Empty>No seated student has a written paper on this day.</Empty> : plan.map((room) => (
             <section key={room.id} className="overflow-hidden rounded-2xl border border-border bg-card">
               <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-border px-4 py-2">
                 <p className="font-semibold">{room.name}</p>
-                <p className="text-xs text-muted-foreground">{room.seats.length} of {room.capacity} seats · <DoorList room={room} /></p>
+                <p className="text-xs text-muted-foreground">{room.seats.length} of {room.capacity} seats{day ? ' today' : ''} · <DoorList room={room} /></p>
+                <p className="ml-auto text-xs"><SupervisorLine duties={data.duties} room={room} day={day} inline /></p>
               </div>
               <div className="overflow-x-auto p-3">
                 <p className="mb-1 text-center text-[10px] uppercase tracking-wider text-muted-foreground">Front of the room (board)</p>
@@ -142,13 +173,42 @@ export default function SittingPlanPage() {
               </div>
             </section>
           ))}
-          {open && data.plan.length > 0 && <p className="text-xs text-muted-foreground">Click a student to move them to another seat (a student already there swaps places).</p>}
+          {open && data.plan.length > 0 && <p className="text-xs text-muted-foreground">Click a student to move them to another seat (a student already there swaps places). Two students of the same class never share a desk.</p>}
+
+          {(data.plan.length > 0 || data.rooms.some((r) => r.isActive)) && (
+            <DutiesPanel key={JSON.stringify(data.duties)} campusId={campusId} exam={exam} data={data} days={writtenDays} editable={open}
+              printer={printer} branding={branding} onSaved={q.reload} />
+          )}
         </>
       )}
       {roomEdit && <RoomDialog campusId={campusId} room={roomEdit} onClose={() => setRoomEdit(null)} onDone={() => { setRoomEdit(null); q.reload() }} />}
-      {making && data && <MakeDialog campusId={campusId} exam={exam} rooms={data.rooms.filter((r) => r.isActive)} needed={data.totals.withRollNo}
+      {making && data && <MakeDialog campusId={campusId} exam={exam} rooms={data.rooms.filter((r) => r.isActive)} classes={data.classes}
         onClose={() => setMaking(false)} onDone={() => { setMaking(false); q.reload() }} />}
       {moving && data && <MoveDialog campusId={campusId} exam={exam} seat={moving} rooms={data.rooms} onClose={() => setMoving(null)} onDone={() => { setMoving(null); q.reload() }} />}
+    </div>
+  )
+}
+
+// "Written: 3rd Mathematics, 5th English · Oral (no seat): 6th Viva"
+function DayPapers({ day }) {
+  const list = (papers) => papers.map((p, i) => <span key={p.paperId}>{i ? ', ' : ''}<RichText text={classNameText(p.className)} ordinal /> {p.subject}</span>)
+  return (
+    <>
+      <b>Written:</b> {list(day.written)}
+      {day.oral.length > 0 && <> · <b>Oral (no seat):</b> {list(day.oral)}</>}
+    </>
+  )
+}
+
+// the hall's supervisors of the day (or "choose a day" on the whole-exam view)
+function SupervisorLine({ duties, room, day, inline = false }) {
+  if (!day) return null
+  const names = (duties?.supervisors ?? []).find((s) => s.date === day.date && s.roomId === room.id)?.staff.map((x) => x.name) ?? []
+  if (inline) return <span className={names.length ? '' : 'text-amber-700 dark:text-amber-400'}>Supervisor: {names.length ? names.join(', ') : 'not given'}</span>
+  return (
+    <div className="mt-4 flex justify-between text-xs">
+      <span>Supervisor(s): {names.join(', ') || '____________________'}</span>
+      <span>Signature: ____________________</span>
     </div>
   )
 }
@@ -251,17 +311,26 @@ function RoomDialog({ campusId, room, onClose, onDone }) {
   )
 }
 
-function MakeDialog({ campusId, exam, rooms, needed, onClose, onDone }) {
+function MakeDialog({ campusId, exam, rooms, classes, onClose, onDone }) {
   const [order, setOrder] = useState(rooms.map((r) => r.id))
   const [on, setOn] = useState(new Set(rooms.map((r) => r.id)))
+  // classes whose papers are all oral need no seat: unticked to begin with
+  const anyWritten = classes.some((c) => c.written > 0)
+  const [cls, setCls] = useState(() => new Set(classes.filter((c) => c.withRollNo && (!anyWritten || c.written > 0)).map((c) => c.classGroupId)))
   const [mode, setMode] = useState('mix')
   const [busy, setBusy] = useState(false)
   const chosen = order.filter((id) => on.has(id))
-  const seats = chosen.reduce((a, id) => a + (rooms.find((r) => r.id === id)?.capacity ?? 0), 0)
+  const needed = classes.filter((c) => cls.has(c.classGroupId)).reduce((a, c) => a + c.withRollNo, 0)
+  // one student of each class on a desk
+  const seats = chosen.reduce((a, id) => {
+    const r = rooms.find((x) => x.id === id)
+    return a + (r ? r.rows * r.cols * Math.min(r.seatsPerDesk, Math.max(1, cls.size)) : 0)
+  }, 0)
   const moveUp = (i, d) => setOrder((o) => { const n = [...o]; [n[i], n[i + d]] = [n[i + d], n[i]]; return n })
+  const toggle = (set, id, v) => set((s) => { const n = new Set(s); if (v) n.add(id); else n.delete(id); return n })
   const save = async () => {
     setBusy(true)
-    const r = await makeSittingPlanService(campusId, exam.id, { roomIds: chosen, mode })
+    const r = await makeSittingPlanService(campusId, exam.id, { roomIds: chosen, classGroupIds: [...cls], mode })
     setBusy(false)
     if (!r.success) return toast.error(r.message)
     toast.success(`${r.data.seated} students seated in ${r.data.rooms} room(s)`)
@@ -269,18 +338,32 @@ function MakeDialog({ campusId, exam, rooms, needed, onClose, onDone }) {
   }
   return (
     <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Make the sitting plan</DialogTitle>
-          <DialogDescription>{needed} students with a roll number. Rooms fill in the order below, desk by desk from the front. Making it again replaces the plan.</DialogDescription>
+          <DialogDescription>One seat per student for the whole exam. Rooms fill in the order below, desk by desk from the front; two students of the same class never share a desk. Making it again replaces the plan.</DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
           <div className="space-y-1">
+            <FieldLabel>Classes</FieldLabel>
+            <div className="grid gap-1 sm:grid-cols-2">
+              {classes.map((c) => (
+                <label key={c.classGroupId} className={cn('flex items-center gap-2 rounded-lg border border-border px-2 py-1 text-sm', !c.withRollNo && 'opacity-50')}>
+                  <Checkbox checked={cls.has(c.classGroupId)} disabled={!c.withRollNo} onCheckedChange={(v) => toggle(setCls, c.classGroupId, v)} />
+                  <span className="flex-1"><RichText text={classNameText(c.name)} ordinal /> <span className="text-xs text-muted-foreground">{c.withRollNo} student(s)</span></span>
+                  {c.written === 0 && c.oral > 0 && <OralTag className="normal-case" />}
+                </label>
+              ))}
+            </div>
+            {classes.some((c) => c.written === 0 && c.oral > 0) && <p className="text-xs text-muted-foreground">Classes marked Oral have only oral papers: they need no seat (tick one if you still want it seated).</p>}
+          </div>
+          <div className="space-y-1">
+            <FieldLabel>Rooms</FieldLabel>
             {order.map((id, i) => {
               const r = rooms.find((x) => x.id === id)
               return (
                 <div key={id} className="flex items-center gap-2 rounded-lg border border-border px-2 py-1 text-sm">
-                  <Checkbox checked={on.has(id)} onCheckedChange={(v) => setOn((s) => { const n = new Set(s); if (v) n.add(id); else n.delete(id); return n })} />
+                  <Checkbox checked={on.has(id)} onCheckedChange={(v) => toggle(setOn, id, v)} />
                   <span className="flex-1">{r.name} <span className="text-xs text-muted-foreground">{r.capacity} seats</span></span>
                   <Button type="button" size="icon-xs" variant="ghost" disabled={i === 0} onClick={() => moveUp(i, -1)}><ArrowUp className="size-3" /></Button>
                   <Button type="button" size="icon-xs" variant="ghost" disabled={i === order.length - 1} onClick={() => moveUp(i, 1)}><ArrowDown className="size-3" /></Button>
@@ -288,9 +371,11 @@ function MakeDialog({ campusId, exam, rooms, needed, onClose, onDone }) {
               )
             })}
           </div>
-          <p className={cn('text-sm', seats < needed ? 'text-red-600' : 'text-muted-foreground')}>{seats} seats for {needed} students{seats < needed ? `: ${needed - seats} more seats needed` : ''}</p>
+          <p className={cn('text-sm', seats < needed ? 'text-red-600' : 'text-muted-foreground')}>
+            {seats} seats for {needed} students{cls.size === 1 ? ' (one class: one student a desk)' : ''}{seats < needed ? `: ${needed - seats} more seats needed` : ''}
+          </p>
           <div className="grid gap-2">
-            {[['mix', 'Mix the classes', 'Students next to each other (and in front / behind) are of different classes'], ['class', 'Class by class', 'Each class together in roll number order']].map(([v, l, h]) => (
+            {[['mix', 'Mix the classes', 'Desk partners and the students in front / behind are of different classes (e.g. 8th beside 7th)'], ['class', 'Class by class', 'Each class in roll number order; its desk partner comes from another class']].map(([v, l, h]) => (
               <button key={v} type="button" onClick={() => setMode(v)}
                 className={cn('rounded-xl border px-3 py-2 text-left text-sm', mode === v ? 'border-primary bg-primary/5' : 'border-border')}>
                 <p className="font-medium">{l}</p><p className="text-xs text-muted-foreground">{h}</p>
@@ -300,10 +385,175 @@ function MakeDialog({ campusId, exam, rooms, needed, onClose, onDone }) {
         </div>
         <DialogFooter>
           <Button type="button" variant="outline" disabled={busy} onClick={onClose}>Cancel</Button>
-          <Button type="button" disabled={busy || !chosen.length || seats < needed} onClick={save}>Make the plan</Button>
+          <Button type="button" disabled={busy || !chosen.length || !cls.size || seats < needed} onClick={save}>Make the plan</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  )
+}
+
+// Superintendent, deputy superintendent and the supervisors of each hall per paper day; the
+// supervisor on duty writes the answer sheet numbers of their hall (Exam hall page).
+function DutiesPanel({ campusId, exam, data, days, editable, printer, branding, onSaved }) {
+  const halls = data.plan.length ? data.plan.map((r) => ({ id: r.id, name: r.name })) : data.rooms.filter((r) => r.isActive).map((r) => ({ id: r.id, name: r.name }))
+  const start = () => ({
+    sup: data.duties.superintendent?.id ?? null,
+    dep: data.duties.deputy?.id ?? null,
+    cells: Object.fromEntries(data.duties.supervisors.map((s) => [`${s.date}|${s.roomId}`, s.staff.map((x) => x.id)])),
+  })
+  const [f, setF] = useState(start)
+  const [busy, setBusy] = useState(false)
+  const nameOf = useMemo(() => {
+    const m = new Map(data.staff.map((x) => [x.id, x.name]))
+    for (const s of data.duties.supervisors) for (const x of s.staff) if (!m.has(x.id)) m.set(x.id, x.name)
+    for (const x of [data.duties.superintendent, data.duties.deputy]) if (x && !m.has(x.id)) m.set(x.id, x.name)
+    return m
+  }, [data])
+  const dirty = JSON.stringify(f) !== JSON.stringify(start())
+  const cellOf = (date, roomId) => f.cells[`${date}|${roomId}`] ?? []
+  const busyOn = (date) => new Set(halls.flatMap((h) => cellOf(date, h.id)))
+  const setCell = (date, roomId, ids) => setF((x) => ({ ...x, cells: { ...x.cells, [`${date}|${roomId}`]: ids } }))
+  const copyFirst = () => {
+    const first = days[0]?.date
+    if (!first) return
+    setF((x) => {
+      const cells = { ...x.cells }
+      for (const d of days.slice(1)) for (const h of halls) cells[`${d.date}|${h.id}`] = [...(x.cells[`${first}|${h.id}`] ?? [])]
+      return { ...x, cells }
+    })
+  }
+  const save = async () => {
+    setBusy(true)
+    const supervisors = Object.entries(f.cells).filter(([, ids]) => ids.length).map(([k, staffIds]) => {
+      const [date, roomId] = k.split('|')
+      return { date, roomId: Number(roomId), staffIds }
+    }).filter((s) => days.some((d) => d.date === s.date) && halls.some((h) => h.id === s.roomId))
+    const r = await saveExamDutiesService(campusId, exam.id, { superintendentId: f.sup, deputyId: f.dep, supervisors })
+    setBusy(false)
+    if (!r.success) return toast.error(r.message)
+    toast.success('Duties saved')
+    onSaved()
+  }
+  const printSheet = () => printer.print(
+    <DutySheet exam={exam} days={days} halls={halls} f={f} nameOf={nameOf} branding={branding} />,
+    halls.length > 4 ? 'landscape' : 'portrait',
+  )
+  const none = '__none'
+  const pick = (value, onChange, exclude = []) => (
+    <Select value={value ? String(value) : none} disabled={!editable} onValueChange={(v) => onChange(v === none ? null : Number(v))}>
+      <SelectTrigger className="h-9 w-full sm:w-64"><SelectValue>{(v) => (v === none ? 'Not chosen' : nameOf.get(Number(v)) ?? 'Not chosen')}</SelectValue></SelectTrigger>
+      <SelectContent>
+        <SelectItem value={none}>Not chosen</SelectItem>
+        {data.staff.filter((x) => !exclude.includes(x.id)).map((x) => <SelectItem key={x.id} value={String(x.id)}>{x.name}</SelectItem>)}
+      </SelectContent>
+    </Select>
+  )
+  return (
+    <section className="rounded-2xl border border-border bg-card">
+      <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2">
+        <p className="flex items-center gap-1.5 font-semibold"><ShieldCheck className="size-4" />Examination duties</p>
+        <span className="text-xs text-muted-foreground">The supervisor on duty writes the answer sheet and continuation sheet numbers of the students in their hall (Exam hall page).</span>
+        <Button type="button" size="sm" variant="outline" className="ml-auto" disabled={!days.length} onClick={printSheet}><Printer className="mr-1 size-3.5" />Duty sheet</Button>
+      </div>
+      <div className="space-y-4 p-4">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-1"><FieldLabel>Superintendent</FieldLabel>{pick(f.sup, (v) => setF((x) => ({ ...x, sup: v })), [f.dep])}</div>
+          <div className="space-y-1"><FieldLabel>Deputy superintendent</FieldLabel>{pick(f.dep, (v) => setF((x) => ({ ...x, dep: v })), [f.sup])}</div>
+        </div>
+        {!days.length ? <p className="text-sm text-muted-foreground">No written paper has a date yet (Date sheet).</p> : !halls.length ? <p className="text-sm text-muted-foreground">Add the exam rooms first.</p> : (
+          <div className="overflow-x-auto rounded-xl border border-border">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-border text-left text-xs text-muted-foreground">
+                  <th className="sticky left-0 bg-card px-2 py-2 font-medium">Paper day</th>
+                  {halls.map((h) => <th key={h.id} className="min-w-44 px-2 py-2 font-medium">{h.name}</th>)}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {days.map((d) => {
+                  const taken = busyOn(d.date)
+                  return (
+                    <tr key={d.date} className="align-top">
+                      <td className="sticky left-0 whitespace-nowrap bg-card px-2 py-2 font-medium">{shortDate(d.date)}<span className="block text-[11px] font-normal text-muted-foreground">{d.written.length} written paper(s)</span></td>
+                      {halls.map((h) => {
+                        const ids = cellOf(d.date, h.id)
+                        return (
+                          <td key={h.id} className="px-2 py-1.5">
+                            <div className="flex flex-wrap gap-1">
+                              {ids.map((id) => (
+                                <span key={id} className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs">
+                                  {nameOf.get(id) ?? 'Staff'}
+                                  {editable && <button type="button" title="Remove" onClick={() => setCell(d.date, h.id, ids.filter((x) => x !== id))}><X className="size-3" /></button>}
+                                </span>
+                              ))}
+                              {!ids.length && !editable && <span className="text-xs text-muted-foreground">—</span>}
+                            </div>
+                            {editable && ids.length < 4 && (
+                              <Select value="" onValueChange={(v) => v && setCell(d.date, h.id, [...ids, Number(v)])}>
+                                <SelectTrigger className="mt-1 h-7 w-full text-xs"><SelectValue>{() => (ids.length ? '+ Another supervisor' : '+ Supervisor')}</SelectValue></SelectTrigger>
+                                <SelectContent>
+                                  {data.staff.filter((x) => !taken.has(x.id)).map((x) => <SelectItem key={x.id} value={String(x.id)}>{x.name}</SelectItem>)}
+                                </SelectContent>
+                              </Select>
+                            )}
+                          </td>
+                        )
+                      })}
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {editable && (
+          <div className="flex flex-wrap items-center gap-2">
+            {days.length > 1 && halls.length > 0 && <Button type="button" size="sm" variant="outline" onClick={copyFirst}><Copy className="mr-1 size-3.5" />Same supervisors as {shortDate(days[0].date)} on every day</Button>}
+            <span className="text-xs text-muted-foreground">A teacher is in one hall a day.</span>
+            <Button type="button" size="sm" className="ml-auto" disabled={busy || !dirty} onClick={save}>{busy ? 'Saving…' : 'Save duties'}</Button>
+          </div>
+        )}
+      </div>
+    </section>
+  )
+}
+
+function DutySheet({ exam, days, halls, f, nameOf, branding }) {
+  const cell = 'border border-black px-1.5 py-1 align-top'
+  const wide = halls.length > 4
+  return (
+    <div className="fee-page bg-white text-black" style={{ width: wide ? '281mm' : '194mm' }}>
+      {branding.titleUrl && <img src={branding.titleUrl} alt="" className="mb-1 w-full object-contain" style={{ maxHeight: '22mm' }} />}
+      <h1 className="text-center text-lg font-bold uppercase">Examination duty sheet</h1>
+      <p className="mb-2 text-center text-sm">{exam.name}</p>
+      <div className="mb-3 grid grid-cols-2 gap-2 text-sm">
+        <p>Superintendent: <b>{f.sup ? nameOf.get(f.sup) : '____________________'}</b></p>
+        <p>Deputy superintendent: <b>{f.dep ? nameOf.get(f.dep) : '____________________'}</b></p>
+      </div>
+      <table className="w-full border-collapse text-xs">
+        <thead>
+          <tr>
+            <th className={`${cell} text-left`}>Date</th>
+            <th className={`${cell} text-left`}>Written papers</th>
+            {halls.map((h) => <th key={h.id} className={`${cell} text-left`}>{h.name}</th>)}
+          </tr>
+        </thead>
+        <tbody>
+          {days.map((d) => (
+            <tr key={d.date}>
+              <td className={`${cell} whitespace-nowrap font-semibold`}>{shortDate(d.date)}</td>
+              <td className={cell}>{d.written.map((p, i) => <span key={p.paperId}>{i ? ', ' : ''}<RichText text={classNameText(p.className)} ordinal /> {p.subject}</span>)}</td>
+              {halls.map((h) => <td key={h.id} className={cell}>{(f.cells[`${d.date}|${h.id}`] ?? []).map((id) => nameOf.get(id)).join(', ')}</td>)}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="mt-2 text-[11px]">The supervisor of each hall writes the answer sheet and continuation sheet numbers of the students seated there.</p>
+      <div className="mt-12 flex justify-between text-xs">
+        <span>Deputy superintendent: ____________________</span>
+        <span>Superintendent: ____________________</span>
+      </div>
+    </div>
   )
 }
 

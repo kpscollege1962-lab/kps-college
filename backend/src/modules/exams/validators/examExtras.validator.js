@@ -35,6 +35,25 @@ module.exports = {
     examId, id('enrollmentId'), body('roomId').isInt({ min: 1 }).toInt(), body('row').isInt({ min: 1, max: 50 }).toInt(),
     body('col').isInt({ min: 1, max: 50 }).toInt(), body('seat').optional().isInt({ min: 1, max: 3 }).toInt(),
   ],
+  // exam duties + the hall supervisor's sheet numbers (step 42)
+  duties: [
+    examId, optBid('superintendentId'), optBid('deputyId'),
+    body('supervisors').optional().isArray({ max: 2000 }),
+    body('supervisors.*.date').matches(/^\d{4}-\d{2}-\d{2}$/).withMessage('A duty needs its date'),
+    body('supervisors.*.roomId').isInt({ min: 1 }).toInt(),
+    body('supervisors.*.staffIds').isArray({ max: 4 }).withMessage('At most 4 supervisors in one hall'),
+    body('supervisors.*.staffIds.*').isInt({ min: 1 }).toInt(),
+  ],
+  hall: [examId, query('date').optional({ values: 'falsy' }).matches(/^\d{4}-\d{2}-\d{2}$/)],
+  saveHall: [
+    examId, ymd('date'),
+    body('records').isArray({ min: 1, max: 1000 }),
+    body('records.*.enrollmentId').isInt({ min: 1 }).toInt(),
+    body('records.*.paperId').isInt({ min: 1 }).toInt(),
+    body('records.*.answerSheetNo').optional({ nullable: true }).isString().trim().isLength({ max: 30 }).withMessage('A sheet number is at most 30 letters'),
+    body('records.*.extraSheetNos').optional().isArray({ max: 20 }).withMessage('At most 20 continuation sheets'),
+    body('records.*.extraSheetNos.*').isString().trim().isLength({ min: 1, max: 30 }).withMessage('A sheet number is at most 30 letters'),
+  ],
   room: [
     body('name').isString().trim().notEmpty().withMessage('Name the room').isLength({ max: 60 }),
     body('rows').isInt({ min: 1, max: 50 }).withMessage('Rows: 1 to 50').toInt(),

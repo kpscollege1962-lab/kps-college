@@ -17,6 +17,8 @@ import SittingPlanPage from '../pages/SittingPlanPage'
 import ExamFinesPage from '../pages/ExamFinesPage'
 import ProgressPage from '../pages/ProgressPage'
 import ClassTestsPage from '../pages/ClassTestsPage'
+import SubjectPapersPage from '../pages/SubjectPapersPage'
+import ExamHallPage from '../pages/ExamHallPage'
 
 export const examRoutes = [
   {
@@ -37,9 +39,11 @@ export const examRoutes = [
       { path: 'question-bank', element: <QuestionBankPage /> },
       { path: 'exclusions', element: <ExclusionsPage /> },
       { path: 'sitting-plan', element: <SittingPlanPage /> },
+      { path: 'hall', element: <ExamHallPage /> },
       { path: 'fines', element: <ExamFinesPage /> },
       { path: 'progress', element: <ProgressPage /> },
       { path: 'class-tests', element: <ClassTestsPage /> },
+      { path: 'subject-papers', element: <SubjectPapersPage /> },
     ],
   },
 ]

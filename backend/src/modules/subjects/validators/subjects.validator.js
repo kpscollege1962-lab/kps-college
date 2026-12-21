@@ -36,10 +36,6 @@ const usageRules = [
     .optional()
     .isIn(USED_FOR).withMessage('Used for: timetable and exams, timetable only or exams only'),
 
-  body('parent_subject_id')
-    .optional({ values: 'undefined' })
-    .custom((v) => v === null || (Number.isInteger(Number(v)) && Number(v) > 0)).withMessage('Invalid subject it is split from')
-    .customSanitizer((v) => (v === null ? null : Number(v))),
 ];
 
 // ── :subjectId param ───────────────────────────────────────────────────────────
@@ -92,14 +88,4 @@ const updateRules = [
   ...usageRules,
 ];
 
-// ── POST /subjects/:subjectId/split ────────────────────────────────────────────
-
-const splitRules = [
-  ...idParamRules,
-  body('parts').isArray({ min: 1, max: 10 }).withMessage('Add at least one part'),
-  body('parts.*.name').isString().trim().isLength({ min: 2, max: 100 }).withMessage('Part name: 2 to 100 letters'),
-  body('parts.*.name_initials').optional({ values: 'null' }).isString().trim().isLength({ max: 20 }).withMessage('Initials: at most 20 letters'),
-  body('keepParent').optional().isBoolean().toBoolean(),
-];
-
-module.exports = { listRules, idParamRules, createRules, updateRules, splitRules };
+module.exports = { listRules, idParamRules, createRules, updateRules };

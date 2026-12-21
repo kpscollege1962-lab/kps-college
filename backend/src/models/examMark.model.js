@@ -30,6 +30,18 @@ module.exports = (sequelize) => sequelize.define('ExamMark', {
     },
     set(v) { this.setDataValue('extra_sheet_files', Array.isArray(v) && v.length ? JSON.stringify(v) : null); },
   },
+  // the numbers of the extra sheets given in the hall (step 40), e.g. ["A-1042", "A-1043"];
+  // extra_sheets = how many (the numbers, or the checked copies when more)
+  extra_sheet_nos: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+    get() {
+      const raw = this.getDataValue('extra_sheet_nos');
+      if (!raw) return [];
+      try { const v = JSON.parse(raw); return Array.isArray(v) ? v.map(String) : []; } catch { return []; }
+    },
+    set(v) { this.setDataValue('extra_sheet_nos', Array.isArray(v) && v.length ? JSON.stringify(v) : null); },
+  },
   entered_by: { type: DataTypes.INTEGER.UNSIGNED, allowNull: true, references: { model: 'users', key: 'id' }, onDelete: 'SET NULL', onUpdate: 'CASCADE' },
 }, {
   tableName: 'exam_marks',

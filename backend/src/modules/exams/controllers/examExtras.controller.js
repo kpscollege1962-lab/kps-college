@@ -5,6 +5,7 @@ const { moneyActor } = require('../../../utils/moneyActor');
 const exclusions = require('../services/exclusions.service');
 const fines = require('../services/examFines.service');
 const plan = require('../services/sittingPlan.service');
+const duties = require('../services/examDuties.service');
 const progress = require('../services/progress.service');
 const tests = require('../services/classTests.service');
 const makers = require('../services/paperMakers.service');
@@ -14,6 +15,11 @@ const makers = require('../services/paperMakers.service');
 const campus = (req) => Number(req.params.campusId);
 const d = (req) => matchedData(req);
 const ok = (res, message, payload, status = 200) => res.status(status).json(ApiResponse.success(message, payload));
+// the hall page: who is signed in (staff) and whether they are the exam office (reads every hall)
+const hallActor = async (req) => {
+  const a = await actorOf(req);
+  return { ...a, office: req.ability.can('update', 'Exam') || req.ability.can('read', 'ExamResults') };
+};
 
 module.exports = {
   exclusions: async (req, res) => ok(res, 'Left out of the exam', await exclusions.listExclusions(campus(req), d(req).examId)),
@@ -31,6 +37,10 @@ module.exports = {
   makePlan: async (req, res) => ok(res, 'Sitting plan made', await plan.generatePlan(campus(req), d(req).examId, d(req))),
   clearPlan: async (req, res) => ok(res, 'Sitting plan cleared', await plan.clearPlan(campus(req), d(req).examId)),
   moveSeat: async (req, res) => ok(res, 'Seat changed', await plan.moveSeat(campus(req), d(req).examId, d(req).enrollmentId, d(req))),
+  // step 42: duties (superintendent, deputy, hall supervisors) and the hall supervisor's page
+  saveDuties: async (req, res) => ok(res, 'Duties saved', await duties.saveDuties(campus(req), d(req).examId, d(req), req.user.id)),
+  hall: async (req, res) => ok(res, 'Exam hall', await duties.hallView(campus(req), d(req).examId, d(req).date || null, await hallActor(req))),
+  saveHall: async (req, res) => ok(res, 'Sheet numbers saved', await duties.saveHall(campus(req), d(req).examId, await hallActor(req), d(req))),
   rooms: async (req, res) => ok(res, 'Rooms', await plan.listRooms(campus(req))),
   addRoom: async (req, res) => ok(res, 'Room added', { room: await plan.saveRoom(campus(req), d(req)) }, 201),
   updateRoom: async (req, res) => ok(res, 'Room saved', { room: await plan.saveRoom(campus(req), { ...d(req), id: d(req).roomId }) }),

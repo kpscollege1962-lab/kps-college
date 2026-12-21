@@ -16,6 +16,8 @@ import { classNameText } from '@/modules/homework/utils/labels'
 import { saveClassPapersService, copyPapersService, updateExamService } from '../services/exams.service'
 import { updateSchoolExamService } from '../services/schoolExams.service'
 import { duration, shortDate, timeRange } from '../utils/examFormat'
+import { PaperModeToggle, OralTag } from '../components/PaperMode'
+import { guessPaperMode } from '../utils/paperMode'
 import { Empty } from '../components/Bits'
 import { DateSheetPrint } from '../components/PrintSheets'
 import PostponeDialog from '../components/PostponeDialog'
@@ -34,7 +36,9 @@ export default function DateSheetPage() {
   const sheetDesign = usePrintDesign(campusId, 'date_sheet')
   const printSheet = (list) => printer.print(sheetDesign.design
     ? <CardPrint design={sheetDesign.design} cards={list.map((c) => ({ key: c.id, data: dateSheetData(sheetDesign.common, exam, c) }))} />
-    : <DateSheetPrint exam={exam} classes={list} titleUrl={branding.titleUrl} />, list.length > 1 ? 'landscape' : 'portrait')
+    : <DateSheetPrint exam={exam} classes={list} titleUrl={branding.titleUrl} />,
+  // a design prints on its own page shape; the built-in layout puts several classes side by side
+  sheetDesign.design ? (sheetDesign.design.size.w > sheetDesign.design.size.h ? 'landscape' : 'portrait') : list.length > 1 ? 'landscape' : 'portrait')
   const [params, setParams] = useSearchParams()
   const classes = exam?.classes ?? []
   const withPapers = classes.filter((c) => c.papers.length)
@@ -77,7 +81,7 @@ export default function DateSheetPage() {
       {selected && (
         editable
           ? <ClassEditor key={`${selected.id}-${exam.id}-${selected.papers.map((p) => `${p.id}:${p.date}:${p.startTime}`).join(',')}`} campusId={campusId} exam={exam} cls={selected} classes={classes}
-              onSaved={reloadExam} onCopied={reloadAll} printSheet={printSheet} canEditSubjects={can('update', 'Subject')} />
+              onSaved={reloadExam} onCopied={reloadAll} printSheet={printSheet} canEditSubjects={can('update', 'Subject') || can('update', 'Exam')} />
           : <ClassView cls={selected} printSheet={printSheet} />
       )}
     </div>
@@ -105,7 +109,7 @@ function ClassView({ cls, printSheet }) {
             {cls.papers.map((p) => (
               <tr key={p.id}>
                 <td className="whitespace-nowrap px-3 py-2">{shortDate(p.date)}{p.postponedFrom && <PostponedTag p={p} />}</td>
-                <td className="px-3 py-2 font-medium">{p.subject}</td>
+                <td className="px-3 py-2 font-medium">{p.subject}{p.mode === 'oral' && <OralTag className="ml-1.5" />}</td>
                 <td className="whitespace-nowrap px-3 py-2">{timeRange(p.startTime, p.durationMinutes) || '—'}</td>
                 <td className="px-3 py-2">{duration(p.durationMinutes) || '—'}</td>
                 <td className="px-3 py-2">{p.totalMarks}{p.objMarks > 0 && <span className="block text-[11px] text-muted-foreground">{p.subjMarks > 0 ? `Obj/Oral ${p.objMarks} + Subj. ${p.subjMarks}` : 'Obj / Oral'}</span>}</td>
@@ -151,10 +155,11 @@ const toRow = (p) => ({
   endTime: p.startTime && p.durationMinutes ? addMinutes(p.startTime, p.durationMinutes) : '',
   totalMarks: String(p.totalMarks),
   objMarks: p.objMarks ? String(p.objMarks) : '',
+  mode: p.mode ?? 'written',
   passMarks: p.passMarks !== null && p.passMarks !== undefined ? String(p.passMarks) : '',
   note: p.note ?? '',
 })
-const strip = (r) => ({ subjectId: r.subjectId, date: r.date, startTime: r.startTime, endTime: r.endTime, totalMarks: r.totalMarks, objMarks: r.objMarks, passMarks: r.passMarks, note: r.note })
+const strip = (r) => ({ subjectId: r.subjectId, date: r.date, startTime: r.startTime, endTime: r.endTime, totalMarks: r.totalMarks, objMarks: r.objMarks, mode: r.mode, passMarks: r.passMarks, note: r.note })
 
 // One class's date sheet. At the top, once for the class: which papers, start and end time, total
 // and pass marks ("Apply to all papers"). Each row can still be changed by hand for its own day.
@@ -189,9 +194,10 @@ function ClassEditor({ campusId, exam, cls, classes, onSaved, onCopied, printShe
   const used = new Set(rows.map((r) => r.subjectId))
   const dirty = JSON.stringify(rows.map(strip)) !== JSON.stringify(cls.papers.map(toRow).map(strip))
   const setRow = (key, patch) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)))
+  const nameOf = (id) => subjects.find((x) => String(x.id) === String(id))?.name ?? (exam.allSubjects ?? []).find((x) => String(x.id) === String(id))?.name
   const fromTop = (subjectId) => ({
     key: `n${subjectId}`, subjectId: String(subjectId), date: '',
-    startTime: top.startTime, endTime: top.endTime, totalMarks: top.totalMarks, objMarks: '', passMarks: top.passMarks, note: '',
+    startTime: top.startTime, endTime: top.endTime, totalMarks: top.totalMarks, objMarks: '', mode: guessPaperMode(nameOf(subjectId)), passMarks: top.passMarks, note: '',
   })
   const toggleSubject = (id) => setRows((rs) => (rs.some((r) => r.subjectId === String(id))
     ? rs.filter((r) => r.subjectId !== String(id))
@@ -224,6 +230,7 @@ function ClassEditor({ campusId, exam, cls, classes, onSaved, onCopied, printShe
       durationMinutes: minutesBetween(r.startTime, r.endTime),
       totalMarks: Number(r.totalMarks),
       objMarks: r.objMarks === '' ? null : Number(r.objMarks),
+      mode: r.mode,
       passMarks: r.passMarks === '' ? null : Number(r.passMarks),
       note: r.note.trim() || null,
     })))
@@ -283,9 +290,9 @@ function ClassEditor({ campusId, exam, cls, classes, onSaved, onCopied, printShe
               </Select>
             )}
             <span className="text-[11px] text-muted-foreground">
-              Missing a paper (English Grammar, General Viva…)? {canEditSubjects
-                ? <>Add it or split a subject on the <Link to="/portal/subjects" className="text-primary underline-offset-2 hover:underline">Subjects page</Link>.</>
-                : 'Ask the school office to add it on the Subjects page.'}
+              A subject in several papers (English Grammar, English Oral…)? {canEditSubjects
+                ? <>Set its papers for this class on <Link to={`/portal/exams/subject-papers?level=${cls.level}`} className="text-primary underline-offset-2 hover:underline">Subject papers</Link>.</>
+                : 'Ask the exam office to set them on Subject papers.'}
             </span>
           </div>
         </div>
@@ -311,7 +318,7 @@ function ClassEditor({ campusId, exam, cls, classes, onSaved, onCopied, printShe
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border text-left text-xs text-muted-foreground">
-                {['Paper', 'Date', 'Starts', 'Ends', 'Total', 'Obj / Oral', 'Pass', 'Note', ''].map((h, i) => <th key={i} className="px-2 py-2 font-medium">{h}</th>)}
+                {['Paper', 'Written / Oral', 'Date', 'Starts', 'Ends', 'Total', 'Obj / Oral', 'Pass', 'Note', ''].map((h, i) => <th key={i} className="px-2 py-2 font-medium">{h}</th>)}
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
@@ -321,6 +328,10 @@ function ClassEditor({ campusId, exam, cls, classes, onSaved, onCopied, printShe
                     <p className="pt-1.5 font-medium">{subjects.find((x) => String(x.id) === r.subjectId)?.name ?? '—'}</p>
                     {problems[i] && <p className="mt-0.5 text-[11px] text-destructive">{problems[i]}</p>}
                     {clashes.has(r.key) && <p className="mt-0.5 text-[11px] text-amber-700 dark:text-amber-400">Same date and time as another paper</p>}
+                  </td>
+                  <td className="px-2 py-1.5 pt-2">
+                    <PaperModeToggle value={r.mode} onChange={(v) => setRow(r.key, { mode: v })} />
+                    {r.mode === 'oral' && <p className="mt-0.5 max-w-[7.5rem] text-[10px] leading-tight text-muted-foreground">No answer sheet, no seat that day</p>}
                   </td>
                   <td className="px-2 py-1.5">
                     <DatePicker value={r.date} onChange={(v) => setRow(r.key, { date: v ?? '' })} className="w-36" />
@@ -356,7 +367,7 @@ function ClassEditor({ campusId, exam, cls, classes, onSaved, onCopied, printShe
       )}
 
       <div className="flex flex-wrap items-center gap-2">
-        <p className="text-xs text-muted-foreground">Empty pass marks = {exam.passPercent}% of the total. Obj / Oral = the objective or oral part of the total (Viva: all of it); the rest is Subjective. A row with its own time keeps it until you “Apply to all papers”.</p>
+        <p className="text-xs text-muted-foreground">Empty pass marks = {exam.passPercent}% of the total. Obj / Oral = the objective or oral part of the total (Viva: all of it); the rest is Subjective. An Oral paper has no answer sheets and its class needs no seat in the sitting plan that day. A row with its own time keeps it until you “Apply to all papers”.</p>
         <Button type="button" size="sm" className="ml-auto" disabled={saving || !dirty || problems.some(Boolean)} onClick={save}>
           {saving ? 'Saving…' : 'Save date sheet'}
         </Button>

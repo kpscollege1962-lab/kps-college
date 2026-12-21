@@ -20,6 +20,9 @@ export const sittingPlanApi = (campusId, examId) => api.get(`${exams(campusId)}/
 export const makeSittingPlanApi = (campusId, examId, body) => api.post(`${exams(campusId)}/${examId}/sitting-plan`, body)
 export const clearSittingPlanApi = (campusId, examId) => api.delete(`${exams(campusId)}/${examId}/sitting-plan`)
 export const moveSeatApi = (campusId, examId, enrollmentId, body) => api.put(`${exams(campusId)}/${examId}/sitting-plan/seats/${enrollmentId}`, body)
+export const saveExamDutiesApi = (campusId, examId, body) => api.put(`${exams(campusId)}/${examId}/duties`, body)
+export const examHallApi = (campusId, examId, date) => api.get(`${exams(campusId)}/${examId}/hall`, { params: date ? { date } : {} })
+export const saveExamHallApi = (campusId, examId, body) => api.put(`${exams(campusId)}/${examId}/hall`, body)
 export const examRoomsApi = (campusId) => api.get(`/campuses/${campusId}/exam-rooms`)
 export const addExamRoomApi = (campusId, body) => api.post(`/campuses/${campusId}/exam-rooms`, body)
 export const updateExamRoomApi = (campusId, roomId, body) => api.patch(`/campuses/${campusId}/exam-rooms/${roomId}`, body)
@@ -49,3 +52,9 @@ export const uploadExtraSheetApi = (campusId, examId, paperId, enrollmentId, for
   api.post(`${exams(campusId)}/${examId}/papers/${paperId}/answer-sheets/${enrollmentId}/extra`, formData, multipart)
 export const removeExtraSheetApi = (campusId, examId, paperId, enrollmentId, index) =>
   api.delete(`${exams(campusId)}/${examId}/papers/${paperId}/answer-sheets/${enrollmentId}/extra/${index}`)
+
+// Step 39: Examination → Subject papers (papers of a subject per class level, who enters the marks)
+const subjectPapers = (campusId) => `/campuses/${campusId}/subject-papers`
+export const subjectPapersApi = (campusId, params) => api.get(subjectPapers(campusId), { params })
+export const saveSubjectPapersApi = (campusId, subjectId, level, body) => api.put(`${subjectPapers(campusId)}/${subjectId}/levels/${level}`, body)
+export const savePaperTeachersApi = (campusId, body) => api.put(`${subjectPapers(campusId)}/appointments`, body)

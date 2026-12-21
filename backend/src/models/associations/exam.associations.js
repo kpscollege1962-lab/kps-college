@@ -4,7 +4,7 @@ module.exports = (db) => {
     Exam, ExamPaper, ExamAwardList, ExamMark, ExamCandidate, ExamPaperFile,
     CourseChapter, ExamSyllabus, QuestionBankItem, ExamQuestionPaper,
     EntryTest, EntryTestPaper, EntryTestApplicant, EntryTestMark, Student, SchoolExam,
-    ExamExclusion, ExamFine, ClassTest, ClassTestMark, ExamRoom, ExamSeat, ExamPaperMaker, Staff,
+    ExamExclusion, ExamFine, ClassTest, ClassTestMark, ExamRoom, ExamSeat, ExamDuty, ExamPaperMaker, Staff,
   } = db;
 
   // Step 38: exclusions, exam fines, class tests / quizzes, sitting plan, paper makers
@@ -26,6 +26,8 @@ module.exports = (db) => {
   ClassTestMark.belongsTo(Enrollment, { foreignKey: 'enrollment_id', as: 'enrollment' });
   ExamSeat.belongsTo(ExamRoom, { foreignKey: 'room_id', as: 'room' });
   ExamSeat.belongsTo(Enrollment, { foreignKey: 'enrollment_id', as: 'enrollment' });
+  ExamDuty.belongsTo(ExamRoom, { foreignKey: 'room_id', as: 'room' });
+  ExamDuty.belongsTo(Staff, { foreignKey: 'staff_id', as: 'staff' });
   ExamPaperMaker.belongsTo(Staff, { foreignKey: 'staff_id', as: 'staff' });
   ExamPaperMaker.belongsTo(Exam, { foreignKey: 'exam_id', as: 'exam' });
 

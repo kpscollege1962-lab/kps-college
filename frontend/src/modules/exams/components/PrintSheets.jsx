@@ -57,7 +57,7 @@ export function DateSheetPrint({ exam, classes, titleUrl }) {
                   {p.postponedFrom && <span className="block text-[10px] italic">Postponed (was {new Date(`${p.postponedFrom}T00:00`).toLocaleDateString('en-GB')})</span>}
                 </td>
                 <td className={cellB}>{p.date ? new Date(`${p.date}T00:00`).toLocaleDateString('en-GB', { weekday: 'long' }) : ''}</td>
-                <td className={`${cellB} font-semibold`}>{p.subject}{p.note ? <span className="font-normal"> ({p.note})</span> : null}</td>
+                <td className={`${cellB} font-semibold`}>{p.subject}{p.mode === 'oral' ? ' (Oral)' : ''}{p.note ? <span className="font-normal"> ({p.note})</span> : null}</td>
                 <td className={cellB}>{timeRange(p.startTime, p.durationMinutes)}</td>
                 <td className={cellB}>{p.totalMarks}</td>
               </tr>
@@ -151,7 +151,7 @@ function PaperTable({ papers }) {
         {papers.map((p) => (
           <tr key={p.id}>
             <td className={`${cellB} whitespace-nowrap py-0.5`}>{shortDate(p.date)}</td>
-            <td className={`${cellB} py-0.5 font-medium`}>{p.subject}</td>
+            <td className={`${cellB} py-0.5 font-medium`}>{p.subject}{p.mode === 'oral' ? ' (Oral)' : ''}</td>
             <td className={`${cellB} whitespace-nowrap py-0.5`}>{timeRange(p.startTime, p.durationMinutes)}</td>
           </tr>
         ))}
@@ -247,13 +247,18 @@ export function AwardListPrint({ list, titleUrl }) {
         <span>Status: <b>{list.status === 'submitted' ? 'Submitted' : 'Draft'}</b></span>
       </div>
       <table className="w-full border-collapse text-sm">
-        <thead><tr>{['S.No.', 'Roll No.', 'Sheet no.', 'Name', "Father's name", ...(list.paper.split ? ['Obj / Oral', 'Subj.', 'Total'] : ['Marks']), "Student's signature", 'Remarks'].map((h) => <th key={h} className={`${cellB} text-left`}>{h}</th>)}</tr></thead>
+        <thead><tr>{['S.No.', 'Roll No.', ...(list.paper.mode === 'oral' ? [] : ['Sheet no.']), 'Name', "Father's name", ...(list.paper.split ? ['Obj / Oral', 'Subj.', 'Total'] : ['Marks']), "Student's signature", 'Remarks'].map((h) => <th key={h} className={`${cellB} text-left`}>{h}</th>)}</tr></thead>
         <tbody>
           {list.students.map((s, i) => (
             <tr key={s.enrollmentId}>
               <td className={cellB}>{s.serialNo ?? i + 1}</td>
               <td className={cellB}>{s.rollNo ?? ''}</td>
-              <td className={cellB}>{s.answerSheetNo ?? ''}</td>
+              {list.paper.mode !== 'oral' && (
+                <td className={cellB}>
+                  {s.answerSheetNo ?? ''}
+                  {s.extraSheetNos?.length > 0 && <span className="block text-[10px]">+ {s.extraSheetNos.join(', ')}</span>}
+                </td>
+              )}
               <td className={cellB}>{s.student.fullName}</td>
               <td className={cellB}>{s.student.fatherName ?? ''}</td>
               {list.paper.split && (

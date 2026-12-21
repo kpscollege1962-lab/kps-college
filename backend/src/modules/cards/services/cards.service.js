@@ -224,7 +224,13 @@ const documentPrint = async (campusId, templateId, { audience, ids, date, extraT
 
 // ── Printouts: which design each printout uses at a campus ─────────────────────
 // admit_card (Exams → Roll numbers & admit cards, My exams), result_card (Results & DMCs, My exams),
-// fee_card (Fees), roll_slip (Entry tests → Applicants). No row / template_id NULL = built-in.
+// fee_card (Fees), roll_slip (Entry tests → Applicants) …
+// mode (Dec 2026, user's choice "ready-made designs the default for all prints"):
+//   template  a design chosen in Printouts (row with template_id)
+//   builtin   the page's old built-in layout, chosen on purpose (row with template_id NULL)
+//   default   nothing chosen (no row, or the chosen design is put away): the READY-MADE design of
+//             that kind (frontend presets.js presetFor(kind)), the same look as Cards & certificates
+const modeOf = (row, t) => (t ? 'template' : row && row.template_id == null ? 'builtin' : 'default');
 const listUses = async (campusId) => {
   const rows = await CardTemplateUse.findAll({
     where: { campus_id: campusId },
@@ -234,13 +240,19 @@ const listUses = async (campusId) => {
     uses: PRINTOUT_KINDS.map((purpose) => {
       const r = rows.find((x) => x.purpose === purpose);
       const t = r?.template && !r.template.is_archived ? r.template : null;
-      return { purpose, templateId: t?.id ?? null, templateName: t?.name ?? null };
+      return { purpose, mode: modeOf(r, t), templateId: t?.id ?? null, templateName: t?.name ?? null };
     }),
   };
 };
 
+// templateId: a design id | 'builtin' (the old layout) | null (the ready-made default: row removed)
 const setUse = async (campusId, userId, purpose, templateId) => {
   if (!PRINTOUT_KINDS.includes(purpose)) throw new ApiError(422, 'Unknown printout');
+  if (templateId == null) {
+    await CardTemplateUse.destroy({ where: { campus_id: campusId, purpose } });
+    return listUses(campusId);
+  }
+  if (templateId === 'builtin') templateId = null;
   if (templateId) {
     const t = await findTemplate(campusId, templateId);
     if (t.kind !== purpose) throw new ApiError(422, 'This design is for another printout');
@@ -266,7 +278,8 @@ const printDesign = async (campusId, purpose) => {
     commonData(campusId, await activeSession().catch(() => null)),
   ]);
   const t = row?.template && !row.template.is_archived && row.template.kind === purpose ? row.template : null;
-  return { purpose, templateId: t?.id ?? null, templateName: t?.name ?? null, design: t?.design ?? null, common };
+  // design null + mode 'default' = the ready-made design (the frontend has them)
+  return { purpose, mode: modeOf(row, t), templateId: t?.id ?? null, templateName: t?.name ?? null, design: t?.design ?? null, common };
 };
 
 // ── Issues ───────────────────────────────────────────────────────────────────

@@ -8,6 +8,7 @@ import { myPayslipsService } from '../services/finance.service'
 import { RUN_STATUS, rupees, longDate } from '../utils/financeFormat'
 import { Pill, Empty } from '../components/Bits'
 import { printDesignService } from '@/modules/cards/services/cards.service'
+import { resolvePrintDesign } from '@/modules/cards/hooks/usePrintDesign'
 import { payslipsNode } from '../components/payslipPrint'
 
 // Staff → My payslips: approved and paid payrolls, newest first, printable.
@@ -15,10 +16,11 @@ export default function MyPayslipsPage() {
   const { data, error, loading } = useFeeQuery('my-payslips', () => myPayslipsService())
   const { print, portal } = usePrintJob()
   const slips = data?.payslips ?? []
-  // the payslip design chosen at the campus that paid it (none = the software's own payslip)
+  // the payslip design of the campus that paid it (none chosen = the ready-made payslip)
   const printSlip = async (s) => {
     const r = s.campusId ? await printDesignService(s.campusId, 'payslip') : null
-    print(payslipsNode(r?.success ? r.data : null, [{ ...s, staffName: data.staffName }]))
+    const tpl = r?.success ? { ...r.data, design: resolvePrintDesign(r.data, 'payslip') } : null
+    print(payslipsNode(tpl, [{ ...s, staffName: data.staffName }]))
   }
   return (
     <div className="space-y-4">

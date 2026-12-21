@@ -9,7 +9,7 @@ const { updateStudent, getStudentById } = require('../../students/services/stude
 // office fields: GR No, gender, admission date) stay with the office.
 const EDITABLE = [
   'b_form_no', 'religion', 'nationality', 'blood_group', 'address', 'domicile_district', 'email',
-  'father_cnic', 'father_occupation', 'father_email', 'contacts',
+  'father_cnic', 'father_occupation', 'father_email', 'phone', 'contacts',
 ];
 const LOCKED = ['full_name', 'father_name', 'date_of_birth', 'gr_no', 'gender', 'admission_date'];
 

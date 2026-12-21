@@ -18,6 +18,7 @@ export default function StudentPersonalCard({ student }) {
         <Field label="Nationality"       value={student.nationality} />
         <Field label="Domicile District" value={student.domicile_district} />
         <Field label="Student Email"     value={student.email} />
+        <Field label="Student Phone"     value={student.phone} />
         <Field label="Father Name"       value={student.father_name} />
         <Field label="Father CNIC"       value={student.father_cnic} />
         <Field label="Father Occupation" value={student.father_occupation} />

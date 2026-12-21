@@ -55,10 +55,13 @@ export const MASTER_NAV = [
     // website); students' requests (leave, complaints, documents): students send them, the office
     // answers. Super Admin / School Admin find them under Website → Announcements instead
     // (client's choice, Dec 2026).
-    type: 'group', id: 'notices-requests', title: 'Announcements & requests', icon: Bell, hideFor: [ROLES.GUARDIAN, SUPER_ADMIN],
+    // Students and staff who only READ announcements have no entry here (client, Dec 2026): their
+    // Home already shows the announcements (banner / Notices part with "All" links) and a student's
+    // Home has the request buttons + "My requests". The Receptionist keeps Students' requests.
+    type: 'group', id: 'notices-requests', title: 'Announcements & requests', icon: Bell, hideFor: [ROLES.GUARDIAN, SUPER_ADMIN, STUDENT],
+    collapseWhenSingle: true,
     items: [
-      { id: 'notices', title: 'Announcements', page: '/portal/announcements' },
-      { id: 'my-requests', title: 'My requests', page: '/portal/my-requests', roles: [STUDENT] },
+      { id: 'notices', title: 'Announcements', page: '/portal/announcements', hideFor: [TEACHER, EXAM_CONTROLLER, ACCOUNTANT, LIBRARIAN, RECEPTIONIST] },
       { id: 'student-requests', title: "Students' requests", page: '/portal/student-requests', roles: [SUPER_ADMIN, CAMPUS_ADMIN, PRINCIPAL, RECEPTIONIST] },
     ],
   },
@@ -160,6 +163,9 @@ export const MASTER_NAV = [
       // Date sheet (students: My exams with their date sheet and admit card).
       { id: 'exam-schedule', title: 'Schedule',
         pages: examPages('/portal/exams/date-sheet', [...EXAM_VIEW, TEACHER], { [STUDENT]: '/portal/my-exams' }) },
+      // How many papers each subject has per class (English: Textbook, Grammar, Oral) and who
+      // enters their marks (step 39): the exam office and the admins; viewers read.
+      { id: 'subject-papers', title: 'Subject papers', pages: examPages('/portal/exams/subject-papers', EXAM_VIEW) },
       // What each exam paper covers (teachers write, the exam office approves; students see it).
       { id: 'course-articulation', title: 'Course articulation',
         pages: examPages('/portal/exams/syllabus', [...EXAM_VIEW, TEACHER], ) },
@@ -184,6 +190,8 @@ export const MASTER_NAV = [
           { id: 'roll-numbers', title: 'Roll numbers & admit cards', pages: examPages('/portal/exams/roll-numbers', EXAM_VIEW) },
           { id: 'exam-exclusions', title: 'Left out of the exam', pages: examPages('/portal/exams/exclusions', EXAM_VIEW) },
           { id: 'sitting-plan', title: 'Sitting plan', pages: examPages('/portal/exams/sitting-plan', EXAM_VIEW) },
+          // the supervisor on duty in a hall writes its answer sheet numbers (step 42)
+          { id: 'exam-hall', title: 'Exam hall duty', pages: examPages('/portal/exams/hall', [...EXAM_VIEW, TEACHER]) },
           { id: 'award-list', title: 'Award list and result entry', pages: examPages('/portal/exams/award-lists', [...EXAM_VIEW, TEACHER]) },
         ],
       },

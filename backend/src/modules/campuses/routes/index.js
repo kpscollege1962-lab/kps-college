@@ -81,6 +81,7 @@ router.use('/:campusId/exams',           require('../../exams/routes/exams.route
 router.use('/:campusId/exam-content',    require('../../exams/routes/courseContent.routes'));
 router.use('/:campusId/exam-rooms',      require('../../exams/routes/examRooms.routes'));
 router.use('/:campusId/class-tests',     require('../../exams/routes/classTests.routes'));
+router.use('/:campusId/subject-papers',  require('../../exams/routes/subjectPapers.routes'));
 router.use('/:campusId/lecture',         require('../../lecture/routes/lecture.routes'));
 router.use('/:campusId/photos',          require('../../photos/routes/photos.routes'));
 router.use('/:campusId/cards',           require('../../cards/routes/cards.routes'));

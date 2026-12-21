@@ -46,7 +46,10 @@ module.exports = {
   purpose: [param('purpose').isIn(PRINTOUT_KINDS).withMessage('Unknown printout')],
   setUse: [
     param('purpose').isIn(PRINTOUT_KINDS).withMessage('Unknown printout'),
-    body('templateId').optional({ values: 'null' }).isInt({ min: 1 }).toInt(),
+    // a design id | 'builtin' (old layout) | null (the ready-made default)
+    body('templateId').optional({ values: 'null' })
+      .custom((v) => v === 'builtin' || (Number.isInteger(Number(v)) && Number(v) > 0)).withMessage('Choose a design')
+      .customSanitizer((v) => (v === 'builtin' ? v : Number(v))),
   ],
   issueId: [id('issueId')],
   updateIssue: [id('issueId'), body('title').optional().isString().trim().notEmpty().isLength({ max: 150 }), date('validUntil')],
