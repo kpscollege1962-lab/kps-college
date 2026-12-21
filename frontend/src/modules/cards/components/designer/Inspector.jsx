@@ -8,9 +8,10 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Switch } from '@/components/ui/switch'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { FONTS, KPS, SIZES, elementTitle, passportBox, resizeDesign, sizeKey, updateSide } from '../../utils/design'
+import { FONTS, KPS, SIZES, elementTitle, isCardSize, passportBox, resizeDesign, sheetFit, sizeKey, updateSide } from '../../utils/design'
 import { ColorField, Field, Num, Section, Seg, Toggle } from './Controls'
 import { ALL_FIELDS, TABLE_SOURCES, fieldDefault, setFieldDefault } from '../../utils/fields'
+import { TEXT_CASES, caseOfText } from '../../utils/textCase'
 
 const PICTURES = [
   { value: '/kps-logo.png', label: 'School crest' },
@@ -102,6 +103,13 @@ function TableSettings({ el, set }) {
                     { value: 'left', icon: AlignLeft, title: 'Left' }, { value: 'center', icon: AlignCenter, title: 'Centre' }, { value: 'right', icon: AlignRight, title: 'Right' },
                   ]} />
                 </div>
+                {c.key !== 'blank' && (
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[11px] text-muted-foreground">Letters</span>
+                    <Seg value={c.case && c.case !== 'table' ? c.case : 'table'} onChange={(v) => setCol(i, { case: v })}
+                      options={[{ value: 'table', label: 'Rows', title: "As the table's row letters" }, ...TEXT_CASES]} />
+                  </div>
+                )}
               </div>
             ))}
           </div>
@@ -133,6 +141,8 @@ function TableSettings({ el, set }) {
           <Num label="Text size" suffix="pt" value={t.size} step={0.5} min={3} max={40} onChange={(v) => setT({ size: v }, 'tsize')} />
           <Num label="Row height" suffix="mm, 0 = auto" value={t.rowHeight ?? 0} step={0.5} min={0} max={40} onChange={(v) => setT({ rowHeight: v }, 'trow')} />
         </div>
+        <Field label="Heading letters"><Seg value={t.headCase ?? 'none'} onChange={(v) => setT({ headCase: v })} options={TEXT_CASES} /></Field>
+        <Field label="Row letters (every column without its own)"><Seg value={t.bodyCase ?? 'none'} onChange={(v) => setT({ bodyCase: v })} options={TEXT_CASES} /></Field>
         <ColorField label="Text colour" value={t.color} onChange={(v) => setT({ color: v }, 'tcol')} />
         <ColorField label="Heading background" value={t.headFill} allowNone onChange={(v) => setT({ headFill: v }, 'thf')} />
         <ColorField label="Heading text" value={t.headColor} onChange={(v) => setT({ headColor: v }, 'thc')} swatches={false} />
@@ -229,9 +239,10 @@ export function ElementInspector({ el, set, onRemove, onDuplicate, onOrder, fiel
             <Toggle on={t.weight >= 700} onChange={(v) => set({ text: { weight: v ? 700 : 400 } })} icon={Bold} title="Bold" />
             <Toggle on={t.italic} onChange={(v) => set({ text: { italic: v } })} icon={Italic} title="Italic" />
             <Toggle on={t.underline} onChange={(v) => set({ text: { underline: v } })} icon={Underline} title="Underline" />
-            <button type="button" onClick={() => set({ text: { upper: !t.upper } })} aria-pressed={t.upper} title="CAPITAL LETTERS"
-              className={`h-7 rounded-md border px-2 text-[11px] font-semibold ${t.upper ? 'border-primary bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted'}`}>AA</button>
           </div>
+          <Field label="Letters (change case)">
+            <Seg value={caseOfText(t)} onChange={(v) => set({ text: { textCase: v, upper: v === 'upper' } })} options={TEXT_CASES} />
+          </Field>
           <div className="flex flex-wrap items-center gap-1.5">
             <Seg value={t.align} onChange={(v) => set({ text: { align: v } })} options={[
               { value: 'left', icon: AlignLeft, title: 'Left' }, { value: 'center', icon: AlignCenter, title: 'Centre' },
@@ -351,6 +362,7 @@ export function CardInspector({ design, side, change, onUpload, onAddBack, onRem
           <Num label="Height" suffix="mm" value={design.size.h} min={20} max={420} step={1} onChange={(v) => change((d) => resizeDesign(d, d.size.w, v), 'sizeh')} />
         </div>
         <p className="text-[11px] text-muted-foreground">Everything on the card is stretched with a new size.</p>
+        <PrintFitNote size={design.size} />
       </Section>
 
       <Section title={`Background (${side === 0 ? 'front' : 'back'})`}>
@@ -462,4 +474,13 @@ function DetailRows({ t, setT }) {
       </div>
     </Field>
   )
+}
+
+// how many copies go on one A4 sheet when printed (CardPrint)
+function PrintFitNote({ size }) {
+  if (isCardSize(size)) return null
+  const fit = sheetFit(size)
+  return fit.per > 1
+    ? <p className="rounded-md bg-emerald-50 px-2 py-1 text-[11px] text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">Prints {fit.per} on one A4 page ({fit.orientation === 'landscape' ? 'lying' : 'standing'}), with cut lines.</p>
+    : <p className="text-[11px] text-muted-foreground">Prints one per page. For two on an A4 page make it at most 297 × 105 mm (lying) or 210 × 148 mm (standing).</p>
 }

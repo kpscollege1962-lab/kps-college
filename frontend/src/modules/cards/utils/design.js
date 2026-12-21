@@ -26,9 +26,25 @@ export const SIZES = [
   { key: 'a4-l', label: 'A4 lying (297 × 210 mm)', w: 297, h: 210 },
   { key: 'a5-p', label: 'A5 standing (148 × 210 mm)', w: 148, h: 210 },
   { key: 'a5-l', label: 'A5 lying (210 × 148 mm)', w: 210, h: 148 },
+  { key: 'half-a4-l', label: 'Half A4 lying, 2 on a page (297 × 105 mm)', w: 297, h: 105 },
 ]
 export const sizeKey = (size) => SIZES.find((s) => Math.abs(s.w - size.w) < 0.5 && Math.abs(s.h - size.h) < 0.5)?.key ?? 'custom'
 export const isCardSize = (size) => Math.max(size.w, size.h) < 100
+
+// How a (non-ID-card) design goes on A4 paper: as many copies as fit, standing or lying, whichever
+// holds more (no margins; 0.6 mm slack for typed sizes such as 148.6). per = 1: its own page size.
+export const A4 = { w: 210, h: 297 }
+export const sheetFit = (size) => {
+  const fit = (W, H) => {
+    const cols = Math.floor((W + 0.6) / size.w)
+    const rows = Math.floor((H + 0.6) / size.h)
+    return { W, H, cols, rows, per: cols * rows }
+  }
+  const standing = { ...fit(A4.w, A4.h), orientation: 'portrait' }
+  const lying = { ...fit(A4.h, A4.w), orientation: 'landscape' }
+  const best = lying.per > standing.per ? lying : standing
+  return best.per >= 2 ? best : { per: 1 }
+}
 
 export const KINDS = {
   id_card: 'ID card', certificate: 'Certificate', other: 'Other',

@@ -41,11 +41,23 @@ const listMyExams = async (userId) => {
     const candidate = leftOut ? null : await ExamCandidate.findOne({ where: { exam_id: exam.id, enrollment_id: enrollment.id } });
     const syllabi = await approvedSyllabiForClass(exam, enrollment.class_group_id);
     // the sitting plan (step 38): where the student sits
-    const seat = leftOut ? null : await ExamSeat.findOne({ where: { exam_id: exam.id, enrollment_id: enrollment.id }, include: [{ model: ExamRoom, as: 'room' }] });
+    // step 45: the whole-exam seat, and per written paper day the seat of that day when some day has
+    // its own plan (seats shuffled day by day)
+    const mySeats = leftOut ? [] : await ExamSeat.findAll({ where: { exam_id: exam.id, enrollment_id: enrollment.id }, include: [{ model: ExamRoom, as: 'room' }] });
+    const seat = mySeats.find((x) => x.plan_day === 'all') ?? null;
+    const ownDays = leftOut ? [] : (await ExamSeat.findAll({ where: { exam_id: exam.id }, attributes: ['plan_day'], group: ['plan_day'], raw: true }))
+      .map((r) => r.plan_day).filter((d) => d !== 'all');
+    const seatText = (x) => (x?.room ? seatLabel(x.room, x.row_no, x.col_no, x.seat_no) : null);
+    const daySeats = ownDays.length
+      ? [...new Set(papers.filter((p) => p.paper_mode !== 'oral' && p.paper_date).map((p) => day(p.paper_date)))].sort().map((date) => ({
+        date, label: seatText(ownDays.includes(date) ? mySeats.find((x) => x.plan_day === date) : seat),
+      }))
+      : null;
     out.push({
       ...examDto(exam),
       rollNo: candidate?.roll_no ?? null,
       seat: seat?.room ? { room: seat.room.name, label: seatLabel(seat.room, seat.row_no, seat.col_no, seat.seat_no) } : null,
+      daySeats,
       excluded: leftOut ? { reason: leftOut.reason ?? null } : null,
       papers: papers.map((p) => ({
         id: p.id,

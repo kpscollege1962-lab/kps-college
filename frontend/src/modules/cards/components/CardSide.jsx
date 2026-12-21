@@ -4,6 +4,7 @@ import { UserRound } from 'lucide-react'
 import { assetUrl } from '@/lib/assetUrl'
 import { PT_TO_MM, fontCss } from '../utils/design'
 import { fillText, verifyUrl } from '../utils/fields'
+import { applyCase, caseOfText } from '../utils/textCase'
 
 // One side of a card / certificate, drawn from its design. `scale` = pixels per millimetre
 // (PX_PER_MM for printing at real size). Every element carries data-el-id so the designer can
@@ -36,7 +37,7 @@ function QrSvg({ text, color, fill }) {
 function TextBox({ el, data, scale }) {
   const t = el.text
   const ref = useRef(null)
-  const content = fillText(t.content, data)
+  const content = applyCase(fillText(t.content, data), caseOfText(t))
   const fullPx = t.size * PT_TO_MM * scale
   useLayoutEffect(() => {
     const node = ref.current
@@ -67,7 +68,6 @@ function TextBox({ el, data, scale }) {
           textDecoration: t.underline ? 'underline' : 'none',
           color: t.color,
           textAlign: t.align,
-          textTransform: t.upper ? 'uppercase' : 'none',
           letterSpacing: `${(t.spacing ?? 0) / 100}em`,
           lineHeight: t.lineHeight,
           whiteSpace: 'pre-wrap',
@@ -130,6 +130,8 @@ function TableBox({ el, data, scale }) {
       }
     }
   })
+  // letter case: the column's own, else the table's rows setting
+  const caseOf = (c) => (c.case && c.case !== 'table' ? c.case : t.bodyCase)
   const cell = (c) => ({ border: line, padding: '0.12em 0.35em', textAlign: c.align, overflow: 'hidden', overflowWrap: 'break-word', verticalAlign: 'middle' })
   return (
     <div ref={ref} style={{ width: '100%', height: '100%', overflow: 'hidden' }}>
@@ -138,22 +140,22 @@ function TableBox({ el, data, scale }) {
         {head && (
           <thead>
             <tr style={{ background: t.headFill || undefined }}>
-              {cols.map((c, i) => <th key={i} style={{ ...cell(c), color: t.headColor, fontWeight: 700 }}>{c.label}</th>)}
+              {cols.map((c, i) => <th key={i} style={{ ...cell(c), color: t.headColor, fontWeight: 700 }}>{applyCase(c.label, t.headCase)}</th>)}
             </tr>
           </thead>
         )}
         <tbody>
           {rows.map((r, i) => (
             <tr key={i} style={{ background: t.stripe && i % 2 === 1 ? t.stripe : undefined }}>
-              {cols.map((c, j) => <td key={j} style={cell(c)}>{c.key === 'blank' ? '' : String(r[c.key] ?? '')}</td>)}
+              {cols.map((c, j) => <td key={j} style={cell(c)}>{c.key === 'blank' ? '' : applyCase(r[c.key], caseOf(c))}</td>)}
             </tr>
           ))}
           {total && (
             <tr style={{ fontWeight: 700, background: t.headFill || undefined }}>
               {/* a narrow Sr. column first: the label takes Sr. + the next column ("TOTAL") */}
-              <td colSpan={totalSpan} style={{ ...cell(cols[0]), color: t.headColor, textAlign: totalSpan > 1 ? 'center' : cols[0]?.align }}>{t.totalLabel || 'Total'}</td>
+              <td colSpan={totalSpan} style={{ ...cell(cols[0]), color: t.headColor, textAlign: totalSpan > 1 ? 'center' : cols[0]?.align }}>{applyCase(t.totalLabel || 'Total', caseOf(cols[0] ?? {}))}</td>
               {cols.slice(totalSpan).map((c, j) => (
-                <td key={j} style={{ ...cell(c), color: t.headColor }}>{c.key === 'blank' ? '' : String(total[c.key] ?? '')}</td>
+                <td key={j} style={{ ...cell(c), color: t.headColor }}>{c.key === 'blank' ? '' : applyCase(total[c.key], caseOf(c))}</td>
               ))}
             </tr>
           )}

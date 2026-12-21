@@ -30,7 +30,7 @@ const structureDto = (s) => s && ({
 const campusStaff = async (campusId) => {
   const postings = await StaffPosting.findAll({
     where: { campus_id: campusId, is_active: 1 },
-    include: [{ model: Staff, as: 'staff', required: true, attributes: ['id', 'full_name', 'gender', 'user_id'] }],
+    include: [{ model: Staff, as: 'staff', required: true, attributes: ['id', 'full_name', 'gender', 'user_id', 'photo_url'] }],
   });
   return postings.map((p) => ({ staffId: p.staff.id, fullName: p.staff.full_name, employeeNo: p.employee_no ?? null }))
     .sort((a, b) => a.fullName.localeCompare(b.fullName));
@@ -93,7 +93,7 @@ const advanceDto = (a) => ({
 const listAdvances = async ({ campusId, status }) => {
   const rows = await StaffAdvance.findAll({
     where: { campus_id: campusId, ...(status ? { status } : {}) },
-    include: [{ model: Staff, as: 'staff', attributes: ['id', 'full_name', 'gender'] }, { model: FinanceAccount, as: 'account', attributes: ['id', 'name'] }],
+    include: [{ model: Staff, as: 'staff', attributes: ['id', 'full_name', 'gender', 'photo_url'] }, { model: FinanceAccount, as: 'account', attributes: ['id', 'name'] }],
     order: [['status', 'ASC'], ['given_date', 'DESC']],
   });
   return rows.map(advanceDto);
@@ -142,7 +142,7 @@ const computeSlip = (slip, month, year) => {
 };
 
 const slipDto = (p) => ({
-  id: p.id, runId: p.payroll_run_id, staffId: p.staff_id, staffName: p.staff?.full_name ?? null,
+  id: p.id, runId: p.payroll_run_id, staffId: p.staff_id, staffName: p.staff?.full_name ?? null, staffPhotoUrl: p.staff?.photo_url ?? null,
   basic: money(p.basic), allowances: p.allowances ?? [], deductions: p.deductions ?? [], bonus: money(p.bonus),
   unpaidDays: Number(p.unpaid_days), unpaidDeduction: money(p.unpaid_deduction),
   advanceId: p.advance_id, advanceRecovery: money(p.advance_recovery),
@@ -181,7 +181,7 @@ const listRuns = async ({ campusId }) => {
 const getRun = async ({ campusId, id }) => {
   const r = await PayrollRun.findOne({
     where: { id, campus_id: campusId },
-    include: [...runIncludes, { model: Payslip, as: 'payslips', include: [{ model: Staff, as: 'staff', attributes: ['id', 'full_name', 'gender'] }] }],
+    include: [...runIncludes, { model: Payslip, as: 'payslips', include: [{ model: Staff, as: 'staff', attributes: ['id', 'full_name', 'gender', 'photo_url'] }] }],
   });
   if (!r) throw new ApiError(404, 'Payroll not found');
   return runDto(r, r.payslips);
@@ -264,7 +264,7 @@ const setRunStatus = async ({ campusId, id, action, userId, accountId, paidDate,
       if (run.status !== 'approved') throw new ApiError(409, 'Approve the payroll before paying it');
       await findAccount(campusId, accountId, transaction);
       const date = paidDate || localToday();
-      const slips = await Payslip.findAll({ where: { payroll_run_id: run.id }, include: [{ model: Staff, as: 'staff', attributes: ['id', 'full_name', 'gender'] }], transaction });
+      const slips = await Payslip.findAll({ where: { payroll_run_id: run.id }, include: [{ model: Staff, as: 'staff', attributes: ['id', 'full_name', 'gender', 'photo_url'] }], transaction });
       for (const p of slips) {
         if (money(p.net) > 0) {
           await postTxn({
@@ -286,7 +286,7 @@ const setRunStatus = async ({ campusId, id, action, userId, accountId, paidDate,
 
 // ── Own payslips (staff) ─────────────────────────────────────────────────────────
 const myPayslips = async (userId) => {
-  const staff = await Staff.findOne({ where: { user_id: userId }, attributes: ['id', 'full_name', 'gender'] });
+  const staff = await Staff.findOne({ where: { user_id: userId }, attributes: ['id', 'full_name', 'gender', 'photo_url'] });
   if (!staff) return { staffName: null, payslips: [] };
   const slips = await Payslip.findAll({
     where: { staff_id: staff.id },
@@ -296,7 +296,7 @@ const myPayslips = async (userId) => {
     staffName: staff.full_name,
     payslips: slips
       .sort((a, b) => (b.run.year * 12 + b.run.month) - (a.run.year * 12 + a.run.month))
-      .map((p) => ({ ...slipDto(p), period: periodLabel(p.run.month, p.run.year), month: p.run.month, year: p.run.year, status: p.run.status, paidDate: p.run.paid_date, campusId: p.run.campus_id })),
+      .map((p) => ({ ...slipDto(p), staffPhotoUrl: staff.photo_url ?? null, period: periodLabel(p.run.month, p.run.year), month: p.run.month, year: p.run.year, status: p.run.status, paidDate: p.run.paid_date, campusId: p.run.campus_id })),
   };
 };
 

@@ -103,7 +103,7 @@ function ExamCard({ view, exam, data, printer, branding, designs }) {
         {exam.excluded ? (
           <p className="ml-auto rounded-lg bg-muted px-2.5 py-1 text-sm text-muted-foreground">You do not sit this exam{exam.excluded.reason ? ` (${exam.excluded.reason})` : ''}.</p>
         ) : <div className="ml-auto flex flex-wrap items-center gap-2">
-          {exam.seat && <span className="rounded-lg border border-border px-2.5 py-1 text-sm">Seat <b>{exam.seat.label}</b></span>}
+          {exam.seat && !exam.daySeats && <span className="rounded-lg border border-border px-2.5 py-1 text-sm">Seat <b>{exam.seat.label}</b></span>}
           <span className="rounded-lg border border-border px-2.5 py-1 text-sm">Roll No. <b className="font-mono">{exam.rollNo ?? 'not given yet'}</b></span>
           <Button type="button" size="sm" variant="outline" onClick={printAdmitCard} disabled={!exam.rollNo}>
             <Printer className="mr-1 size-3.5" />Admit card
@@ -115,6 +115,18 @@ function ExamCard({ view, exam, data, printer, branding, designs }) {
           )}
         </div>}
       </div>
+      {!exam.excluded && exam.daySeats?.length > 0 && (
+        <div className="rounded-xl border border-border px-3 py-2">
+          <p className="mb-1 text-xs font-medium text-muted-foreground">Your seat changes day by day</p>
+          <div className="flex flex-wrap gap-1.5">
+            {exam.daySeats.map((x) => (
+              <span key={x.date} className="rounded-lg bg-muted px-2 py-1 text-xs">
+                <b>{shortDate(x.date)}</b> · {x.label ?? 'not seated yet'}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
 
       {exam.resultPublished && showResult && <MyResult examId={exam.id} printer={printer} branding={branding} design={designs.result} />}
       {view === 'results' && !exam.resultPublished && !exam.excluded && (

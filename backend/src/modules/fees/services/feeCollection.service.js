@@ -51,7 +51,7 @@ const studentAccount = async ({ campusId, sessionId, enrollmentId }) => {
     where: { id: enrollmentId, campus_id: campusId, session_id: sessionId },
     include: [
       {
-        model: Student, as: 'student', attributes: ['id', 'full_name', 'father_name', 'gr_no', 'gender'],
+        model: Student, as: 'student', attributes: ['id', 'full_name', 'father_name', 'gr_no', 'gender', 'photo_url', 'date_of_birth', 'address'],
         include: [{ model: StudentContact, as: 'contacts', attributes: ['id', 'label', 'name', 'phone', 'is_primary', 'gender'] }],
       },
       { model: ClassGroup, as: 'classGroup', attributes: ['id', 'name', 'level'] },
@@ -82,6 +82,9 @@ const studentAccount = async ({ campusId, sessionId, enrollmentId }) => {
       fullName: enrollment.student.full_name,
       fatherName: enrollment.student.father_name,
       grNo: enrollment.student.gr_no,
+      photoUrl: enrollment.student.photo_url ?? null,
+      dateOfBirth: enrollment.student.date_of_birth ?? null,
+      address: enrollment.student.address ?? null,
       contacts: (enrollment.student.contacts ?? [])
         .map((x) => ({ id: x.id, label: x.label, name: x.name, phone: x.phone, isPrimary: Boolean(x.is_primary) }))
         .sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary)),

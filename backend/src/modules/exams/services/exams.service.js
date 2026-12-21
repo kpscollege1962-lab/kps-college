@@ -413,7 +413,7 @@ const listCandidates = async (campusId, examId, { classGroupId, sectionId } = {}
   const enrollments = keepIn(everyone, ex);
   const [candidates, seats] = await Promise.all([
     ExamCandidate.findAll({ where: { exam_id: exam.id, enrollment_id: enrollments.map((e) => e.id) } }),
-    ExamSeat.findAll({ where: { exam_id: exam.id }, include: [{ model: ExamRoom, as: 'room', attributes: ['id', 'name', 'seats_per_desk'] }] }),
+    ExamSeat.findAll({ where: { exam_id: exam.id, plan_day: 'all' }, include: [{ model: ExamRoom, as: 'room', attributes: ['id', 'name', 'seats_per_desk'] }] }), // the whole-exam plan (step 45)
   ]);
   const byEnrollment = new Map(candidates.map((c) => [c.enrollment_id, c]));
   // the sitting plan (step 38): "Room 3 · Row 2, Desk 4 (B)" for the admit card

@@ -94,7 +94,7 @@ const enrollmentAt = async (campusId, studentId, transaction) => {
   const e = await Enrollment.findOne({
     where: { student_id: studentId, campus_id: campusId },
     include: [
-      { model: Student, as: 'student', attributes: ['id', 'full_name', 'father_name', 'gr_no', 'gender'] },
+      { model: Student, as: 'student', attributes: ['id', 'full_name', 'father_name', 'gr_no', 'gender', 'photo_url', 'date_of_birth', 'address'] },
       { model: ClassGroup, as: 'classGroup', attributes: ['id', 'name', 'level'] },
       { model: Section, as: 'section', attributes: ['id', 'name'] },
       { model: AcademicSession, as: 'session', attributes: ['id', 'name', 'start_date'] },
@@ -111,6 +111,9 @@ const studentDto = (e) => ({
   fullName: e.student.full_name,
   fatherName: e.student.father_name,
   grNo: e.student.gr_no,
+  photoUrl: e.student.photo_url ?? null,
+  dateOfBirth: e.student.date_of_birth ?? null,
+  address: e.student.address ?? null,
   enrollmentId: e.id,
   enrollmentStatus: e.status,
   leftOn: e.left_on ?? null,

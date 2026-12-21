@@ -16,9 +16,9 @@ export const collectExamFineApi = (campusId, examId, fineId, body) => api.post(`
 export const waiveExamFineApi = (campusId, examId, fineId, body) => api.post(`${exams(campusId)}/${examId}/fines/${fineId}/waive`, body)
 export const removeExamFineApi = (campusId, examId, fineId) => api.delete(`${exams(campusId)}/${examId}/fines/${fineId}`)
 
-export const sittingPlanApi = (campusId, examId) => api.get(`${exams(campusId)}/${examId}/sitting-plan`)
+export const sittingPlanApi = (campusId, examId, day) => api.get(`${exams(campusId)}/${examId}/sitting-plan`, { params: day ? { day } : {} })
 export const makeSittingPlanApi = (campusId, examId, body) => api.post(`${exams(campusId)}/${examId}/sitting-plan`, body)
-export const clearSittingPlanApi = (campusId, examId) => api.delete(`${exams(campusId)}/${examId}/sitting-plan`)
+export const clearSittingPlanApi = (campusId, examId, day) => api.delete(`${exams(campusId)}/${examId}/sitting-plan`, { params: day ? { day } : {} })
 export const moveSeatApi = (campusId, examId, enrollmentId, body) => api.put(`${exams(campusId)}/${examId}/sitting-plan/seats/${enrollmentId}`, body)
 export const saveExamDutiesApi = (campusId, examId, body) => api.put(`${exams(campusId)}/${examId}/duties`, body)
 export const examHallApi = (campusId, examId, date) => api.get(`${exams(campusId)}/${examId}/hall`, { params: date ? { date } : {} })

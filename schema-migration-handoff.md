@@ -807,3 +807,21 @@ node src/scripts/addStep44.js --apply    # backup, then the change
 (or everything at once: `npm run db:migrate`, then `npm run db:migrate:apply`). Safe to re-run.
 Must run before the backend with this change starts (every student query reads the column).
 Applied on the development database `edusphere` on 21 Dec 2026 (backup `edusphere-full-before-step44-2026-12-21T14-42-26-894Z.sql`).
+
+## 45. Sitting plan per paper day (shuffle the seats day by day)
+
+**Script:** `backend/src/scripts/addStep45.js`
+
+- `exam_seats.plan_day` VARCHAR(10) NOT NULL DEFAULT 'all': 'all' = the whole-exam plan (every seat made
+  before), 'YYYY-MM-DD' = that paper day's own plan. A day without its own plan uses the whole-exam plan.
+- Unique keys now include `plan_day` (`uq_exam_day_seat_student`, `uq_exam_day_seat_place`); the old keys
+  `uq_exam_seat_student` / `uq_exam_seat_place` are dropped after the new ones are added.
+
+```
+node src/scripts/addStep45.js            # dry run
+node src/scripts/addStep45.js --apply    # backup, then the change
+```
+
+(or everything at once: `npm run db:migrate`, then `npm run db:migrate:apply`). Safe to re-run.
+Must run before the backend with this change starts (every sitting plan query reads the column).
+Applied on the development database `edusphere` on 21 Dec 2026 (backup `edusphere-full-before-step45-2026-12-21T18-09-54-464Z.sql`).

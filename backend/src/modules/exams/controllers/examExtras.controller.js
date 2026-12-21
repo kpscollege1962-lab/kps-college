@@ -33,9 +33,9 @@ module.exports = {
   waiveFine: async (req, res) => ok(res, 'Fine waived', { fine: await fines.waiveFine(campus(req), d(req).fineId, d(req).reason, req.user.id) }),
   removeFine: async (req, res) => ok(res, 'Fine removed', await fines.removeFine(campus(req), d(req).fineId)),
 
-  plan: async (req, res) => ok(res, 'Sitting plan', await plan.getPlan(campus(req), d(req).examId)),
+  plan: async (req, res) => ok(res, 'Sitting plan', await plan.getPlan(campus(req), d(req).examId, { day: d(req).day ?? null })),
   makePlan: async (req, res) => ok(res, 'Sitting plan made', await plan.generatePlan(campus(req), d(req).examId, d(req))),
-  clearPlan: async (req, res) => ok(res, 'Sitting plan cleared', await plan.clearPlan(campus(req), d(req).examId)),
+  clearPlan: async (req, res) => ok(res, 'Sitting plan cleared', await plan.clearPlan(campus(req), d(req).examId, { day: d(req).day ?? null })),
   moveSeat: async (req, res) => ok(res, 'Seat changed', await plan.moveSeat(campus(req), d(req).examId, d(req).enrollmentId, d(req))),
   // step 42: duties (superintendent, deputy, hall supervisors) and the hall supervisor's page
   saveDuties: async (req, res) => ok(res, 'Duties saved', await duties.saveDuties(campus(req), d(req).examId, d(req), req.user.id)),

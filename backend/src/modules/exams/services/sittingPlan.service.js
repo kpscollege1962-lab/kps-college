@@ -10,6 +10,8 @@ const { listCandidates } = require('./exams.service');
 //   mode 'mix'   = classes mixed: neighbours (left / right / front / back) are of different classes
 //   mode 'class' = class by class in roll number order
 // One plan for the whole exam; making it again replaces it. A seat can be moved / swapped by hand.
+// Step 45: a paper day may have its OWN plan (plan_day = the date; shuffled every day or the same
+// seats on several days); a day without one uses the whole-exam plan (plan_day 'all').
 // Step 42: two students of the SAME class never share a desk (a seat stays empty rather); classes
 // whose papers are all ORAL are left out by default; per paper day only the classes with a
 // WRITTEN paper that day sit (the day view, duty sheet and the hall supervisor's page).
@@ -97,20 +99,36 @@ const deleteRoom = async (campusId, roomId) => {
   return { deleted: true };
 };
 
-// Seats of the exam with the candidate on each, room by room.
-const getPlan = async (campusId, examId) => {
+const ALL = 'all'; // plan_day of the whole-exam plan
+const isDay = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v ?? ''));
+// the plan days in use: ['all'?, dates…]
+const planDaysOf = async (examId, transaction) => (await ExamSeat.findAll({
+  where: { exam_id: examId }, attributes: ['plan_day'], group: ['plan_day'], raw: true, transaction,
+})).map((r) => r.plan_day);
+
+// Seats of the exam with the candidate on each, room by room. Step 45: `day` (a paper date) shows
+// that day's own plan when it has one, else the whole-exam plan ('all').
+const getPlan = async (campusId, examId, { day = null } = {}) => {
   const exam = await findExam(campusId, examId);
+  const { days, classes: paperCount } = await paperDays(exam.id);
+  const planDays = await planDaysOf(exam.id);
+  const dayPlans = planDays.filter(isDay).sort();
+  const theDay = isDay(day) ? days.find((d) => d.date === day && d.written.length) ?? null : null;
+  const planDay = theDay && dayPlans.includes(theDay.date) ? theDay.date : ALL;
   const [{ candidates }, seats, { rooms }] = await Promise.all([
     listCandidates(campusId, examId),
-    ExamSeat.findAll({ where: { exam_id: exam.id }, include: [{ model: ExamRoom, as: 'room' }] }),
+    ExamSeat.findAll({ where: { exam_id: exam.id, plan_day: planDay }, include: [{ model: ExamRoom, as: 'room' }] }),
     listRooms(campusId),
   ]);
+  // on a paper day only the classes with a written paper that day sit
+  const writing = theDay ? new Set(theDay.written.map((p) => p.classGroupId)) : null;
   const byEnrollment = new Map(candidates.map((c) => [c.enrollmentId, c]));
   const usedRooms = new Map();
   const seated = new Set();
   for (const s of seats) {
     const c = byEnrollment.get(s.enrollment_id);
     if (!c) continue; // left out of the exam / no longer active since the plan was made
+    if (writing && !writing.has(c.classGroupId)) continue;
     seated.add(s.enrollment_id);
     if (!usedRooms.has(s.room_id)) usedRooms.set(s.room_id, { ...roomDto(s.room), seats: [] });
     usedRooms.get(s.room_id).seats.push({
@@ -122,7 +140,7 @@ const getPlan = async (campusId, examId) => {
   const plan = [...usedRooms.values()].sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
   for (const r of plan) r.seats.sort((a, b) => a.row - b.row || a.col - b.col || a.seat - b.seat);
   const withRoll = candidates.filter((c) => c.rollNo);
-  const { days, classes: paperCount } = await paperDays(exam.id);
+  const expected = writing ? withRoll.filter((c) => writing.has(c.classGroupId)) : withRoll;
   // the classes of the exam for "Make the plan": oral-only classes start unticked
   const classes = new Map();
   for (const c of candidates) {
@@ -140,6 +158,10 @@ const getPlan = async (campusId, examId) => {
     exam: { id: exam.id, name: exam.name, status: exam.status },
     rooms,
     plan,
+    day: theDay?.date ?? null,
+    planDay, // 'all' | the day's date (it has its own plan)
+    hasWholePlan: planDays.includes(ALL),
+    dayPlans,
     days,
     classes: [...classes.values()].sort((a, b) => (a.level ?? 0) - (b.level ?? 0) || a.classGroupId - b.classGroupId),
     duties,
@@ -148,46 +170,38 @@ const getPlan = async (campusId, examId) => {
       candidates: candidates.length,
       withRollNo: withRoll.length,
       seated: seated.size,
-      notSeated: withRoll.filter((c) => !seated.has(c.enrollmentId)).length,
+      notSeated: expected.filter((c) => !seated.has(c.enrollmentId)).length,
       withoutRollNo: candidates.length - withRoll.length,
     },
   };
 };
 
 const natural = (a, b) => String(a ?? '').localeCompare(String(b ?? ''), undefined, { numeric: true });
-
-// Makes the plan again: { roomIds (in the order to fill), classGroupIds (none = every class with a
-// WRITTEN paper; an exam without any written paper = every class), mode mix | class }.
-// Two students of the same class never share a desk: when only such students are left a seat
-// stays empty, and the plan is refused (409) if the rooms then run out.
-const generatePlan = async (campusId, examId, { roomIds, classGroupIds, mode = 'mix' }) => {
-  const exam = await findExam(campusId, examId);
-  if (exam.status === 'published') throw new ApiError(409, 'Results are published: the sitting plan is closed');
-  const { candidates } = await listCandidates(campusId, examId);
-  let pool = candidates.filter((c) => c.rollNo);
-  if (!pool.length) throw new ApiError(409, 'Give roll numbers first: the sitting plan seats students by roll number');
-  if (classGroupIds?.length) pool = pool.filter((c) => classGroupIds.includes(c.classGroupId));
-  else {
-    const { classes: count } = await paperDays(exam.id);
-    const written = pool.filter((c) => (count.get(c.classGroupId)?.written ?? 0) > 0);
-    if (written.length) pool = written; // oral-only classes need no seat
+const shuffled = (list) => {
+  const a = [...list];
+  for (let i = a.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
   }
-  if (!pool.length) throw new ApiError(422, 'No student of the chosen classes has a roll number');
-  const rooms = await ExamRoom.findAll({ where: { id: roomIds, campus_id: campusId, is_active: true } });
-  if (rooms.length !== new Set(roomIds).size) throw new ApiError(422, 'Choose the campus\'s active rooms');
-  const ordered = roomIds.map((id) => rooms.find((r) => r.id === Number(id)));
+  return a;
+};
 
-  // class queues in roll number order (lowest class first)
-  const classes = [...new Set(pool.map((c) => c.classGroupId))];
+// Seats `pool` (candidates) in the rooms in order: [{ room_id, enrollment_id, row_no, col_no, seat_no }].
+// Two students of the same class never share a desk (a seat stays empty rather; 409 when the rooms
+// run out). random = a shuffle: classes and the students of each class in a random order.
+const arrange = (pool, ordered, mode, { random = false, what = 'the exam' } = {}) => {
+  let classes = [...new Set(pool.map((c) => c.classGroupId))];
   const levelOf = new Map(pool.map((c) => [c.classGroupId, c.level ?? 0]));
   classes.sort((a, b) => (levelOf.get(a) - levelOf.get(b)) || a - b);
-  // a desk seats at most one student of each class
+  if (random) classes = shuffled(classes);
+  const rank = new Map(classes.map((cg, i) => [cg, i]));
   const capacity = ordered.reduce((a, r) => a + r.rows * r.cols * Math.min(r.seats_per_desk, classes.length), 0);
   if (capacity < pool.length) {
-    throw new ApiError(409, `The chosen rooms seat ${capacity} (one student of each class on a desk) but ${pool.length} students sit the exam: add ${pool.length - capacity} more seats (another room)`);
+    throw new ApiError(409, `The chosen rooms seat ${capacity} (one student of each class on a desk) but ${pool.length} students sit ${what}: add ${pool.length - capacity} more seats (another room)`);
   }
-  const queues = new Map(classes.map((cg) => [cg, pool.filter((c) => c.classGroupId === cg).sort((a, b) => natural(a.rollNo, b.rollNo))]));
-  const all = [...pool].sort((a, b) => (levelOf.get(a.classGroupId) - levelOf.get(b.classGroupId)) || natural(a.rollNo, b.rollNo));
+  const inOrder = (list) => (random ? shuffled(list) : [...list].sort((a, b) => natural(a.rollNo, b.rollNo)));
+  const queues = new Map(classes.map((cg) => [cg, inOrder(pool.filter((c) => c.classGroupId === cg))]));
+  const all = classes.flatMap((cg) => queues.get(cg).slice()).sort((a, b) => rank.get(a.classGroupId) - rank.get(b.classGroupId));
 
   const seats = [];
   let left = pool.length;
@@ -203,7 +217,7 @@ const generatePlan = async (campusId, examId, { roomIds, classGroupIds, mode = '
           const desk = desks.get(`${row}-${col}`) ?? new Set();
           let pick = null;
           if (mode === 'class') {
-            // class by class in roll order; the desk partner comes from the next class
+            // class by class; the desk partner comes from the next class
             const i = all.findIndex((c) => !desk.has(c.classGroupId));
             if (i >= 0) [pick] = all.splice(i, 1);
           } else {
@@ -224,37 +238,106 @@ const generatePlan = async (campusId, examId, { roomIds, classGroupIds, mode = '
           desk.add(pick.classGroupId);
           desks.set(`${row}-${col}`, desk);
           grid.set(`${row}-${j}`, pick.classGroupId);
-          seats.push({ exam_id: exam.id, room_id: room.id, enrollment_id: pick.enrollmentId, row_no: row, col_no: col, seat_no: seat });
+          seats.push({ room_id: room.id, enrollment_id: pick.enrollmentId, row_no: row, col_no: col, seat_no: seat });
           left -= 1;
         }
       }
     }
   }
   if (left) {
-    throw new ApiError(409, `${left} student(s) could not be seated: two students of the same class never share a desk and too few students of other classes are left to sit beside them. Add another room (or choose more rooms)`);
+    throw new ApiError(409, `${left} student(s) of ${what} could not be seated: two students of the same class never share a desk and too few students of other classes are left to sit beside them. Add another room (or choose more rooms)`);
   }
+  return seats;
+};
+
+// Makes a plan: { roomIds (in the order to fill), classGroupIds (none = every class with a WRITTEN
+// paper; an exam without any written paper = every class), mode mix | class, days, shuffle }.
+// Step 45: days empty = the whole-exam plan ('all', replaces it); days = those paper days get
+// their OWN plan (replaces theirs), seating only the classes with a written paper that day:
+// shuffle = a new arrangement every day, else the same seats on each of them.
+const generatePlan = async (campusId, examId, { roomIds, classGroupIds, mode = 'mix', days: wanted = [], shuffle = false }) => {
+  const exam = await findExam(campusId, examId);
+  if (exam.status === 'published') throw new ApiError(409, 'Results are published: the sitting plan is closed');
+  const { candidates } = await listCandidates(campusId, examId);
+  let pool = candidates.filter((c) => c.rollNo);
+  if (!pool.length) throw new ApiError(409, 'Give roll numbers first: the sitting plan seats students by roll number');
+  const { days, classes: count } = await paperDays(exam.id);
+  if (classGroupIds?.length) pool = pool.filter((c) => classGroupIds.includes(c.classGroupId));
+  else {
+    const written = pool.filter((c) => (count.get(c.classGroupId)?.written ?? 0) > 0);
+    if (written.length) pool = written; // oral-only classes need no seat
+  }
+  if (!pool.length) throw new ApiError(422, 'No student of the chosen classes has a roll number');
+  const rooms = await ExamRoom.findAll({ where: { id: roomIds, campus_id: campusId, is_active: true } });
+  if (rooms.length !== new Set(roomIds).size) throw new ApiError(422, 'Choose the campus\'s active rooms');
+  const ordered = roomIds.map((id) => rooms.find((r) => r.id === Number(id)));
+
+  const plans = new Map(); // plan_day -> seats
+  const chosenDays = [...new Set((wanted ?? []).map(String))].sort();
+  if (!chosenDays.length) {
+    plans.set(ALL, arrange(pool, ordered, mode, { random: Boolean(shuffle) }));
+  } else {
+    const dayList = chosenDays.map((d) => {
+      const x = days.find((y) => y.date === d && y.written.length);
+      if (!x) throw new ApiError(422, `${d} is not a day with a written paper of this exam`);
+      return x;
+    });
+    const writersOf = (x) => {
+      const w = new Set(x.written.map((p) => p.classGroupId));
+      return pool.filter((c) => w.has(c.classGroupId));
+    };
+    const label = (x) => new Date(`${x.date}T00:00`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+    if (shuffle || dayList.length === 1) {
+      for (const x of dayList) {
+        const who = writersOf(x);
+        if (!who.length) throw new ApiError(422, `No chosen class writes a paper on ${label(x)}`);
+        plans.set(x.date, arrange(who, ordered, mode, { random: Boolean(shuffle), what: `on ${label(x)}` }));
+      }
+    } else {
+      // the same seats on every chosen day: one arrangement of everyone writing on any of them,
+      // each day keeping the students who write that day
+      const union = new Map();
+      for (const x of dayList) for (const c of writersOf(x)) union.set(c.enrollmentId, c);
+      if (!union.size) throw new ApiError(422, 'No chosen class writes a paper on these days');
+      const base = arrange([...union.values()], ordered, mode, { what: 'on these days' });
+      for (const x of dayList) {
+        const w = new Set(writersOf(x).map((c) => c.enrollmentId));
+        plans.set(x.date, base.filter((s) => w.has(s.enrollment_id)));
+      }
+    }
+  }
+  const rows = [...plans.entries()].flatMap(([planDay, seats]) => seats.map((s) => ({ ...s, exam_id: exam.id, plan_day: planDay })));
   await sequelize.transaction(async (transaction) => {
-    await ExamSeat.destroy({ where: { exam_id: exam.id }, transaction });
-    await ExamSeat.bulkCreate(seats, { transaction });
+    await ExamSeat.destroy({ where: { exam_id: exam.id, plan_day: [...plans.keys()] }, transaction });
+    await ExamSeat.bulkCreate(rows, { transaction });
   });
+  const firstSeats = [...plans.values()];
   return {
-    seated: seats.length,
-    rooms: new Set(seats.map((s) => s.room_id)).size,
+    seated: Math.max(0, ...firstSeats.map((x) => x.length)),
+    days: chosenDays,
+    rooms: new Set(rows.map((s) => s.room_id)).size,
     skippedWithoutRollNo: candidates.length - candidates.filter((c) => c.rollNo).length,
     leftOut: candidates.filter((c) => c.rollNo).length - pool.length, // e.g. oral-only classes
   };
 };
 
-const clearPlan = async (campusId, examId) => {
+// Clears a plan: { day } = only that day's own plan (the day then uses the whole-exam plan);
+// no day = every plan of the exam.
+const clearPlan = async (campusId, examId, { day = null } = {}) => {
   const exam = await findExam(campusId, examId);
   if (exam.status === 'published') throw new ApiError(409, 'Results are published: the sitting plan is closed');
-  return { removed: await ExamSeat.destroy({ where: { exam_id: exam.id } }) };
+  return { removed: await ExamSeat.destroy({ where: { exam_id: exam.id, ...(isDay(day) ? { plan_day: day } : {}) } }) };
 };
 
-// Move one student to a seat (a student already there swaps places with them).
-const moveSeat = async (campusId, examId, enrollmentId, { roomId, row, col, seat = 1 }) => {
+// Move one student to a seat (a student already there swaps places with them), in one plan:
+// planDay 'all' (default) or a day that has its own plan.
+const moveSeat = async (campusId, examId, enrollmentId, { roomId, row, col, seat = 1, planDay = ALL }) => {
   const exam = await findExam(campusId, examId);
   if (exam.status === 'published') throw new ApiError(409, 'Results are published: the sitting plan is closed');
+  const key = isDay(planDay) ? planDay : ALL;
+  if (key !== ALL && !(await ExamSeat.count({ where: { exam_id: exam.id, plan_day: key } }))) {
+    throw new ApiError(404, 'This day has no plan of its own');
+  }
   const room = await ExamRoom.findOne({ where: { id: roomId, campus_id: campusId } });
   if (!room) throw new ApiError(404, 'Room not found');
   if (row > room.rows || col > room.cols || seat > room.seats_per_desk) throw new ApiError(422, 'That seat is not in the room');
@@ -263,7 +346,8 @@ const moveSeat = async (campusId, examId, enrollmentId, { roomId, row, col, seat
   // two students of the same class never share a desk (the student on the new seat, if any,
   // takes the mover's old seat)
   const cls = new Map(candidates.map((c) => [c.enrollmentId, c]));
-  const all = await ExamSeat.findAll({ where: { exam_id: exam.id } });
+  const scope = { exam_id: exam.id, plan_day: key };
+  const all = await ExamSeat.findAll({ where: scope });
   const mineNow = all.find((x) => x.enrollment_id === enrollmentId);
   const thereNow = all.find((x) => x.room_id === room.id && x.row_no === row && x.col_no === col && x.seat_no === seat);
   const clash = (who, roomId, r, c, away) => {
@@ -282,8 +366,8 @@ const moveSeat = async (campusId, examId, enrollmentId, { roomId, row, col, seat
     }
   }
   await sequelize.transaction(async (transaction) => {
-    const mine = await ExamSeat.findOne({ where: { exam_id: exam.id, enrollment_id: enrollmentId }, transaction, lock: transaction.LOCK.UPDATE });
-    const there = await ExamSeat.findOne({ where: { exam_id: exam.id, room_id: room.id, row_no: row, col_no: col, seat_no: seat }, transaction, lock: transaction.LOCK.UPDATE });
+    const mine = await ExamSeat.findOne({ where: { ...scope, enrollment_id: enrollmentId }, transaction, lock: transaction.LOCK.UPDATE });
+    const there = await ExamSeat.findOne({ where: { ...scope, room_id: room.id, row_no: row, col_no: col, seat_no: seat }, transaction, lock: transaction.LOCK.UPDATE });
     if (there && mine && there.id === mine.id) return;
     if (there) {
       if (mine) {
@@ -297,15 +381,24 @@ const moveSeat = async (campusId, examId, enrollmentId, { roomId, row, col, seat
     } else if (mine) {
       await mine.destroy({ transaction });
     }
-    await ExamSeat.create({ exam_id: exam.id, room_id: room.id, enrollment_id: enrollmentId, row_no: row, col_no: col, seat_no: seat }, { transaction });
+    await ExamSeat.create({ ...scope, room_id: room.id, enrollment_id: enrollmentId, row_no: row, col_no: col, seat_no: seat }, { transaction });
   });
-  return getPlan(campusId, examId);
+  return getPlan(campusId, examId, { day: key === ALL ? null : key });
 };
 
-// enrollmentId -> seat label, for the admit cards
+const seatDto = (s) => ({ roomId: s.room_id, room: s.room.name, row: s.row_no, col: s.col_no, seat: s.seat_no, label: seatLabel(s.room, s.row_no, s.col_no, s.seat_no) });
+
+// enrollmentId -> seat of the WHOLE-EXAM plan (admit cards)
 const seatsOf = async (examId) => {
-  const seats = await ExamSeat.findAll({ where: { exam_id: examId }, include: [{ model: ExamRoom, as: 'room' }] });
-  return new Map(seats.map((s) => [s.enrollment_id, { room: s.room.name, row: s.row_no, col: s.col_no, seat: s.seat_no, label: seatLabel(s.room, s.row_no, s.col_no, s.seat_no) }]));
+  const seats = await ExamSeat.findAll({ where: { exam_id: examId, plan_day: ALL }, include: [{ model: ExamRoom, as: 'room' }] });
+  return new Map(seats.map((s) => [s.enrollment_id, seatDto(s)]));
 };
 
-module.exports = { listRooms, saveRoom, deleteRoom, getPlan, generatePlan, clearPlan, moveSeat, seatsOf, seatLabel, paperDays };
+// enrollmentId -> seat on one paper day: that day's own plan, else the whole-exam plan
+const seatsOn = async (examId, date) => {
+  const own = isDay(date) ? await ExamSeat.count({ where: { exam_id: examId, plan_day: date } }) : 0;
+  const seats = await ExamSeat.findAll({ where: { exam_id: examId, plan_day: own ? date : ALL }, include: [{ model: ExamRoom, as: 'room' }] });
+  return new Map(seats.map((s) => [s.enrollment_id, seatDto(s)]));
+};
+
+module.exports = { listRooms, saveRoom, deleteRoom, getPlan, generatePlan, clearPlan, moveSeat, seatsOf, seatsOn, seatLabel, paperDays };

@@ -30,10 +30,15 @@ module.exports = {
   makePlan: [
     examId, body('roomIds').isArray({ min: 1, max: 100 }).withMessage('Choose the rooms'), body('roomIds.*').isInt({ min: 1 }).toInt(),
     ...ids('classGroupIds', 100), body('mode').optional().isIn(['mix', 'class']),
+    // step 45: own plans for these paper days (none = the whole-exam plan); shuffle = new seats every day
+    body('days').optional().isArray({ max: 60 }), body('days.*').isISO8601({ strict: true }).withMessage('A day is not a date'),
+    body('shuffle').optional().isBoolean().toBoolean(),
   ],
+  planDay: [examId, query('day').optional().isISO8601({ strict: true }).withMessage('day must be a date')],
   moveSeat: [
     examId, id('enrollmentId'), body('roomId').isInt({ min: 1 }).toInt(), body('row').isInt({ min: 1, max: 50 }).toInt(),
     body('col').isInt({ min: 1, max: 50 }).toInt(), body('seat').optional().isInt({ min: 1, max: 3 }).toInt(),
+    body('planDay').optional().matches(/^(all|\d{4}-\d{2}-\d{2})$/).withMessage('planDay: all or a date'),
   ],
   // exam duties + the hall supervisor's sheet numbers (step 42)
   duties: [

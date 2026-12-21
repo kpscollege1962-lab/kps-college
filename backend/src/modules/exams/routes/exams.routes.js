@@ -78,9 +78,9 @@ router.post('/:examId/fines/:fineId/collect', ...guard('collect', 'ExamFine', xv
 router.post('/:examId/fines/:fineId/waive', ...guard('waive', 'ExamFine', xv.waiveFine), x.waiveFine);
 router.delete('/:examId/fines/:fineId', ...guard('delete', 'ExamFine', xv.fineId), x.removeFine);
 // Step 38: sitting plan
-router.get('/:examId/sitting-plan', ...guard('read', 'Exam', xv.examId), x.plan);
+router.get('/:examId/sitting-plan', ...guard('read', 'Exam', xv.planDay), x.plan);
 router.post('/:examId/sitting-plan', ...guard('update', 'Exam', xv.makePlan), x.makePlan);
-router.delete('/:examId/sitting-plan', ...guard('update', 'Exam', xv.examId), x.clearPlan);
+router.delete('/:examId/sitting-plan', ...guard('update', 'Exam', xv.planDay), x.clearPlan);
 router.put('/:examId/sitting-plan/seats/:enrollmentId', ...guard('update', 'Exam', xv.moveSeat), x.moveSeat);
 // Step 42: superintendent, deputy and hall supervisors; the supervisor writes the sheet numbers
 // of the students in their hall (checked in the service: the duty decides, not the role)

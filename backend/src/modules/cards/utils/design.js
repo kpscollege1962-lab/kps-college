@@ -36,6 +36,10 @@ const src = (v) => {
   return SRC.test(rel) ? rel.slice(0, 500) : '';
 };
 
+// letter case (like Word's change case): as typed | UPPER | lower | Each Word | Sentence
+const CASES = ['none', 'upper', 'lower', 'title', 'sentence'];
+const caseOf = (v, fallback = 'none') => (CASES.includes(v) ? v : fallback);
+
 const cleanText = (t = {}) => ({
   content: typeof t.content === 'string' ? t.content.slice(0, 3000) : '',
   font: str(t.font, 20) ?? 'sans',
@@ -47,6 +51,7 @@ const cleanText = (t = {}) => ({
   align: ['left', 'center', 'right', 'justify'].includes(t.align) ? t.align : 'left',
   valign: ['top', 'middle', 'bottom'].includes(t.valign) ? t.valign : 'top',
   upper: Boolean(t.upper),
+  textCase: caseOf(t.textCase, t.upper ? 'upper' : 'none'),
   spacing: num(t.spacing, -5, 30, 0),
   lineHeight: num(t.lineHeight, 0.6, 4, 1.2),
   fit: Boolean(t.fit),
@@ -63,6 +68,7 @@ const cleanTable = (t = {}) => {
       label: str(c.label, 60) ?? '',
       width: num(c.width, 1, 100, 10),
       align: ['left', 'center', 'right'].includes(c.align) ? c.align : 'left',
+      case: c.case === 'table' ? 'table' : caseOf(c.case, 'table'), // 'table' = the table's row letters
     }));
   return {
     source,
@@ -78,6 +84,8 @@ const cleanTable = (t = {}) => {
     rowHeight: num(t.rowHeight, 0, 40, 0), // 0 = as the text needs
     total: source === 'details' ? false : Boolean(t.total),
     totalLabel: str(t.totalLabel, 40) ?? 'Total',
+    headCase: caseOf(t.headCase),
+    bodyCase: caseOf(t.bodyCase),
     // Details: [{ key: a field name, label }]
     ...(source === 'details' ? {
       rows: (Array.isArray(t.rows) ? t.rows : [])

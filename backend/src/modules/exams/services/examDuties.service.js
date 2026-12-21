@@ -129,12 +129,15 @@ const buildHall = async (campusId, examId, date, actor) => {
   const { candidates } = await listCandidates(campusId, examId);
   const sitting = candidates.filter((c) => papersOf.has(c.classGroupId));
   const paperIds = theDay.written.map((p) => p.paperId);
-  const [register, marks, lists, rooms, dutyRows] = await Promise.all([
+  // step 45: the seats of THIS day (its own plan, else the whole-exam plan)
+  const { seatsOn } = require('./sittingPlan.service');
+  const [register, marks, lists, rooms, dutyRows, daySeats] = await Promise.all([
     registersOn({ exam, campusId, sessionId: exam.session_id, sectionIds: sitting.map((c) => c.sectionId), date: chosen }),
     ExamMark.findAll({ where: { exam_paper_id: paperIds, enrollment_id: sitting.map((c) => c.enrollmentId) } }),
     ExamAwardList.findAll({ where: { exam_paper_id: paperIds, status: 'submitted' }, attributes: ['exam_paper_id', 'section_id'] }),
     ExamRoom.findAll({ where: { campus_id: campusId } }),
     ExamDuty.findAll({ where: { exam_id: exam.id, role: 'supervisor', duty_date: chosen }, include: [{ model: Staff, as: 'staff', attributes: ['id', 'full_name', 'gender'] }] }),
+    seatsOn(exam.id, chosen),
   ]);
   const markOf = new Map(marks.map((m) => [`${m.enrollment_id}-${m.exam_paper_id}`, m]));
   const submitted = new Set(lists.map((l) => `${l.exam_paper_id}-${l.section_id}`));
@@ -148,7 +151,8 @@ const buildHall = async (campusId, examId, date, actor) => {
 
   const halls = new Map(); // roomId | 'none' -> hall
   const index = new Map(); // `${enrollmentId}-${paperId}` -> row (with roomKey, canWrite)
-  for (const c of sitting) {
+  for (const c0 of sitting) {
+    const c = { ...c0, seat: daySeats.get(c0.enrollmentId) ?? null };
     const roomKey = c.seat?.roomId ?? 'none';
     const canWrite = !published && (isSuper || (roomKey !== 'none' && myRooms.has(roomKey)));
     const visible = isSuper || actor.office || (roomKey !== 'none' && myRooms.has(roomKey));

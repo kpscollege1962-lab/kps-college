@@ -18,7 +18,7 @@ import {
 } from '../services/examExtras.service'
 import { Empty, FieldLabel, Stat } from '../components/Bits'
 import { OralTag } from '../components/PaperMode'
-import { longDate, shortDate } from '../utils/examFormat'
+import { dateRange, longDate, shortDate } from '../utils/examFormat'
 
 const SEAT = ['A', 'B', 'C']
 // a soft colour per class (screen and print), so mixing is visible at a glance
@@ -31,34 +31,39 @@ const TINTS = ['#dbeafe', '#fde68a', '#bbf7d0', '#fbcfe8', '#ddd6fe', '#fed7aa',
 // Step 42: two students of the same class never share a desk; one seat per student for the whole
 // exam, and a paper DAY (`?day=`) shows only the classes with a written paper that day (oral
 // papers need no seat); the superintendent, deputy and hall supervisors (duty sheet print).
+// Step 45: a paper day may have its OWN plan (shuffled day by day, or the same seats on some days);
+// a day without one uses the whole-exam plan. The day chips load each day's plan (`?day=`).
 export default function SittingPlanPage() {
   const { campusId, exam, canManage, printer, branding } = useOutletContext()
   const [params, setParams] = useSearchParams()
-  const q = useFeeQuery(exam ? `${campusId}|sitting|${exam.id}` : null, () => sittingPlanService(campusId, exam.id))
+  const askedDay = params.get('day') || null
+  const q = useFeeQuery(exam ? `${campusId}|sitting|${exam.id}|${askedDay ?? ''}` : null, () => sittingPlanService(campusId, exam.id, askedDay))
   const [roomEdit, setRoomEdit] = useState(null) // {} new | room
   const [making, setMaking] = useState(false)
   const [moving, setMoving] = useState(null) // seat
   const [busy, setBusy] = useState(false)
   const data = q.data
-  const classTint = useMemo(() => {
-    const ids = [...new Set((data?.plan ?? []).flatMap((r) => r.seats.map((s) => s.classGroupId)))]
-    return new Map(ids.map((id, i) => [id, TINTS[i % TINTS.length]]))
-  }, [data])
+  // a colour per class, the same on every day
+  const classTint = useMemo(() => new Map((data?.classes ?? []).map((c, i) => [c.classGroupId, TINTS[i % TINTS.length]])), [data])
   if (!exam) return null
   const open = canManage && exam.status !== 'published'
   const writtenDays = (data?.days ?? []).filter((d) => d.written.length)
-  const day = writtenDays.find((d) => d.date === params.get('day')) ?? null
-  const writing = day ? new Set(day.written.map((p) => p.classGroupId)) : null
+  const day = writtenDays.find((d) => d.date === data?.day) ?? null
   const setDay = (v) => setParams((p) => { const n = new URLSearchParams(p); if (v) n.set('day', v); else n.delete('day'); return n }, { replace: true })
-  const sitsToday = (s) => !writing || writing.has(s.classGroupId)
-  const plan = (data?.plan ?? []).map((r) => ({ ...r, seats: r.seats.filter(sitsToday) })).filter((r) => r.seats.length || !writing)
+  // the server sends the plan of the day shown (its own, else the whole-exam plan: its writers only)
+  const plan = data?.plan ?? []
+  const dayPlans = new Set(data?.dayPlans ?? [])
+  const ownDay = Boolean(day && data?.planDay === day.date)
+  const anyPlan = Boolean(data && (data.hasWholePlan || dayPlans.size))
 
-  const clear = async () => {
+  // a day: removes its own plan (it uses the whole-exam plan again); whole exam: every plan
+  const clear = async (oneDay) => {
+    if (!oneDay && !window.confirm(dayPlans.size ? `Clear the whole-exam plan and the ${dayPlans.size} day plan(s)?` : 'Clear the sitting plan?')) return
     setBusy(true)
-    const r = await clearSittingPlanService(campusId, exam.id)
+    const r = await clearSittingPlanService(campusId, exam.id, oneDay)
     setBusy(false)
     if (!r.success) return toast.error(r.message)
-    toast.success('Sitting plan cleared')
+    toast.success(oneDay ? 'This day uses the whole-exam plan again' : 'Sitting plan cleared')
     q.reload()
   }
 
@@ -137,30 +142,39 @@ export default function SittingPlanPage() {
           </section>
 
           <div className="flex flex-wrap items-center gap-2">
-            {open && <Button type="button" size="sm" disabled={!data.totals.withRollNo || !data.rooms.some((r) => r.isActive)} onClick={() => setMaking(true)}><Shuffle className="mr-1 size-3.5" />{data.plan.length ? 'Make the plan again' : 'Make the sitting plan'}</Button>}
-            {open && data.plan.length > 0 && <Button type="button" size="sm" variant="outline" disabled={busy} onClick={clear}><Trash2 className="mr-1 size-3.5" />Clear</Button>}
+            {open && <Button type="button" size="sm" disabled={!data.totals.withRollNo || !data.rooms.some((r) => r.isActive)} onClick={() => setMaking(true)}><Shuffle className="mr-1 size-3.5" />{anyPlan ? 'Make / shuffle the plan' : 'Make the sitting plan'}</Button>}
+            {open && ownDay && <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => clear(day.date)}><Trash2 className="mr-1 size-3.5" />Remove this day's plan</Button>}
+            {open && !day && anyPlan && <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => clear(null)}><Trash2 className="mr-1 size-3.5" />Clear{dayPlans.size ? ' all plans' : ''}</Button>}
             <div className="ml-auto flex gap-2">
               <Button type="button" size="sm" variant="outline" disabled={!plan.length} onClick={printCharts}><Printer className="mr-1 size-3.5" />Room charts{day ? ' (this day)' : ''}</Button>
               <Button type="button" size="sm" variant="outline" disabled={!plan.length} onClick={printList}><Printer className="mr-1 size-3.5" />Seat list{day ? ' (this day)' : ''}</Button>
             </div>
           </div>
 
-          {data.plan.length > 0 && writtenDays.length > 0 && (
+          {anyPlan && writtenDays.length > 0 && (
             <div className="space-y-1.5">
               <div className="flex flex-wrap items-center gap-1.5">
                 <CalendarDays className="size-4 text-muted-foreground" />
                 {[{ date: null }, ...writtenDays].map((d) => (
                   <button key={d.date ?? 'all'} type="button" onClick={() => setDay(d.date)}
-                    className={cn('rounded-full border px-2.5 py-1 text-xs', (day?.date ?? null) === d.date ? 'border-primary bg-primary text-primary-foreground' : 'border-border hover:bg-muted')}>
+                    title={d.date ? (dayPlans.has(d.date) ? 'This day has its own plan' : 'Uses the whole-exam plan') : 'The whole-exam plan'}
+                    className={cn('inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs', (day?.date ?? null) === d.date ? 'border-primary bg-primary text-primary-foreground' : 'border-border hover:bg-muted')}>
                     {d.date ? shortDate(d.date) : 'Whole exam'}
+                    {d.date && dayPlans.has(d.date) && <Shuffle className="size-3" aria-label="own plan" />}
                   </button>
                 ))}
               </div>
-              {day && <p className="text-xs text-muted-foreground"><DayPapers day={day} /></p>}
+              {day && (
+                <p className="text-xs text-muted-foreground">
+                  <span className={cn('mr-1 rounded px-1.5 py-0.5 font-medium', ownDay ? 'bg-primary/10 text-primary' : 'bg-muted')}>{ownDay ? 'Own plan for this day' : data.hasWholePlan ? 'Whole-exam plan' : 'No plan for this day yet'}</span>
+                  <DayPapers day={day} />
+                </p>
+              )}
+              {dayPlans.size > 0 && !day && <p className="text-xs text-muted-foreground"><Shuffle className="mr-1 inline size-3" />{dayPlans.size} day(s) have their own plan; the other days use this whole-exam plan.</p>}
             </div>
           )}
 
-          {!data.plan.length ? <Empty>No sitting plan yet.</Empty> : !plan.length ? <Empty>No seated student has a written paper on this day.</Empty> : plan.map((room) => (
+          {!anyPlan ? <Empty>No sitting plan yet.</Empty> : !plan.length ? <Empty>{day ? (ownDay || data.hasWholePlan ? 'No seated student has a written paper on this day.' : 'No plan for this day yet: make one for this day, or a whole-exam plan.') : 'No whole-exam plan: the days have their own plans (pick a day above).'}</Empty> : plan.map((room) => (
             <section key={room.id} className="overflow-hidden rounded-2xl border border-border bg-card">
               <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-border px-4 py-2">
                 <p className="font-semibold">{room.name}</p>
@@ -173,9 +187,9 @@ export default function SittingPlanPage() {
               </div>
             </section>
           ))}
-          {open && data.plan.length > 0 && <p className="text-xs text-muted-foreground">Click a student to move them to another seat (a student already there swaps places). Two students of the same class never share a desk.</p>}
+          {open && plan.length > 0 && <p className="text-xs text-muted-foreground">Click a student to move them to another seat (a student already there swaps places). Two students of the same class never share a desk.{day && !ownDay ? ' This day uses the whole-exam plan: a move changes it for every day without its own plan.' : ''}</p>}
 
-          {(data.plan.length > 0 || data.rooms.some((r) => r.isActive)) && (
+          {(anyPlan || data.rooms.some((r) => r.isActive)) && (
             <DutiesPanel key={JSON.stringify(data.duties)} campusId={campusId} exam={exam} data={data} days={writtenDays} editable={open}
               printer={printer} branding={branding} onSaved={q.reload} />
           )}
@@ -183,8 +197,9 @@ export default function SittingPlanPage() {
       )}
       {roomEdit && <RoomDialog campusId={campusId} room={roomEdit} onClose={() => setRoomEdit(null)} onDone={() => { setRoomEdit(null); q.reload() }} />}
       {making && data && <MakeDialog campusId={campusId} exam={exam} rooms={data.rooms.filter((r) => r.isActive)} classes={data.classes}
+        days={writtenDays} dayPlans={dayPlans} startDay={day?.date ?? null}
         onClose={() => setMaking(false)} onDone={() => { setMaking(false); q.reload() }} />}
-      {moving && data && <MoveDialog campusId={campusId} exam={exam} seat={moving} rooms={data.rooms} onClose={() => setMoving(null)} onDone={() => { setMoving(null); q.reload() }} />}
+      {moving && data && <MoveDialog campusId={campusId} exam={exam} seat={moving} rooms={data.rooms} planDay={data.planDay} onClose={() => setMoving(null)} onDone={() => { setMoving(null); q.reload() }} />}
     </div>
   )
 }
@@ -311,39 +326,98 @@ function RoomDialog({ campusId, room, onClose, onDone }) {
   )
 }
 
-function MakeDialog({ campusId, exam, rooms, classes, onClose, onDone }) {
+function MakeDialog({ campusId, exam, rooms, classes, days, dayPlans, startDay, onClose, onDone }) {
   const [order, setOrder] = useState(rooms.map((r) => r.id))
   const [on, setOn] = useState(new Set(rooms.map((r) => r.id)))
   // classes whose papers are all oral need no seat: unticked to begin with
   const anyWritten = classes.some((c) => c.written > 0)
   const [cls, setCls] = useState(() => new Set(classes.filter((c) => c.withRollNo && (!anyWritten || c.written > 0)).map((c) => c.classGroupId)))
   const [mode, setMode] = useState('mix')
+  // step 45: the whole exam, or chosen paper days (each gets its own plan)
+  const [scope, setScope] = useState(startDay ? 'days' : 'all')
+  const [picked, setPicked] = useState(() => new Set(startDay ? [startDay] : days.map((d) => d.date)))
+  const [shuffle, setShuffle] = useState(true)
   const [busy, setBusy] = useState(false)
   const chosen = order.filter((id) => on.has(id))
-  const needed = classes.filter((c) => cls.has(c.classGroupId)).reduce((a, c) => a + c.withRollNo, 0)
-  // one student of each class on a desk
-  const seats = chosen.reduce((a, id) => {
-    const r = rooms.find((x) => x.id === id)
-    return a + (r ? r.rows * r.cols * Math.min(r.seatsPerDesk, Math.max(1, cls.size)) : 0)
-  }, 0)
+  const rollsOf = new Map(classes.map((c) => [c.classGroupId, c.withRollNo]))
+  const pickedDays = days.filter((d) => picked.has(d.date))
+  // the groups seated together: the whole exam, each day (shuffle / one day), or every chosen day at once
+  const groups = scope === 'all' ? [[...cls]]
+    : shuffle || pickedDays.length === 1 ? pickedDays.map((d) => [...new Set(d.written.map((p) => p.classGroupId))].filter((id) => cls.has(id)))
+      : [[...new Set(pickedDays.flatMap((d) => d.written.map((p) => p.classGroupId)))].filter((id) => cls.has(id))]
+  // one student of each class on a desk; the fullest group decides
+  const fit = groups.map((g) => ({
+    needed: g.reduce((a, id) => a + (rollsOf.get(id) ?? 0), 0),
+    seats: chosen.reduce((a, id) => {
+      const r = rooms.find((x) => x.id === id)
+      return a + (r ? r.rows * r.cols * Math.min(r.seatsPerDesk, Math.max(1, g.length)) : 0)
+    }, 0),
+  }))
+  const worst = fit.reduce((w, f) => (!w || f.needed - f.seats > w.needed - w.seats ? f : w), null) ?? { needed: 0, seats: 0 }
   const moveUp = (i, d) => setOrder((o) => { const n = [...o]; [n[i], n[i + d]] = [n[i + d], n[i]]; return n })
   const toggle = (set, id, v) => set((s) => { const n = new Set(s); if (v) n.add(id); else n.delete(id); return n })
   const save = async () => {
     setBusy(true)
-    const r = await makeSittingPlanService(campusId, exam.id, { roomIds: chosen, classGroupIds: [...cls], mode })
+    const body = { roomIds: chosen, classGroupIds: [...cls], mode, shuffle: scope === 'all' ? false : shuffle, days: scope === 'days' ? pickedDays.map((d) => d.date) : [] }
+    const r = await makeSittingPlanService(campusId, exam.id, body)
     setBusy(false)
     if (!r.success) return toast.error(r.message)
-    toast.success(`${r.data.seated} students seated in ${r.data.rooms} room(s)`)
+    toast.success(scope === 'all'
+      ? `${r.data.seated} students seated in ${r.data.rooms} room(s) for the whole exam`
+      : `Plan made for ${r.data.days.length} day(s)${shuffle && r.data.days.length > 1 ? ', new seats every day' : ''}`)
     onDone()
   }
+  const card = (active) => cn('rounded-xl border px-3 py-2 text-left text-sm', active ? 'border-primary bg-primary/5' : 'border-border')
   return (
     <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Make the sitting plan</DialogTitle>
-          <DialogDescription>One seat per student for the whole exam. Rooms fill in the order below, desk by desk from the front; two students of the same class never share a desk. Making it again replaces the plan.</DialogDescription>
+          <DialogDescription>Rooms fill in the order below, desk by desk from the front; two students of the same class never share a desk. Making a plan again replaces that plan.</DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
+          <div className="space-y-1">
+            <FieldLabel>Plan for</FieldLabel>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <button type="button" className={card(scope === 'all')} onClick={() => setScope('all')}>
+                <p className="font-medium">Whole exam</p><p className="text-xs text-muted-foreground">One seat per student, used on every day without its own plan</p>
+              </button>
+              <button type="button" className={card(scope === 'days')} disabled={!days.length} onClick={() => setScope('days')}>
+                <p className="font-medium">Chosen days</p><p className="text-xs text-muted-foreground">These paper days get their own plan; only the classes writing that day sit</p>
+              </button>
+            </div>
+          </div>
+          {scope === 'days' && (
+            <div className="space-y-2 rounded-xl border border-border p-2.5">
+              <div className="flex items-center gap-2">
+                <FieldLabel>Days</FieldLabel>
+                <button type="button" className="ml-auto text-xs text-primary hover:underline" onClick={() => setPicked(new Set(days.map((d) => d.date)))}>All days</button>
+                <button type="button" className="text-xs text-muted-foreground hover:underline" onClick={() => setPicked(new Set())}>None</button>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {days.map((d) => (
+                  <button key={d.date} type="button" onClick={() => toggle(setPicked, d.date, !picked.has(d.date))}
+                    className={cn('inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs', picked.has(d.date) ? 'border-primary bg-primary text-primary-foreground' : 'border-border hover:bg-muted')}>
+                    {shortDate(d.date)}{dayPlans.has(d.date) && <Shuffle className="size-3" aria-label="has its own plan" />}
+                  </button>
+                ))}
+              </div>
+              {pickedDays.some((d) => dayPlans.has(d.date)) && <p className="text-xs text-amber-700 dark:text-amber-400">Days marked <Shuffle className="inline size-3" /> already have their own plan: it is replaced.</p>}
+              {pickedDays.length > 1 && (
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <button type="button" className={card(shuffle)} onClick={() => setShuffle(true)}>
+                    <p className="font-medium">Shuffle every day</p><p className="text-xs text-muted-foreground">A new seat for each student on each of these days</p>
+                  </button>
+                  <button type="button" className={card(!shuffle)} onClick={() => setShuffle(false)}>
+                    <p className="font-medium">Same seats on these days</p><p className="text-xs text-muted-foreground">One arrangement for all of them (change it later for other days)</p>
+                  </button>
+                </div>
+              )}
+              {pickedDays.length === 1 && (
+                <label className="flex items-center gap-2 text-sm"><Checkbox checked={shuffle} onCheckedChange={(v) => setShuffle(Boolean(v))} />Shuffle (students in a random order, not by roll number)</label>
+              )}
+            </div>
+          )}
           <div className="space-y-1">
             <FieldLabel>Classes</FieldLabel>
             <div className="grid gap-1 sm:grid-cols-2">
@@ -371,13 +445,12 @@ function MakeDialog({ campusId, exam, rooms, classes, onClose, onDone }) {
               )
             })}
           </div>
-          <p className={cn('text-sm', seats < needed ? 'text-red-600' : 'text-muted-foreground')}>
-            {seats} seats for {needed} students{cls.size === 1 ? ' (one class: one student a desk)' : ''}{seats < needed ? `: ${needed - seats} more seats needed` : ''}
+          <p className={cn('text-sm', worst.seats < worst.needed ? 'text-red-600' : 'text-muted-foreground')}>
+            {worst.seats} seats for {worst.needed} students{scope === 'days' && groups.length > 1 ? ' (the fullest day)' : ''}{worst.seats < worst.needed ? `: ${worst.needed - worst.seats} more seats needed` : ''}
           </p>
           <div className="grid gap-2">
-            {[['mix', 'Mix the classes', 'Desk partners and the students in front / behind are of different classes (e.g. 8th beside 7th)'], ['class', 'Class by class', 'Each class in roll number order; its desk partner comes from another class']].map(([v, l, h]) => (
-              <button key={v} type="button" onClick={() => setMode(v)}
-                className={cn('rounded-xl border px-3 py-2 text-left text-sm', mode === v ? 'border-primary bg-primary/5' : 'border-border')}>
+            {[['mix', 'Mix the classes', 'Desk partners and the students in front / behind are of different classes (e.g. 8th beside 7th)'], ['class', 'Class by class', 'Each class together; its desk partner comes from another class']].map(([v, l, h]) => (
+              <button key={v} type="button" onClick={() => setMode(v)} className={card(mode === v)}>
                 <p className="font-medium">{l}</p><p className="text-xs text-muted-foreground">{h}</p>
               </button>
             ))}
@@ -385,7 +458,9 @@ function MakeDialog({ campusId, exam, rooms, classes, onClose, onDone }) {
         </div>
         <DialogFooter>
           <Button type="button" variant="outline" disabled={busy} onClick={onClose}>Cancel</Button>
-          <Button type="button" disabled={busy || !chosen.length || !cls.size || seats < needed} onClick={save}>Make the plan</Button>
+          <Button type="button" disabled={busy || !chosen.length || !cls.size || (scope === 'days' && !pickedDays.length) || worst.seats < worst.needed} onClick={save}>
+            {scope === 'days' && pickedDays.length > 1 && shuffle ? `Shuffle ${pickedDays.length} days` : 'Make the plan'}
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -395,7 +470,8 @@ function MakeDialog({ campusId, exam, rooms, classes, onClose, onDone }) {
 // Superintendent, deputy superintendent and the supervisors of each hall per paper day; the
 // supervisor on duty writes the answer sheet numbers of their hall (Exam hall page).
 function DutiesPanel({ campusId, exam, data, days, editable, printer, branding, onSaved }) {
-  const halls = data.plan.length ? data.plan.map((r) => ({ id: r.id, name: r.name })) : data.rooms.filter((r) => r.isActive).map((r) => ({ id: r.id, name: r.name }))
+  // every active room (and any room of the plan shown): seats may change rooms day by day
+  const halls = data.rooms.filter((r) => r.isActive || data.plan.some((p) => p.id === r.id)).map((r) => ({ id: r.id, name: r.name }))
   const start = () => ({
     sup: data.duties.superintendent?.id ?? null,
     dep: data.duties.deputy?.id ?? null,
@@ -518,46 +594,108 @@ function DutiesPanel({ campusId, exam, data, days, editable, printer, branding, 
   )
 }
 
+// The duty sheet, in the same look as the ready-made printouts (KPS indigo frame, title band):
+// superintendent + deputy, then a row per paper day with the written papers and each hall's
+// supervisors; issued on today's date (no signature lines).
+const DUTY_INK = '#24275f'
+const DUTY_SOFT = '#eceefa'
 function DutySheet({ exam, days, halls, f, nameOf, branding }) {
-  const cell = 'border border-black px-1.5 py-1 align-top'
   const wide = halls.length > 4
+  const now = new Date()
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+  const first = days[0]?.date
+  const last = days[days.length - 1]?.date
+  const weekday = (iso) => new Date(`${iso}T00:00`).toLocaleDateString('en-GB', { weekday: 'long' })
+  const dayMonth = (iso) => new Date(`${iso}T00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+  const head = 'px-2 py-1.5 text-left text-[11px] font-bold uppercase tracking-wide text-white'
+  const cell = 'px-2 py-1.5 align-middle'
+  // papers of a day in class order (3rd, 4th … 10th; named classes after)
+  const byClass = (a, b) => String(a.className ?? '').localeCompare(String(b.className ?? ''), undefined, { numeric: true })
+  const line = { borderBottom: `0.6px solid ${DUTY_INK}40` }
+  const person = (label, id) => (
+    <div className="flex-1 rounded-[2mm] px-3 py-2" style={{ border: `0.8px solid ${DUTY_INK}`, background: DUTY_SOFT }}>
+      <p className="text-[10px] font-bold uppercase tracking-[0.12em]" style={{ color: DUTY_INK }}>{label}</p>
+      <p className="mt-0.5 text-[14px] font-semibold">{id ? <RichText text={nameOf.get(id) ?? ''} /> : <span className="text-gray-400">Not appointed</span>}</p>
+    </div>
+  )
   return (
     <div className="fee-page bg-white text-black" style={{ width: wide ? '281mm' : '194mm' }}>
-      {branding.titleUrl && <img src={branding.titleUrl} alt="" className="mb-1 w-full object-contain" style={{ maxHeight: '22mm' }} />}
-      <h1 className="text-center text-lg font-bold uppercase">Examination duty sheet</h1>
-      <p className="mb-2 text-center text-sm">{exam.name}</p>
-      <div className="mb-3 grid grid-cols-2 gap-2 text-sm">
-        <p>Superintendent: <b>{f.sup ? nameOf.get(f.sup) : '____________________'}</b></p>
-        <p>Deputy superintendent: <b>{f.dep ? nameOf.get(f.dep) : '____________________'}</b></p>
-      </div>
-      <table className="w-full border-collapse text-xs">
-        <thead>
-          <tr>
-            <th className={`${cell} text-left`}>Date</th>
-            <th className={`${cell} text-left`}>Written papers</th>
-            {halls.map((h) => <th key={h.id} className={`${cell} text-left`}>{h.name}</th>)}
-          </tr>
-        </thead>
-        <tbody>
-          {days.map((d) => (
-            <tr key={d.date}>
-              <td className={`${cell} whitespace-nowrap font-semibold`}>{shortDate(d.date)}</td>
-              <td className={cell}>{d.written.map((p, i) => <span key={p.paperId}>{i ? ', ' : ''}<RichText text={classNameText(p.className)} ordinal /> {p.subject}</span>)}</td>
-              {halls.map((h) => <td key={h.id} className={cell}>{(f.cells[`${d.date}|${h.id}`] ?? []).map((id) => nameOf.get(id)).join(', ')}</td>)}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <p className="mt-2 text-[11px]">The supervisor of each hall writes the answer sheet and continuation sheet numbers of the students seated there.</p>
-      <div className="mt-12 flex justify-between text-xs">
-        <span>Deputy superintendent: ____________________</span>
-        <span>Superintendent: ____________________</span>
+      <div className="rounded-[3mm] p-[1.2mm]" style={{ border: `2.5px solid ${DUTY_INK}` }}>
+        <div className="rounded-[2mm] px-[5mm] py-[4mm]" style={{ border: `0.6px solid ${DUTY_INK}` }}>
+          {branding.titleUrl && <img src={branding.titleUrl} alt="" className="mb-2 w-full object-contain" style={{ maxHeight: '22mm' }} />}
+          <div className="flex justify-center">
+            <p className="rounded-full px-6 py-1 text-center text-[13px] font-bold uppercase tracking-[0.14em] text-white" style={{ background: DUTY_INK }}>
+              Examination duty sheet
+            </p>
+          </div>
+          <p className="mt-1.5 text-center text-[13px] font-semibold" style={{ color: DUTY_INK }}>{exam.name}</p>
+          {first && <p className="text-center text-[11px] text-gray-600">{dateRange(first, last)} · {days.length} paper day{days.length === 1 ? '' : 's'}</p>}
+
+          <div className="mt-3 flex gap-3">
+            {person('Superintendent', f.sup)}
+            {person('Deputy superintendent', f.dep)}
+          </div>
+
+          <p className="mb-1 mt-4 text-[11px] font-bold uppercase tracking-[0.12em]" style={{ color: DUTY_INK }}>Hall supervisors</p>
+          <table className="w-full border-collapse text-[11px]" style={{ border: `0.8px solid ${DUTY_INK}` }}>
+            <thead>
+              <tr style={{ background: DUTY_INK }}>
+                <th className={head} style={{ width: '24mm' }}>Date</th>
+                <th className={head}>Written papers</th>
+                {halls.map((h) => <th key={h.id} className={head}>{h.name}</th>)}
+              </tr>
+            </thead>
+            <tbody>
+              {days.map((d, i) => (
+                <tr key={d.date} style={{ ...line, background: i % 2 ? DUTY_SOFT : '#ffffff' }}>
+                  <td className={`${cell} whitespace-nowrap`}>
+                    <span className="block font-bold" style={{ color: DUTY_INK }}>{weekday(d.date)}</span>
+                    <span className="block text-[10px] text-gray-600">{dayMonth(d.date)}</span>
+                  </td>
+                  <td className={cell}>
+                    <div className="flex flex-wrap gap-1">
+                      {[...d.written].sort(byClass).map((p) => (
+                        <span key={p.paperId} className="inline-flex overflow-hidden rounded-[1.2mm] text-[10px] leading-none" style={{ border: `0.6px solid ${DUTY_INK}55` }}>
+                          <span className="px-1.5 py-[3px] font-bold text-white" style={{ background: DUTY_INK }}><RichText text={classNameText(p.className)} ordinal /></span>
+                          <span className="bg-white px-1.5 py-[3px]">{p.subject}</span>
+                        </span>
+                      ))}
+                    </div>
+                  </td>
+                  {halls.map((h) => {
+                    const ids = f.cells[`${d.date}|${h.id}`] ?? []
+                    return (
+                      <td key={h.id} className={cell}>
+                        {ids.length
+                          ? ids.map((id) => <span key={id} className="block font-medium leading-snug"><RichText text={nameOf.get(id) ?? ''} /></span>)
+                          : <span className="text-gray-400">—</span>}
+                      </td>
+                    )
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+
+          <p className="mt-2 text-[10.5px] text-gray-700">
+            The supervisor of each hall writes the answer sheet and continuation sheet numbers of the students seated there.
+          </p>
+          <div className="mt-10 flex items-end justify-between gap-4 text-[10.5px]">
+            <p className="whitespace-nowrap rounded-[1.5mm] px-2.5 py-1 font-semibold" style={{ border: `0.8px solid ${DUTY_INK}`, color: DUTY_INK }}>
+              Issued on: {longDate(today)}
+            </p>
+            <div className="w-[60mm] text-center">
+              <div style={{ borderTop: `0.8px solid ${DUTY_INK}` }} />
+              <p className="mt-1 font-bold uppercase tracking-[0.08em]" style={{ color: DUTY_INK }}>Controller of Examinations</p>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   )
 }
 
-function MoveDialog({ campusId, exam, seat, rooms, onClose, onDone }) {
+function MoveDialog({ campusId, exam, seat, rooms, planDay, onClose, onDone }) {
   const [roomId, setRoomId] = useState(String(seat.roomId))
   const room = rooms.find((r) => String(r.id) === roomId)
   const [row, setRow] = useState(seat.row)
@@ -566,7 +704,7 @@ function MoveDialog({ campusId, exam, seat, rooms, onClose, onDone }) {
   const [busy, setBusy] = useState(false)
   const save = async () => {
     setBusy(true)
-    const r = await moveSeatService(campusId, exam.id, seat.enrollmentId, { roomId: Number(roomId), row: Number(row), col: Number(col), seat: Number(s) })
+    const r = await moveSeatService(campusId, exam.id, seat.enrollmentId, { roomId: Number(roomId), row: Number(row), col: Number(col), seat: Number(s), planDay: planDay ?? 'all' })
     setBusy(false)
     if (!r.success) return toast.error(r.message)
     toast.success('Seat changed')

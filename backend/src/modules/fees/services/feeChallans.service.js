@@ -81,6 +81,10 @@ const challanDto = (challan, settings, today = localToday()) => {
       fullName: enr.student.full_name,
       fatherName: enr.student.father_name,
       grNo: enr.student.gr_no,
+      // printed on designed challans / receipts (Cards & certificates → Printouts)
+      photoUrl: enr.student.photo_url ?? null,
+      dateOfBirth: enr.student.date_of_birth ?? null,
+      address: enr.student.address ?? null,
       contacts: (enr.student.contacts ?? [])
         .map((x) => ({ id: x.id, label: x.label, name: x.name, phone: x.phone, isPrimary: Boolean(x.is_primary) }))
         .sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary)),
@@ -100,7 +104,7 @@ const detailIncludes = ({ withContacts = false } = {}) => [
     model: Enrollment, as: 'enrollment',
     include: [
       {
-        model: Student, as: 'student', attributes: ['id', 'full_name', 'father_name', 'gr_no', 'gender'],
+        model: Student, as: 'student', attributes: ['id', 'full_name', 'father_name', 'gr_no', 'gender', 'photo_url', 'date_of_birth', 'address'],
         include: withContacts ? [{ model: StudentContact, as: 'contacts', attributes: ['id', 'label', 'name', 'phone', 'is_primary', 'gender'] }] : [],
       },
       { model: ClassGroup, as: 'classGroup', attributes: ['id', 'name', 'level'] },

@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react'
 import { Link, useOutletContext, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
-import { CalendarClock, Copy, Plus, Printer, Trash2 } from 'lucide-react'
+import { CalendarClock, ChevronDown, Copy, Plus, Printer, Trash2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -39,6 +40,13 @@ export default function DateSheetPage() {
     : <DateSheetPrint exam={exam} classes={list} titleUrl={branding.titleUrl} />,
   // a design prints on its own page shape; the built-in layout puts several classes side by side
   sheetDesign.design ? (sheetDesign.design.size.w > sheetDesign.design.size.h ? 'landscape' : 'portrait') : list.length > 1 ? 'landscape' : 'portrait')
+  // the WHOLE date sheet: every class side by side (dates × classes) on one sheet, always the
+  // overall layout (a design is one class per page)
+  const printOverall = (list) => printer.print(<DateSheetPrint exam={exam} classes={list} titleUrl={branding.titleUrl} />, list.length > 1 ? 'landscape' : 'portrait')
+  // every class on its own page: the chosen design, else the built-in one-class sheet
+  const printEachClass = (list) => sheetDesign.design
+    ? printSheet(list)
+    : printer.print(<>{list.map((c) => <DateSheetPrint key={c.id} exam={exam} classes={[c]} titleUrl={branding.titleUrl} />)}</>, 'portrait')
   const [params, setParams] = useSearchParams()
   const classes = exam?.classes ?? []
   const withPapers = classes.filter((c) => c.papers.length)
@@ -70,10 +78,19 @@ export default function DateSheetPage() {
             </button>
           ))}
         </div>
-        <Button type="button" size="sm" variant="outline" className="ml-auto" disabled={!withPapers.length}
-          onClick={() => printSheet(withPapers)}>
-          <Printer className="mr-1 size-3.5" />Print date sheet
-        </Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger className={cn(buttonVariants({ size: 'sm', variant: 'outline' }), 'ml-auto')} disabled={!withPapers.length}>
+            <Printer className="mr-1 size-3.5" />Print date sheet<ChevronDown className="ml-1 size-3.5" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onClick={() => printOverall(withPapers)}>
+              Whole date sheet (all classes on one sheet)
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => printEachClass(withPapers)}>
+              Each class on its own page{sheetDesign.design ? ' (Printouts design)' : ''}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
 
       <RulesBox key={`${exam.id}-${exam.datesheetRules ?? ''}`} campusId={campusId} exam={exam} canEdit={canManage} both={Boolean(exam.schoolExamId) && can('manage', 'SchoolExam')} onSaved={reloadExam} />
