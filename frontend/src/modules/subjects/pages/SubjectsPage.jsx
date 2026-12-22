@@ -49,7 +49,7 @@ export default function SubjectsPage() {
   const debounceRef               = useRef(null)
 
   // timetable subjects only (Timetable and exams + Timetable only); exam papers live on
-  // Examination → Subject papers
+  // Examination → Date sheet (Add exam subject)
   useEffect(() => {
     fetchSubjects({ limit: 100, usableFor: 'timetable' })
   }, []) // eslint-disable-line react-hooks/exhaustive-deps

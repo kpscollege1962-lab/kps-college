@@ -44,10 +44,9 @@ export default function SubjectRow({ subject, saving, deleting, onEdit, onDelete
           {usedForLabel(subject.used_for)}
         </Badge>
         {subject.parts?.length > 0 && (
-          <Link to="/portal/exams/subject-papers" className="truncate text-xs text-muted-foreground hover:text-primary hover:underline"
-            title="Exam papers of this subject (Examination → Subject papers)">
+          <span className="truncate text-xs text-muted-foreground" title="Exam papers of this subject (added on Examination → Date sheet)">
             exam papers: {subject.parts.map((p) => p.name).join(', ')}
-          </Link>
+          </span>
         )}
       </div>
 

@@ -122,8 +122,8 @@ export default function SubjectForm({
       </div>
 
       <p className="text-xs text-muted-foreground">
-        A subject examined in several papers (English Grammar, English Oral…)? Set its papers per class on
-        Examination → Subject papers.
+        A subject examined in several papers (English Grammar, English Oral…)? Add each paper on Examination →
+        Date sheet → Add exam subject, with “Paper of” this subject: its teacher then enters the marks.
       </p>
 
       {error && (

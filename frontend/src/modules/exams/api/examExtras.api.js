@@ -53,8 +53,5 @@ export const uploadExtraSheetApi = (campusId, examId, paperId, enrollmentId, for
 export const removeExtraSheetApi = (campusId, examId, paperId, enrollmentId, index) =>
   api.delete(`${exams(campusId)}/${examId}/papers/${paperId}/answer-sheets/${enrollmentId}/extra/${index}`)
 
-// Step 39: Examination → Subject papers (papers of a subject per class level, who enters the marks)
-const subjectPapers = (campusId) => `/campuses/${campusId}/subject-papers`
-export const subjectPapersApi = (campusId, params) => api.get(subjectPapers(campusId), { params })
-export const saveSubjectPapersApi = (campusId, subjectId, level, body) => api.put(`${subjectPapers(campusId)}/${subjectId}/levels/${level}`, body)
-export const savePaperTeachersApi = (campusId, body) => api.put(`${subjectPapers(campusId)}/appointments`, body)
+// a new exam-only subject typed on the date sheet (never in the timetable); parentId = "Paper of"
+export const addExamSubjectApi = (campusId, name, parentId = null) => api.post(`/campuses/${campusId}/subject-papers/exam-subjects`, { name, parentId })

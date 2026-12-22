@@ -46,6 +46,13 @@ module.exports = {
     body('papers.*.objMarks').optional({ values: 'null' }).isFloat({ min: 0, max: 1000 }).withMessage('Objective / Oral marks: 0 to the total').toFloat(),
     body('papers.*.passMarks').optional({ values: 'falsy' }).isFloat({ min: 0, max: 1000 }).toFloat(),
     body('papers.*.note').optional({ nullable: true }).isString().trim().isLength({ max: 255 }),
+    // who enters the marks of a paper in each section (the timetable teacher, the exam office or a
+    // named teacher), saved with the papers
+    body('markers').optional().isArray({ max: 400 }),
+    body('markers.*.sectionId').isInt({ min: 1 }).withMessage('Invalid section').toInt(),
+    body('markers.*.subjectId').isInt({ min: 1 }).withMessage('Invalid paper').toInt(),
+    body('markers.*.mode').isIn(['teacher', 'office', 'staff']).withMessage('Choose who enters the marks'),
+    body('markers.*.staffId').optional({ values: 'null' }).isInt({ min: 1 }).withMessage('Invalid teacher').toInt(),
   ],
   postponePaper: [
     examId, id('paperId'),
@@ -56,7 +63,14 @@ module.exports = {
     body('tellStaff').optional().isBoolean().toBoolean(),
     body('bothCampuses').optional().isBoolean().toBoolean(),
   ],
-  copyPapers: [examId, bid('fromClassGroupId'), body('toClassGroupIds').isArray({ min: 1, max: 50 }), body('toClassGroupIds.*').isInt({ min: 1 }).toInt()],
+  copyPapers: [
+    examId, bid('fromClassGroupId'), body('toClassGroupIds').isArray({ min: 1, max: 50 }), body('toClassGroupIds.*').isInt({ min: 1 }).toInt(),
+    body('markers').optional().isArray({ max: 400 }),
+    body('markers.*.sectionId').isInt({ min: 1 }).withMessage('Invalid section').toInt(),
+    body('markers.*.subjectId').isInt({ min: 1 }).withMessage('Invalid paper').toInt(),
+    body('markers.*.mode').isIn(['teacher', 'office', 'staff']).withMessage('Choose who enters the marks'),
+    body('markers.*.staffId').optional({ values: 'null' }).isInt({ min: 1 }).withMessage('Invalid teacher').toInt(),
+  ],
   candidates: [examId, optQid('classGroupId'), optQid('sectionId')],
   rollNumbers: [examId, body('overwrite').optional().isBoolean().toBoolean(), body('start').optional().isInt({ min: 1, max: 99999999 }).toInt(),
     body('mode').optional().isIn(['running', 'classwise', 'grno']), body('classGroupId').optional({ values: 'null' }).isInt({ min: 1 }).toInt(),

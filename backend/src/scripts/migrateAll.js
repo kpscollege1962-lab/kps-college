@@ -59,6 +59,7 @@ const STEPS = [
   ['43', 'Exams: the ongoing exam counts every student present (no daily register)', 'addStep43.js'],
   ['44', "Students: the student's own phone number", 'addStep44.js'],
   ['45', 'Sitting plan per paper day (exam_seats.plan_day)', 'addStep45.js'],
+  ['46', 'Subjects: merge duplicate exam subjects, remove unused ones', 'addStep46.js'],
 ];
 
 const backendDir = path.resolve(__dirname, '..', '..');

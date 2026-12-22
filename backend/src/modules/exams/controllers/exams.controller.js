@@ -34,7 +34,9 @@ module.exports = {
 
   saveClassPapers: async (req, res) => {
     const d = data(req);
-    ok(res, 'Date sheet saved', { exam: await exams.saveClassPapers(campus(req), d.examId, d.classGroupId, d.papers) });
+    ok(res, 'Date sheet saved', {
+      exam: await exams.saveClassPapers(campus(req), d.examId, d.classGroupId, d.papers, { markers: d.markers ?? [], requireMarkers: true, userId: req.user.id }),
+    });
   },
   postponePaper: async (req, res) => {
     const d = data(req);
@@ -46,7 +48,7 @@ module.exports = {
   },
   copyPapers: async (req, res) => {
     const d = data(req);
-    ok(res, 'Papers copied', await exams.copyClassPapers(campus(req), d.examId, d.fromClassGroupId, d.toClassGroupIds));
+    ok(res, 'Papers copied', await exams.copyClassPapers(campus(req), d.examId, d.fromClassGroupId, d.toClassGroupIds, { markers: d.markers ?? [], requireMarkers: true, userId: req.user.id }));
   },
 
   // roll numbers

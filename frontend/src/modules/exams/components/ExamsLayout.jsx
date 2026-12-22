@@ -31,7 +31,6 @@ const TABS = [
   { path: 'list', label: 'Exams', group: 'schedule', pinned: true, show: (can) => can('read', 'Exam') },
   { path: 'date-sheet', label: 'Date sheet', group: 'schedule', pinned: true, show: (can) => can('read', 'Exam'), needsExam: true },
   // papers of a subject per class level + who enters their marks (step 39)
-  { path: 'subject-papers', label: 'Subject papers', group: 'schedule', examFree: true, show: (can) => can('read', 'ExamResults') || can('update', 'Exam') },
   { path: 'syllabus', label: 'Course articulation', group: 'schedule', show: (can) => can('read', 'ExamContent') || can('write', 'ExamContent'), needsExam: true },
   { path: 'class-tests', label: 'Class tests & quizzes', group: 'schedule', examFree: true, show: (can) => can('read', 'ClassTest') || can('schedule', 'ClassTest') },
   { path: 'question-bank', label: 'Question bank', group: 'papers', examFree: true, show: (can) => can('read', 'ExamContent') || can('write', 'ExamContent') },

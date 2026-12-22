@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link, useOutletContext, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
-import { CalendarClock, ChevronDown, Copy, Plus, Printer, Trash2 } from 'lucide-react'
+import { CalendarClock, ChevronDown, Copy, Plus, Printer, Trash2, UserRoundPen } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -22,6 +22,8 @@ import { guessPaperMode } from '../utils/paperMode'
 import { Empty } from '../components/Bits'
 import { DateSheetPrint } from '../components/PrintSheets'
 import PostponeDialog from '../components/PostponeDialog'
+import { AddExamSubjectDialog, MarkerLinesDialog, MarkersDialog } from '../components/PaperMarkers'
+import { defaultTeachers, effectiveMarker, markerKey, markerLine, openSections } from '../utils/paperMarkers'
 import CardPrint from '@/modules/cards/components/CardPrint'
 import { usePrintDesign } from '@/modules/cards/hooks/usePrintDesign'
 import { dateSheetData } from '@/modules/cards/utils/printoutData'
@@ -97,8 +99,8 @@ export default function DateSheetPage() {
 
       {selected && (
         editable
-          ? <ClassEditor key={`${selected.id}-${exam.id}-${selected.papers.map((p) => `${p.id}:${p.date}:${p.startTime}`).join(',')}`} campusId={campusId} exam={exam} cls={selected} classes={classes}
-              onSaved={reloadExam} onCopied={reloadAll} printSheet={printSheet} canEditSubjects={can('update', 'Subject') || can('update', 'Exam')} />
+          ? <ClassEditor key={`${selected.id}-${exam.id}-${selected.papers.map((p) => `${p.id}:${p.date}:${p.startTime}`).join(',')}-${JSON.stringify(selected.markers?.appointed ?? {})}`} campusId={campusId} exam={exam} cls={selected} classes={classes}
+              onSaved={reloadExam} onCopied={reloadAll} printSheet={printSheet} />
           : <ClassView cls={selected} printSheet={printSheet} />
       )}
     </div>
@@ -180,7 +182,7 @@ const strip = (r) => ({ subjectId: r.subjectId, date: r.date, startTime: r.start
 
 // One class's date sheet. At the top, once for the class: which papers, start and end time, total
 // and pass marks ("Apply to all papers"). Each row can still be changed by hand for its own day.
-function ClassEditor({ campusId, exam, cls, classes, onSaved, onCopied, printSheet, canEditSubjects }) {
+function ClassEditor({ campusId, exam, cls, classes, onSaved, onCopied, printSheet }) {
   const [rows, setRows] = useState(() => cls.papers.map(toRow))
   const first = cls.papers[0]
   const [top, setTop] = useState(() => ({
@@ -195,6 +197,12 @@ function ClassEditor({ campusId, exam, cls, classes, onSaved, onCopied, printShe
   const postponedOf = new Map(cls.papers.filter((p) => p.postponedFrom).map((p) => [`p${p.id}`, p]))
   // extra subjects added by hand (not in this class's timetable)
   const [extra, setExtra] = useState([])
+  // who enters the marks (per paper + section), changed here and saved with the date sheet
+  const [choices, setChoices] = useState(() => new Map())
+  const [addOpen, setAddOpen] = useState(false)
+  const [markersFor, setMarkersFor] = useState(null) // { id, name, isNew }
+  const staff = exam.staff ?? []
+  const markers = cls.markers
   const subjects = useMemo(() => {
     const map = new Map(cls.timetableSubjects.map((x) => [x.id, x.name]))
     for (const p of cls.papers) map.set(p.subjectId, p.subject)
@@ -202,19 +210,30 @@ function ClassEditor({ campusId, exam, cls, classes, onSaved, onCopied, printShe
     return [...map].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name))
   }, [cls, extra])
   const addable = (exam.allSubjects ?? []).filter((x) => !subjects.some((s) => s.id === x.id))
-  const addExtra = (id) => {
-    const x = addable.find((s) => String(s.id) === id)
+  // a paper added by hand: on the date sheet at once, then "Who enters the marks?" when a
+  // section has no timetable teacher for it
+  const addExtra = (x) => {
+    setAddOpen(false)
     if (!x) return
-    setExtra((e) => [...e, x])
-    setRows((rs) => [...rs, fromTop(x.id)])
+    if (!subjects.some((s) => s.id === x.id)) setExtra((e) => [...e, { id: x.id, name: x.name }])
+    if (!rows.some((r) => r.subjectId === String(x.id))) setRows((rs) => [...rs, fromTop(x.id, x.name)])
+    if (openSections(markers, choices, staff, x.id, cls.sections).length) setMarkersFor({ id: x.id, name: x.name, isNew: true })
+  }
+  const saveMarkers = (subjectId, list) => {
+    setChoices((m) => {
+      const next = new Map(m)
+      for (const c of list) next.set(markerKey(subjectId, c.sectionId), { mode: c.mode, staffId: c.staffId })
+      return next
+    })
+    setMarkersFor(null)
   }
   const used = new Set(rows.map((r) => r.subjectId))
-  const dirty = JSON.stringify(rows.map(strip)) !== JSON.stringify(cls.papers.map(toRow).map(strip))
+  const dirty = choices.size > 0 || JSON.stringify(rows.map(strip)) !== JSON.stringify(cls.papers.map(toRow).map(strip))
   const setRow = (key, patch) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)))
   const nameOf = (id) => subjects.find((x) => String(x.id) === String(id))?.name ?? (exam.allSubjects ?? []).find((x) => String(x.id) === String(id))?.name
-  const fromTop = (subjectId) => ({
+  const fromTop = (subjectId, name = nameOf(subjectId)) => ({
     key: `n${subjectId}`, subjectId: String(subjectId), date: '',
-    startTime: top.startTime, endTime: top.endTime, totalMarks: top.totalMarks, objMarks: '', mode: guessPaperMode(nameOf(subjectId)), passMarks: top.passMarks, note: '',
+    startTime: top.startTime, endTime: top.endTime, totalMarks: top.totalMarks, objMarks: '', mode: guessPaperMode(name), passMarks: top.passMarks, note: '',
   })
   const toggleSubject = (id) => setRows((rs) => (rs.some((r) => r.subjectId === String(id))
     ? rs.filter((r) => r.subjectId !== String(id))
@@ -224,6 +243,7 @@ function ClassEditor({ campusId, exam, cls, classes, onSaved, onCopied, printShe
 
   const problems = rows.map((r) => {
     if (!r.subjectId) return 'Choose the subject'
+    if (openSections(markers, choices, staff, r.subjectId, cls.sections).length) return 'Who enters the marks? Choose'
     if (!(Number(r.totalMarks) > 0)) return 'Total marks?'
     if (r.passMarks !== '' && (Number(r.passMarks) < 0 || Number(r.passMarks) > Number(r.totalMarks))) return 'Pass marks more than total'
     if (r.objMarks !== '' && (Number(r.objMarks) < 0 || Number(r.objMarks) > Number(r.totalMarks))) return 'Objective / Oral more than total'
@@ -240,6 +260,11 @@ function ClassEditor({ campusId, exam, cls, classes, onSaved, onCopied, printShe
 
   const save = async () => {
     setSaving(true)
+    const onSheet = new Set(rows.map((r) => r.subjectId))
+    const markerList = [...choices].map(([k, c]) => {
+      const [subjectId, sectionId] = k.split('-').map(Number)
+      return { subjectId, sectionId, mode: c.mode, staffId: c.staffId ?? null }
+    }).filter((m) => onSheet.has(String(m.subjectId)))
     const result = await saveClassPapersService(campusId, exam.id, cls.id, rows.map((r) => ({
       subjectId: Number(r.subjectId),
       date: r.date || null,
@@ -250,10 +275,11 @@ function ClassEditor({ campusId, exam, cls, classes, onSaved, onCopied, printShe
       mode: r.mode,
       passMarks: r.passMarks === '' ? null : Number(r.passMarks),
       note: r.note.trim() || null,
-    })))
+    })), markerList)
     setSaving(false)
     if (!result.success) { toast.error(result.message); return }
     toast.success('Date sheet saved')
+    setChoices(new Map())
     onSaved()
   }
 
@@ -300,16 +326,11 @@ function ClassEditor({ campusId, exam, cls, classes, onSaved, onCopied, printShe
             </div>
           )}
           <div className="flex flex-wrap items-center gap-2">
-            {addable.length > 0 && (
-              <Select value="" onValueChange={addExtra}>
-                <SelectTrigger className="h-8 w-56"><SelectValue>{() => '+ Add another subject'}</SelectValue></SelectTrigger>
-                <SelectContent>{addable.map((x) => <SelectItem key={x.id} value={String(x.id)}>{x.name}{x.splitFrom ? ` (from ${x.splitFrom})` : x.examOnly ? ' (exam paper)' : ''}</SelectItem>)}</SelectContent>
-              </Select>
-            )}
+            <Button type="button" size="sm" variant="outline" className="h-8" onClick={() => setAddOpen(true)}>
+              <Plus className="mr-1 size-3.5" />Add exam subject
+            </Button>
             <span className="text-[11px] text-muted-foreground">
-              A subject in several papers (English Grammar, English Oral…)? {canEditSubjects
-                ? <>Set its papers for this class on <Link to={`/portal/exams/subject-papers?level=${cls.level}`} className="text-primary underline-offset-2 hover:underline">Subject papers</Link>.</>
-                : 'Ask the exam office to set them on Subject papers.'}
+              A subject in several papers (English Grammar, English Oral…)? Add each paper with “Paper of” that subject: its teacher enters the marks.
             </span>
           </div>
         </div>
@@ -343,7 +364,10 @@ function ClassEditor({ campusId, exam, cls, classes, onSaved, onCopied, printShe
                 <tr key={r.key} className="align-top">
                   <td className="px-2 py-1.5">
                     <p className="pt-1.5 font-medium">{subjects.find((x) => String(x.id) === r.subjectId)?.name ?? '—'}</p>
-                    {problems[i] && <p className="mt-0.5 text-[11px] text-destructive">{problems[i]}</p>}
+                    <MarkerCell line={markerLine(markers, choices, staff, r.subjectId, cls.sections)} missing={problems[i] === 'Who enters the marks? Choose'}
+                      changed={cls.sections.some((sec) => choices.has(markerKey(r.subjectId, sec.id)))}
+                      onClick={() => setMarkersFor({ id: Number(r.subjectId), name: nameOf(r.subjectId) ?? 'this paper', isNew: false })} />
+                    {problems[i] && problems[i] !== 'Who enters the marks? Choose' && <p className="mt-0.5 text-[11px] text-destructive">{problems[i]}</p>}
                     {clashes.has(r.key) && <p className="mt-0.5 text-[11px] text-amber-700 dark:text-amber-400">Same date and time as another paper</p>}
                   </td>
                   <td className="px-2 py-1.5 pt-2">
@@ -390,8 +414,26 @@ function ClassEditor({ campusId, exam, cls, classes, onSaved, onCopied, printShe
         </Button>
       </div>
 
+      <AddExamSubjectDialog open={addOpen} onClose={() => setAddOpen(false)} campusId={campusId} addable={addable} onAdded={addExtra}
+        parents={cls.timetableSubjects.filter((x) => (exam.allSubjects ?? []).some((s) => s.id === x.id && s.usedFor === 'both'))} />
+      {markersFor && (
+        <MarkersDialog key={markersFor.id} open onClose={() => setMarkersFor(null)} cls={cls} subject={markersFor} markers={markers}
+          choices={choices} staff={staff} isNew={markersFor.isNew} onSave={(list) => saveMarkers(markersFor.id, list)} />
+      )}
       <CopyDialog open={copyOpen} onClose={() => setCopyOpen(false)} campusId={campusId} exam={exam} from={cls} classes={classes} onCopied={onCopied} />
     </div>
+  )
+}
+
+// Under the paper's name: who enters its marks (click = change), red when a section has nobody
+function MarkerCell({ line, missing, changed, onClick }) {
+  return (
+    <button type="button" onClick={onClick} title="Who enters the marks of this paper"
+      className={cn('mt-0.5 flex max-w-[15rem] items-start gap-1 text-left text-[11px] leading-snug hover:underline',
+        missing ? 'font-medium text-destructive' : 'text-muted-foreground')}>
+      <UserRoundPen className="mt-px size-3 shrink-0" />
+      <span>{missing ? 'Who enters the marks? Choose' : <>Marks: {line}{changed && <span className="text-amber-700 dark:text-amber-400"> (goes on Save)</span>}</>}</span>
+    </button>
   )
 }
 
@@ -399,20 +441,42 @@ function CopyDialog({ open, onClose, campusId, exam, from, classes, onCopied }) 
   const targets = classes.filter((c) => c.id !== from.id && !c.papers.length)
   const [picked, setPicked] = useState([])
   const [saving, setSaving] = useState(false)
+  // who enters the marks in the classes copied to (only the sections with nobody for a paper)
+  const [choices, setChoices] = useState(() => new Map())
+  const [askFor, setAskFor] = useState(null) // a paper { id, name }
+  const staff = exam.staff ?? []
   const toggle = (id) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]))
+  const papers = [...new Map(from.papers.map((p) => [p.subjectId, { id: p.subjectId, name: p.subject }])).values()]
+  const chosen = targets.filter((c) => picked.includes(c.id))
+  // per paper: the sections of the ticked classes that still have nobody
+  const gapsOf = (paper) => chosen.flatMap((c) => openSections(c.markers, choices, staff, paper.id, c.sections).map((sec) => ({ cls: c, sec })))
+  const needs = papers.map((p) => ({ paper: p, gaps: gapsOf(p) }))
+  const anyGap = needs.some((n) => n.gaps.length)
+  // lines of the dialog: every section of the ticked classes that had nobody, or was chosen here
+  const linesFor = (paper) => chosen.flatMap((c) => c.sections
+    .filter((sec) => choices.has(markerKey(paper.id, sec.id)) || !effectiveMarker(c.markers, new Map(), staff, paper.id, sec.id))
+    .map((sec) => ({
+      sectionId: sec.id, label: `${classNameText(c.name)} · ${sec.name}`, own: defaultTeachers(c.markers, paper.id, sec.id), staff,
+      current: effectiveMarker(c.markers, choices, staff, paper.id, sec.id),
+    })))
+  const close = () => { setPicked([]); setChoices(new Map()); onClose() }
   const run = async () => {
     setSaving(true)
-    const result = await copyPapersService(campusId, exam.id, { fromClassGroupId: from.id, toClassGroupIds: picked })
+    const sectionsOn = new Set(chosen.flatMap((c) => c.sections.map((x) => x.id)))
+    const markers = [...choices].map(([k, c]) => {
+      const [subjectId, sectionId] = k.split('-').map(Number)
+      return { subjectId, sectionId, mode: c.mode, staffId: c.staffId ?? null }
+    }).filter((m) => sectionsOn.has(m.sectionId))
+    const result = await copyPapersService(campusId, exam.id, { fromClassGroupId: from.id, toClassGroupIds: picked, markers })
     setSaving(false)
     if (!result.success) { toast.error(result.message); return }
     toast.success(`Copied to ${result.data.copied} class(es). Check the subjects of each class.`)
-    setPicked([])
-    onClose()
+    close()
     onCopied()
   }
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && !saving && onClose()}>
-      <DialogContent className="sm:max-w-md">
+    <Dialog open={open} onOpenChange={(o) => !o && !saving && close()}>
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Copy papers to other classes</DialogTitle>
           <DialogDescription>The same subjects, dates, times and marks. Only classes with no papers yet are listed.</DialogDescription>
@@ -427,9 +491,50 @@ function CopyDialog({ open, onClose, campusId, exam, from, classes, onCopied }) 
             ))}
           </div>
         )}
+        {chosen.length > 0 && (
+          <div className="space-y-1.5 rounded-lg border border-border p-2">
+            <p className="text-xs font-semibold text-muted-foreground">Who enters the marks</p>
+            {needs.map(({ paper, gaps }) => {
+              const set = chosen.some((c) => c.sections.some((sec) => choices.has(markerKey(paper.id, sec.id))))
+              if (!gaps.length && !set) return null
+              return (
+                <div key={paper.id} className="flex items-center gap-2 text-sm">
+                  <span className="min-w-0 flex-1">
+                    <span className="font-medium">{paper.name}</span>{' '}
+                    {gaps.length
+                      ? <span className="text-[11px] text-destructive">nobody in {gaps.map((g) => `${classNameText(g.cls.name)} ${g.sec.name}`).join(', ')}</span>
+                      : <span className="text-[11px] text-muted-foreground">chosen</span>}
+                  </span>
+                  <Button type="button" size="xs" variant={gaps.length ? 'default' : 'outline'} onClick={() => setAskFor(paper)}>
+                    <UserRoundPen className="mr-1 size-3" />{gaps.length ? 'Choose' : 'Change'}
+                  </Button>
+                </div>
+              )
+            })}
+            {!needs.some((n) => n.gaps.length || chosen.some((c) => c.sections.some((sec) => choices.has(markerKey(n.paper.id, sec.id))))) && (
+              <p className="text-[11px] text-muted-foreground">Every paper has its timetable teacher in these classes.</p>
+            )}
+          </div>
+        )}
+        {askFor && (
+          <MarkerLinesDialog key={askFor.id} open onClose={() => setAskFor(null)} lines={linesFor(askFor)}
+            title={`Who enters the marks of ${askFor.name}?`}
+            description="These sections have no timetable teacher for this paper. Choose a teacher or the exam office for each."
+            onSave={(list) => {
+              setChoices((m) => {
+                const next = new Map(m)
+                for (const c of list) next.set(markerKey(askFor.id, c.sectionId), { mode: c.mode, staffId: c.staffId })
+                return next
+              })
+              setAskFor(null)
+            }} />
+        )}
         <DialogFooter>
-          <Button type="button" variant="outline" onClick={onClose} disabled={saving}>Cancel</Button>
-          <Button type="button" disabled={saving || !picked.length} onClick={run}>{saving ? 'Copying…' : `Copy to ${picked.length || ''} class(es)`}</Button>
+          <Button type="button" variant="outline" onClick={close} disabled={saving}>Cancel</Button>
+          <Button type="button" disabled={saving || !picked.length || anyGap} onClick={run}
+            title={anyGap ? 'Choose who enters the marks first' : undefined}>
+            {saving ? 'Copying…' : `Copy to ${picked.length || ''} class(es)`}
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

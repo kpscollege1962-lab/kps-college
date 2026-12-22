@@ -1,3 +1,4 @@
+import { Navigate } from 'react-router'
 import ExamsLayout from '../components/ExamsLayout'
 import ExamsHome from '../components/ExamsHome'
 import ExamsListPage from '../pages/ExamsListPage'
@@ -17,7 +18,6 @@ import SittingPlanPage from '../pages/SittingPlanPage'
 import ExamFinesPage from '../pages/ExamFinesPage'
 import ProgressPage from '../pages/ProgressPage'
 import ClassTestsPage from '../pages/ClassTestsPage'
-import SubjectPapersPage from '../pages/SubjectPapersPage'
 import ExamHallPage from '../pages/ExamHallPage'
 
 export const examRoutes = [
@@ -43,7 +43,8 @@ export const examRoutes = [
       { path: 'fines', element: <ExamFinesPage /> },
       { path: 'progress', element: <ProgressPage /> },
       { path: 'class-tests', element: <ClassTestsPage /> },
-      { path: 'subject-papers', element: <SubjectPapersPage /> },
+      // Subject papers was removed (Dec 2026): its work is on the date sheet now
+      { path: 'subject-papers', element: <Navigate to="/portal/exams/date-sheet" replace /> },
     ],
   },
 ]

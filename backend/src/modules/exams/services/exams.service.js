@@ -1,7 +1,7 @@
 const { Op } = require('sequelize');
 const {
   sequelize, Exam, SchoolExam, ExamPaper, ExamAwardList, ExamMark, ExamCandidate, ExamPaperFile,
-  ClassGroup, Section, Subject, Enrollment, Student, ExamSeat, ExamRoom,
+  ClassGroup, Section, Subject, Enrollment, Student, ExamSeat, ExamRoom, ExamPaperTeacher, Staff, StaffPosting,
 } = require('../../../models');
 const ApiError = require('../../../utils/ApiError');
 const {
@@ -140,6 +140,7 @@ const getExam = async (campusId, examId) => {
   const allSubjects = [...examSubject.values()].map((x) => ({
     id: x.id, name: x.name, usedFor: x.used_for, examOnly: x.used_for === 'exam', splitFrom: x.parent?.name ?? null,
   }));
+  const { defaults, appointed, staff } = await markersOf(campusId, exam.session_id, classes.flatMap((c) => c.sections.map((s) => s.id)));
 
   return examDto(exam, {
     allSubjects,
@@ -161,10 +162,87 @@ const getExam = async (campusId, examId) => {
         sections: c.sections.map((s) => ({ id: s.id, name: s.name })),
         timetableSubjects: [...timetableSubjects].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name)),
         papers: papers.filter((p) => p.class_group_id === c.id).map((p) => paperDto(p, exam)),
+        // who enters the marks: `teachers` = the timetable teacher(s) of each subject (and of its
+        // papers) per section, the default; `appointed` = chosen on the date sheet / Subject
+        // papers (staff id, null = the exam office). { [subjectId]: { [sectionId]: … } }
+        markers: classMarkers(c, defaults, appointed),
       };
     }),
+    staff,
   });
 };
+
+// Who enters the marks of each paper, per section (campus + session): the timetable teachers
+// (`defaults`, with the papers of a subject, never the appointments), the appointments
+// (exam_paper_teachers; a teacher no longer posted at the campus is dropped = the default counts
+// again, as in subjectTeachers) and the campus's staff (the pickers).
+const markersOf = async (campusId, sessionId, sectionIds, { transaction = null, withDefaults = true } = {}) => {
+  const [defaults, rows, postings] = await Promise.all([
+    withDefaults ? subjectTeachers(campusId, sessionId, { withParts: true, withAppointed: false }) : null,
+    sectionIds.length ? ExamPaperTeacher.findAll({
+      where: { campus_id: campusId, section_id: sectionIds }, attributes: ['section_id', 'subject_id', 'staff_id'], raw: true, transaction,
+    }) : [],
+    StaffPosting.findAll({
+      where: { campus_id: campusId, is_active: true }, attributes: ['staff_id'],
+      include: [{ model: Staff, as: 'staff', required: true, attributes: ['id', 'full_name', 'gender'] }],
+      transaction,
+    }),
+  ]);
+  const staffById = new Map(postings.map((p) => [p.staff.id, { id: p.staff.id, name: p.staff.full_name }]));
+  const appointed = new Map();
+  for (const r of rows) {
+    if (r.staff_id != null && !staffById.has(r.staff_id)) continue;
+    appointed.set(`${r.section_id}-${r.subject_id}`, r.staff_id);
+  }
+  const plain = (n) => n.replace(/^(Mr\.|Miss)\s+/i, '');
+  const staff = [...staffById.values()].sort((a, b) => plain(a.name).localeCompare(plain(b.name)));
+  return { defaults, appointed, staff };
+};
+
+const classMarkers = (cls, defaults, appointed) => {
+  const teachers = {};
+  const chosen = {};
+  const sections = new Set(cls.sections.map((s) => s.id));
+  for (const [key, list] of defaults) {
+    const [cg, sec, subj] = key.split('-').map(Number);
+    if (cg !== cls.id || !list.length) continue;
+    (teachers[subj] ??= {})[sec] = list;
+  }
+  for (const [key, staffId] of appointed) {
+    const [sec, subj] = key.split('-').map(Number);
+    if (!sections.has(sec)) continue;
+    (chosen[subj] ??= {})[sec] = staffId;
+  }
+  return { teachers, appointed: chosen };
+};
+
+// Which papers still have nobody to enter the marks, per class: [`<prefix>General Viva (A, B)`].
+// `classes` [{ id, name, sections [{ id, name }] }] of ONE campus; `markers` = choices about to be
+// saved (teacher = back to the timetable teacher, office / staff = chosen). A section counts as
+// covered by its timetable teacher(s) (and the papers of that subject), a saved appointment or a
+// chosen marker. `prefix(cls)` names the class in the message (copy / both campuses).
+const markerGaps = async ({ campusId, sessionId, classes, subjectIds, markers = [], prefix = () => '', transaction = null }) => {
+  const sectionIds = classes.flatMap((c) => c.sections.map((x) => x.id));
+  if (!sectionIds.length || !subjectIds.length) return [];
+  const { defaults, appointed } = await markersOf(campusId, sessionId, sectionIds, { transaction });
+  const chosen = new Map(markers.map((m) => [`${m.sectionId}-${m.subjectId}`, m.mode]));
+  const names = new Map((await Subject.findAll({ where: { id: subjectIds }, attributes: ['id', 'name'], transaction })).map((x) => [x.id, x.name]));
+  const gaps = [];
+  for (const cls of classes) {
+    for (const subj of subjectIds) {
+      const open = cls.sections.filter((sec) => {
+        const k = `${sec.id}-${subj}`;
+        const mode = chosen.get(k);
+        if (mode === 'office' || mode === 'staff') return false;
+        if (mode !== 'teacher' && appointed.has(k)) return false;
+        return !defaults.get(`${cls.id}-${sec.id}-${subj}`)?.length;
+      });
+      if (open.length) gaps.push(`${prefix(cls)}${names.get(subj) ?? 'a paper'} (${open.length === cls.sections.length ? 'every section' : open.map((x) => x.name).join(', ')})`);
+    }
+  }
+  return gaps;
+};
+const gapError = (gaps) => new ApiError(422, `Choose who enters the marks: ${gaps.join('; ')}`);
 
 const cleanScale = (scale) => {
   if (!scale) return null;
@@ -298,7 +376,11 @@ const deleteExam = async (campusId, examId) => {
 
 // Replaces the class's papers with `papers` [{ id?, subjectId, date, startTime, durationMinutes,
 // totalMarks, passMarks, note }]. A paper left out is removed (only if it has no marks / files).
-const saveClassPapers = async (campusId, examId, classGroupId, papers) => {
+// `markers` [{ sectionId, subjectId, mode teacher | office | staff, staffId }] = who enters the
+// marks, saved with the papers. `requireMarkers` (the campus date sheet): every paper needs
+// someone in every section of the class (its timetable teacher, a chosen teacher or the exam
+// office), else 422 naming them.
+const saveClassPapers = async (campusId, examId, classGroupId, papers, { markers = [], requireMarkers = false, userId = null } = {}) => {
   const exam = await findExam(campusId, examId);
   if (exam.status === 'published') throw new ApiError(409, 'Results are published: unpublish them before changing the date sheet');
   const cls = await ClassGroup.findOne({ where: { id: classGroupId, campus_id: campusId, session_id: exam.session_id } });
@@ -320,6 +402,18 @@ const saveClassPapers = async (campusId, examId, classGroupId, papers) => {
   if (found.length !== new Set(subjectIds).size) throw new ApiError(422, 'Unknown subject');
   const notExam = found.find((x) => !isExamSubject(x));
   if (notExam) throw new ApiError(422, `${notExam.name} is not an exam subject (Subjects page: Timetable only)`);
+
+  const sections = await Section.findAll({ where: { class_group_id: cls.id }, attributes: ['id', 'name'], order: [['name', 'ASC']] });
+  const sectionIds = new Set(sections.map((x) => x.id));
+  const paperSubjects = new Set(subjectIds);
+  if (markers.some((m) => !sectionIds.has(m.sectionId))) throw new ApiError(422, 'A section is not in this class');
+  if (markers.some((m) => !paperSubjects.has(m.subjectId))) throw new ApiError(422, 'Who enters the marks: that paper is not on this date sheet');
+  const { checkAppointments, writeAppointments } = require('./subjectPapers.service');
+  await checkAppointments(campusId, exam.session_id, markers);
+  if (requireMarkers && papers.length) {
+    const gaps = await markerGaps({ campusId, sessionId: exam.session_id, classes: [{ id: cls.id, name: cls.name, sections }], subjectIds, markers });
+    if (gaps.length) throw gapError(gaps);
+  }
 
   await sequelize.transaction(async (transaction) => {
     const existing = await ExamPaper.findAll({ where: { exam_id: exam.id, class_group_id: classGroupId }, transaction });
@@ -364,29 +458,54 @@ const saveClassPapers = async (campusId, examId, classGroupId, papers) => {
         await ExamPaper.create({ ...values, exam_id: exam.id, class_group_id: classGroupId, subject_id: p.subjectId }, { transaction });
       }
     }
+
+    if (markers.length) await writeAppointments(campusId, markers, userId, transaction);
   });
   return getExam(campusId, examId);
 };
 
 // Copy one class's papers (subjects, dates, times, marks) to other classes that have none.
-const copyClassPapers = async (campusId, examId, fromClassGroupId, toClassGroupIds) => {
+// `markers` = who enters the marks in the target classes' sections (as on the date sheet);
+// `requireMarkers` (the campus page): a copied paper with nobody in a section = 422, nothing copied.
+const copyClassPapers = async (campusId, examId, fromClassGroupId, toClassGroupIds, { markers = [], requireMarkers = false, userId = null } = {}) => {
   const exam = await findExam(campusId, examId);
   const source = await ExamPaper.findAll({ where: { exam_id: exam.id, class_group_id: fromClassGroupId } });
   if (!source.length) throw new ApiError(422, 'That class has no papers to copy');
-  let copied = 0;
-  for (const cg of toClassGroupIds) {
+  const targets = [];
+  for (const cg of [...new Set(toClassGroupIds)]) {
     if (cg === fromClassGroupId) continue;
     const has = await ExamPaper.count({ where: { exam_id: exam.id, class_group_id: cg } });
     if (has) continue;
-    const cls = await ClassGroup.findOne({ where: { id: cg, campus_id: campusId, session_id: exam.session_id } });
-    if (!cls) continue;
-    await ExamPaper.bulkCreate(source.map((p) => ({
-      exam_id: exam.id, class_group_id: cg, subject_id: p.subject_id, paper_date: p.paper_date, start_time: p.start_time,
-      duration_minutes: p.duration_minutes, total_marks: p.total_marks, obj_marks: p.obj_marks, paper_mode: p.paper_mode, pass_marks: p.pass_marks, note: p.note,
-    })));
-    copied += 1;
+    const cls = await ClassGroup.findOne({
+      where: { id: cg, campus_id: campusId, session_id: exam.session_id },
+      include: [{ model: Section, as: 'sections', attributes: ['id', 'name'] }],
+      order: [[{ model: Section, as: 'sections' }, 'name', 'ASC']],
+    });
+    if (cls) targets.push(cls);
   }
-  return { copied, exam: await getExam(campusId, examId) };
+  const subjectIds = [...new Set(source.map((p) => p.subject_id))];
+  const sectionIds = new Set(targets.flatMap((c) => c.sections.map((x) => x.id)));
+  if (markers.some((m) => !sectionIds.has(m.sectionId))) throw new ApiError(422, 'Who enters the marks: a section is not in the classes copied to');
+  if (markers.some((m) => !subjectIds.includes(m.subjectId))) throw new ApiError(422, 'Who enters the marks: that paper is not copied');
+  const { checkAppointments, writeAppointments } = require('./subjectPapers.service');
+  await checkAppointments(campusId, exam.session_id, markers);
+  if (requireMarkers && targets.length) {
+    const gaps = await markerGaps({
+      campusId, sessionId: exam.session_id, subjectIds, markers,
+      classes: targets.map((c) => ({ id: c.id, name: c.name, sections: c.sections })), prefix: (c) => `${c.name}: `,
+    });
+    if (gaps.length) throw gapError(gaps);
+  }
+  await sequelize.transaction(async (transaction) => {
+    for (const cls of targets) {
+      await ExamPaper.bulkCreate(source.map((p) => ({
+        exam_id: exam.id, class_group_id: cls.id, subject_id: p.subject_id, paper_date: p.paper_date, start_time: p.start_time,
+        duration_minutes: p.duration_minutes, total_marks: p.total_marks, obj_marks: p.obj_marks, paper_mode: p.paper_mode, pass_marks: p.pass_marks, note: p.note,
+      })), { transaction });
+    }
+    if (markers.length) await writeAppointments(campusId, markers, userId, transaction);
+  });
+  return { copied: targets.length, exam: await getExam(campusId, examId) };
 };
 
 // ── Candidates and roll numbers ──────────────────────────────────────────────
@@ -538,5 +657,5 @@ const setRollNumber = async (campusId, examId, enrollmentId, rollNo) => {
 module.exports = {
   policyOf,
   examDto, paperDto, paperOrder, listExams, getExam, createExam, updateExam, setStatus, deleteExam,
-  awardListCompletion, saveClassPapers, copyClassPapers, listCandidates, generateRollNumbers, setRollNumber,
+  awardListCompletion, saveClassPapers, copyClassPapers, markerGaps, listCandidates, generateRollNumbers, setRollNumber,
 };

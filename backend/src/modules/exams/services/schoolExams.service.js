@@ -1,7 +1,7 @@
 const { sequelize, SchoolExam, Exam, ExamCandidate, Campus } = require('../../../models');
 const ApiError = require('../../../utils/ApiError');
 const {
-  createExam, updateExam, setStatus, getExam, saveClassPapers, listCandidates,
+  createExam, updateExam, setStatus, getExam, saveClassPapers, markerGaps, listCandidates,
 } = require('./exams.service');
 const { classResults, gazette, summarise } = require('./results.service');
 
@@ -149,37 +149,58 @@ const schoolLevels = async (id) => {
   const school = await loadSchool(id);
   const levels = new Map();
   let allSubjects = [];
+  const staffByCampus = {};
   for (const e of school.exams) {
     const full = await getExam(e.campus_id, e.id);
     if (!allSubjects.length) allSubjects = full.allSubjects;
+    staffByCampus[e.campus_id] = full.staff;
     for (const c of full.classes) {
       const l = levels.get(c.level) ?? { level: c.level, classes: [] };
       l.classes.push({
         campusId: e.campus_id, campusName: e.campus?.name ?? null, examId: e.id, examStatus: e.status,
-        classGroupId: c.id, name: c.name, sections: c.sections, timetableSubjects: c.timetableSubjects, papers: c.papers,
+        classGroupId: c.id, name: c.name, sections: c.sections, timetableSubjects: c.timetableSubjects, papers: c.papers, markers: c.markers,
       });
       levels.set(c.level, l);
     }
   }
-  return { schoolExam: dto(school), allSubjects, levels: [...levels.values()].sort((a, b) => a.level - b.level) };
+  return { schoolExam: dto(school), allSubjects, staffByCampus, levels: [...levels.values()].sort((a, b) => a.level - b.level) };
 };
 
 // One date sheet for a class level: saved for that class on every campus (replaces each class's
-// list, like the campus date sheet; a paper with marks / files cannot be removed).
-const saveLevelPapers = async (id, level, papers) => {
+// list, like the campus date sheet; a paper with marks / files cannot be removed). `markers` = who
+// enters the marks per section (sections belong to one campus, so each goes to its class). Every
+// paper needs someone in every section on every campus, checked for ALL campuses before anything
+// is saved (422 naming campus, class, paper and sections).
+const saveLevelPapers = async (id, level, papers, { markers = [], userId = null } = {}) => {
   const school = await loadSchool(id);
   const problems = [];
   let classes = 0;
+  const jobs = [];
   for (const e of school.exams) {
     const full = await getExam(e.campus_id, e.id);
     for (const c of full.classes.filter((x) => x.level === level)) {
-      try {
-        await saveClassPapers(e.campus_id, e.id, c.id, papers);
-        classes += 1;
-      } catch (err) { problems.push(`${e.campus?.name}: ${c.name}: ${err.message}`); }
+      const sectionIds = new Set(c.sections.map((x) => x.id));
+      jobs.push({ e, c, markers: markers.filter((m) => sectionIds.has(m.sectionId)) });
     }
   }
-  if (!classes && !problems.length) throw new ApiError(404, 'No class of that level on the campuses');
+  if (!jobs.length) throw new ApiError(404, 'No class of that level on the campuses');
+  const covered = new Set(jobs.flatMap((j) => j.markers.map((m) => m.sectionId)));
+  if (markers.some((m) => !covered.has(m.sectionId))) throw new ApiError(422, 'Who enters the marks: a section is not in this class level');
+  const subjectIds = [...new Set(papers.map((p) => p.subjectId))];
+  const gaps = [];
+  for (const j of jobs) {
+    gaps.push(...await markerGaps({
+      campusId: j.e.campus_id, sessionId: j.e.session_id, subjectIds, markers: j.markers,
+      classes: [{ id: j.c.id, name: j.c.name, sections: j.c.sections }], prefix: (c) => `${j.e.campus?.name ?? 'Campus'} ${c.name}: `,
+    }));
+  }
+  if (gaps.length) throw new ApiError(422, `Choose who enters the marks: ${gaps.join('; ')}`);
+  for (const j of jobs) {
+    try {
+      await saveClassPapers(j.e.campus_id, j.e.id, j.c.id, papers, { markers: j.markers, requireMarkers: true, userId });
+      classes += 1;
+    } catch (err) { problems.push(`${j.e.campus?.name}: ${j.c.name}: ${err.message}`); }
+  }
   return { classes, problems };
 };
 

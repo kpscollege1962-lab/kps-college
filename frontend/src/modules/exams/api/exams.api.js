@@ -10,8 +10,8 @@ export const setExamStatusApi = (campusId, examId, body) => api.post(`${base(cam
 export const deleteExamApi = (campusId, examId) => api.delete(`${base(campusId)}/${examId}`)
 export const completionApi = (campusId, examId) => api.get(`${base(campusId)}/${examId}/completion`)
 
-export const saveClassPapersApi = (campusId, examId, classGroupId, papers) =>
-  api.put(`${base(campusId)}/${examId}/classes/${classGroupId}/papers`, { papers })
+export const saveClassPapersApi = (campusId, examId, classGroupId, papers, markers = []) =>
+  api.put(`${base(campusId)}/${examId}/classes/${classGroupId}/papers`, { papers, markers })
 export const copyPapersApi = (campusId, examId, body) => api.post(`${base(campusId)}/${examId}/copy-papers`, body)
 
 export const candidatesApi = (campusId, examId, params) => api.get(`${base(campusId)}/${examId}/candidates`, { params })

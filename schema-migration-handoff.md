@@ -825,3 +825,22 @@ node src/scripts/addStep45.js --apply    # backup, then the change
 (or everything at once: `npm run db:migrate`, then `npm run db:migrate:apply`). Safe to re-run.
 Must run before the backend with this change starts (every sitting plan query reads the column).
 Applied on the development database `edusphere` on 21 Dec 2026 (backup `edusphere-full-before-step45-2026-12-21T18-09-54-464Z.sql`).
+
+## 46. Subjects: exam and timetable subjects kept apart (data clean-up)
+
+**Script:** `backend/src/scripts/addStep46.js` (data only, no new column)
+
+- Merges duplicate exam subjects into the name that stays: `G.Viva` → `General Viva`, `Islamiat` (exam-only
+  copy) → `Islamyat`. Date sheet papers (`exam_papers`) and who-enters-the-marks rows (`exam_paper_teachers`)
+  move to the kept subject, then the old subject is deleted. Refused when a class would get the same paper
+  twice, or when another table points at the old subject.
+- Deletes subjects marked "timetable + exams" that are used nowhere: `Maths`, `Nzira`, `Urdu B`.
+- Subjects are found by name; missing ones are skipped.
+
+```
+node src/scripts/addStep46.js            # dry run
+node src/scripts/addStep46.js --apply    # backup, then the change
+```
+
+(or everything at once: `npm run db:migrate`, then `npm run db:migrate:apply`). Safe to re-run.
+Applied on the development database `edusphere` on 22 Dec 2026 (backup `edusphere-full-before-step46-2026-12-22T16-38-07-922Z.sql`).

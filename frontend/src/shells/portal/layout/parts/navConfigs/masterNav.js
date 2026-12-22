@@ -165,7 +165,6 @@ export const MASTER_NAV = [
         pages: examPages('/portal/exams/date-sheet', [...EXAM_VIEW, TEACHER], { [STUDENT]: '/portal/my-exams' }) },
       // How many papers each subject has per class (English: Textbook, Grammar, Oral) and who
       // enters their marks (step 39): the exam office and the admins; viewers read.
-      { id: 'subject-papers', title: 'Subject papers', pages: examPages('/portal/exams/subject-papers', EXAM_VIEW) },
       // What each exam paper covers (teachers write, the exam office approves; students see it).
       { id: 'course-articulation', title: 'Course articulation',
         pages: examPages('/portal/exams/syllabus', [...EXAM_VIEW, TEACHER], ) },

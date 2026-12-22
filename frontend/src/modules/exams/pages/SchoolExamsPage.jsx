@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import { useAbility } from '@casl/react'
-import { ArrowLeft, Plus, Printer, Trash2, Wand2, X } from 'lucide-react'
+import { ArrowLeft, Plus, Printer, Trash2, UserRoundPen, Wand2, X } from 'lucide-react'
 import { AbilityContext } from '@/casl/AbilityProvider'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -33,6 +33,8 @@ import { useTableSort } from '@/hooks/useTableSort'
 import { SortHead } from '@/components/ui/sort-head'
 import { PaperModeToggle } from '../components/PaperMode'
 import { guessPaperMode } from '../utils/paperMode'
+import { AddExamSubjectDialog, MarkerLinesDialog } from '../components/PaperMarkers'
+import { defaultTeachers, effectiveMarker, markerKey, markerLine, openSections } from '../utils/paperMarkers'
 
 const STATUSES = [
   { value: 'draft', label: 'Draft' }, { value: 'scheduled', label: 'Scheduled' },
@@ -121,8 +123,24 @@ function DateSheetTab({ id, data, level, update, onSaved }) {
   const current = levels.find((l) => String(l.level) === String(level)) ?? null
   const [rows, setRows] = useState(null)
   const [rowsFor, setRowsFor] = useState(null)
+  // who enters the marks per paper + section (sections of every campus), saved with the papers
+  const [choices, setChoices] = useState(() => new Map())
+  const [askFor, setAskFor] = useState(null) // { id, name }
+  const [addOpen, setAddOpen] = useState(false)
+  const [extraSubjects, setExtraSubjects] = useState([])
+  const subjects = [...data.allSubjects, ...extraSubjects.filter((x) => !data.allSubjects.some((s) => s.id === x.id))]
+  const staffOf = (c) => data.staffByCampus?.[c.campusId] ?? []
+  const gapsOf = (subjectId) => (current?.classes ?? []).flatMap((c) => openSections(c.markers, choices, staffOf(c), subjectId, c.sections).map((sec) => ({ c, sec })))
+  const lineOf = (subjectId) => (current?.classes ?? []).map((c) => `${c.campusName ?? ''} ${classNameText(c.name)}: ${markerLine(c.markers, choices, staffOf(c), subjectId, c.sections) ?? '—'}`).join(' · ')
+  const linesFor = (subjectId) => (current?.classes ?? []).flatMap((c) => c.sections.map((sec) => ({
+    sectionId: sec.id, label: `${c.campusName ?? ''} ${classNameText(c.name)} · ${sec.name}`, own: defaultTeachers(c.markers, subjectId, sec.id), staff: staffOf(c),
+    current: effectiveMarker(c.markers, choices, staffOf(c), subjectId, sec.id),
+  })))
+  const nameOfSubject = (id) => subjects.find((s) => String(s.id) === String(id))?.name
+  const askIfOpen = (id) => { if (gapsOf(Number(id)).length) setAskFor({ id: Number(id), name: nameOfSubject(id) ?? 'this paper' }) }
   if (current && rowsFor !== current) {
     setRowsFor(current)
+    setChoices(new Map())
     const src = current.classes.find((c) => c.papers.length)?.papers ?? []
     setRows(src.length ? src.map((p) => ({
       subjectId: String(p.subjectId), subjectName: p.subject ?? '', date: p.date ?? '', startTime: p.startTime ?? '', durationMinutes: p.durationMinutes ? String(p.durationMinutes) : '',
@@ -141,10 +159,18 @@ function DateSheetTab({ id, data, level, update, onSaved }) {
     }))
     if (papers.some((p) => !(p.totalMarks > 0))) { toast.error('Every paper needs its total marks'); return }
     if (papers.some((p) => p.objMarks !== null && (p.objMarks < 0 || p.objMarks > p.totalMarks))) { toast.error('Objective / Oral marks cannot be more than the total'); return }
+    const open = papers.find((p) => gapsOf(p.subjectId).length)
+    if (open) { toast.error(`Choose who enters the marks of ${nameOfSubject(open.subjectId) ?? 'a paper'}`); askIfOpen(open.subjectId); return }
+    const onSheet = new Set(papers.map((p) => p.subjectId))
+    const markers = [...choices].map(([k, c]) => {
+      const [subjectId, sectionId] = k.split('-').map(Number)
+      return { subjectId, sectionId, mode: c.mode, staffId: c.staffId ?? null }
+    }).filter((m) => onSheet.has(m.subjectId))
     setBusy(true)
-    const r = await svc.saveLevelPapersService(id, current.level, { papers })
+    const r = await svc.saveLevelPapersService(id, current.level, { papers, markers })
     setBusy(false)
     if (!r.success) { toast.error(r.message); return }
+    setChoices(new Map())
     toast[r.data.problems?.length ? 'warning' : 'success'](r.message)
     setRowsFor(null)
     onSaved()
@@ -173,13 +199,24 @@ function DateSheetTab({ id, data, level, update, onSaved }) {
                 {rows.map((r, i) => (
                   <tr key={i}>
                     <td className="px-1 py-1">
-                      <Select value={r.subjectId} disabled={!canManage} onValueChange={(v) => setRow(i, { subjectId: v, mode: guessPaperMode(data.allSubjects.find((s) => String(s.id) === v)?.name) })}>
-                        <SelectTrigger className="h-8 w-48"><SelectValue>{(v) => data.allSubjects.find((s) => String(s.id) === v)?.name ?? (r.subjectName || 'Subject')}</SelectValue></SelectTrigger>
-                        <SelectContent>{data.allSubjects.map((s) => <SelectItem key={s.id} value={String(s.id)}>{s.name}{s.splitFrom ? ` (from ${s.splitFrom})` : s.examOnly ? ' (exam paper)' : ''}</SelectItem>)}</SelectContent>
+                      <Select value={r.subjectId} disabled={!canManage} onValueChange={(v) => { setRow(i, { subjectId: v, mode: guessPaperMode(nameOfSubject(v)) }); askIfOpen(v) }}>
+                        <SelectTrigger className="h-8 w-48"><SelectValue>{(v) => nameOfSubject(v) ?? (r.subjectName || 'Subject')}</SelectValue></SelectTrigger>
+                        <SelectContent>{subjects.map((s) => <SelectItem key={s.id} value={String(s.id)}>{s.name}{s.splitFrom ? ` (from ${s.splitFrom})` : s.examOnly ? ' (exam paper)' : ''}</SelectItem>)}</SelectContent>
                       </Select>
-                      {r.subjectId && !data.allSubjects.some((s) => String(s.id) === r.subjectId) && (
+                      {r.subjectId && !subjects.some((s) => String(s.id) === r.subjectId) && (
                         <span className="block text-[11px] text-amber-700 dark:text-amber-400">Not an exam subject: remove it</span>
                       )}
+                      {r.subjectId && subjects.some((s) => String(s.id) === r.subjectId) && (() => {
+                        const gaps = gapsOf(Number(r.subjectId))
+                        return (
+                          <button type="button" disabled={!canManage} onClick={() => setAskFor({ id: Number(r.subjectId), name: nameOfSubject(r.subjectId) })}
+                            title="Who enters the marks of this paper"
+                            className={cn('mt-0.5 flex max-w-[18rem] items-start gap-1 text-left text-[11px] leading-snug enabled:hover:underline', gaps.length ? 'font-medium text-destructive' : 'text-muted-foreground')}>
+                            <UserRoundPen className="mt-px size-3 shrink-0" />
+                            <span>{gaps.length ? `Who enters the marks? Choose (${gaps.map((g) => `${g.c.campusName ?? ''} ${classNameText(g.c.name)} ${g.sec.name}`).join(', ')})` : `Marks: ${lineOf(Number(r.subjectId))}`}</span>
+                          </button>
+                        )
+                      })()}
                     </td>
                     <td className="px-1 py-1"><PaperModeToggle value={r.mode ?? 'written'} disabled={!canManage} onChange={(v) => setRow(i, { mode: v })} /></td>
                     <td className="px-1 py-1"><Input type="date" className="h-8" disabled={!canManage} value={r.date} onChange={(e) => setRow(i, { date: e.target.value })} /></td>
@@ -197,8 +234,31 @@ function DateSheetTab({ id, data, level, update, onSaved }) {
           {canManage && (
             <div className="flex gap-2">
               <Button type="button" variant="outline" onClick={() => setRows((x) => [...x, blankPaper()])}><Plus className="mr-1 size-4" />Add paper</Button>
+              <Button type="button" variant="outline" onClick={() => setAddOpen(true)}><Plus className="mr-1 size-4" />Add exam subject</Button>
               <Button type="button" disabled={busy} onClick={save}>{busy ? 'Saving…' : `Save for ${current.classes.length} class(es)`}</Button>
             </div>
+          )}
+          <AddExamSubjectDialog open={addOpen} onClose={() => setAddOpen(false)} campusId={current.classes[0]?.campusId}
+            addable={subjects.filter((x) => !rows.some((r) => r.subjectId === String(x.id)))}
+            parents={[...new Map(current.classes.flatMap((c) => c.timetableSubjects).filter((x) => data.allSubjects.some((s) => s.id === x.id && s.usedFor === 'both')).map((x) => [x.id, x])).values()].sort((a, b) => a.name.localeCompare(b.name))}
+            onAdded={(x) => {
+              setAddOpen(false)
+              setExtraSubjects((e) => (e.some((y) => y.id === x.id) ? e : [...e, x]))
+              setRows((rs) => [...rs.filter((r) => r.subjectId), { ...blankPaper(), subjectId: String(x.id), mode: guessPaperMode(x.name) }])
+              if (gapsOf(x.id).length) setAskFor({ id: x.id, name: x.name })
+            }} />
+          {askFor && (
+            <MarkerLinesDialog key={askFor.id} open onClose={() => setAskFor(null)} lines={linesFor(askFor.id)}
+              title={`Who enters the marks of ${askFor.name}?`}
+              description={`${levelText(current)}, both campuses. Each section: its timetable teacher, a teacher of that campus or the exam office.`}
+              onSave={(list) => {
+                setChoices((m) => {
+                  const next = new Map(m)
+                  for (const c of list) next.set(markerKey(askFor.id, c.sectionId), { mode: c.mode, staffId: c.staffId })
+                  return next
+                })
+                setAskFor(null)
+              }} />
           )}
         </div>
       )}

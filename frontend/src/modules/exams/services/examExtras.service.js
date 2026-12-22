@@ -39,7 +39,5 @@ export const removePaperMakerService = (campusId, id) => handleApiCall(() => a.r
 export const uploadExtraSheetService = (campusId, examId, paperId, enrollmentId, formData) => handleApiCall(() => a.uploadExtraSheetApi(campusId, examId, paperId, enrollmentId, formData), 'Could not upload the extra sheet')
 export const removeExtraSheetService = (campusId, examId, paperId, enrollmentId, index) => handleApiCall(() => a.removeExtraSheetApi(campusId, examId, paperId, enrollmentId, index), 'Could not remove the extra sheet')
 
-// Step 39: Subject papers
-export const subjectPapersService = (campusId, params) => handleApiCall(() => a.subjectPapersApi(campusId, params), 'Could not load the subject papers')
-export const saveSubjectPapersService = (campusId, subjectId, level, body) => handleApiCall(() => a.saveSubjectPapersApi(campusId, subjectId, level, body), 'Could not save the papers')
-export const savePaperTeachersService = (campusId, body) => handleApiCall(() => a.savePaperTeachersApi(campusId, body), 'Could not save who enters the marks')
+// Date sheet → Add exam subject (parentId = "Paper of" a taught subject)
+export const addExamSubjectService = (campusId, name, parentId) => handleApiCall(() => a.addExamSubjectApi(campusId, name, parentId), 'Could not add the exam subject')

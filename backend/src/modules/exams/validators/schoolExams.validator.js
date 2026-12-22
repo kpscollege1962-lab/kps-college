@@ -40,6 +40,12 @@ module.exports = {
     body('papers.*.objMarks').optional({ values: 'null' }).isFloat({ min: 0, max: 1000 }).withMessage('Objective / Oral marks: 0 to the total').toFloat(),
     body('papers.*.passMarks').optional({ values: 'falsy' }).isFloat({ min: 0, max: 1000 }).toFloat(),
     body('papers.*.note').optional({ nullable: true }).isString().trim().isLength({ max: 255 }),
+    // who enters the marks, per section of the level's classes on every campus
+    body('markers').optional().isArray({ max: 600 }),
+    body('markers.*.sectionId').isInt({ min: 1 }).withMessage('Invalid section').toInt(),
+    body('markers.*.subjectId').isInt({ min: 1 }).withMessage('Invalid paper').toInt(),
+    body('markers.*.mode').isIn(['teacher', 'office', 'staff']).withMessage('Choose who enters the marks'),
+    body('markers.*.staffId').optional({ values: 'null' }).isInt({ min: 1 }).withMessage('Invalid teacher').toInt(),
   ],
   rollNumbers: [
     ...id,

@@ -98,7 +98,14 @@ const checkUnique = async ({ name, name_initials }, exceptId, transaction) => {
 
 // ── Create ─────────────────────────────────────────────────────────────────────
 
+// The Subjects page makes TIMETABLE subjects only ('both' = taught and examined, 'timetable' =
+// taught only). An exam-only paper (General Viva, English Grammar…) is made on the Examination
+// pages (date sheet, Subject papers), so it never reaches the timetable.
+const TIMETABLE_KINDS = ['both', 'timetable'];
+const EXAM_SIDE = 'Exam-only papers are added on Examination → Date sheet or Subject papers';
+
 const createSubject = async ({ name, name_initials, category, used_for = 'both' }) => {
+  if (!TIMETABLE_KINDS.includes(used_for)) throw new ApiError(422, EXAM_SIDE);
   const initials = cleanInitials(name_initials);
   await checkUnique({ name, name_initials: initials });
   const subject = await Subject.create({ name, name_initials: initials, category, used_for });
@@ -109,6 +116,9 @@ const createSubject = async ({ name, name_initials, category, used_for = 'both' 
 
 const updateSubject = async (subjectId, { name, name_initials, category, used_for }) => {
   const subject = await getSubjectById(subjectId);
+  // an exam-only paper stays on the exam side; a timetable subject never becomes one
+  if (subject.used_for === 'exam') throw new ApiError(409, `${subject.name} is an exam-only paper. ${EXAM_SIDE}.`);
+  if (used_for !== undefined && !TIMETABLE_KINDS.includes(used_for)) throw new ApiError(422, EXAM_SIDE);
   const initials = cleanInitials(name_initials);
   await checkUnique({ name, name_initials: initials }, subject.id);
 

@@ -21,8 +21,8 @@ module.exports = {
   unlink: async (req, res) => res.json(ApiResponse.success('The campuses now have separate exams', await s.unlinkSchoolExam(all(req).id))),
   levels: async (req, res) => res.json(ApiResponse.success('Classes by level', await s.schoolLevels(all(req).id))),
   savePapers: async (req, res) => {
-    const { id, level, papers } = all(req);
-    const r = await s.saveLevelPapers(id, level, papers ?? []);
+    const { id, level, papers, markers } = all(req);
+    const r = await s.saveLevelPapers(id, level, papers ?? [], { markers: markers ?? [], userId: req.user.id });
     res.json(ApiResponse.success(say(r, `Date sheet saved for ${r.classes} class(es)`), r));
   },
   candidates: async (req, res) => res.json(ApiResponse.success('Candidates', await s.schoolCandidates(all(req).id))),
