@@ -65,6 +65,13 @@ const feeCardsRules = [
   query('classGroupId').optional({ values: 'falsy' }).isInt({ min: 1 }).toInt(),
   query('sectionId').optional({ values: 'falsy' }).isInt({ min: 1 }).toInt(),
   query('enrollmentId').optional({ values: 'falsy' }).isInt({ min: 1 }).toInt(),
+  // "12,15,40": the students of the challans being printed (at most 500)
+  query('enrollmentIds').optional({ values: 'falsy' })
+    .customSanitizer((v) => String(v).split(',').map((x) => Number(x.trim())).filter((n) => Number.isInteger(n) && n > 0))
+    .custom((list) => {
+      if (!list.length || list.length > 500) throw new Error('enrollmentIds: 1 to 500 students');
+      return true;
+    }),
 ];
 const collectionRules = [
   query('from').isISO8601().withMessage('from date is required'),

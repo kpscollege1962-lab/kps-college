@@ -1,25 +1,91 @@
+import { useMemo } from 'react'
+import { toast } from 'sonner'
 import CardPrint from '@/modules/cards/components/CardPrint'
 import { usePrintDesign } from '@/modules/cards/hooks/usePrintDesign'
-import { challanData, clearanceData, receiptData } from '@/modules/cards/utils/printoutData'
+import { challanData, challanWithFeeCard, clearanceData, receiptData } from '@/modules/cards/utils/printoutData'
+import { presetByKey } from '@/modules/cards/utils/presets'
+import { feeCardsService } from '../services/feeOffice.service'
+import { myFeeCardService } from '../services/myFees.service'
 import ChallanSheet from '../components/ChallanSheet'
 import ClearanceSlip from '../components/ClearanceSlip'
 import ReceiptSheet from '../components/ReceiptSheet'
 
 // a design holding {copy} is printed once per copy (parent / school …); without it, once
 const copiesOf = (design, copies) => (JSON.stringify(design).includes('{copy') ? copies : [''])
+// a challan design that shows the student's fee card (its months table or a {fee_…} field)
+const usesFeeCard = (design) => {
+  const json = JSON.stringify(design ?? '')
+  return json.includes('"source":"months"') || json.includes('{fee_')
+}
 
 // Fee challans, receipts and fee clearance slips in the design chosen in Cards & certificates →
 // Printouts; none chosen = the software's own sheets. Each function returns the node to print
-// (usePrintJob's print): challans on A4 landscape, the rest portrait.
-export function useFeePrintouts(campusId) {
+// (usePrintJob's print): challans on A4 landscape, the rest portrait. A challan design showing the
+// student's fee card ("Fee challan + fee card") needs challansReady (loads the cards first).
+// mine = the signed-in student's own challans (My fees): their fee card comes from /me
+export function useFeePrintouts(campusId, { mine = false } = {}) {
   const challan = usePrintDesign(campusId, 'fee_challan')
   const receipt = usePrintDesign(campusId, 'fee_receipt')
   const clearance = usePrintDesign(campusId, 'clearance_slip')
+  const chosenIsCash = Boolean(challan.design) && usesFeeCard(challan.design)
 
-  // list = challans carrying { student, class }
-  const challans = (list, settings, titleUrl) => (challan.design
-    ? <CardPrint design={challan.design} cards={list.map((c) => ({ key: c.id, data: challanData(challan.common, c, settings) }))} />
-    : <>{list.map((c) => <ChallanSheet key={c.id} challan={c} settings={settings} titleUrl={titleUrl} />)}</>)
+  // The print menu's two kinds of challan (variant): 'bank' = three copies (bank / school / student),
+  // 'cash' = school copy + the student's fee card. The design chosen in Printouts prints for its own
+  // kind; the other kind prints the ready-made design. No variant = the Printouts choice.
+  const bankDesign = useMemo(() => presetByKey('fee-challan').make(), [])
+  const cashDesign = useMemo(() => presetByKey('fee-challan-card').make(), [])
+  const designFor = (variant) => {
+    if (variant === 'cash') return chosenIsCash ? challan.design : cashDesign
+    if (variant === 'bank') return chosenIsCash ? bankDesign : challan.design // null = the built-in sheet
+    return challan.design
+  }
+
+  // the fee cards of the challans' students (enrollmentId -> card); null = the design has none.
+  // Throws when they cannot be loaded.
+  const loadFeeCards = async (list, variant) => {
+    const design = designFor(variant)
+    if (!design || !usesFeeCard(design) || !list.length) return null
+    const cards = new Map()
+    if (mine) {
+      const r = await myFeeCardService()
+      if (!r.success) throw new Error(r.message)
+      if (r.data.card) cards.set(r.data.card.enrollmentId, r.data.card)
+      return cards
+    }
+    const bySession = new Map()
+    for (const c of list) {
+      if (!c.sessionId || !c.enrollmentId) continue
+      bySession.set(c.sessionId, [...new Set([...(bySession.get(c.sessionId) ?? []), c.enrollmentId])])
+    }
+    for (const [sessionId, ids] of bySession) {
+      for (let i = 0; i < ids.length; i += 500) {
+        const r = await feeCardsService(campusId, { sessionId, enrollmentIds: ids.slice(i, i + 500).join(',') })
+        if (!r.success) throw new Error(r.message)
+        for (const card of r.data.cards ?? []) cards.set(card.enrollmentId, card)
+      }
+    }
+    return cards
+  }
+
+  // list = challans carrying { student, class }; feeCards = loadFeeCards(list, variant) (designs with a fee card)
+  const challans = (list, settings, titleUrl, feeCards = null, variant) => {
+    const design = designFor(variant)
+    return design
+      ? <CardPrint design={design} cards={list.map((c) => ({
+          key: c.id, data: challanWithFeeCard(challanData(challan.common, c, settings), feeCards?.get(c.enrollmentId)),
+        }))} />
+      : <>{list.map((c) => <ChallanSheet key={c.id} challan={c} settings={settings} titleUrl={titleUrl} />)}</>
+  }
+
+  // the same, loading the fee cards first when the design shows one; null = could not load (told)
+  const challansReady = async (list, settings, titleUrl, variant) => {
+    try {
+      return challans(list, settings, titleUrl, await loadFeeCards(list, variant), variant)
+    } catch (err) {
+      toast.error(err?.message || 'Could not load the fee card')
+      return null
+    }
+  }
 
   // pairs = [{ challan (with student, class, payments), payment }]
   const receipts = (pairs, settings, titleUrl) => {
@@ -45,8 +111,11 @@ export function useFeePrintouts(campusId) {
   }
 
   return {
-    challans, receipts, clearanceSlip,
+    challans, challansReady, loadFeeCards, receipts, clearanceSlip,
     challanDesigned: Boolean(challan.design),
+    designedFor: (variant) => Boolean(designFor(variant)),
+    // the kind the Printouts choice prints (the print menu marks it "usual")
+    defaultVariant: chosenIsCash ? 'cash' : 'bank',
     ready: challan.ready && receipt.ready && clearance.ready,
   }
 }

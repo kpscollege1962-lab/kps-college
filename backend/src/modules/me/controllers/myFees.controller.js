@@ -1,5 +1,5 @@
 const ApiResponse = require('../../../utils/ApiResponse');
-const { listMyFeeChallans } = require('../services/myFees.service');
+const { listMyFeeChallans, myFeeCard } = require('../services/myFees.service');
 
 // ── GET /me/fee-challans ────────────────────────────────────────────────────────
 const listCtrl = async (req, res) => {
@@ -7,4 +7,9 @@ const listCtrl = async (req, res) => {
   res.json(ApiResponse.success('Fee challans fetched', result));
 };
 
-module.exports = { list: listCtrl };
+// ── GET /me/fee-challans/fee-card ───────────────────────────────────────────────
+const feeCardCtrl = async (req, res) => {
+  res.json(ApiResponse.success('Fee card', await myFeeCard(req.user.id)));
+};
+
+module.exports = { list: listCtrl, feeCard: feeCardCtrl };

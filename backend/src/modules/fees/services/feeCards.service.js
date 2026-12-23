@@ -32,10 +32,14 @@ const sessionMonths = (session) => {
 
 const STATUS = { paid: 'Paid', partial: 'Part paid', unpaid: 'Unpaid', carried: 'Carried forward' };
 
-const feeCards = async ({ campusId, sessionId, classGroupId, sectionId, enrollmentId }) => {
+// enrollmentIds = the students of printed challans (fee challan + fee card design): those who
+// left keep their card too, so no "active" filter then
+const feeCards = async ({ campusId, sessionId, classGroupId, sectionId, enrollmentId, enrollmentIds }) => {
   const session = await AcademicSession.findByPk(sessionId);
   if (!session) throw new ApiError(404, 'Session not found');
-  const where = { campus_id: campusId, session_id: sessionId, status: 'active' };
+  const where = { campus_id: campusId, session_id: sessionId };
+  if (enrollmentIds?.length) where.id = enrollmentIds;
+  else where.status = 'active';
   if (enrollmentId) where.id = enrollmentId;
   if (classGroupId) where.class_group_id = classGroupId;
   if (sectionId) where.section_id = sectionId;

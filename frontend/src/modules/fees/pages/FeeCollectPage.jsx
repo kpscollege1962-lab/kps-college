@@ -22,6 +22,7 @@ import {
   getFamilyService,
 } from '../services/feeOffice.service'
 import { CHALLAN_STATUS, concessionText, kindLabel, longDate, methodLabel, rupees } from '../utils/feeFormat'
+import ChallanPrintMenu from '../components/ChallanPrintMenu'
 import StudentSearch from '../components/StudentSearch'
 import UnpaidList from '../components/UnpaidList'
 import MultiPayPanel from '../components/MultiPayPanel'
@@ -69,10 +70,11 @@ export default function FeeCollectPage() {
 
   const acc = account.data
   const feeSettings = settings.data?.settings
-  const printChallan = (challan) => print(
-    printouts.challans([{ ...challan, student: acc.student, class: acc.class }], feeSettings, branding.titleUrl),
-    'landscape',
-  )
+  // variant: 'bank' (3 copies) | 'cash' (school copy + fee card), from the print menu
+  const printChallan = async (challan, variant) => {
+    const node = await printouts.challansReady([{ ...challan, student: acc.student, class: acc.class }], feeSettings, branding.titleUrl, variant)
+    if (node) print(node, 'landscape')
+  }
   const printReceipt = (challan, payment) => print(
     printouts.receipts([{ challan: { ...challan, student: acc.student, class: acc.class }, payment }], feeSettings, branding.titleUrl),
   )
@@ -281,9 +283,8 @@ export default function FeeCollectPage() {
                       <Wallet className="mr-1.5 size-4" />Receive payment
                     </Button>
                   )}
-                  <Button type="button" variant="outline" onClick={() => printChallan(ch)} disabled={!feeSettings}>
-                    <Printer className="mr-1.5 size-4" />Print challan
-                  </Button>
+                  <ChallanPrintMenu size="default" align="start" label="Print challan" usual={printouts.defaultVariant}
+                    onPrint={(v) => printChallan(ch, v)} disabled={!feeSettings} />
                   {ch.items.some((i) => i.kind === 'fine') && ability.can('waiveFine', 'FeeChallan') && (
                     <Button type="button" variant="ghost" size="sm" onClick={() => setConfirm({ kind: 'waive', challan: ch })}>Waive fine</Button>
                   )}
@@ -342,9 +343,8 @@ export default function FeeCollectPage() {
                               ))}
                             </div>
                           )}
-                          <Button type="button" size="xs" variant="outline" onClick={() => printChallan(ch)} disabled={!feeSettings}>
-                            <Printer className="mr-1 size-3" />Print challan
-                          </Button>
+                          <ChallanPrintMenu size="xs" align="start" label="Print challan" usual={printouts.defaultVariant}
+                            onPrint={(v) => printChallan(ch, v)} disabled={!feeSettings} />
                         </div>
                       )}
                     </li>

@@ -429,6 +429,48 @@ const feeChallan = () => ({
   sides: [side('#ffffff', [...challanCopy(4, 'Bank copy'), ...challanCopy(101.5, 'School copy'), ...challanCopy(199, 'Student copy')])],
 })
 
+// Fee challan + fee card (cash at the school office): A4 lying, the school copy of the challan on
+// the left; where the bank and student copies were, the student's fee card (a row per month)
+const feeCardPart = (x) => {
+  const w = 191.5
+  const box = (i, label, value) => {
+    const bx = x + 42 + i * 49
+    return [
+      R(bx, 67, 46.5, 13, '#eef2ff', { stroke: KPS.indigo, strokeWidth: 0.3, radius: 1.5 }),
+      T(label, bx, 67.5, 46.5, 5, { size: 7.5, align: 'center', color: '#475569', weight: 600 }),
+      T(value, bx, 72.5, 46.5, 7, { size: 11, align: 'center', color: KPS.ink, weight: 800, fit: true }),
+    ]
+  }
+  return [
+    R(x, 4, w, 202, '', { stroke: '#111827', strokeWidth: 0.4 }),
+    R(x, 4, w, 20, GRAD),
+    ...crestBadge(x + 3, 6, 16),
+    T('{school_name}', x + 22, 6.5, 110, 8, { size: 13, weight: 700, color: '#ffffff', font: 'display', fit: true }),
+    T('{campus_name} · {campus_phone}', x + 22, 14.5, 110, 5, { size: 7.5, color: '#e0f2fe', fit: true }),
+    T('Fee card', x + 132, 6, 56, 8, { size: 15, weight: 800, color: '#ffffff', align: 'right', upper: true, spacing: 6 }),
+    T('Session {session}', x + 132, 15, 56, 5, { size: 8, color: '#e0f2fe', align: 'right' }),
+    R(x + 3, 27, w - 6, 6, KPS.deep),
+    T('Student fee card', x + 5, 27, 80, 6, { size: 8.5, weight: 700, color: '#ffffff', upper: true, spacing: 2 }),
+    T('Student copy', x + w / 2, 27, w / 2 - 5, 6, { size: 8, weight: 700, color: '#ffffff', align: 'right', upper: true }),
+    PHOTO(x + 3, 36, 35, 45, { stroke: KPS.indigo, strokeWidth: 0.3, radius: 1 }),
+    ...rows([['Name', '{name}'], ["Father's name", '{father_name}'], ['Phone', '{phone}']], { x: x + 42, y: 37, step: 7, lw: 22, vw: 58, size: 8.5, h: 5.5, rule: '#cbd5e1' }),
+    ...rows([['Class', '{class}'], ['GR No.', '{gr_no}'], ['Roll No.', '{roll_no}']], { x: x + 126, y: 37, step: 7, lw: 18, vw: 44, size: 8.5, h: 5.5, rule: '#cbd5e1' }),
+    T('This challan: {challan_no} · {challan_month} · due {due_date} · {challan_balance}', x + 42, 59, 146, 5, { size: 8, weight: 600, color: KPS.indigo, fit: true }),
+    ...box(0, 'Charged (session)', '{fee_charged}'),
+    ...box(1, 'Paid', '{fee_paid}'),
+    ...box(2, 'Owed now', '{fee_balance}'),
+    TABLE('months', x + 3, 84, w - 6, 100, [
+      ['month', 12], ['fee', 10], ['concession', 11], ['fine', 8], ['total', 10], ['paid', 10], ['paid_on', 12], ['receipt_no', 13], ['balance', 10], ['blank', 12, 'Signature'],
+    ], { size: 8.5, total: true, stripe: '#f8fafc' }),
+    T('Fee is paid in cash at the school accounts office. Keep this card safe: it is the record of every month.', x + 3, 188, 128, 8, { size: 7, color: '#64748b', italic: true, valign: 'top' }),
+    ...sign(x + w - 52, 199, 46, 'Accounts office / stamp', 6.5),
+  ]
+}
+const feeChallanWithCard = () => ({
+  size: { w: 297, h: 210 },
+  sides: [side('#ffffff', [...challanCopy(4, 'School copy'), ...feeCardPart(101.5)])],
+})
+
 // Fee receipt: half A4 lying, printed twice (parent copy, school copy)
 const feeReceipt = () => ({
   size: { w: 210, h: 148 },
@@ -541,6 +583,8 @@ const dateSheet = () => ({
 
 // the ready-made design of a printout (the Fee card has no built-in layout: this is it)
 export const presetFor = (kind) => PRESETS.find((p) => p.kind === kind)
+// one ready-made design by its key (e.g. the fee challan print menu: 'fee-challan', 'fee-challan-card')
+export const presetByKey = (key) => PRESETS.find((p) => p.key === key)
 
 export const PRESETS = [
   { key: 'student-card', name: 'Student ID card', kind: 'id_card', audience: 'student', note: 'Standing card, front and back, photo and QR code', make: studentCard },
@@ -556,6 +600,7 @@ export const PRESETS = [
   { key: 'fee-card', name: 'Fee card', kind: 'fee_card', audience: 'student', note: 'Half A4 lying, a row per month: fee, paid, receipt, balance', make: feeCard },
   { key: 'roll-slip', name: 'Entry test roll number slip', kind: 'roll_slip', audience: 'student', note: 'Half A4, applicant details, test subjects', make: rollSlip },
   { key: 'fee-challan', name: 'Fee challan', kind: 'fee_challan', audience: 'student', note: 'A4 lying, bank / school / student copies, challan lines, bank accounts', make: feeChallan },
+  { key: 'fee-challan-card', name: 'Fee challan + fee card (cash)', kind: 'fee_challan', audience: 'student', note: 'A4 lying: the school copy of the challan, and the student’s fee card in place of the bank and student copies', make: feeChallanWithCard },
   { key: 'fee-receipt', name: 'Fee receipt', kind: 'fee_receipt', audience: 'student', note: 'Half A4, printed as parent copy and school copy', make: feeReceipt },
   { key: 'payslip', name: 'Staff payslip', kind: 'payslip', audience: 'staff', note: 'Half A4 (two per page), earnings and deductions, net pay', make: payslip },
   { key: 'clearance-slip', name: 'Fee clearance slip', kind: 'clearance_slip', audience: 'student', note: 'Half A4, printed as student copy and office copy', make: clearanceSlip },

@@ -105,7 +105,7 @@ export const FIELD_GROUPS = [
   {
     label: 'Fees',
     audience: 'any',
-    kinds: ['fee_card'],
+    kinds: ['fee_card', 'fee_challan'],
     fields: [
       { key: 'fee_charged', label: 'Fee charged (session)', sample: '30,000' },
       { key: 'fee_concessions', label: 'Concessions', sample: '2,000' },
@@ -372,6 +372,7 @@ export const SOURCE_OF_KIND = { admit_card: 'papers', result_card: 'marks', fee_
 export const EXTRA_SOURCES_OF_KIND = {
   result_card: [{ source: 'exams', label: 'Exams', title: 'The session\'s examinations, with the overall result as the last row' }],
   payslip: [{ source: 'deductions', label: 'Deductions', title: 'The payslip\'s deductions, with their total' }],
+  fee_challan: [{ source: 'months', label: 'Fee card', title: 'The student\'s fee card: a row per month of the session (fee, paid, receipt, balance)' }],
 }
 // a new table's columns (the designer's "Table" button)
 export const DEFAULT_COLUMNS = {

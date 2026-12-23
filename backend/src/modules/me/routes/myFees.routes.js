@@ -9,5 +9,6 @@ const ctrl = require('../controllers/myFees.controller');
 const router = Router();
 
 router.get('/', authenticate, ctrl.list);
+router.get('/fee-card', authenticate, ctrl.feeCard);
 
 module.exports = router;

@@ -59,6 +59,7 @@ const challanDto = (challan, settings, today = localToday()) => {
     id: c.id,
     challanNo: c.challan_no,
     enrollmentId: c.enrollment_id,
+    sessionId: c.session_id,
     month: c.month,
     year: c.year,
     period: periodLabel(c.month, c.year),

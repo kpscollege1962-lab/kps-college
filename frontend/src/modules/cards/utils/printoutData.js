@@ -253,6 +253,15 @@ export const challanData = (common, challan, settings) => {
   }
 }
 
+// a fee challan design that also shows the student's fee card (the "Fee challan + fee card" design):
+// the card's months / fee_* fields join the challan's own fields (the challan's wins on a clash)
+export const challanWithFeeCard = (data, card) => (card ? {
+  ...card.data,
+  ...data,
+  _rows: { ...data._rows, months: card.rows ?? [] },
+  _totals: { ...data._totals, months: card.totals ?? {} },
+} : data)
+
 // ── Fee receipt (Fees → Collect fee) ──
 export const receiptData = (common, challan, payment) => {
   const paidUpTo = (challan.payments ?? []).filter((p) => !p.voided && p.id <= payment.id).reduce((sum, p) => sum + p.amount, 0)

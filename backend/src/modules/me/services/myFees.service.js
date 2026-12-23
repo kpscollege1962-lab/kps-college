@@ -34,4 +34,12 @@ const listMyFeeChallans = async (userId) => {
   return { ...list, settings: await readFeeSettings(enrollment.campus_id), campusId: enrollment.campus_id };
 };
 
-module.exports = { getMyActiveEnrollment, listMyFeeChallans };
+// ── My fee card (a row per month of the session): printed on the fee challan + fee card design ──
+const myFeeCard = async (userId) => {
+  const { enrollment, activeSession } = await getMyActiveEnrollment(userId);
+  const { feeCards } = require('../../fees/services/feeCards.service');
+  const r = await feeCards({ campusId: enrollment.campus_id, sessionId: activeSession.id, enrollmentId: enrollment.id });
+  return { card: r.cards[0] ?? null };
+};
+
+module.exports = { getMyActiveEnrollment, listMyFeeChallans, myFeeCard };

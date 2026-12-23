@@ -23,6 +23,7 @@ import {
 import { MONTH_NAMES, rupees } from '../utils/feeFormat'
 import { listFeeHeadsService } from '../services/feeHeads.service'
 import { listAccountsService } from '@/modules/finance/services/finance.service'
+import ChallanPrintMenu from '../components/ChallanPrintMenu'
 import FamilyChallanSheet from '../components/FamilyChallanSheet'
 import { usePrintJob } from '../components/FeePrint'
 import { useFeeCards } from '../hooks/useFeeCards'
@@ -158,12 +159,21 @@ function CampusChallans({ campusId, sessionId, campusQuery, school = null }) {
   const years = [year - 1, year, year + 1]
 
   // Brothers / sisters on a family challan print together on one sheet; the rest one each.
-  const printAll = () => {
+  // variant: 'bank' (3 copies) | 'cash' (school copy + fee card), from the print menu
+  const printAll = async (variant) => {
     const live = rows.filter((c) => c.status !== 'cancelled')
     const families = new Map()
     for (const c of live) if (c.familyNo) families.set(c.familyNo, [...(families.get(c.familyNo) ?? []), c])
     // brothers / sisters at the other campus print on the same family sheet
     for (const o of list.data?.familyOthers ?? []) if (families.has(o.familyNo)) families.get(o.familyNo).push(o)
+    // a challan design with the student's fee card: load the cards of the single challans first
+    let feeCards = null
+    try {
+      feeCards = await printouts.loadFeeCards(live.filter((c) => !(c.familyNo && families.get(c.familyNo).length > 1)), variant)
+    } catch (err) {
+      toast.error(err?.message || 'Could not load the fee cards')
+      return
+    }
     const done = new Set()
     const sheets = []
     for (const c of live) {
@@ -172,9 +182,9 @@ function CampusChallans({ campusId, sessionId, campusQuery, school = null }) {
         done.add(c.familyNo)
         const sheet = <FamilyChallanSheet challans={families.get(c.familyNo)} settings={settings.data?.settings} titleUrl={branding.titleUrl} />
         // a chosen challan design prints without page margins: keep the family sheet's own margin
-        sheets.push(printouts.challanDesigned ? <div key={c.familyNo} style={{ padding: '8mm' }}>{sheet}</div> : <Fragment key={c.familyNo}>{sheet}</Fragment>)
+        sheets.push(printouts.designedFor(variant) ? <div key={c.familyNo} style={{ padding: '8mm' }}>{sheet}</div> : <Fragment key={c.familyNo}>{sheet}</Fragment>)
       } else {
-        sheets.push(<Fragment key={c.id}>{printouts.challans([c], settings.data?.settings, branding.titleUrl)}</Fragment>)
+        sheets.push(<Fragment key={c.id}>{printouts.challans([c], settings.data?.settings, branding.titleUrl, feeCards, variant)}</Fragment>)
       }
     }
     print(<>{sheets}</>, 'landscape')
@@ -206,9 +216,8 @@ function CampusChallans({ campusId, sessionId, campusQuery, school = null }) {
         </>)}
         {classKey && <Button type="button" size="sm" variant="ghost" onClick={() => update({ class: null })}>All classes</Button>}
         <div className="ml-auto flex gap-2">
-          <Button type="button" size="sm" variant="outline" onClick={printAll} disabled={!rows.length || !settings.data}>
-            <Printer className="mr-1.5 size-3.5" />Print {rows.length ? `(${rows.filter((c) => c.status !== 'cancelled').length})` : ''}
-          </Button>
+          <ChallanPrintMenu usual={printouts.defaultVariant} onPrint={printAll} disabled={!rows.length || !settings.data}
+            label={`Print ${rows.length ? `(${rows.filter((c) => c.status !== 'cancelled').length})` : ''}`} />
           <Button type="button" size="sm" variant="outline" disabled={feeCards.busy}
             title="The session's fees month by month, one card per student (design: Cards & certificates → Printouts)"
             onClick={() => feeCards.printFeeCards(print, { sessionId, ...(classGroupId ? { classGroupId } : {}), ...(sectionId ? { sectionId } : {}) })}>
@@ -306,10 +315,11 @@ function CampusChallans({ campusId, sessionId, campusQuery, school = null }) {
                   <td className="px-3 py-2"><StatusBadge status={c.status} overdue={c.isOverdue} /></td>
                   <td className="px-3 py-2 text-right">
                     <div className="flex justify-end gap-1">
-                      <Button type="button" size="xs" variant="ghost" disabled={!settings.data}
-                        onClick={() => print(printouts.challans([c], settings.data?.settings, branding.titleUrl), 'landscape')}>
-                        <Printer className="size-3" />
-                      </Button>
+                      <ChallanPrintMenu size="xs" variant="ghost" usual={printouts.defaultVariant} disabled={!settings.data}
+                        onPrint={async (v) => {
+                          const node = await printouts.challansReady([c], settings.data?.settings, branding.titleUrl, v)
+                          if (node) print(node, 'landscape')
+                        }} />
                       <Button type="button" size="xs" variant="outline" onClick={() => navigate(`/portal/fees/collect${campusQuery || '?'}${campusQuery ? '&' : ''}student=${c.enrollmentId}`)}>Open</Button>
                     </div>
                   </td>
