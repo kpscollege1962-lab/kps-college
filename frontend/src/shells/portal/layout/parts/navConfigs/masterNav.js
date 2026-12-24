@@ -39,7 +39,8 @@ const examPages = (path, roles, extra = {}) => ({ ...Object.fromEntries(roles.ma
  *                  just that entry instead of a one-item group
  *   keepTitleWhenSingle  (group, with collapseWhenSingle) the single entry keeps the GROUP's title
  *   opens   (group) id of the entry that opens by itself when the group is clicked open
- *   superOnly  only the Super Admin (school / campus settings, website text): School Admin
+ *   showFor a role (its real name) that sees it although `hideFor` hides it
+ *   superOnly  only the Super Admin (school / campus settings, website): School Admin
  *           sees everything else exactly like the Super Admin (see `asRole`)
  *
  * An entry with no real page for a role opens "yet to be implemented".
@@ -53,12 +54,12 @@ export const MASTER_NAV = [
   {
     // Announcements for everyone (the office posts them there; one page for the portal and the
     // website); students' requests (leave, complaints, documents): students send them, the office
-    // answers. Super Admin / School Admin find them under Website → Announcements instead
+    // answers. The Super Admin finds them under Website → Announcements instead
     // (client's choice, Dec 2026).
     // Students and staff who only READ announcements have no entry here (client, Dec 2026): their
     // Home already shows the announcements (banner / Notices part with "All" links) and a student's
     // Home has the request buttons + "My requests". The Receptionist keeps Students' requests.
-    type: 'group', id: 'notices-requests', title: 'Announcements & requests', icon: Bell, hideFor: [ROLES.GUARDIAN, SUPER_ADMIN, STUDENT],
+    type: 'group', id: 'notices-requests', title: 'Announcements & requests', icon: Bell, hideFor: [ROLES.GUARDIAN, SUPER_ADMIN, STUDENT], showFor: [SCHOOL_ADMIN],
     collapseWhenSingle: true,
     items: [
       { id: 'notices', title: 'Announcements', page: '/portal/announcements', hideFor: [TEACHER, EXAM_CONTROLLER, ACCOUNTANT, LIBRARIAN, RECEPTIONIST] },
@@ -253,12 +254,12 @@ export const MASTER_NAV = [
 
   {
     // The school's public website: announcements (the sliding strip on its home page) and gallery
-    // pictures for Super Admin + School Admin; the page text for Super Admin only.
-    type: 'group', id: 'website', title: 'Website', icon: Globe,
+    // pictures, page text. Super Admin only (client, 25 Dec 2026).
+    type: 'group', id: 'website', title: 'Website', icon: Globe, roles: [SUPER_ADMIN], superOnly: true,
     items: [
       {
         // everything announced: the website's sliding strip, the portal's notices, and the
-        // students' requests (only Super Admin / School Admin see the Website group)
+        // students' requests (only the Super Admin sees the Website group)
         type: 'group', id: 'website-announcements-group', title: 'Announcements',
         items: [
           // ONE page for both: the public website's strip and the portal accounts
@@ -266,7 +267,7 @@ export const MASTER_NAV = [
           { id: 'website-student-requests', title: "Students' requests", page: '/portal/student-requests', roles: [SUPER_ADMIN] },
         ],
       },
-      { id: 'website-gallery', title: 'Gallery', page: '/portal/website/gallery', roles: [SUPER_ADMIN, SCHOOL_ADMIN] },
+      { id: 'website-gallery', title: 'Gallery', page: '/portal/website/gallery', roles: [SUPER_ADMIN] },
       { id: 'website-content', title: 'Page content', page: '/portal/website/content', roles: [SUPER_ADMIN], superOnly: true },
     ],
   },
@@ -307,7 +308,7 @@ export const MASTER_NAV = [
   },
 ]
 
-// School Admin has every right except the school / campus settings (and code / database): in the
+// School Admin has every right except the school / campus settings and the website (and code / database): in the
 // menu it is the Super Admin, minus the `superOnly` entries (null = does not see it).
 const asRole = (entry, roleName) => {
   if (roleName !== SCHOOL_ADMIN) return roleName
@@ -325,7 +326,7 @@ const flagged = (entry, roleName) => !entry.needs?.[roleName] || Boolean(FLAGS[e
 
 const visibleTo = (entry, name) => {
   const roleName = asRole(entry, name)
-  return Boolean(roleName) && (!entry.roles || entry.roles.includes(roleName)) && !entry.hideFor?.includes(roleName) && flagged(entry, roleName)
+  return Boolean(roleName) && (!entry.roles || entry.roles.includes(roleName)) && (!entry.hideFor?.includes(roleName) || Boolean(entry.showFor?.includes(name))) && flagged(entry, roleName)
 }
 
 const pageFor = (entry, name) => {

@@ -3,54 +3,105 @@ const {
   StudentConcession, Enrollment, Student, ClassGroup, Section, FeeHead, User,
 } = require('../../../models');
 const ApiError = require('../../../utils/ApiError');
-const { money } = require('../utils/feeMath');
+const { money, localToday } = require('../utils/feeMath');
+const { siblingChecks } = require('../utils/siblingCheck');
 
 // Concessions apply to challans generated AFTER they are saved; existing challans are not changed.
+// Two types:
+//   permanent  = sibling concession. Only for a student with a brother / sister of the same father
+//                CNIC + father name studying this session at either campus (utils/siblingCheck.js).
+//                Belongs to the STUDENT: applies in every session until switched off. Rows from
+//                before this rule that fail the check keep applying, shown as "Not verified".
+//   temporary  = given by hand for the months from..to (medical leave, hardship...), reason needed;
+//                stops by itself after the last month.
+// Only whoever can create FeeConcession gives them (Campus Admin, Super Admin, School Admin).
 
 const userName = (u) => (u ? [u.first_name, u.last_name].filter(Boolean).join(' ') || u.username || null : null);
+const ym = (d) => (d ? String(d).slice(0, 7) : null);
+const monthDate = (v) => (v ? `${String(v).slice(0, 7)}-01` : null);
+const thisMonth = () => localToday().slice(0, 7);
+const monthsBetween = (a, b) => {
+  const [ay, am] = a.split('-').map(Number);
+  const [by, bm] = b.split('-').map(Number);
+  return (by - ay) * 12 + (bm - am);
+};
+const MAX_TEMP_MONTHS = 12;
 
-const dto = (c) => ({
-  id: c.id,
-  enrollmentId: c.enrollment_id,
-  feeHeadId: c.fee_head_id,
-  feeHeadName: c.feeHead?.name ?? null,
-  kind: c.kind,
-  mode: c.mode,
-  value: money(c.value),
-  note: c.note,
-  isActive: Boolean(c.is_active),
-  approvedByName: userName(c.approvedBy),
-  createdAt: c.createdAt,
-  student: c.enrollment?.student ? {
-    id: c.enrollment.student.id, fullName: c.enrollment.student.full_name, grNo: c.enrollment.student.gr_no,
-  } : undefined,
-  class: c.enrollment ? {
-    className: c.enrollment.classGroup?.name ?? null, sectionName: c.enrollment.section?.name ?? null, classNo: c.enrollment.class_no,
-  } : undefined,
-});
+const stateOf = (c) => {
+  if (!c.is_active) return 'off';
+  if (c.duration !== 'temporary') return 'active';
+  const now = thisMonth();
+  if (ym(c.from_month) > now) return 'upcoming';
+  if (ym(c.to_month) < now) return 'ended';
+  return 'active';
+};
 
+const dto = (c, { enrollment, check } = {}) => {
+  const e = enrollment ?? c.enrollment;
+  return {
+    id: c.id,
+    enrollmentId: c.enrollment_id,
+    studentId: c.student_id,
+    feeHeadId: c.fee_head_id,
+    feeHeadName: c.feeHead?.name ?? null,
+    kind: c.kind,
+    duration: c.duration,
+    fromMonth: ym(c.from_month),
+    toMonth: ym(c.to_month),
+    state: stateOf(c),
+    mode: c.mode,
+    value: money(c.value),
+    note: c.note,
+    isActive: Boolean(c.is_active),
+    approvedByName: userName(c.approvedBy),
+    createdAt: c.createdAt,
+    student: c.student ? { id: c.student.id, fullName: c.student.full_name, grNo: c.student.gr_no } : undefined,
+    class: e ? { className: e.classGroup?.name ?? null, sectionName: e.section?.name ?? null, classNo: e.class_no } : undefined,
+    // permanent (sibling) only: the CNIC + father name check, with the brothers / sisters found
+    check: c.duration === 'permanent' && c.kind === 'sibling' && check ? check : null,
+  };
+};
+
+const ENROLLMENT_INCLUDE = [
+  { model: ClassGroup, as: 'classGroup', attributes: ['id', 'name', 'level'] },
+  { model: Section, as: 'section', attributes: ['id', 'name'] },
+];
 const includes = [
-  {
-    model: Enrollment, as: 'enrollment',
-    include: [
-      { model: Student, as: 'student', attributes: ['id', 'full_name', 'gr_no', 'gender'] },
-      { model: ClassGroup, as: 'classGroup', attributes: ['id', 'name', 'level'] },
-      { model: Section, as: 'section', attributes: ['id', 'name'] },
-    ],
-  },
+  { model: Enrollment, as: 'enrollment', include: ENROLLMENT_INCLUDE },
+  { model: Student, as: 'student', attributes: ['id', 'full_name', 'gr_no', 'gender'] },
   { model: FeeHead, as: 'feeHead', attributes: ['id', 'name'] },
   { model: User, as: 'approvedBy', attributes: ['id', 'first_name', 'last_name', 'username'] },
 ];
 
+// The concessions of the students of a campus in a session (or of one enrollment's student):
+// permanent ones follow the student, so one given last session (or at the other campus) shows too.
 const listConcessions = async ({ campusId, sessionId, enrollmentId, activeOnly }) => {
-  const where = { campus_id: campusId, session_id: sessionId };
-  if (enrollmentId) where.enrollment_id = enrollmentId;
-  if (activeOnly) where.is_active = true;
-  const rows = await StudentConcession.findAll({
-    where, include: includes,
-    order: [['is_active', 'DESC'], [{ model: Enrollment, as: 'enrollment' }, { model: ClassGroup, as: 'classGroup' }, 'level', 'ASC'], ['id', 'ASC']],
+  const enrollments = await Enrollment.findAll({
+    where: enrollmentId ? { id: enrollmentId, campus_id: campusId } : { campus_id: campusId, session_id: sessionId },
+    include: ENROLLMENT_INCLUDE,
   });
-  return rows.map(dto);
+  if (enrollmentId && !enrollments.length) return [];
+  // the class shown = the student's enrollment at this campus this session (active first)
+  const byStudent = new Map();
+  for (const e of enrollments.sort((a, b) => Number(a.status === 'active') - Number(b.status === 'active'))) byStudent.set(e.student_id, e);
+  const studentIds = [...byStudent.keys()];
+  const where = enrollmentId
+    ? { student_id: studentIds }
+    : { [Op.or]: [{ student_id: studentIds }, { campus_id: campusId, session_id: sessionId }] };
+  if (activeOnly) where.is_active = true;
+  const rows = await StudentConcession.findAll({ where, include: includes, order: [['is_active', 'DESC'], ['id', 'ASC']] });
+  const checks = await siblingChecks(rows.filter((c) => c.duration === 'permanent' && c.kind === 'sibling').map((c) => c.student_id), sessionId);
+  return rows
+    .map((c) => dto(c, { enrollment: byStudent.get(c.student_id), check: checks.get(c.student_id) }))
+    .sort((a, b) => (a.class?.className ?? '').localeCompare(b.class?.className ?? '', undefined, { numeric: true }));
+};
+
+// The sibling check of one enrollment's student (the Add concession dialog shows it).
+const siblingsForConcession = async ({ campusId, sessionId, enrollmentId }) => {
+  const enrollment = await Enrollment.findOne({ where: { id: enrollmentId, campus_id: campusId, session_id: sessionId } });
+  if (!enrollment) throw new ApiError(404, 'That student is not enrolled at this campus in this session');
+  const checks = await siblingChecks([enrollment.student_id], sessionId);
+  return checks.get(enrollment.student_id);
 };
 
 const checkValues = async ({ campusId, feeHeadId, mode, value }) => {
@@ -62,44 +113,109 @@ const checkValues = async ({ campusId, feeHeadId, mode, value }) => {
   }
 };
 
-const createConcession = async ({ campusId, sessionId, enrollmentId, feeHeadId, kind, mode, value, note, userId }) => {
+// The rules of each type; returns the clean { kind, from_month, to_month, note }.
+const checkType = ({ duration, kind, fromMonth, toMonth, note }) => {
+  if (duration === 'permanent') {
+    if (kind && kind !== 'sibling') throw new ApiError(422, 'A permanent concession is the sibling concession: give other concessions as temporary');
+    return { kind: 'sibling', from_month: null, to_month: null, note: note?.trim() || null };
+  }
+  if (kind === 'sibling') throw new ApiError(422, 'The sibling concession is permanent: choose Permanent');
+  if (!fromMonth || !toMonth) throw new ApiError(422, 'Choose the first and the last month of the temporary concession');
+  const span = monthsBetween(fromMonth.slice(0, 7), toMonth.slice(0, 7));
+  if (span < 0) throw new ApiError(422, 'The last month cannot be before the first month');
+  if (span >= MAX_TEMP_MONTHS) throw new ApiError(422, `A temporary concession is for at most ${MAX_TEMP_MONTHS} months`);
+  if (!note?.trim()) throw new ApiError(422, 'Write the reason of the temporary concession (e.g. medical leave)');
+  return { kind: kind || 'other', from_month: monthDate(fromMonth), to_month: monthDate(toMonth), note: note.trim() };
+};
+
+// The same student must not get the same concession twice: permanent = one per fee head ("all"
+// counts as its own); temporary = no overlapping months on the same fee head.
+const assertNoClash = async ({ id, studentId, duration, feeHeadId, fromMonth, toMonth }) => {
+  const where = { student_id: studentId, duration, fee_head_id: feeHeadId ?? null, is_active: true };
+  if (id) where.id = { [Op.ne]: id };
+  if (duration === 'temporary') {
+    where.from_month = { [Op.lte]: toMonth };
+    where.to_month = { [Op.gte]: fromMonth };
+  }
+  const clash = await StudentConcession.findOne({ where });
+  if (clash) {
+    throw new ApiError(409, duration === 'permanent'
+      ? 'This student already has a permanent concession on this fee: edit it instead'
+      : `This student already has a temporary concession on this fee in these months (${ym(clash.from_month)} to ${ym(clash.to_month)}): edit it instead`);
+  }
+};
+
+const assertSiblingVerified = async (studentId, sessionId) => {
+  const check = (await siblingChecks([studentId], sessionId)).get(Number(studentId));
+  if (!check?.verified) throw new ApiError(422, `No sibling concession: ${check?.message ?? 'the sibling check failed'}`);
+};
+
+const createConcession = async ({
+  campusId, sessionId, enrollmentId, feeHeadId, kind, duration = 'permanent', fromMonth, toMonth, mode, value, note, userId,
+}) => {
   const enrollment = await Enrollment.findOne({ where: { id: enrollmentId, campus_id: campusId, session_id: sessionId } });
   if (!enrollment) throw new ApiError(422, 'That student is not enrolled at this campus in this session');
   await checkValues({ campusId, feeHeadId, mode, value });
-  const same = await StudentConcession.findOne({
-    where: { enrollment_id: enrollmentId, fee_head_id: feeHeadId ?? null, is_active: true, kind },
-  });
-  if (same) throw new ApiError(409, 'This student already has this concession: edit it instead');
+  const type = checkType({ duration, kind, fromMonth, toMonth, note });
+  if (duration === 'permanent') await assertSiblingVerified(enrollment.student_id, sessionId);
+  await assertNoClash({ studentId: enrollment.student_id, duration, feeHeadId, fromMonth: type.from_month, toMonth: type.to_month });
   const row = await StudentConcession.create({
-    campus_id: campusId, session_id: sessionId, enrollment_id: enrollmentId,
-    fee_head_id: feeHeadId ?? null, kind, mode, value: money(value), note: note?.trim() || null,
+    campus_id: campusId, session_id: sessionId, enrollment_id: enrollmentId, student_id: enrollment.student_id,
+    fee_head_id: feeHeadId ?? null, duration, ...type, mode, value: money(value),
     approved_by_user_id: userId, is_active: true,
   });
-  return dto(await StudentConcession.findByPk(row.id, { include: includes }));
+  const [out] = (await listConcessions({ campusId, sessionId, enrollmentId })).filter((c) => c.id === row.id);
+  return out;
 };
 
+// The type (permanent / temporary) never changes: switch it off and add the other one.
 const updateConcession = async ({ campusId, concessionId, data, userId }) => {
   const row = await StudentConcession.findOne({ where: { id: concessionId, campus_id: campusId } });
   if (!row) throw new ApiError(404, 'Concession not found');
-  const next = {
-    fee_head_id: data.feeHeadId !== undefined ? (data.feeHeadId ?? null) : row.fee_head_id,
+  const merged = {
+    duration: row.duration,
     kind: data.kind ?? row.kind,
+    fromMonth: data.fromMonth !== undefined ? data.fromMonth : ym(row.from_month),
+    toMonth: data.toMonth !== undefined ? data.toMonth : ym(row.to_month),
+    note: data.note !== undefined ? data.note : row.note,
+  };
+  const type = checkType(merged);
+  const next = {
+    ...type,
+    fee_head_id: data.feeHeadId !== undefined ? (data.feeHeadId ?? null) : row.fee_head_id,
     mode: data.mode ?? row.mode,
     value: data.value !== undefined ? money(data.value) : money(row.value),
-    note: data.note !== undefined ? (data.note?.trim() || null) : row.note,
     is_active: data.isActive !== undefined ? Boolean(data.isActive) : row.is_active,
   };
   await checkValues({ campusId, feeHeadId: next.fee_head_id, mode: next.mode, value: next.value });
   if (next.is_active) {
-    const clash = await StudentConcession.findOne({
-      where: {
-        id: { [Op.ne]: row.id }, enrollment_id: row.enrollment_id, fee_head_id: next.fee_head_id, is_active: true, kind: next.kind,
-      },
+    // switching a permanent one back ON needs the sibling check (rows already on keep working)
+    if (row.duration === 'permanent' && !row.is_active) await assertSiblingVerified(row.student_id, row.session_id);
+    await assertNoClash({
+      id: row.id, studentId: row.student_id, duration: row.duration, feeHeadId: next.fee_head_id, fromMonth: next.from_month, toMonth: next.to_month,
     });
-    if (clash) throw new ApiError(409, 'This student already has this concession');
   }
   await row.update({ ...next, approved_by_user_id: userId });
-  return dto(await StudentConcession.findByPk(row.id, { include: includes }));
+  const [out] = (await listConcessions({ campusId, sessionId: row.session_id, enrollmentId: row.enrollment_id })).filter((c) => c.id === row.id);
+  return out;
 };
 
-module.exports = { listConcessions, createConcession, updateConcession };
+// generateChallans: the concessions that apply to these students in month / year.
+const concessionsForMonth = (studentIds, month, year) => {
+  const day = `${year}-${String(month).padStart(2, '0')}-01`;
+  return StudentConcession.findAll({
+    where: {
+      student_id: { [Op.in]: studentIds },
+      is_active: true,
+      [Op.or]: [
+        { duration: 'permanent' },
+        { duration: 'temporary', from_month: { [Op.lte]: day }, to_month: { [Op.gte]: day } },
+      ],
+    },
+    order: [['duration', 'ASC'], ['id', 'ASC']],
+  });
+};
+
+module.exports = {
+  listConcessions, createConcession, updateConcession, siblingsForConcession, concessionsForMonth,
+};

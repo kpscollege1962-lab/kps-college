@@ -74,16 +74,20 @@ function IssueForm({ tpl, campusId, sample, onDone }) {
   const [busy, setBusy] = useState(false)
   const extra = usesExtra(tpl.design)
 
-  const people = useFeeQuery(`card-people:${campusId}:${tpl.id}:${audience}:${classId}:${sectionId}`, () => peopleService(campusId, {
+  // the whole campus once (rows carry classGroupId / sectionId); class, section and search filter
+  // in the browser, so the class list never empties while a new list loads
+  const people = useFeeQuery(`card-people:${campusId}:${tpl.id}:${audience}`, () => peopleService(campusId, {
     type: audience,
     templateId: tpl.id, // rows say who already has this card in force
-    classGroupId: audience === 'student' && classId !== ALL ? classId : undefined,
-    sectionId: audience === 'student' && sectionId !== ALL ? sectionId : undefined,
   }))
   const classes = people.data?.classes ?? []
   const sections = classes.find((c) => String(c.id) === classId)?.sections ?? []
   const needle = q.trim().toLowerCase()
-  const rows = useMemo(() => (people.data?.rows ?? []).filter((r) => !needle || [r.name, r.fatherName, r.code].some((v) => String(v ?? '').toLowerCase().includes(needle))), [people.data, needle])
+  const rows = useMemo(() => (people.data?.rows ?? []).filter((r) => (
+    (audience !== 'student' || classId === ALL || String(r.classGroupId) === classId)
+    && (audience !== 'student' || sectionId === ALL || String(r.sectionId) === sectionId)
+    && (!needle || [r.name, r.fatherName, r.code].some((v) => String(v ?? '').toLowerCase().includes(needle)))
+  )), [people.data, needle, audience, classId, sectionId])
   // an ID card still in force cannot be given again: withdraw it first, or wait until it expires
   const tickable = rows.filter((r) => !r.liveCard?.blocked)
   const blockedCount = rows.length - tickable.length

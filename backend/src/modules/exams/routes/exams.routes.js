@@ -76,6 +76,7 @@ router.post('/:examId/fines', ...guard('create', 'ExamFine', xv.addFines), x.add
 router.post('/:examId/fines/absentees', ...guard('create', 'ExamFine', xv.fineAbsentees), x.fineAbsentees);
 router.post('/:examId/fines/:fineId/collect', ...guard('collect', 'ExamFine', xv.collectFine), x.collectFine);
 router.post('/:examId/fines/:fineId/waive', ...guard('waive', 'ExamFine', xv.waiveFine), x.waiveFine);
+router.patch('/:examId/fines/:fineId/fee-card', ...guard('create', 'ExamFine', xv.fineOnFeeCard), x.setFineOnFeeCard);
 router.delete('/:examId/fines/:fineId', ...guard('delete', 'ExamFine', xv.fineId), x.removeFine);
 // Step 38: sitting plan
 router.get('/:examId/sitting-plan', ...guard('read', 'Exam', xv.planDay), x.plan);

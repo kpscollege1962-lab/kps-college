@@ -126,7 +126,7 @@ function HallCard({ campusId, exam, date, hall, printer, branding, onSaved }) {
     if (el) { el.focus(); el.select?.() }
   }
   const print = () => printer.print(
-    <div className="fee-page bg-white text-black" style={{ width: '194mm' }}>
+    <div className="fee-page report-print bg-white text-black" style={{ width: '194mm' }}>
       {branding.titleUrl && <img src={branding.titleUrl} alt="" className="mb-1 w-full object-contain" style={{ maxHeight: '22mm' }} />}
       <h1 className="text-center text-lg font-bold uppercase">{hall.name} · answer sheets</h1>
       <p className="mb-2 text-center text-xs">{exam.name} · {longDate(date)} · Supervisor(s): {hall.supervisors.join(', ') || '____________________'}</p>

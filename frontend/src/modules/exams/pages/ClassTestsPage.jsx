@@ -55,7 +55,7 @@ export default function ClassTestsPage() {
   if (testId) return <MarksEditor campusId={campusId} testId={testId} printer={printer} branding={branding} onBack={() => { set('test', null); q.reload() }} />
 
   const printList = () => printer.print(
-    <div className="fee-page bg-white text-black" style={{ width: '194mm' }}>
+    <div className="fee-page report-print bg-white text-black" style={{ width: '194mm' }}>
       {branding.titleUrl && <img src={branding.titleUrl} alt="" className="mb-2 w-full object-contain" style={{ maxHeight: '26mm' }} />}
       <h1 className="mb-2 text-center text-lg font-bold uppercase">Class tests &amp; quizzes · {shortDate(from)} to {shortDate(to)}</h1>
       <table className="w-full border-collapse text-xs">
@@ -276,7 +276,7 @@ function MarksEditor({ campusId, testId, printer, branding, onBack }) {
   const restPresent = () => rows.forEach((r) => { if (!r.attendance) edit(r.enrollmentId, { attendance: 'present' }) })
 
   const print = () => printer.print(
-    <div className="fee-page bg-white text-black" style={{ width: '194mm' }}>
+    <div className="fee-page report-print bg-white text-black" style={{ width: '194mm' }}>
       {branding.titleUrl && <img src={branding.titleUrl} alt="" className="mb-2 w-full object-contain" style={{ maxHeight: '26mm' }} />}
       <h1 className="text-center text-lg font-bold uppercase">{t.kindLabel}: {t.title}</h1>
       <p className="mb-2 text-center text-sm"><RichText text={classLabelText(t.className, t.sectionName)} ordinal /> · {t.subject} · {shortDate(t.date)} · {t.teacher}{total ? ` · Total ${total}` : ''}</p>

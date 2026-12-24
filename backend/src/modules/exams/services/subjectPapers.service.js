@@ -42,9 +42,9 @@ const checkAppointments = async (campusId, sessionId, items, transaction = null)
   const staffIds = [...new Set(items.filter((i) => i.mode === 'staff').map((i) => i.staffId))];
   if (staffIds.length) {
     const posted = new Set((await StaffPosting.findAll({
-      where: { campus_id: campusId, staff_id: staffIds, is_active: true }, attributes: ['staff_id'], raw: true, transaction,
+      where: { campus_id: campusId, staff_id: staffIds, is_active: true, is_timetable_eligible: true }, attributes: ['staff_id'], raw: true, transaction,
     })).map((p) => p.staff_id));
-    if (staffIds.some((id) => !posted.has(id))) throw new ApiError(422, 'A teacher chosen is not working at this campus');
+    if (staffIds.some((id) => !posted.has(id))) throw new ApiError(422, 'A person chosen is not a teacher at this campus (staff profile → Employment → Available for Timetable)');
   }
 };
 

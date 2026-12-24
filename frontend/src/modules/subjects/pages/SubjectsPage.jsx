@@ -16,7 +16,7 @@ import { cn } from '@/lib/utils'
 import { useSubjects } from '../hooks/useSubjects'
 import SubjectRow from '../components/SubjectRow'
 import SubjectDialog from '../components/SubjectDialog'
-import { USED_FOR } from '../utils/usage'
+import { EXAM_PAPER, USED_FOR } from '../utils/usage'
 
 const CATEGORIES = [
   { value: 'science',  label: 'Science'  },
@@ -113,7 +113,8 @@ export default function SubjectsPage() {
   const handleUsedForChange = (val) => {
     const next = val === '__all__' ? '' : val
     setUsedFor(next)
-    fetchSubjects({ usedFor: next || undefined, usableFor: 'timetable', page: 1 })
+    // 'exam' = the exam papers made on the date sheet (shown here to look at, changed there)
+    fetchSubjects({ usedFor: next || undefined, usableFor: next === 'exam' ? undefined : 'timetable', page: 1 })
   }
 
   return (
@@ -171,7 +172,7 @@ export default function SubjectsPage() {
         <Select value={usedFor || '__all__'} onValueChange={handleUsedForChange}>
           <SelectTrigger className="w-48">
             <span className={cn('flex flex-1 text-left text-sm', !usedFor && 'text-muted-foreground')}>
-              {USED_FOR.find(u => u.value === usedFor)?.label ?? 'All timetable subjects'}
+              {usedFor === 'exam' ? 'Exam only' : USED_FOR.find(u => u.value === usedFor)?.label ?? 'All timetable subjects'}
             </span>
           </SelectTrigger>
           <SelectContent>
@@ -179,9 +180,15 @@ export default function SubjectsPage() {
             {USED_FOR.map((u) => (
               <SelectItem key={u.value} value={u.value}>{u.label}</SelectItem>
             ))}
+            <SelectItem value={EXAM_PAPER.value}>Exam only</SelectItem>
           </SelectContent>
         </Select>
       </div>
+      {usedFor === 'exam' && (
+        <p className="-mt-3 text-xs text-muted-foreground">
+          Exam-only subjects are never in the timetable. To add one: Examination → Date sheet → "Add exam subject".
+        </p>
+      )}
 
       {/* Content */}
       <div className="bg-card border border-border rounded-2xl divide-y divide-border">

@@ -21,9 +21,11 @@ module.exports = {
     examId, body('enrollmentIds').isArray({ min: 1, max: 500 }).withMessage('Choose the students'), body('enrollmentIds.*').isInt({ min: 1 }).toInt(),
     body('kind').isIn(['absent', 'late', 'admit_card', 'misconduct', 'answer_sheet', 'other']),
     body('amount').isFloat({ min: 1, max: 1000000 }).withMessage('Enter the fine amount').toFloat(), text('note', 255), optBid('paperId'),
+    body('onFeeCard').optional().isBoolean().toBoolean(),
   ],
-  fineAbsentees: [examId, body('amount').isFloat({ min: 1, max: 1000000 }).withMessage('Enter the fine amount').toFloat(), ...ids('paperIds', 300)],
+  fineAbsentees: [examId, body('amount').isFloat({ min: 1, max: 1000000 }).withMessage('Enter the fine amount').toFloat(), ...ids('paperIds', 300), body('onFeeCard').optional().isBoolean().toBoolean()],
   fineId: [examId, id('fineId')],
+  fineOnFeeCard: [examId, id('fineId'), body('onFeeCard').isBoolean().withMessage('Choose yes or no').toBoolean()],
   collectFine: [examId, id('fineId'), optBid('accountId'), body('date').optional({ values: 'falsy' }).matches(/^\d{4}-\d{2}-\d{2}$/)],
   waiveFine: [examId, id('fineId'), body('reason').isString().trim().notEmpty().withMessage('Write why the fine is waived').isLength({ max: 255 })],
   // sitting plan

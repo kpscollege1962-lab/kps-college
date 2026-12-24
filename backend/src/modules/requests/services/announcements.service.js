@@ -77,7 +77,7 @@ const partsOf = async (campusId, key, { canShare, canWebsite }, transaction) => 
     notice = web.portal_notice_id ? await PortalNotice.findByPk(web.portal_notice_id, { transaction }) : null;
   }
   if (notice && notice.campus_id === null && !canShare) throw new ApiError(403, 'This announcement is for both campuses: only the Super Admin or School Admin can change it');
-  if (web && !canWebsite) throw new ApiError(403, 'This announcement is also on the public website: only the Super Admin or School Admin can change it');
+  if (web && !canWebsite) throw new ApiError(403, 'This announcement is also on the public website: only the Super Admin can change it');
   return { notice, web };
 };
 

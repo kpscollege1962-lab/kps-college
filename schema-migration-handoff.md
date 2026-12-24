@@ -844,3 +844,58 @@ node src/scripts/addStep46.js --apply    # backup, then the change
 
 (or everything at once: `npm run db:migrate`, then `npm run db:migrate:apply`). Safe to re-run.
 Applied on the development database `edusphere` on 22 Dec 2026 (backup `edusphere-full-before-step46-2026-12-22T16-38-07-922Z.sql`).
+
+## 47. Fees: permanent (sibling) and temporary concessions
+
+**Script:** `backend/src/scripts/addStep47.js`
+
+- `student_concessions.duration` ENUM('permanent','temporary') NOT NULL DEFAULT 'permanent': permanent = the
+  sibling concession (stays from session to session until switched off); temporary = given by hand for some months.
+- `student_concessions.student_id` (NOT NULL, FK students, index `idx_concession_student`), filled from the
+  enrollment of every existing row: a concession now follows the student, not one enrollment.
+- `student_concessions.from_month` / `to_month` DATE NULL (first day of the first / last month of a temporary one).
+- `student_concessions.kind` gains `'medical'` (medical leave).
+- Existing rows (all sibling) become permanent; none is switched off (those that fail the new CNIC + father name
+  check show "Not verified" and keep applying).
+
+```
+node src/scripts/addStep47.js            # dry run
+node src/scripts/addStep47.js --apply    # backup, then the change
+```
+
+(or everything at once: `npm run db:migrate`, then `npm run db:migrate:apply`). Safe to re-run.
+Must run before the backend with this change starts (the concessions list and challan generation read the new columns).
+Applied on the development database `edusphere` on 24 Dec 2026 (backup `edusphere-full-before-step47-2026-12-24T18-57-14-178Z.sql`).
+
+## 48. Exam fines on the fee card
+
+**Script:** `backend/src/scripts/addStep48.js`
+
+- `exam_fines.on_fee_card` TINYINT(1) NOT NULL DEFAULT 0: the fine prints on the student's fee card.
+
+Must run before the backend with this change starts (fee cards and exam fines read the column). Dry run by default,
+`--apply` backs up first. Safe to re-run.
+Applied on the development database `edusphere` on 25 Dec 2026 (backup `edusphere-full-before-step48-2026-12-24T19-02-38-345Z.sql`).
+
+## 49. Six student records without an enrollment removed (data only)
+
+**Script:** `backend/src/scripts/addStep49.js`
+
+- Removes 1738-1 ASAD ULLAH, 1760-1 AWAIS KHAN, 1661-0 MUHAMMAD HASHAM, 106-n ANABIA GUL, 1680-1 HINA KHAN and
+  026-n AL ANUD with their parent contacts and register entries (the school enters them again).
+- Matched by GR No + name + father name. Skipped when the student has an enrollment, a login or any other record.
+
+Dry run by default, `--apply` backs up first. Safe to re-run.
+Applied on the development database `edusphere` on 25 Dec 2026 (backup `edusphere-full-before-step49-2026-12-24T19-02-39-873Z.sql`).
+
+## 50. Two enrolled student records removed (data only, run by hand)
+
+**Script:** `backend/src/scripts/addStep50.js` (NOT in `npm run db:migrate`: it deletes enrolled students)
+
+- Removes 1680-n HINA KHAN and 1065-N ANABIA GUL (Female Campus) with their enrollment, unpaid December challans
+  (CH-000377, CH-000348), attendance, contacts and register entry; the school enters them again.
+- Matched by GR No + name + father name + the day the record was added, so a re-entered student never matches.
+  Stops on a payment, a login or any other record.
+
+Dry run by default, `--apply` backs up first.
+Applied on the development database `edusphere` on 25 Dec 2026 (backup `edusphere-full-before-step50-2026-12-24T19-20-33-245Z.sql`).

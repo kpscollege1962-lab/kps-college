@@ -162,7 +162,7 @@ export default function AccountsPage() {
         <Button type="button" size="sm" variant="ghost" onClick={() => set({ from: null, to: null })}>This month</Button>
         <Button type="button" size="sm" variant="outline" className="ml-auto" disabled={!book.data}
           onClick={() => print(
-            <div className="fee-page space-y-2 text-black">
+            <div className="fee-page report-print space-y-2 text-black">
               <h2 className="text-base font-bold">Day book · {accountFilter === 'all' ? 'all accounts' : list.find((a) => String(a.id) === accountFilter)?.name} · {longDate(from)} to {longDate(to)}</h2>
               {bookTable(true)}
             </div>,

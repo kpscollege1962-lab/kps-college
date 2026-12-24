@@ -1,18 +1,18 @@
-import { NavLink, Outlet } from 'react-router'
+import { Navigate, NavLink, Outlet } from 'react-router'
 import { useAbility } from '@casl/react'
 import { ExternalLink } from 'lucide-react'
 import { AbilityContext } from '@/casl/AbilityProvider'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
-// Portal → Website: what the public website shows. Gallery: Super Admin and School Admin; Page
-// content (the text of the pages): Super Admin. Announcements are on the Announcements page.
+// Portal → Website: what the public website shows (gallery, page content). Super Admin only. Announcements are on the Announcements page.
 export default function WebsiteLayout() {
   const ability = useAbility(AbilityContext)
   const tabs = [
     ability.can('read', 'WebsiteGallery') && { path: 'gallery', label: 'Gallery' },
     ability.can('update', 'WebsiteContent') && { path: 'content', label: 'Page content' },
   ].filter(Boolean)
+  if (!tabs.length) return <Navigate to="/portal" replace />
 
   return (
     <div className="space-y-4">

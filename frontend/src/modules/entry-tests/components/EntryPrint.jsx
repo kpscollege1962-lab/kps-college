@@ -56,7 +56,7 @@ export function RollSlipsPrint({ test, applicants, papersByClass, titleUrl }) {
 
 export function MarksSheetPrint({ test, className, papers, rows, titleUrl }) {
   return (
-    <div className="fee-page bg-white text-black" style={PORTRAIT}>
+    <div className="fee-page report-print bg-white text-black" style={PORTRAIT}>
       <Letterhead titleUrl={titleUrl} />
       <h1 className="text-center text-lg font-bold uppercase">Marks sheet · {test.name}</h1>
       <p className="mb-2 text-center text-sm">Class applied for: <b><RichText text={classNameText(className)} ordinal /></b> · {fmtDate(test.testDate)}</p>
@@ -92,7 +92,7 @@ export function MeritListPrint({ test, classes, titleUrl }) {
   return (
     <>
       {classes.map((k) => (
-        <div key={k.classInfo.id} className="fee-page bg-white text-black" style={LANDSCAPE}>
+        <div key={k.classInfo.id} className="fee-page report-print bg-white text-black" style={LANDSCAPE}>
           <Letterhead titleUrl={titleUrl} />
           <h1 className="text-center text-lg font-bold uppercase">Merit list · {test.name}</h1>
           <p className="mb-2 text-center text-sm">

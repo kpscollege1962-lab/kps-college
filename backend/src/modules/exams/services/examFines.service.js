@@ -50,6 +50,7 @@ const fineDto = (f, rollOf = new Map(), users = new Map()) => ({
   paperDate: f.paper?.paper_date ? String(f.paper.paper_date).slice(0, 10) : null,
   note: f.note,
   amount: money(f.amount),
+  onFeeCard: Boolean(f.on_fee_card),
   status: f.status,
   paidOn: f.paid_on ? String(f.paid_on).slice(0, 10) : null,
   receivedBy: users.get(f.received_by) ?? null,
@@ -96,7 +97,7 @@ const studentsOfExam = async (exam, ids) => {
 };
 
 // One reason + amount for one or more students (a paper optional: which paper it was about).
-const addFines = async (campusId, examId, userId, { enrollmentIds, kind, amount, note, paperId }) => {
+const addFines = async (campusId, examId, userId, { enrollmentIds, kind, amount, note, paperId, onFeeCard }) => {
   const exam = await findExam(campusId, examId);
   const ids = [...new Set(enrollmentIds.map(Number))];
   const found = await studentsOfExam(exam, ids);
@@ -109,7 +110,7 @@ const addFines = async (campusId, examId, userId, { enrollmentIds, kind, amount,
   }
   await ExamFine.bulkCreate(ids.map((id) => ({
     campus_id: campusId, exam_id: exam.id, exam_paper_id: paperId || null, enrollment_id: id, kind, amount: money(amount),
-    note: note?.trim() || null, status: 'unpaid', created_by: userId,
+    note: note?.trim() || null, on_fee_card: Boolean(onFeeCard), status: 'unpaid', created_by: userId,
   })));
   return { added: ids.length };
 };
@@ -117,7 +118,7 @@ const addFines = async (campusId, examId, userId, { enrollmentIds, kind, amount,
 // "Fine every absentee": every student marked ABSENT on an award list of the exam (or of the
 // chosen papers) gets an 'absent' fine for that paper, once (a fine already given for that paper,
 // even waived, is not given again). Students left out of the exam are skipped.
-const fineAbsentees = async (campusId, examId, userId, { amount, paperIds }) => {
+const fineAbsentees = async (campusId, examId, userId, { amount, paperIds, onFeeCard }) => {
   const exam = await findExam(campusId, examId);
   if (!(Number(amount) > 0)) throw new ApiError(422, 'Enter the fine amount');
   const papers = await ExamPaper.findAll({ where: { exam_id: exam.id, ...(paperIds?.length ? { id: paperIds } : {}) }, attributes: ['id', 'class_group_id'] });
@@ -136,7 +137,7 @@ const fineAbsentees = async (campusId, examId, userId, { amount, paperIds }) => 
   if (fresh.length) {
     await ExamFine.bulkCreate(fresh.map((a) => ({
       campus_id: campusId, exam_id: exam.id, exam_paper_id: a.exam_paper_id, enrollment_id: a.enrollment_id, kind: 'absent',
-      amount: money(amount), status: 'unpaid', created_by: userId,
+      amount: money(amount), on_fee_card: Boolean(onFeeCard), status: 'unpaid', created_by: userId,
     })));
   }
   return { added: fresh.length, skipped: absent.length - fresh.length };
@@ -180,6 +181,13 @@ const waiveFine = async (campusId, fineId, reason, userId) => {
   return oneDto(campusId, fineId);
 };
 
+// Print the fine on the student's fee card, or not (feeCards.service reads it).
+const setOnFeeCard = async (campusId, fineId, onFeeCard) => {
+  const f = await findFine(campusId, fineId);
+  await f.update({ on_fee_card: Boolean(onFeeCard) });
+  return oneDto(campusId, fineId);
+};
+
 // Only an UNPAID fine (entered by mistake) is removed; paid and waived fines stay on record.
 const removeFine = async (campusId, fineId) => {
   const f = await findFine(campusId, fineId);
@@ -194,4 +202,4 @@ const finesOfEnrollment = async (enrollmentId) => {
   return rows.map((f) => ({ ...fineDto(f), examId: f.exam_id }));
 };
 
-module.exports = { KIND_LABEL, listFines, addFines, fineAbsentees, collectFine, waiveFine, removeFine, finesOfEnrollment };
+module.exports = { KIND_LABEL, listFines, addFines, fineAbsentees, collectFine, waiveFine, setOnFeeCard, removeFine, finesOfEnrollment };

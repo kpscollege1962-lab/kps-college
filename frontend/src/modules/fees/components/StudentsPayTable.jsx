@@ -198,7 +198,7 @@ export function ClassWiseFeeSheet({ rows, titleUrl, campusName, caption }) {
   const cell = 'border border-black px-1 py-0.5'
   const grand = r2(rows.reduce((t, s) => t + s.owed, 0))
   return (
-    <div className="fee-page text-[11px] text-black">
+    <div className="fee-page report-print text-[11px] text-black">
       {titleUrl ? <img src={titleUrl} alt="" className="mb-1 w-full object-contain" style={{ maxHeight: '22mm' }} /> : <p className="text-center text-base font-bold">{campusName}</p>}
       <p className="my-1 text-center text-sm font-bold">FEE COLLECTION LIST (CLASS-WISE)</p>
       <p className="mb-2 text-center">{caption} · Printed {new Date().toLocaleDateString('en-GB')}</p>

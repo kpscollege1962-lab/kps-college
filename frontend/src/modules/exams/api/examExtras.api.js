@@ -14,6 +14,7 @@ export const addExamFinesApi = (campusId, examId, body) => api.post(`${exams(cam
 export const fineAbsenteesApi = (campusId, examId, body) => api.post(`${exams(campusId)}/${examId}/fines/absentees`, body)
 export const collectExamFineApi = (campusId, examId, fineId, body) => api.post(`${exams(campusId)}/${examId}/fines/${fineId}/collect`, body)
 export const waiveExamFineApi = (campusId, examId, fineId, body) => api.post(`${exams(campusId)}/${examId}/fines/${fineId}/waive`, body)
+export const examFineOnFeeCardApi = (campusId, examId, fineId, body) => api.patch(`${exams(campusId)}/${examId}/fines/${fineId}/fee-card`, body)
 export const removeExamFineApi = (campusId, examId, fineId) => api.delete(`${exams(campusId)}/${examId}/fines/${fineId}`)
 
 export const sittingPlanApi = (campusId, examId, day) => api.get(`${exams(campusId)}/${examId}/sitting-plan`, { params: day ? { day } : {} })

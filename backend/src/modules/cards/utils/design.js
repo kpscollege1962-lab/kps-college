@@ -69,6 +69,7 @@ const cleanTable = (t = {}) => {
       width: num(c.width, 1, 100, 10),
       align: ['left', 'center', 'right'].includes(c.align) ? c.align : 'left',
       case: c.case === 'table' ? 'table' : caseOf(c.case, 'table'), // 'table' = the table's row letters
+      bold: Boolean(c.bold), // this column's rows in bold
     }));
   return {
     source,
@@ -86,6 +87,10 @@ const cleanTable = (t = {}) => {
     totalLabel: str(t.totalLabel, 40) ?? 'Total',
     headCase: caseOf(t.headCase),
     bodyCase: caseOf(t.bodyCase),
+    // bold: headings and total row bold unless switched off; rows plain unless switched on
+    headBold: t.headBold !== false,
+    bodyBold: Boolean(t.bodyBold),
+    totalBold: t.totalBold !== false,
     // Details: [{ key: a field name, label }]
     ...(source === 'details' ? {
       rows: (Array.isArray(t.rows) ? t.rows : [])

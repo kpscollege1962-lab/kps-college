@@ -31,6 +31,7 @@ module.exports = {
   fineAbsentees: async (req, res) => ok(res, 'Absentees fined', await fines.fineAbsentees(campus(req), d(req).examId, req.user.id, d(req))),
   collectFine: async (req, res) => ok(res, 'Fine collected', { fine: await fines.collectFine(campus(req), d(req).fineId, d(req), req.user.id, await moneyActor(req)) }),
   waiveFine: async (req, res) => ok(res, 'Fine waived', { fine: await fines.waiveFine(campus(req), d(req).fineId, d(req).reason, req.user.id) }),
+  setFineOnFeeCard: async (req, res) => ok(res, 'Fine updated', { fine: await fines.setOnFeeCard(campus(req), d(req).fineId, d(req).onFeeCard) }),
   removeFine: async (req, res) => ok(res, 'Fine removed', await fines.removeFine(campus(req), d(req).fineId)),
 
   plan: async (req, res) => ok(res, 'Sitting plan', await plan.getPlan(campus(req), d(req).examId, { day: d(req).day ?? null })),

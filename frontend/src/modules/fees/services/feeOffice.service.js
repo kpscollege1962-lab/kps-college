@@ -17,6 +17,7 @@ export const saveFeeSettingsService  = (campusId, data) => call(() => a.saveFeeS
 export const listConcessionsService  = (campusId, params)   => call(() => a.listConcessionsApi(campusId, params), 'Failed to load concessions')
 export const createConcessionService = (campusId, data)     => call(() => a.createConcessionApi(campusId, data), 'Failed to save the concession')
 export const updateConcessionService = (campusId, id, data) => call(() => a.updateConcessionApi(campusId, id, data), 'Failed to update the concession')
+export const concessionSiblingsService = (campusId, enrollmentId, params) => call(() => a.concessionSiblingsApi(campusId, enrollmentId, params), 'Failed to check the brothers / sisters')
 
 export const searchFeeStudentsService = (campusId, params)               => call(() => a.searchFeeStudentsApi(campusId, params), 'Failed to search students')
 export const studentFeeAccountService = (campusId, enrollmentId, params) => call(() => a.studentFeeAccountApi(campusId, enrollmentId, params), 'Failed to load the fee account')

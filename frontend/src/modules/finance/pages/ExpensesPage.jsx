@@ -136,7 +136,7 @@ export default function ExpensesPage() {
         <div className="ml-auto flex gap-2">
           {ability.can('manage', 'ExpenseCategory') && <Button type="button" size="sm" variant="outline" onClick={() => setManaging(true)}><Tags className="mr-1.5 size-3.5" />Categories</Button>}
           <Button type="button" size="sm" variant="outline" disabled={!rows.length}
-            onClick={() => print(<div className="fee-page space-y-2 text-black"><h2 className="text-base font-bold">Expenses · {longDate(from)} to {longDate(to)}</h2><p className="text-xs">Approved total {rupees(totals?.approved)}</p>{table(true)}</div>)}>
+            onClick={() => print(<div className="fee-page report-print space-y-2 text-black"><h2 className="text-base font-bold">Expenses · {longDate(from)} to {longDate(to)}</h2><p className="text-xs">Approved total {rupees(totals?.approved)}</p>{table(true)}</div>)}>
             <Printer className="mr-1.5 size-3.5" />Print
           </Button>
           {ability.can('create', 'Expense') && <Button type="button" size="sm" onClick={() => setAdding(true)}><Plus className="mr-1.5 size-3.5" />Add expense</Button>}

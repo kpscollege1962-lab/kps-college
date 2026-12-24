@@ -51,7 +51,7 @@ export default function SummaryPage() {
         <label className="text-xs text-muted-foreground">To<Input type="date" className="h-8 w-40" value={to} min={from} onChange={(e) => e.target.value && setTo(e.target.value)} /></label>
         <Button type="button" size="sm" variant="outline" className="ml-auto" disabled={!s || printer.printing}
           onClick={() => printer.print(
-            <div className="fee-page space-y-3 text-black">
+            <div className="fee-page report-print space-y-3 text-black">
               {branding.titleUrl ? <img src={branding.titleUrl} alt="" className="w-full object-contain" style={{ maxHeight: '18mm' }} /> : null}
               <h2 className="text-base font-bold">Library summary · {fmtDay(s.from)} to {fmtDay(s.to)}</h2>
               <table className="w-full border-collapse text-[11px]"><tbody>

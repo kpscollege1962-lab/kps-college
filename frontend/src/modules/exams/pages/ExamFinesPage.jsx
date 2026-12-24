@@ -5,6 +5,8 @@ import { Ban, Plus, Printer, Search, Trash2, UserX } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Switch } from '@/components/ui/switch'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -16,7 +18,7 @@ import { useTableSort } from '@/hooks/useTableSort'
 import { SortHead } from '@/components/ui/sort-head'
 import { candidatesService } from '../services/exams.service'
 import {
-  addExamFinesService, collectExamFineService, examFinesService, fineAbsenteesService, removeExamFineService, waiveExamFineService,
+  addExamFinesService, collectExamFineService, examFineOnFeeCardService, examFinesService, fineAbsenteesService, removeExamFineService, waiveExamFineService,
 } from '../services/examExtras.service'
 import { shortDate } from '../utils/examFormat'
 import { Empty, FieldLabel, Stat } from '../components/Bits'
@@ -33,7 +35,7 @@ const STATUS = {
 // duplicate admit card, misconduct, lost answer sheet, other). Collect = into the campus cash
 // book ("Exam fine"); waive with a reason (Campus Admin / admins); only an unpaid fine entered by
 // mistake can be removed. "Fine the absentees" gives every student marked Absent on an award
-// list one fine per paper (never twice).
+// list one fine per paper (never twice). "Fee card" = the fine prints on the student's fee card.
 export default function ExamFinesPage() {
   const { campusId, exam, can, printer, branding } = useOutletContext()
   const [status, setStatus] = useState('all')
@@ -47,7 +49,7 @@ export default function ExamFinesPage() {
   const shown = all.filter((f) => !q.trim() || [f.student?.fullName, f.student?.grNo, f.rollNo].some((x) => String(x ?? '').toLowerCase().includes(q.trim().toLowerCase())))
   const sort = useTableSort(shown, {
     name: (f) => f.student?.fullName, cls: (f) => `${f.level ?? 0} ${f.className} ${f.sectionName ?? ''}`, roll: (f) => f.rollNo,
-    kind: (f) => f.kindLabel, amount: (f) => f.amount, status: (f) => f.status, date: (f) => f.paidOn ?? f.createdAt,
+    kind: (f) => f.kindLabel, amount: (f) => f.amount, status: (f) => f.status, date: (f) => f.paidOn ?? f.createdAt, card: (f) => (f.onFeeCard ? 0 : 1),
   })
   if (!exam) return null
   const t = data.data?.totals
@@ -61,6 +63,7 @@ export default function ExamFinesPage() {
     data.reload()
   }
   const collect = (f) => act(f, () => collectExamFineService(campusId, exam.id, f.id, {}), `${rs(f.amount)} collected into the cash book`)
+  const toggleCard = (f) => act(f, () => examFineOnFeeCardService(campusId, exam.id, f.id, { onFeeCard: !f.onFeeCard }), f.onFeeCard ? 'Not printed on the fee card' : 'Prints on the fee card')
   const remove = (f) => act(f, () => removeExamFineService(campusId, exam.id, f.id), 'Fine removed')
 
   const table = (printing) => {
@@ -72,6 +75,7 @@ export default function ExamFinesPage() {
             {[['name', 'Student'], ['cls', 'Class'], ['roll', 'Roll'], ['kind', 'Fine for'], ['amount', 'Amount'], ['status', 'Status'], ['date', 'Date']].map(([k, h]) => (
               <SortHead key={k} sort={printing ? null : sort} k={k} className={`${c} text-left font-medium`}>{h}</SortHead>
             ))}
+            {!printing && <SortHead sort={sort} k="card" className={`${c} whitespace-nowrap text-left font-medium`}>Fee card</SortHead>}
             {!printing && <th className={c} />}
           </tr>
         </thead>
@@ -89,6 +93,13 @@ export default function ExamFinesPage() {
               </td>
               <td className={`${c} whitespace-nowrap text-xs`}>{shortDate(f.paidOn ?? String(f.createdAt ?? '').slice(0, 10))}</td>
               {!printing && (
+                <td className={c}>
+                  {f.status === 'waived' ? <span className="text-xs text-muted-foreground">Waived: not printed</span> : (
+                    <Switch checked={f.onFeeCard} disabled={busy === f.id || !can('create', 'ExamFine')} onCheckedChange={() => toggleCard(f)} aria-label="Print on the fee card" />
+                  )}
+                </td>
+              )}
+              {!printing && (
                 <td className={`${c} whitespace-nowrap text-right`}>
                   {f.status === 'unpaid' && can('collect', 'ExamFine') && <Button type="button" size="xs" disabled={busy === f.id} onClick={() => collect(f)}>Collect</Button>}
                   {f.status === 'unpaid' && can('waive', 'ExamFine') && <Button type="button" size="xs" variant="outline" className="ml-1" disabled={busy === f.id} onClick={() => setWaiving(f)}><Ban className="mr-1 size-3" />Waive</Button>}
@@ -105,7 +116,7 @@ export default function ExamFinesPage() {
   }
 
   const print = () => printer.print(
-    <div className="fee-page bg-white text-black" style={{ width: '194mm' }}>
+    <div className="fee-page report-print bg-white text-black" style={{ width: '194mm' }}>
       {branding.titleUrl && <img src={branding.titleUrl} alt="" className="mb-2 w-full object-contain" style={{ maxHeight: '26mm' }} />}
       <h1 className="mb-1 text-center text-lg font-bold uppercase">Exam fines · {exam.name}</h1>
       {t && <p className="mb-2 text-center text-xs">Total {rs(t.total)} · paid {rs(t.paid)} · unpaid {rs(t.unpaid)} · waived {rs(t.waived)}</p>}
@@ -160,6 +171,7 @@ function AddFineDialog({ campusId, exam, kinds, onClose, onDone }) {
   const [amount, setAmount] = useState('')
   const [note, setNote] = useState('')
   const [paperId, setPaperId] = useState('none')
+  const [onFeeCard, setOnFeeCard] = useState(true)
   const [busy, setBusy] = useState(false)
   const cands = useFeeQuery(`${campusId}|cands-fine|${exam.id}`, () => candidatesService(campusId, exam.id))
   const list = cands.data?.candidates ?? []
@@ -168,7 +180,7 @@ function AddFineDialog({ campusId, exam, kinds, onClose, onDone }) {
   const save = async () => {
     setBusy(true)
     const r = await addExamFinesService(campusId, exam.id, {
-      enrollmentIds: [...picked], kind, amount: Number(amount), note, paperId: paperId === 'none' ? null : Number(paperId),
+      enrollmentIds: [...picked], kind, amount: Number(amount), note, paperId: paperId === 'none' ? null : Number(paperId), onFeeCard,
     })
     setBusy(false)
     if (!r.success) return toast.error(r.message)
@@ -211,6 +223,10 @@ function AddFineDialog({ campusId, exam, kinds, onClose, onDone }) {
               <Input value={note} onChange={(e) => setNote(e.target.value)} maxLength={255} />
             </div>
           </div>
+          <label className="flex items-start gap-2 text-sm">
+            <Checkbox className="mt-0.5" checked={onFeeCard} onCheckedChange={(v) => setOnFeeCard(Boolean(v))} />
+            <span>Print on the fee card<span className="block text-xs text-muted-foreground">Its own line on the student&apos;s fee card, paid or owed. You can change it later in the list.</span></span>
+          </label>
         </div>
         <DialogFooter>
           <Button type="button" variant="outline" disabled={busy} onClick={onClose}>Cancel</Button>
@@ -222,11 +238,12 @@ function AddFineDialog({ campusId, exam, kinds, onClose, onDone }) {
 }
 
 function AbsentDialog({ campusId, exam, onClose, onDone }) {
+  const [onFeeCard, setOnFeeCard] = useState(true)
   const [amount, setAmount] = useState('')
   const [busy, setBusy] = useState(false)
   const save = async () => {
     setBusy(true)
-    const r = await fineAbsenteesService(campusId, exam.id, { amount: Number(amount) })
+    const r = await fineAbsenteesService(campusId, exam.id, { amount: Number(amount), onFeeCard })
     setBusy(false)
     if (!r.success) return toast.error(r.message)
     toast.success(r.data.added ? `${r.data.added} fine(s) recorded${r.data.skipped ? ` (${r.data.skipped} already fined or left out)` : ''}` : 'Nobody new to fine: every absentee is already fined')
@@ -243,6 +260,10 @@ function AbsentDialog({ campusId, exam, onClose, onDone }) {
           <FieldLabel>Fine per absent paper (Rs)</FieldLabel>
           <Input type="number" min="1" value={amount} onChange={(e) => setAmount(e.target.value)} autoFocus />
         </div>
+        <label className="flex items-start gap-2 text-sm">
+          <Checkbox className="mt-0.5" checked={onFeeCard} onCheckedChange={(v) => setOnFeeCard(Boolean(v))} />
+          <span>Print on the fee card<span className="block text-xs text-muted-foreground">Its own line on the student&apos;s fee card, paid or owed. You can change it later in the list.</span></span>
+        </label>
         <DialogFooter>
           <Button type="button" variant="outline" disabled={busy} onClick={onClose}>Cancel</Button>
           <Button type="button" disabled={busy || !(Number(amount) > 0)} onClick={save}>Fine them</Button>

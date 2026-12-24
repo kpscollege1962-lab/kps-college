@@ -140,18 +140,18 @@ function TableBox({ el, data, scale }) {
         {head && (
           <thead>
             <tr style={{ background: t.headFill || undefined }}>
-              {cols.map((c, i) => <th key={i} style={{ ...cell(c), color: t.headColor, fontWeight: 700 }}>{applyCase(c.label, t.headCase)}</th>)}
+              {cols.map((c, i) => <th key={i} style={{ ...cell(c), color: t.headColor, fontWeight: t.headBold === false ? 400 : 700 }}>{applyCase(c.label, t.headCase)}</th>)}
             </tr>
           </thead>
         )}
         <tbody>
           {rows.map((r, i) => (
             <tr key={i} style={{ background: t.stripe && i % 2 === 1 ? t.stripe : undefined }}>
-              {cols.map((c, j) => <td key={j} style={cell(c)}>{c.key === 'blank' ? '' : applyCase(r[c.key], caseOf(c))}</td>)}
+              {cols.map((c, j) => <td key={j} style={{ ...cell(c), fontWeight: c.bold || t.bodyBold ? 700 : undefined }}>{c.key === 'blank' ? '' : applyCase(r[c.key], caseOf(c))}</td>)}
             </tr>
           ))}
           {total && (
-            <tr style={{ fontWeight: 700, background: t.headFill || undefined }}>
+            <tr style={{ fontWeight: t.totalBold === false ? 400 : 700, background: t.headFill || undefined }}>
               {/* a narrow Sr. column first: the label takes Sr. + the next column ("TOTAL") */}
               <td colSpan={totalSpan} style={{ ...cell(cols[0]), color: t.headColor, textAlign: totalSpan > 1 ? 'center' : cols[0]?.align }}>{applyCase(t.totalLabel || 'Total', caseOf(cols[0] ?? {}))}</td>
               {cols.slice(totalSpan).map((c, j) => (

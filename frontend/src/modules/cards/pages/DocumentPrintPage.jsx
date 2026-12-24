@@ -49,15 +49,17 @@ function DocumentPrint({ tpl, campusId, canDesign, withCampus }) {
   const [preview, setPreview] = useState(null) // { id, data }
   const [busy, setBusy] = useState(false)
 
-  const people = useFeeQuery(`card-people:${campusId}:${audience}:${classId}:${sectionId}`, () => peopleService(campusId, {
-    type: audience,
-    classGroupId: audience === 'student' && classId !== ALL ? classId : undefined,
-    sectionId: audience === 'student' && sectionId !== ALL ? sectionId : undefined,
-  }))
+  // the whole campus once; class, section and search filter in the browser (the class list
+  // never empties while a new list loads)
+  const people = useFeeQuery(`card-people:${campusId}:${audience}`, () => peopleService(campusId, { type: audience }))
   const classes = people.data?.classes ?? []
   const sections = classes.find((c) => String(c.id) === classId)?.sections ?? []
   const needle = search.trim().toLowerCase()
-  const rows = useMemo(() => (people.data?.rows ?? []).filter((r) => !needle || [r.name, r.fatherName, r.code].some((v) => String(v ?? '').toLowerCase().includes(needle))), [people.data, needle])
+  const rows = useMemo(() => (people.data?.rows ?? []).filter((r) => (
+    (audience !== 'student' || classId === ALL || String(r.classGroupId) === classId)
+    && (audience !== 'student' || sectionId === ALL || String(r.sectionId) === sectionId)
+    && (!needle || [r.name, r.fatherName, r.code].some((v) => String(v ?? '').toLowerCase().includes(needle)))
+  )), [people.data, needle, audience, classId, sectionId])
   const allShown = rows.length > 0 && rows.every((r) => picked.has(r.id))
 
   const toggle = (id) => setPicked((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n })

@@ -19,10 +19,11 @@ const { registersOn, examAttendanceOf, REGISTER_LABEL } = require('../utils/regi
 const day = (d) => (d ? String(d).slice(0, 10) : null);
 const MAX_PER_HALL = 4;
 
-// staff posted at the campus: [{ id, name }]
+// Teachers of the campus: active posting with "Available for Timetable" (the TEACHER role is
+// no proof: every staff member gets it at first sign-in): [{ id, name }]
 const campusStaff = async (campusId) => {
   const postings = await StaffPosting.findAll({
-    where: { campus_id: campusId, is_active: true },
+    where: { campus_id: campusId, is_active: true, is_timetable_eligible: true },
     attributes: ['staff_id'],
     include: [{ model: Staff, as: 'staff', required: true, attributes: ['id', 'full_name', 'gender'] }],
   });
@@ -58,7 +59,12 @@ const saveDuties = async (campusId, examId, { superintendentId = null, deputyId 
   if (superintendentId && deputyId && superintendentId === deputyId) throw new ApiError(422, 'The superintendent and the deputy superintendent must be two people');
   const posted = new Set((await campusStaff(campusId)).map((s) => s.id));
   const ids = [superintendentId, deputyId, ...supervisors.flatMap((s) => s.staffIds ?? [])].filter(Boolean);
-  if (ids.some((id) => !posted.has(id))) throw new ApiError(422, 'Someone chosen is not working at this campus');
+  const outside = ids.filter((id) => !posted.has(id));
+  if (outside.length) {
+    const people = await Staff.findAll({ where: { id: outside }, attributes: ['id', 'full_name', 'gender'] });
+    const who = people.map((p) => p.full_name).join(', ') || 'Someone chosen';
+    throw new ApiError(422, `Only teachers of this campus can have an exam duty. Not a teacher here: ${who} (staff profile, Employment: "Available for Timetable")`);
+  }
   const { days } = await paperDays(exam.id);
   const paperDates = new Set(days.map((d) => d.date));
   const rooms = new Map((await ExamRoom.findAll({ where: { campus_id: campusId } })).map((r) => [r.id, r]));

@@ -218,3 +218,12 @@ input[type="time"]::-webkit-calendar-picker-indicator:hover {
 *::-webkit-scrollbar-thumb:hover {
   background: color-mix(in oklch, var(--color-foreground) 35%, transparent);
 }
+
+/* Office reports print their tables at 11px (user, Dec 2026): every report root carries
+   .report-print (usePrintJob reports) or .attendance-report-print-target (attendance pages
+   printed with window.print). Documents (admit cards, DMCs, challans, receipts, card designs,
+   timetable) are left alone. Superscripts (3ʳᵈ) keep their smaller size. */
+@media print {
+  :is(.report-print, .attendance-report-print-target) :is(th, td) { font-size: 11px !important; }
+  :is(.report-print, .attendance-report-print-target) :is(th, td) :not(sup, sub) { font-size: inherit !important; }
+}

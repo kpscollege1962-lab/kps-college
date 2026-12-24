@@ -71,7 +71,7 @@ export default function SittingPlanPage() {
   const printCharts = () => printer.print(
     <>
       {plan.map((room) => (
-        <div key={room.id} className="fee-page bg-white text-black" style={{ width: '281mm' }}>
+        <div key={room.id} className="fee-page report-print bg-white text-black" style={{ width: '281mm' }}>
           {branding.titleUrl && <img src={branding.titleUrl} alt="" className="mb-1 w-full object-contain" style={{ maxHeight: '22mm' }} />}
           <h1 className="text-center text-lg font-bold uppercase">Sitting plan · {room.name}</h1>
           <p className="text-center text-xs">{exam.name}{dayTitle} · {room.seats.length} students · <DoorList room={room} /></p>
@@ -85,7 +85,7 @@ export default function SittingPlanPage() {
     'landscape',
   )
   const printList = () => printer.print(
-    <div className="fee-page bg-white text-black" style={{ width: '194mm' }}>
+    <div className="fee-page report-print bg-white text-black" style={{ width: '194mm' }}>
       {branding.titleUrl && <img src={branding.titleUrl} alt="" className="mb-1 w-full object-contain" style={{ maxHeight: '22mm' }} />}
       <h1 className="mb-2 text-center text-lg font-bold uppercase">Seat list · {exam.name}{dayTitle}</h1>
       <table className="w-full border-collapse text-xs">

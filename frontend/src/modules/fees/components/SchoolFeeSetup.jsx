@@ -15,8 +15,9 @@ import { classNameText } from '@/modules/homework/utils/labels'
 import { listClassesService } from '@/modules/classes/services/classes.service'
 import { useFeeQuery } from '../hooks/useFeeQuery'
 import { listFeeHeadsService, createFeeHeadService } from '../services/feeHeads.service'
-import { assignFeesToClassesService, getClassFeeSetupService } from '../services/classFeeAssignment.service'
+import { assignFeesToClassesService, getCampusFeeSetupService } from '../services/classFeeAssignment.service'
 import { rupees } from '../utils/feeFormat'
+import { cn } from '@/lib/utils'
 
 const keyOf = (name) => String(name ?? '').trim().toLowerCase()
 const CATS = [{ value: 'fees', label: 'Fees' }, { value: 'facilities', label: 'Facilities' }, { value: 'fines', label: 'Fines' }]
@@ -91,18 +92,27 @@ export default function SchoolFeeSetup({ campuses, sessionId }) {
   const [picked, setPicked] = useState([])
   const [amounts, setAmounts] = useState({})
   const [dueDay, setDueDay] = useState('')
-  const oneLevel = picked.length === 1 ? levels.get(picked[0]) : null
-  // one level picked: today's amounts of its classes (hints under each head)
-  const currentQ = useFeeQuery(oneLevel ? `school-setup-level|${oneLevel.level}|${sessionId}|${stamp}` : null, async () => {
-    const out = []
-    for (const cl of oneLevel.classes) {
-      const r = await getClassFeeSetupService(cl.campusId, cl.id, { sessionId })
+  // the saved amounts of every class of both campuses (one read per campus): campusId -> classId -> headKey -> Rs
+  const savedQ = useFeeQuery(school.length ? `school-setup-amounts|${ids}|${sessionId}|${stamp}` : null, async () => {
+    const out = {}
+    for (const c of school) {
+      const r = await getCampusFeeSetupService(c.id, { sessionId })
       if (!r.success) return r
-      const rows = ['fees', 'facilities', 'fines'].flatMap((cat) => r.data?.setup?.[cat] ?? [])
-      out.push({ cl, amounts: new Map(rows.filter((x) => x.amount != null).map((x) => [keyOf(x.name), x.amount])) })
+      const keyById = new Map(c.heads.map((h) => [h.id, keyOf(h.name)]))
+      out[c.id] = {}
+      for (const [classId, byHead] of Object.entries(r.data?.amounts ?? {})) {
+        out[c.id][classId] = new Map(Object.entries(byHead).filter(([hid]) => keyById.has(Number(hid))).map(([hid, v]) => [keyById.get(Number(hid)), Number(v)]))
+      }
     }
     return { success: true, data: out }
   })
+  // the ticked classes of both campuses, level by level
+  const pickedLevels = levelList.filter((l) => picked.includes(l.level))
+  const pickedClasses = pickedLevels.flatMap((l) => l.classes)
+  const amountOf = (cl, key) => {
+    const v = savedQ.data?.[cl.campusId]?.[cl.id]?.get(key)
+    return v == null ? null : v
+  }
   const saveFees = async () => {
     setBusy(true)
     const lines = []
@@ -213,15 +223,47 @@ export default function SchoolFeeSetup({ campuses, sessionId }) {
           </div>
           <div className="space-y-2">
             <div className="divide-y divide-border rounded-lg border border-border">
+              {picked.length === 0 && (
+                <p className="px-3 py-2 text-xs text-muted-foreground">Tick classes on the left to see what each campus charges them now.</p>
+              )}
               {headList.map((h) => {
-                const now = (currentQ.data ?? []).map((x) => (x.amounts.has(h.key) ? `${x.cl.campusName}: ${rupees(x.amounts.get(h.key))}` : null)).filter(Boolean)
+                // what the ticked classes are charged now (only shown, nothing is saved unless typed):
+                // the same everywhere = in the Rs box; different / missing somewhere = class by class, per campus
+                const vals = pickedClasses.map((cl) => amountOf(cl, h.key))
+                const same = pickedClasses.length > 0 && savedQ.data && vals.every((v) => v != null && v === vals[0]) ? vals[0] : null
+                const differs = same == null && vals.some((v) => v != null)
                 return (
-                  <div key={h.key} className="flex items-center gap-2 px-3 py-1 text-sm">
+                  <div key={h.key} className="flex items-start gap-2 px-3 py-1.5 text-sm">
                     <span className="flex-1">
                       {h.name}
-                      {now.length > 0 && <span className="block text-[11px] text-muted-foreground">Now: {now.join(' · ')}</span>}
+                      {differs && (
+                        <span className="mt-0.5 block space-y-0.5 text-[11px] text-amber-700 dark:text-amber-400">
+                          {pickedLevels.map((l) => {
+                            const lv = l.classes.map((cl) => amountOf(cl, h.key))
+                            const levelSame = lv.every((v) => v != null && v === lv[0])
+                            return (
+                              <span key={l.level} className="block">
+                                {levelSame && l.classes.length > 1 ? (
+                                  <>
+                                    {l.classes.map((cl, i) => <span key={cl.id}>{i > 0 && ' / '}<RichText text={classNameText(cl.name)} ordinal /></span>)}
+                                    : {rupees(lv[0])} on both campuses
+                                  </>
+                                ) : l.classes.map((cl, i) => (
+                                  <span key={cl.id}>
+                                    {i > 0 && ' · '}{cl.campusName} <RichText text={classNameText(cl.name)} ordinal />:{' '}
+                                    {!h.byCampus[cl.campusId] ? 'no such fee head' : lv[i] == null ? 'not set' : rupees(lv[i])}
+                                  </span>
+                                ))}
+                              </span>
+                            )
+                          })}
+                        </span>
+                      )}
                     </span>
-                    <Input type="number" min="0" step="any" className="h-7 w-28 text-right" placeholder="Rs" disabled={!canEdit || busy}
+                    <Input type="number" min="0" step="any" disabled={!canEdit || busy}
+                      className={cn('h-7 w-28 text-right', same != null && 'placeholder:font-medium placeholder:text-foreground/80')}
+                      placeholder={same != null ? `Rs ${same.toLocaleString('en-US')}` : 'Rs'}
+                      title={same != null ? 'Every ticked class pays this now, on both campuses. Type to change it.' : undefined}
                       value={amounts[h.key] ?? ''} onChange={(e) => setAmounts((a) => ({ ...a, [h.key]: e.target.value }))} />
                   </div>
                 )

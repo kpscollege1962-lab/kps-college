@@ -25,7 +25,7 @@ export default function EvaluationPage() {
   if (!exam) return null
 
   const print = () => printer.print(
-    <div className="fee-page bg-white text-black" style={{ width: '281mm' }}>
+    <div className="fee-page report-print bg-white text-black" style={{ width: '281mm' }}>
       {branding.titleUrl && <img src={branding.titleUrl} alt="" className="mb-2 w-full object-contain" style={{ maxHeight: '26mm' }} />}
       <h1 className="mb-2 text-center text-lg font-bold uppercase">Evaluation Report · {exam.name}</h1>
       <Tables data={q.data} printing />

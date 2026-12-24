@@ -235,7 +235,7 @@ function AdmitCard({ exam, c, papers, titleUrl }) {
 // ── Award list (one paper, one section) ──────────────────────────────────────
 export function AwardListPrint({ list, titleUrl }) {
   return (
-    <div className="fee-page bg-white text-black" style={PORTRAIT}>
+    <div className="fee-page report-print bg-white text-black" style={PORTRAIT}>
       <Letterhead titleUrl={titleUrl} />
       <h1 className="text-center text-lg font-bold uppercase">Award List · {list.exam.name}</h1>
       <div className="my-2 grid grid-cols-2 gap-x-6 text-sm">
@@ -282,7 +282,7 @@ export function AwardListPrint({ list, titleUrl }) {
 // ── Result sheet (gazette) of a class / section ──────────────────────────────
 export function ResultSheetPrint({ exam, data, titleUrl, title }) {
   return (
-    <div className="fee-page bg-white text-black" style={LANDSCAPE}>
+    <div className="fee-page report-print bg-white text-black" style={LANDSCAPE}>
       <Letterhead titleUrl={titleUrl} />
       <h1 className="text-center text-lg font-bold uppercase">Result Sheet · {exam.name}</h1>
       <p className="mb-2 text-center text-sm"><RichText text={title} ordinal /></p>
@@ -519,7 +519,7 @@ export function GazettePrint({ data, titleUrl, serialBy = 'position' }) {
   const res = (r) => (r.result === 'pass' ? 'Pass' : r.result === 'fail' ? 'Fail' : 'Pending')
   return (
     <>
-      <div className="fee-page bg-white text-black" style={LANDSCAPE}>
+      <div className="fee-page report-print bg-white text-black" style={LANDSCAPE}>
         <Letterhead titleUrl={titleUrl} />
         <h1 className="text-center text-xl font-bold uppercase">Result Gazette · {exam.name}</h1>
         <p className="mb-3 text-center text-sm">
@@ -551,7 +551,7 @@ export function GazettePrint({ data, titleUrl, serialBy = 'position' }) {
         </div>
       </div>
       {classes.map((k) => (
-        <div key={k.classInfo.id} className="fee-page bg-white text-black" style={LANDSCAPE}>
+        <div key={k.classInfo.id} className="fee-page report-print bg-white text-black" style={LANDSCAPE}>
           <h2 className="text-center text-base font-bold uppercase">{exam.name} · <RichText text={classNameText(k.classInfo.name)} ordinal /> class</h2>
           <p className="mb-2 text-center text-xs">
             Students {k.summary.students} · passed {k.summary.passed} · failed {k.summary.failed} · pass {k.summary.passPercent ?? '—'}% · average {k.summary.average ?? '—'}%

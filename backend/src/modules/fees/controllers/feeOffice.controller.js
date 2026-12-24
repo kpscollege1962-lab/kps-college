@@ -1,7 +1,9 @@
 const { matchedData } = require('express-validator');
 const ApiResponse = require('../../../utils/ApiResponse');
 const { readFeeSettings, saveFeeSettings } = require('../services/feeSettings.service');
-const { listConcessions, createConcession, updateConcession } = require('../services/concessions.service');
+const {
+  listConcessions, createConcession, updateConcession, siblingsForConcession,
+} = require('../services/concessions.service');
 const { searchStudents, studentAccount } = require('../services/feeCollection.service');
 const { defaulters, collection, monthSummary } = require('../services/feeReports.service');
 const { feeCards } = require('../services/feeCards.service');
@@ -49,6 +51,11 @@ module.exports = {
     const data = matchedData(req, { locations: ['body'] });
     const concession = await createConcession({ campusId: campusOf(req), ...data, userId: req.user.id });
     res.status(201).json(ApiResponse.success('Concession saved', { concession }));
+  },
+  concessionSiblings: async (req, res) => {
+    const { sessionId } = matchedData(req, { locations: ['query'] });
+    const { enrollmentId } = matchedData(req, { locations: ['params'] });
+    res.json(ApiResponse.success('Sibling check', { check: await siblingsForConcession({ campusId: campusOf(req), sessionId, enrollmentId }) }));
   },
   updateConcession: async (req, res) => {
     const { concessionId } = matchedData(req, { locations: ['params'] });

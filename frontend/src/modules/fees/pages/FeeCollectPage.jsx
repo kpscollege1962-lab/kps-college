@@ -21,7 +21,7 @@ import {
   studentFeeAccountService, getFeeSettingsService, waiveFeeFineService, cancelFeeChallanService, generateFeeChallansService,
   getFamilyService,
 } from '../services/feeOffice.service'
-import { CHALLAN_STATUS, concessionText, kindLabel, longDate, methodLabel, rupees } from '../utils/feeFormat'
+import { CHALLAN_STATUS, concessionText, kindLabel, longDate, methodLabel, monthRangeText, rupees } from '../utils/feeFormat'
 import ChallanPrintMenu from '../components/ChallanPrintMenu'
 import StudentSearch from '../components/StudentSearch'
 import UnpaidList from '../components/UnpaidList'
@@ -209,9 +209,9 @@ export default function FeeCollectPage() {
                   {acc.enrollmentStatus !== 'active' && <span className="text-amber-600"> · {acc.enrollmentStatus}</span>}
                 </p>
                 <div className="mt-2"><ParentContacts contacts={acc.student.contacts} fatherName={acc.student.fatherName} /></div>
-                {acc.concessions.filter((c) => c.isActive).length > 0 && (
+                {acc.concessions.filter((c) => c.state === 'active').length > 0 && (
                   <p className="mt-2 text-xs text-emerald-700 dark:text-emerald-400">
-                    Concession: {acc.concessions.filter((c) => c.isActive).map((c) => `${kindLabel(c.kind)}, ${concessionText(c)}`).join(' · ')}
+                    Concession: {acc.concessions.filter((c) => c.state === 'active').map((c) => `${kindLabel(c.kind)}, ${concessionText(c)}${c.duration === 'temporary' ? ` (${monthRangeText(c.fromMonth, c.toMonth)})` : ''}`).join(' · ')}
                   </p>
                 )}
               </div>

@@ -149,6 +149,30 @@ function CampusChallans({ campusId, sessionId, campusQuery, school = null }) {
   const feeCards = useFeeCards(campusId)
   const printouts = useFeePrintouts(campusId)
   const [generating, setGenerating] = useState(false)
+  // Ticked students (enrollment ids) and classes ("classGroupId-sectionId") for printing. They stay
+  // ticked while the class / month / status filter changes; another campus or session starts empty.
+  const scopeKey = `${campusId}|${sessionId}`
+  const [ticks, setTicks] = useState({ key: scopeKey, students: new Set(), classes: new Set() })
+  const ticked = ticks.key === scopeKey ? ticks : { key: scopeKey, students: new Set(), classes: new Set() }
+  const tick = (kind, ids, on) => {
+    const next = new Set(ticked[kind])
+    for (const id of ids) if (on) next.add(id); else next.delete(id)
+    setTicks({ ...ticked, [kind]: next })
+  }
+  const anyTicked = ticked.students.size + ticked.classes.size > 0
+  const tickedText = [
+    ticked.classes.size && `${ticked.classes.size} class${ticked.classes.size > 1 ? 'es' : ''}`,
+    ticked.students.size && `${ticked.students.size} student${ticked.students.size > 1 ? 's' : ''}`,
+  ].filter(Boolean).join(' + ')
+  const printTickedCards = () => {
+    const jobs = [...ticked.classes].map((k) => {
+      const [cg, sec] = k.split('-').map(Number)
+      return { sessionId, classGroupId: cg, ...(sec ? { sectionId: sec } : {}) }
+    })
+    const ids = [...ticked.students]
+    for (let i = 0; i < ids.length; i += 400) jobs.push({ sessionId, enrollmentIds: ids.slice(i, i + 400).join(',') })
+    feeCards.printFeeCards(print, jobs)
+  }
 
   const s = summary.data
   const rows = list.data?.data ?? []
@@ -220,9 +244,14 @@ function CampusChallans({ campusId, sessionId, campusQuery, school = null }) {
             label={`Print ${rows.length ? `(${rows.filter((c) => c.status !== 'cancelled').length})` : ''}`} />
           <Button type="button" size="sm" variant="outline" disabled={feeCards.busy}
             title="The session's fees month by month, one card per student (design: Cards & certificates → Printouts)"
-            onClick={() => feeCards.printFeeCards(print, { sessionId, ...(classGroupId ? { classGroupId } : {}), ...(sectionId ? { sectionId } : {}) })}>
-            <Printer className="mr-1.5 size-3.5" />Fee cards{classKey ? '' : ' (whole campus)'}
+            onClick={() => (anyTicked
+              ? printTickedCards()
+              : feeCards.printFeeCards(print, { sessionId, ...(classGroupId ? { classGroupId } : {}), ...(sectionId ? { sectionId } : {}) }))}>
+            <Printer className="mr-1.5 size-3.5" />Fee cards {anyTicked ? `(ticked: ${tickedText})` : classKey ? '(this class)' : '(whole campus)'}
           </Button>
+          {anyTicked && (
+            <Button type="button" size="sm" variant="ghost" onClick={() => setTicks({ key: scopeKey, students: new Set(), classes: new Set() })}>Clear ticks</Button>
+          )}
           {!school && ability.can('create', 'FeeChallan') && (
             <Button type="button" size="sm" onClick={() => setGenerating(true)}>
               <FilePlus2 className="mr-1.5 size-3.5" />Generate challans
@@ -246,6 +275,11 @@ function CampusChallans({ campusId, sessionId, campusQuery, school = null }) {
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border text-left text-xs text-muted-foreground">
+                <th className="w-8 py-2 pl-3">
+                  <Checkbox aria-label="Tick every class for fee cards"
+                    checked={s.rows.every((r) => ticked.classes.has(`${r.classGroupId}-${r.sectionId}`))}
+                    onCheckedChange={(on) => tick('classes', s.rows.map((r) => `${r.classGroupId}-${r.sectionId}`), on)} />
+                </th>
                 <th className="px-3 py-2 font-medium">Class</th>
                 <th className="px-3 py-2 text-right font-medium">Challans</th>
                 <th className="px-3 py-2 text-right font-medium">Billed</th>
@@ -260,6 +294,9 @@ function CampusChallans({ campusId, sessionId, campusQuery, school = null }) {
                 return (
                   <tr key={key} onClick={() => update({ class: classKey === key ? null : key })}
                     className={cn('cursor-pointer hover:bg-accent/30', classKey === key && 'bg-accent/50')}>
+                    <td className="w-8 py-2 pl-3" onClick={(e) => e.stopPropagation()}>
+                      <Checkbox aria-label="Tick this class for fee cards" checked={ticked.classes.has(key)} onCheckedChange={(on) => tick('classes', [key], on)} />
+                    </td>
                     <td className="px-3 py-2 font-medium"><RichText text={classLabelText(r.className, r.sectionName)} ordinal /></td>
                     <td className="px-3 py-2 text-right tabular-nums">{r.challans}</td>
                     <td className="px-3 py-2 text-right tabular-nums">{rupees(r.billed)}</td>
@@ -288,6 +325,11 @@ function CampusChallans({ campusId, sessionId, campusQuery, school = null }) {
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border text-left text-xs text-muted-foreground">
+                <th className="w-8 py-2 pl-3">
+                  <Checkbox aria-label="Tick every student shown for fee cards"
+                    checked={rows.every((c) => ticked.students.has(c.enrollmentId))}
+                    onCheckedChange={(on) => tick('students', rows.map((c) => c.enrollmentId), on)} />
+                </th>
                 <SortHead sort={sort} k="roll" className="px-3 py-2 font-medium">Roll</SortHead>
                 <SortHead sort={sort} k="name" className="px-3 py-2 font-medium">Student</SortHead>
                 <SortHead sort={sort} k="cls" className="px-3 py-2 font-medium">Class</SortHead>
@@ -302,6 +344,9 @@ function CampusChallans({ campusId, sessionId, campusQuery, school = null }) {
             <tbody className="divide-y divide-border">
               {sort.rows.map((c) => (
                 <tr key={c.id}>
+                  <td className="w-8 py-2 pl-3">
+                    <Checkbox aria-label={`Tick ${c.student?.fullName} for fee cards`} checked={ticked.students.has(c.enrollmentId)} onCheckedChange={(on) => tick('students', [c.enrollmentId], on)} />
+                  </td>
                   <td className="px-3 py-2 font-mono text-xs text-muted-foreground">{c.class?.classNo}</td>
                   <td className="px-3 py-2">
                     <p className="font-medium">{c.student?.fullName}</p>

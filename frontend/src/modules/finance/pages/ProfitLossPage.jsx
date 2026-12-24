@@ -72,7 +72,7 @@ export default function ProfitLossPage() {
         {presets.map(([label, r]) => <Button key={label} type="button" size="sm" variant="ghost" onClick={() => set(r)}>{label}</Button>)}
         <Button type="button" size="sm" variant="outline" className="ml-auto" disabled={!data}
           onClick={() => print(
-            <div className="fee-page space-y-3 text-black">
+            <div className="fee-page report-print space-y-3 text-black">
               <h2 className="text-base font-bold">Profit &amp; loss · {scope === 'all' ? 'All campuses' : 'Campus'} · {longDate(from)} to {longDate(to)}</h2>
               {statement(data, true)}
               <CashCheck check={data.check} forPrint />

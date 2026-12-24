@@ -45,7 +45,7 @@ export default function LeaversReport({ campusId, campusName, q, state, from, to
     owed: (r) => r.owed, state: (r) => r.state,
   })
   const print = () => printer.print(
-    <div className="fee-page bg-white text-black">
+    <div className="fee-page report-print bg-white text-black">
       {branding.titleUrl && <img src={branding.titleUrl} alt="" className="mb-2 w-full object-contain" style={{ maxHeight: '24mm' }} />}
       <h1 className="text-center text-lg font-bold uppercase">Students who left: SLC status{campusName ? ` · ${campusName}` : ''}</h1>
       <p className="mb-2 text-center text-xs">

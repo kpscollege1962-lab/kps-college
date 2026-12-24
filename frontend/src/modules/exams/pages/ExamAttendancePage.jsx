@@ -71,7 +71,7 @@ export default function ExamAttendancePage() {
         </p>
         <Button type="button" size="sm" variant="outline" className="ml-auto" disabled={!rows.length}
           onClick={() => printer.print(
-            <div className="fee-page bg-white text-black" style={{ width: '194mm' }}>
+            <div className="fee-page report-print bg-white text-black" style={{ width: '194mm' }}>
               {branding.titleUrl && <img src={branding.titleUrl} alt="" className="mb-2 w-full object-contain" style={{ maxHeight: '26mm' }} />}
               <h1 className="mb-2 text-center text-lg font-bold uppercase">Absent Students · {exam.name}</h1>
               <p className="mb-2 text-center text-sm">{q.data?.date ? longDate(q.data.date) : ''}</p>

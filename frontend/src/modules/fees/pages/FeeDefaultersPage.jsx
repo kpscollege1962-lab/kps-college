@@ -141,7 +141,7 @@ function FeeDefaultersPageCampus({ campusId, sessionId, campusQuery }) {
         )}
         <Button type="button" size="sm" variant="outline" className="ml-auto" disabled={!rows.length}
           onClick={() => print(
-            <div className="fee-page space-y-2 text-black">
+            <div className="fee-page report-print space-y-2 text-black">
               <h2 className="text-base font-bold">Fee defaulters · {new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}</h2>
               <p className="text-xs">{rows.length} student(s) · total owed {rupees(total)}</p>
               {table(true)}

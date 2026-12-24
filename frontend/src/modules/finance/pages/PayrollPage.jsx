@@ -151,7 +151,7 @@ function RunView({ campusId, runId, onBack }) {
   const editable = run.status === 'draft' && ability.can('update', 'Payroll')
 
   const printSheet = () => print(
-    <div className="fee-page space-y-2 text-[10.5px] text-black">
+    <div className="fee-page report-print space-y-2 text-[10.5px] text-black">
       <h2 className="text-base font-bold">Salary sheet · {run.period} · {RUN_STATUS[run.status].label}</h2>
       <table className="w-full border-collapse">
         <thead><tr>{['Staff', 'Basic', 'Allowances', 'Bonus', 'Gross', 'Deductions', 'Unpaid leave', 'Advance', 'Net', 'Signature'].map((h) => <th key={h} className="border border-black px-1 text-left">{h}</th>)}</tr></thead>

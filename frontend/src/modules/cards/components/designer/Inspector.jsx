@@ -108,6 +108,9 @@ function TableSettings({ el, set }) {
                     <span className="text-[11px] text-muted-foreground">Letters</span>
                     <Seg value={c.case && c.case !== 'table' ? c.case : 'table'} onChange={(v) => setCol(i, { case: v })}
                       options={[{ value: 'table', label: 'Rows', title: "As the table's row letters" }, ...TEXT_CASES]} />
+                    <span className="ml-auto" />
+                    <Toggle on={Boolean(c.bold || t.bodyBold)} onChange={(v) => setCol(i, { bold: v })} icon={Bold}
+                      title={t.bodyBold ? 'Bold (all rows are bold: Table look → Bold)' : 'Bold: this column\'s rows'} />
                   </div>
                 )}
               </div>
@@ -141,6 +144,15 @@ function TableSettings({ el, set }) {
           <Num label="Text size" suffix="pt" value={t.size} step={0.5} min={3} max={40} onChange={(v) => setT({ size: v }, 'tsize')} />
           <Num label="Row height" suffix="mm, 0 = auto" value={t.rowHeight ?? 0} step={0.5} min={0} max={40} onChange={(v) => setT({ rowHeight: v }, 'trow')} />
         </div>
+        <Field label="Bold">
+          <div className="flex flex-wrap gap-1">
+            {[['headBold', 'Headings', t.headBold !== false], ['bodyBold', 'All rows', Boolean(t.bodyBold)], ...(t.total ? [['totalBold', 'Total row', t.totalBold !== false]] : [])].map(([key, label, on]) => (
+              <Button key={key} type="button" size="sm" variant={on ? 'default' : 'outline'} className="h-7 px-2 text-xs" aria-pressed={on}
+                onClick={() => setT({ [key]: !on })}><Bold className="size-3" />{label}</Button>
+            ))}
+          </div>
+          <p className="mt-1 text-[11px] text-muted-foreground">One column only: the B button beside its letters.</p>
+        </Field>
         <Field label="Heading letters"><Seg value={t.headCase ?? 'none'} onChange={(v) => setT({ headCase: v })} options={TEXT_CASES} /></Field>
         <Field label="Row letters (every column without its own)"><Seg value={t.bodyCase ?? 'none'} onChange={(v) => setT({ bodyCase: v })} options={TEXT_CASES} /></Field>
         <ColorField label="Text colour" value={t.color} onChange={(v) => setT({ color: v }, 'tcol')} />

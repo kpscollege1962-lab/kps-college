@@ -10,6 +10,7 @@ export const saveFeeSettingsApi = (campusId, data) => api.put(`${c(campusId)}/fe
 export const listConcessionsApi  = (campusId, params)    => api.get(`${c(campusId)}/fee-concessions`, { params })
 export const createConcessionApi = (campusId, data)      => api.post(`${c(campusId)}/fee-concessions`, data)
 export const updateConcessionApi = (campusId, id, data)  => api.patch(`${c(campusId)}/fee-concessions/${id}`, data)
+export const concessionSiblingsApi = (campusId, enrollmentId, params) => api.get(`${c(campusId)}/fee-concessions/siblings/${enrollmentId}`, { params })
 
 // Counter
 export const searchFeeStudentsApi = (campusId, params)               => api.get(`${c(campusId)}/fee-collection/students`, { params })

@@ -497,7 +497,7 @@ function ResultsTab({ id, se, levels, level, update }) {
         </Select>
         {d && <span className="text-sm text-muted-foreground">{d.summary.students} students · {d.summary.passed} passed · {d.summary.failed} failed{d.summary.pending ? ` · ${d.summary.pending} pending` : ''}</span>}
         <Button type="button" size="sm" variant="outline" className="ml-auto" disabled={!d?.rows.length}
-          onClick={() => print(<div className="fee-page space-y-2"><h2 className="text-base font-bold">{se.name} · Result of {current ? levelText(current) : ''} (both campuses)</h2>{table(true)}</div>)}>
+          onClick={() => print(<div className="fee-page report-print space-y-2"><h2 className="text-base font-bold">{se.name} · Result of {current ? levelText(current) : ''} (both campuses)</h2>{table(true)}</div>)}>
           <Printer className="mr-1.5 size-3.5" />Print
         </Button>
       </div>
@@ -516,7 +516,7 @@ function GazetteTab({ id, se }) {
   const { print, portal } = usePrintJob()
   const d = q.data
   const body = (forPrint) => d && (
-    <div className={cn('space-y-3', forPrint && 'fee-page text-[10px] text-black')}>
+    <div className={cn('space-y-3', forPrint && 'fee-page report-print text-[10px] text-black')}>
       {forPrint && <h2 className="text-base font-bold">{se.name} · School gazette (both campuses)</h2>}
       <p className={forPrint ? '' : 'text-sm'}>
         <b>{d.totals.students}</b> students · <b>{d.totals.passed}</b> passed · <b>{d.totals.failed}</b> failed{d.totals.pending ? ` · ${d.totals.pending} pending` : ''}

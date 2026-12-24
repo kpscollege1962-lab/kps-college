@@ -27,12 +27,35 @@ export const methodLabel = (v) => METHODS.find((m) => m.value === v)?.label ?? v
 
 export const CONCESSION_KINDS = [
   { value: 'sibling', label: 'Sibling' },
+  { value: 'medical', label: 'Medical leave' },
+  { value: 'need', label: 'Need-based' },
   { value: 'staff_child', label: 'Staff child' },
   { value: 'merit', label: 'Merit' },
-  { value: 'need', label: 'Need-based' },
   { value: 'other', label: 'Other' },
 ]
 export const kindLabel = (v) => CONCESSION_KINDS.find((k) => k.value === v)?.label ?? v
+// temporary concessions: any reason but sibling (the sibling concession is permanent)
+export const TEMP_KINDS = CONCESSION_KINDS.filter((k) => k.value !== 'sibling')
+
+// 'YYYY-MM' -> 'Feb 2027'; a range 'Feb – Apr 2027' / 'Dec 2026 – Feb 2027'
+export const monthText = (v) => {
+  if (!v) return ''
+  const [y, m] = String(v).split('-').map(Number)
+  return `${MONTH_NAMES[m - 1]?.slice(0, 3) ?? ''} ${y}`
+}
+export const monthRangeText = (from, to) => {
+  if (!from) return ''
+  if (!to || from === to) return monthText(from)
+  return from.slice(0, 4) === to.slice(0, 4)
+    ? `${MONTH_NAMES[Number(from.slice(5, 7)) - 1].slice(0, 3)} – ${monthText(to)}`
+    : `${monthText(from)} – ${monthText(to)}`
+}
+export const CONCESSION_STATE = {
+  active:   { label: 'Running',  className: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300' },
+  upcoming: { label: 'Upcoming', className: 'bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300' },
+  ended:    { label: 'Ended',    className: 'bg-muted text-muted-foreground' },
+  off:      { label: 'Switched off', className: 'bg-muted text-muted-foreground' },
+}
 
 export const concessionText = (c) =>
   `${c.mode === 'percent' ? `${c.value}%` : rupees(c.value)} off ${c.feeHeadName ?? 'all monthly fees'}`

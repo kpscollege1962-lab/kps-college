@@ -43,6 +43,11 @@ export default function SubjectRow({ subject, saving, deleting, onEdit, onDelete
         <Badge variant="outline" className={cn('shrink-0', USE_TONE[subject.used_for])}>
           {usedForLabel(subject.used_for)}
         </Badge>
+        {subject.used_for === 'exam' && (
+          <span className="truncate text-xs text-muted-foreground">
+            {subject.parent ? `paper of ${subject.parent.name} · marks by its teacher` : 'marks by whoever the date sheet names'}
+          </span>
+        )}
         {subject.parts?.length > 0 && (
           <span className="truncate text-xs text-muted-foreground" title="Exam papers of this subject (added on Examination → Date sheet)">
             exam papers: {subject.parts.map((p) => p.name).join(', ')}
@@ -51,7 +56,7 @@ export default function SubjectRow({ subject, saving, deleting, onEdit, onDelete
       </div>
 
       <div className="flex items-center gap-0.5 shrink-0">
-        <Can I="update" a="Subject">
+        {subject.used_for !== 'exam' && <Can I="update" a="Subject">
           <Button
             size="icon-sm"
             variant="ghost"
@@ -60,7 +65,7 @@ export default function SubjectRow({ subject, saving, deleting, onEdit, onDelete
           >
             <Pencil className="size-3.5" />
           </Button>
-        </Can>
+        </Can>}
 
         <Can I="delete" a="Subject">
           <Button

@@ -3,7 +3,7 @@
 // The design comes from Cards & certificates → Printouts (fee_card); this gives the details.
 // Rows and totals are ready to print (formatted text), so every design shows the same figures.
 const { Op } = require('sequelize');
-const { AcademicSession, Enrollment, FeeChallan, FeeChallanItem, FeePayment } = require('../../../models');
+const { AcademicSession, Enrollment, FeeChallan, FeeChallanItem, FeePayment, ExamFine } = require('../../../models');
 const ApiError = require('../../../utils/ApiError');
 const { money, OPEN, localToday } = require('../utils/feeMath');
 const { studentsData, shortDate } = require('../../cards/utils/cardData');
@@ -32,6 +32,35 @@ const sessionMonths = (session) => {
 
 const STATUS = { paid: 'Paid', partial: 'Part paid', unpaid: 'Unpaid', carried: 'Carried forward' };
 
+// Exam fines marked "Print on the fee card" (Examination → Exam fines) get their own rows under the
+// month they were given: they are collected apart from the challans (EXF- numbers). The same kind +
+// status of one month = one row; waived fines are left out.
+const FINE_SHORT = { absent: 'absent', late: 'late', admit_card: 'admit card', misconduct: 'misconduct', answer_sheet: 'answer sheet', other: 'other' };
+const examFineRows = (fines) => {
+  const groups = new Map();
+  for (const f of fines) {
+    const d = new Date(f.createdAt);
+    const at = { month: d.getMonth() + 1, year: d.getFullYear() };
+    const key = `${at.year}-${at.month}|${f.kind}|${f.status}`;
+    const g = groups.get(key) ?? { ...at, kind: f.kind, paid: f.status === 'paid', list: [], amount: 0 };
+    g.list.push(f);
+    g.amount = money(g.amount + money(f.amount));
+    groups.set(key, g);
+  }
+  return [...groups.values()].map((g) => ({
+    month: g.month,
+    year: g.year,
+    row: {
+      month: `Exam fine: ${FINE_SHORT[g.kind]}${g.list.length > 1 ? ` ×${g.list.length}` : ''}`,
+      fee: '', concession: '', arrears: '',
+      fine: fmt(g.amount), total: fmt(g.amount), paid: g.paid ? fmt(g.amount) : '', balance: g.paid ? '0' : fmt(g.amount),
+      paid_on: g.paid ? shortDate(g.list.map((f) => String(f.paid_on)).sort().pop()) : '',
+      receipt_no: g.paid ? g.list.map((f) => `EXF-${f.id}`).join(', ') : '',
+      status: g.paid ? 'Paid' : 'Unpaid',
+    },
+  }));
+};
+
 // enrollmentIds = the students of printed challans (fee challan + fee card design): those who
 // left keep their card too, so no "active" filter then
 const feeCards = async ({ campusId, sessionId, classGroupId, sectionId, enrollmentId, enrollmentIds }) => {
@@ -47,7 +76,7 @@ const feeCards = async ({ campusId, sessionId, classGroupId, sectionId, enrollme
   if (enrollmentId && !enrollments.length) throw new ApiError(404, 'Student not found in this session');
   if (!enrollments.length) return { session: { id: session.id, name: session.name }, cards: [] };
 
-  const [people, challans] = await Promise.all([
+  const [people, challans, fines] = await Promise.all([
     studentsData(campusId, session, enrollments.map((e) => e.student_id)),
     FeeChallan.findAll({
       where: { enrollment_id: enrollments.map((e) => e.id), session_id: sessionId, status: { [Op.ne]: 'cancelled' } },
@@ -56,6 +85,10 @@ const feeCards = async ({ campusId, sessionId, classGroupId, sectionId, enrollme
         { model: FeeChallanItem, as: 'items', attributes: ['kind', 'amount'] },
         { model: FeePayment, as: 'payments', attributes: ['amount', 'payment_date', 'receipt_no', 'voided_at'], required: false },
       ],
+    }),
+    ExamFine.findAll({
+      where: { enrollment_id: enrollments.map((e) => e.id), on_fee_card: true, status: { [Op.ne]: 'waived' } },
+      order: [['createdAt', 'ASC'], ['id', 'ASC']],
     }),
   ]);
 
@@ -72,7 +105,14 @@ const feeCards = async ({ campusId, sessionId, classGroupId, sectionId, enrollme
     keys.sort((a, b) => a.year - b.year || a.month - b.month);
 
     const sum = { fee: 0, concession: 0, fine: 0, paid: 0, balance: 0 };
-    const rows = keys.map(({ month, year }) => {
+    const myFines = fines.filter((f) => f.enrollment_id === e.id);
+    for (const f of myFines) {
+      sum.fine += money(f.amount);
+      if (f.status === 'paid') sum.paid += money(f.amount); else sum.balance += money(f.amount);
+    }
+    const extra = examFineRows(myFines);
+
+    const monthRows = keys.map(({ month, year }) => {
       const label = `${SHORT[month - 1]} ${year}`;
       const c = mine.find((x) => x.month === month && x.year === year);
       if (!c) return { month: label, fee: '', concession: '', arrears: '', fine: '', total: '', paid: '', balance: '', paid_on: '', receipt_no: '', status: '' };
@@ -96,6 +136,13 @@ const feeCards = async ({ campusId, sessionId, classGroupId, sectionId, enrollme
         status: open && c.due_date < today ? 'Overdue' : (STATUS[c.status] ?? ''),
       };
     });
+
+    // each fine under its month; a month that is not on the card = at the end
+    const onCard = (x) => keys.some((k) => k.month === x.month && k.year === x.year);
+    const rows = [
+      ...keys.flatMap((k, i) => [monthRows[i], ...extra.filter((x) => x.month === k.month && x.year === k.year).map((x) => x.row)]),
+      ...extra.filter((x) => !onCard(x)).map((x) => x.row),
+    ];
 
     const { _sort, ...data } = person; // eslint-disable-line no-unused-vars
     cards.push({

@@ -16,7 +16,7 @@ const Head = ({ titleUrl, campusName, title, caption }) => (
 // Course content coverage: every class + subject of the timetable, its teachers, uploads and lectures.
 export function CoveragePrint({ rows, titleUrl, campusName, caption }) {
   return (
-    <div className="fee-page text-[11px] text-black">
+    <div className="fee-page report-print text-[11px] text-black">
       <Head titleUrl={titleUrl} campusName={campusName} title="COURSE CONTENT AND TEACHING RECORD" caption={caption} />
       <table className="w-full border-collapse">
         <thead>
@@ -45,7 +45,7 @@ export function CoveragePrint({ rows, titleUrl, campusName, caption }) {
 // Lecture record (teaching diary) for a period.
 export function LogPrint({ logs, titleUrl, campusName, caption }) {
   return (
-    <div className="fee-page text-[11px] text-black">
+    <div className="fee-page report-print text-[11px] text-black">
       <Head titleUrl={titleUrl} campusName={campusName} title="LECTURE RECORD" caption={caption} />
       <table className="w-full border-collapse">
         <thead>
@@ -74,7 +74,7 @@ export function LogPrint({ logs, titleUrl, campusName, caption }) {
 // Lecture → Syllabus: the yearly plan of one class (one table per subject).
 export function SyllabusPrint({ className, rows, titleUrl, campusName, caption }) {
   return (
-    <div className="fee-page text-[11px] text-black">
+    <div className="fee-page report-print text-[11px] text-black">
       <Head titleUrl={titleUrl} campusName={campusName} title={<>SYLLABUS · <RichText text={classNameText(className)} ordinal /></>} caption={caption} />
       {rows.map((r) => (
         <div key={r.subject.id} className="mb-3" style={{ breakInside: 'avoid' }}>

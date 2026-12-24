@@ -175,7 +175,8 @@ const getExam = async (campusId, examId) => {
 // Who enters the marks of each paper, per section (campus + session): the timetable teachers
 // (`defaults`, with the papers of a subject, never the appointments), the appointments
 // (exam_paper_teachers; a teacher no longer posted at the campus is dropped = the default counts
-// again, as in subjectTeachers) and the campus's staff (the pickers).
+// again, as in subjectTeachers) and the campus's TEACHERS (the pickers: "Available for Timetable"
+// postings only, the same list as the timetable; office / support staff are not offered).
 const markersOf = async (campusId, sessionId, sectionIds, { transaction = null, withDefaults = true } = {}) => {
   const [defaults, rows, postings] = await Promise.all([
     withDefaults ? subjectTeachers(campusId, sessionId, { withParts: true, withAppointed: false }) : null,
@@ -183,7 +184,7 @@ const markersOf = async (campusId, sessionId, sectionIds, { transaction = null, 
       where: { campus_id: campusId, section_id: sectionIds }, attributes: ['section_id', 'subject_id', 'staff_id'], raw: true, transaction,
     }) : [],
     StaffPosting.findAll({
-      where: { campus_id: campusId, is_active: true }, attributes: ['staff_id'],
+      where: { campus_id: campusId, is_active: true }, attributes: ['staff_id', 'is_timetable_eligible'],
       include: [{ model: Staff, as: 'staff', required: true, attributes: ['id', 'full_name', 'gender'] }],
       transaction,
     }),
@@ -195,7 +196,8 @@ const markersOf = async (campusId, sessionId, sectionIds, { transaction = null, 
     appointed.set(`${r.section_id}-${r.subject_id}`, r.staff_id);
   }
   const plain = (n) => n.replace(/^(Mr\.|Miss)\s+/i, '');
-  const staff = [...staffById.values()].sort((a, b) => plain(a.name).localeCompare(plain(b.name)));
+  const teacherIds = new Set(postings.filter((p) => p.is_timetable_eligible).map((p) => p.staff_id));
+  const staff = [...staffById.values()].filter((x) => teacherIds.has(x.id)).sort((a, b) => plain(a.name).localeCompare(plain(b.name)));
   return { defaults, appointed, staff };
 };
 

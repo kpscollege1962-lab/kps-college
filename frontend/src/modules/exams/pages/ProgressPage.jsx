@@ -51,7 +51,7 @@ export default function ProgressPage() {
   if (!office && mine.data && !options.length) return <Empty>Progress reports are for the form master of a class (Period 1) and the exam office.</Empty>
 
   const printStudent = () => printer.print(
-    <div className="fee-page bg-white text-black" style={{ width: '194mm' }}>
+    <div className="fee-page report-print bg-white text-black" style={{ width: '194mm' }}>
       {branding.titleUrl && <img src={branding.titleUrl} alt="" className="mb-2 w-full object-contain" style={{ maxHeight: '26mm' }} />}
       <h1 className="text-center text-lg font-bold uppercase">Progress report</h1>
       <p className="mb-3 text-center text-sm">
@@ -62,7 +62,7 @@ export default function ProgressPage() {
     </div>,
   )
   const printSection = () => printer.print(
-    <div className="fee-page bg-white text-black" style={{ width: '281mm' }}>
+    <div className="fee-page report-print bg-white text-black" style={{ width: '281mm' }}>
       {branding.titleUrl && <img src={branding.titleUrl} alt="" className="mb-2 w-full object-contain" style={{ maxHeight: '24mm' }} />}
       <h1 className="mb-2 text-center text-lg font-bold uppercase">Progress · <RichText text={classLabelText(sec.className, sec.sectionName)} ordinal /></h1>
       <SectionTable data={q.data} rows={sort.rows} printing />

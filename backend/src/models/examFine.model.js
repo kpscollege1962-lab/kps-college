@@ -14,6 +14,7 @@ module.exports = (sequelize) => sequelize.define('ExamFine', {
   kind: { type: DataTypes.ENUM(...KINDS), allowNull: false, defaultValue: 'other' },
   note: { type: DataTypes.STRING(255), allowNull: true },
   amount: { type: DataTypes.DECIMAL(10, 2), allowNull: false },
+  on_fee_card: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false, comment: 'Print the fine on the student\'s fee card' },
   status: { type: DataTypes.ENUM('unpaid', 'paid', 'waived'), allowNull: false, defaultValue: 'unpaid' },
   paid_on: { type: DataTypes.DATEONLY, allowNull: true },
   txn_id: { type: DataTypes.INTEGER.UNSIGNED, allowNull: true },

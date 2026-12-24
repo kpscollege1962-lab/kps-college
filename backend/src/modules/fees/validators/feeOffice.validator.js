@@ -13,7 +13,9 @@ const saveSettingsRules = [
 ];
 
 // ── Concessions ──────────────────────────────────────────────────────────────────
-const KINDS = ['sibling', 'staff_child', 'merit', 'need', 'other'];
+const KINDS = ['sibling', 'staff_child', 'merit', 'need', 'medical', 'other'];
+const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
+const monthField = (name) => body(name).optional({ nullable: true }).matches(MONTH).withMessage('Choose the month');
 const listConcessionsRules = [
   sessionQuery,
   query('enrollmentId').optional().isInt({ min: 1 }).toInt(),
@@ -23,15 +25,24 @@ const createConcessionRules = [
   body('sessionId').isInt({ min: 1 }).withMessage('sessionId is required').toInt(),
   body('enrollmentId').isInt({ min: 1 }).withMessage('Choose the student').toInt(),
   body('feeHeadId').optional({ nullable: true }).isInt({ min: 1 }).toInt(),
+  body('duration').optional().isIn(['permanent', 'temporary']).withMessage('Choose permanent or temporary'),
   body('kind').isIn(KINDS).withMessage('Choose the kind of concession'),
+  monthField('fromMonth'),
+  monthField('toMonth'),
   body('mode').isIn(['percent', 'fixed']).withMessage('Choose percent or fixed amount'),
   body('value').isFloat({ min: 0.01 }).withMessage('Enter the concession value'),
   body('note').optional({ nullable: true }).isString().trim().isLength({ max: 255 }),
+];
+const concessionSiblingsRules = [
+  sessionQuery,
+  param('enrollmentId').isInt({ min: 1 }).toInt(),
 ];
 const updateConcessionRules = [
   param('concessionId').isInt({ min: 1 }).toInt(),
   body('feeHeadId').optional({ nullable: true }).isInt({ min: 1 }).toInt(),
   body('kind').optional().isIn(KINDS),
+  monthField('fromMonth'),
+  monthField('toMonth'),
   body('mode').optional().isIn(['percent', 'fixed']),
   body('value').optional().isFloat({ min: 0.01 }),
   body('note').optional({ nullable: true }).isString().trim().isLength({ max: 255 }),
@@ -94,6 +105,6 @@ const voidPaymentRules = [
 ];
 
 module.exports = {
-  saveSettingsRules, listConcessionsRules, createConcessionRules, updateConcessionRules,
+  saveSettingsRules, listConcessionsRules, createConcessionRules, updateConcessionRules, concessionSiblingsRules,
   searchStudentsRules, studentAccountRules, familyCodeRules, defaultersRules, feeCardsRules, collectionRules, monthSummaryRules, voidPaymentRules,
 };

@@ -104,6 +104,9 @@ const addAssignment = async ({ campusId, sessionId, sectionId, classGroupId, sta
     where: { campus_id: campusIdInt, staff_id: staffIdInt, is_active: 1 },
   });
   if (!posting) throw new ApiError(404, 'Staff member does not have an active posting at this campus');
+  if (!posting.is_timetable_eligible) {
+    throw new ApiError(422, 'Only a teacher can be a class teacher: switch on "Available for Timetable" in the staff profile (Employment) first');
+  }
 
   // ── Check duplicate ────────────────────────────────────────────────────────
   const existing = await ClassTeacherAssignment.findOne({
@@ -138,7 +141,8 @@ const removeAssignment = async ({ campusId, assignmentId }) => {
   await assignment.destroy();
 };
 
-// ── Search staff posted at this campus (for the assignment picker) ─────────────
+// ── Search the TEACHERS of this campus (for the assignment picker) ─────────────
+// Same list as the timetable's teacher dropdown: active postings marked "Available for Timetable".
 
 const searchCampusStaff = async ({ campusId, search }) => {
   const campusIdInt = parseInt(campusId);
@@ -157,7 +161,7 @@ const searchCampusStaff = async ({ campusId, search }) => {
     include: [{
       model: StaffPosting,
       as: 'postings',
-      where: { campus_id: campusIdInt, is_active: 1 },
+      where: { campus_id: campusIdInt, is_active: 1, is_timetable_eligible: 1 },
       attributes: [],
       required: true,
     }],

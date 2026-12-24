@@ -78,7 +78,7 @@ export default function StaffAssignPopover({ campusId, disabled, onSelect }) {
       <PopoverContent align="start">
         <Input
           autoFocus
-          placeholder="Search staff by name…"
+          placeholder="Search teachers by name…"
           value={inputText}
           onChange={handleInputChange}
         />
@@ -92,7 +92,7 @@ export default function StaffAssignPopover({ campusId, disabled, onSelect }) {
             )}
             {!searching && !searchError && inputText.length >= 2 && (
               <>
-                <CommandEmpty>No staff members found.</CommandEmpty>
+                <CommandEmpty>No teacher found.</CommandEmpty>
                 <CommandGroup>
                   {results.map((member) => (
                     <CommandItem
