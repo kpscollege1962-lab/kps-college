@@ -33,7 +33,7 @@ const createRules = [
     .isIn(['fees', 'facilities', 'fines']).withMessage('Category is required and must be one of: fees, facilities, fines'),
   body('frequency')
     .optional()
-    .isIn(['monthly', 'yearly']).withMessage('Frequency must be monthly or yearly'),
+    .isIn(['monthly', 'yearly', 'once']).withMessage('Frequency must be monthly, yearly or one time'),
 ];
 
 const updateRules = [
@@ -48,7 +48,7 @@ const updateRules = [
     .isIn(['fees', 'facilities', 'fines']).withMessage('Invalid category'),
   body('frequency')
     .optional()
-    .isIn(['monthly', 'yearly']).withMessage('Frequency must be monthly or yearly'),
+    .isIn(['monthly', 'yearly', 'once']).withMessage('Frequency must be monthly, yearly or one time'),
   body('is_active')
     .optional()
     .isBoolean().withMessage('is_active must be a boolean'),

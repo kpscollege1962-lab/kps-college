@@ -15,6 +15,8 @@ const generateRules = [
   body('enrollmentId').optional().isInt({ min: 1 }).withMessage('enrollmentId must be a positive integer'),
   // siblings: 'family' = one family challan for brothers / sisters, 'separate' = one each
   body('siblings').optional().isIn(['family', 'separate']),
+  // a family challan by the father (same father CNIC + name) or by the guardian (account / phone)
+  body('familyBasis').optional().isIn(['father', 'guardian']),
   // bank account(s) printed on these challans; [] = none; missing = the Cash & bank choice
   body('bankAccountIds').optional().isArray({ max: 5 }).withMessage('Choose at most 5 bank accounts'),
   body('bankAccountIds.*').isInt({ min: 1 }).toInt(),
@@ -25,6 +27,7 @@ const familyModeRules = [
   body('month').isInt({ min: 1, max: 12 }).toInt(),
   body('year').isInt({ min: 2000, max: 2100 }).toInt(),
   body('mode').isIn(['family', 'separate']).withMessage('Family or separate'),
+  body('basis').optional().isIn(['father', 'guardian']),
 ];
 const familyNoRules = [
   param('familyNo').matches(/^FM-\d{1,10}$/).withMessage('Invalid family number'),

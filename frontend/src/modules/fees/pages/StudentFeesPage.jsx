@@ -84,7 +84,7 @@ export default function StudentFeesPage() {
     if (!f) return false
     const o = original(s)
     const same = (f.amount === '' && o.amount === '') || (f.amount !== '' && o.amount !== '' && Number(f.amount) === Number(o.amount))
-    return !same || (f.amount !== '' && f.note.trim() !== o.note)
+    return !same || (f.amount !== '' && f.note.trim() !== o.note) || Boolean(f.again)
   }
   const changed = students.filter(isChanged)
   // sort by No / name / GR No / class / class amount (not by the own amount being typed)
@@ -197,7 +197,7 @@ export default function StudentFeesPage() {
             <span><b>{students.length}</b> student(s)</span>
             <span><b>{students.filter((s) => form[s.enrollmentId]?.amount !== '').length}</b> with their own amount</span>
             <span><b>{students.filter((s) => charged(s) > 0).length}</b> charged {head?.name ?? ''}</span>
-            <span>Total {head?.frequency === 'yearly' ? 'once a year' : 'a month'}: <b>{rupees(monthly)}</b></span>
+            <span>Total {head?.frequency === 'yearly' ? 'once a year' : head?.frequency === 'once' ? '(one time)' : 'a month'}: <b>{rupees(monthly)}</b></span>
           </div>
 
           {canEdit && ticked.length > 0 && (
@@ -259,6 +259,15 @@ export default function StudentFeesPage() {
                             <span className="tabular-nums">{own ? rupees(f.amount) : '—'}</span>
                           )}
                           {own && Number(f.amount) === 0 && <div className="mt-0.5 text-[11px] text-muted-foreground">Not charged</div>}
+                          {/* one-time head (fine): charged once on the next challan, never fetched again */}
+                          {head?.frequency === 'once' && own && Number(f.amount) > 0 && (
+                            s.chargedOn && !f.again && !isChanged(s) ? (
+                              <div className="mt-0.5 text-[11px] text-muted-foreground">
+                                Charged on {s.chargedOn.challanNo}
+                                {canEdit && <button type="button" className="ml-1 font-medium text-primary hover:underline" onClick={() => setRow(s.enrollmentId, { again: true })}>Charge again</button>}
+                              </div>
+                            ) : <div className="mt-0.5 text-[11px] text-amber-700 dark:text-amber-400">On the next challan (one time)</div>
+                          )}
                         </td>
                         <td className="px-3 py-1.5">
                           {canEdit ? (

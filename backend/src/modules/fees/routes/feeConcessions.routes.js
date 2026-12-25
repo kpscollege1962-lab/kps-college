@@ -13,6 +13,7 @@ const guard = (action, subject, rules = []) => [authenticate, loadAbility, ...ru
 router.get('/', ...guard('read', 'FeeConcession', v.listConcessionsRules), ctrl.listConcessions);
 // permanent (sibling) concession: the father CNIC + name check and the brothers / sisters (both campuses)
 router.get('/siblings/:enrollmentId', ...guard('read', 'FeeConcession', v.concessionSiblingsRules), ctrl.concessionSiblings);
+router.get('/room/:enrollmentId', ...guard('read', 'FeeConcession', v.concessionRoomRules), ctrl.concessionRoom);
 router.post('/', ...guard('create', 'FeeConcession', v.createConcessionRules), ctrl.createConcession);
 router.patch('/:concessionId', ...guard('update', 'FeeConcession', v.updateConcessionRules), ctrl.updateConcession);
 

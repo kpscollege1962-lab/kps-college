@@ -72,7 +72,7 @@ export default function WaitingAlerts() {
   return (
     <div className="pointer-events-none fixed inset-x-3 bottom-3 z-[59] flex justify-center sm:inset-x-auto sm:bottom-5 sm:left-5 sm:justify-start lg:left-72">
       <div key={item.key} role="alertdialog" aria-live="assertive" aria-label={KIND_TEXT[item.kind]}
-        className={cn('pointer-events-auto relative w-full max-w-[380px] overflow-hidden rounded-2xl border border-white/30 bg-card text-card-foreground shadow-[0_18px_50px_-12px_rgba(36,39,95,0.45)]',
+        className={cn('pointer-events-auto relative w-full max-w-[380px] overflow-hidden rounded-2xl border border-white/30 bg-popover text-popover-foreground backdrop-blur-xl shadow-[0_18px_50px_-12px_rgba(36,39,95,0.45)]',
           'animate-in fade-in slide-in-from-left-8 zoom-in-95 duration-300')}>
         <div className="flex items-center gap-3 px-4 py-3 text-white" style={{ background: 'linear-gradient(120deg, #1c1f52 0%, #3b3f98 60%, #0ea5e9 100%)' }}>
           <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-white/15 ring-1 ring-white/40"><PenLine className="size-4" /></span>

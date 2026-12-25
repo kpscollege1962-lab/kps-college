@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Plus, RefreshCw, Pencil, Trash2 } from 'lucide-react'
+import { Plus, Printer, RefreshCw, Pencil, Trash2 } from 'lucide-react'
+import { toast } from 'sonner'
 import { Can } from '@/casl/AbilityProvider'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -10,6 +11,12 @@ import { useRoleContext } from '@/modules/auth/hooks/useRoleContext'
 import { useFeeHeads } from '../hooks/useFeeHeads'
 import FeeHeadDialog from '../components/FeeHeadDialog'
 import DeleteConfirmDialog from '@/modules/classes/components/DeleteConfirmDialog'
+import { listClassesService } from '@/modules/classes/services/classes.service'
+import { useCampusPrintBranding } from '@/modules/timetable/hooks/useCampusPrintBranding'
+import { listFeeHeadsService } from '../services/feeHeads.service'
+import { getCampusFeeSetupService } from '../services/classFeeAssignment.service'
+import { usePrintJob } from '../components/FeePrint'
+import FeeHeadsPrint from '../components/FeeHeadsPrint'
 
 const CATEGORY_LABEL = { fees: 'Fees', facilities: 'Facilities', fines: 'Fines' }
 const CATEGORY_BADGE_CLASS = {
@@ -40,6 +47,29 @@ export default function FeeHeadsPage() {
   const [formError, setFormError]     = useState(null)
   const [fieldErrors, setFieldErrors] = useState({})
   const [deleteTarget, setDeleteTarget] = useState(null)
+  const branding = useCampusPrintBranding(campusId)
+  const { print, printing, portal } = usePrintJob()
+  const [preparing, setPreparing] = useState(false)
+
+  // Print: every fee head + the class fees of the session, on the campus letterhead
+  const printHeads = async () => {
+    setPreparing(true)
+    const sessionId = outlet?.sessionId
+    const [h, c, f] = await Promise.all([
+      listFeeHeadsService(campusId, { limit: 100 }),
+      sessionId ? listClassesService(campusId, { sessionId, limit: 100 }) : null,
+      sessionId ? getCampusFeeSetupService(campusId, { sessionId }) : null,
+    ])
+    setPreparing(false)
+    if (!h.success) { toast.error(h.message); return }
+    const classes = [...(c?.success ? c.data.data ?? [] : [])].sort((a, b) => (a.level ?? 0) - (b.level ?? 0) || String(a.name).localeCompare(String(b.name)))
+    print(
+      <FeeHeadsPrint heads={h.data.data ?? []} classes={classes} amounts={f?.success ? f.data.amounts : {}}
+        titleUrl={branding.titleUrl} campusName={outlet?.campuses?.find((x) => x.id === Number(campusId))?.name}
+        sessionName={outlet?.sessionName} />,
+      'landscape',
+    )
+  }
 
   useEffect(() => {
     if (campusId) fetchFeeHeads()
@@ -89,6 +119,10 @@ export default function FeeHeadsPage() {
           </p>
         </div>
         <div className="flex items-center gap-2 shrink-0">
+          <Button size="sm" variant="outline" onClick={printHeads} disabled={loading || preparing || printing || !feeHeads.length}>
+            <Printer className="size-3.5 mr-1.5" />
+            {preparing ? 'Preparing…' : 'Print'}
+          </Button>
           <Button size="sm" variant="outline" onClick={() => fetchFeeHeads()} disabled={loading}>
             <RefreshCw className="size-3.5 mr-1.5" />
             Refresh
@@ -145,6 +179,9 @@ export default function FeeHeadsPage() {
                 {fh.frequency === 'yearly' && (
                   <Badge variant="outline" className="text-xs shrink-0">Once a year</Badge>
                 )}
+                {fh.frequency === 'once' && (
+                  <Badge variant="outline" className="text-xs shrink-0">One time</Badge>
+                )}
                 {!fh.is_active && (
                   <Badge variant="outline" className="text-xs text-muted-foreground shrink-0">Inactive</Badge>
                 )}
@@ -196,7 +233,7 @@ export default function FeeHeadsPage() {
         }}
         deleting={deleting}
       />
-
+      {portal}
     </div>
   )
 }

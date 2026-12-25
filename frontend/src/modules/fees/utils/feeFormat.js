@@ -33,6 +33,16 @@ export const CONCESSION_KINDS = [
   { value: 'merit', label: 'Merit' },
   { value: 'other', label: 'Other' },
 ]
+// Fee head "Charged": monthly / once a year / one time (fines, step 55: the next challan only)
+export const FREQUENCIES = [
+  { value: 'monthly', label: 'Every month' },
+  { value: 'yearly', label: 'Once a year (first challan of the session)' },
+  { value: 'once', label: 'One time (the next challan only)' },
+]
+export const frequencyTag = (f) => (f === 'yearly' ? 'once a year' : f === 'once' ? 'one time' : null)
+// Generate challans → Brothers / sisters: separate, or one family challan by father (same father
+// CNIC + father name) / by guardian (guardian account or phone). Sent as { siblings, familyBasis }.
+export const siblingsBody = (v) => (v === 'separate' ? { siblings: 'separate' } : { siblings: 'family', familyBasis: v })
 export const kindLabel = (v) => CONCESSION_KINDS.find((k) => k.value === v)?.label ?? v
 // temporary concessions: any reason but sibling (the sibling concession is permanent)
 export const TEMP_KINDS = CONCESSION_KINDS.filter((k) => k.value !== 'sibling')

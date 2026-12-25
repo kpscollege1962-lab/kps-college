@@ -1,5 +1,7 @@
 const { Router } = require('express');
+const fs = require('fs');
 const multer = require('multer');
+const { TEMP_DIR, removeTemp } = require('../../../utils/localFiles');
 const authenticate      = require('../../../middlewares/authenticate');
 const loadAbility       = require('../../../middlewares/loadAbility');
 const requirePermission = require('../../../middlewares/requirePermission');
@@ -20,16 +22,20 @@ const r = (rules = []) => [authenticate, loadAbility, ...rules, validate, READ];
 const t = (rules = []) => [authenticate, loadAbility, ...rules, validate, TEACH];
 const office = (rules = []) => [authenticate, loadAbility, ...rules, validate, requirePermission('manage', 'CourseMaterial')];
 
-// Course PDFs: up to 50 MB, PDF only (the service also checks the file's first bytes).
-const MAX_MB = 50;
+// Course PDFs: up to 200 MB (user, Dec 2026), PDF only (the service also checks the file's first
+// bytes). Written to a temp file on disk (never held in memory), moved into uploads on save; the
+// temp file is removed when the request ends, whatever happened.
+const MAX_MB = 200;
+fs.mkdirSync(TEMP_DIR, { recursive: true });
 const pdfUpload = multer({
-  storage: multer.memoryStorage(),
+  storage: multer.diskStorage({ destination: TEMP_DIR }),
   limits: { fileSize: MAX_MB * 1024 * 1024 },
   fileFilter: (_req, file, cb) => (file.mimetype === 'application/pdf' || /\.pdf$/i.test(file.originalname ?? '')
     ? cb(null, true)
     : cb(new ApiError(422, 'Only PDF files can be uploaded as course content'))),
 }).single('file');
 const pdf = (req, res, next) => pdfUpload(req, res, (err) => {
+  res.on('close', () => removeTemp(req.file));
   if (err?.code === 'LIMIT_FILE_SIZE') return next(new ApiError(413, `The PDF is larger than ${MAX_MB} MB`));
   return next(err);
 });

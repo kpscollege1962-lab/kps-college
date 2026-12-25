@@ -13,7 +13,8 @@ const {
 
 // ── Challans ─────────────────────────────────────────────────────────────────────
 // One challan per student per month. Its lines (fee_challan_items, by `kind`):
-//   fee         a fee head charged (monthly heads every month; yearly heads once per session)
+//   fee         a fee head charged (monthly heads every month; yearly heads once per session;
+//               one-time heads (fines) once: a student's own amount on the next challan only)
 //   concession  the student's discount (negative)
 //   arrears     the unpaid balance of an earlier challan, carried into this one; that earlier
 //               challan becomes `carried` (pay the newest one)
@@ -326,8 +327,10 @@ const generateChallans = async ({ campusId, sessionId, classGroupId, classGroupI
   const headById = new Map(structures.map((s) => [s.fee_head_id, s.feeHead]));
   for (const o of ownItems) headById.set(o.fee_head_id, o.feeHead);
 
-  // Yearly heads already charged this session (on any challan that is not cancelled).
-  const yearlyHeadIds = [...headById.values()].filter((h) => h.frequency === 'yearly').map((h) => h.id);
+  // Yearly / one-time heads already charged this session (on any challan that is not cancelled):
+  // their CLASS amount is charged once per student and session. A student's own amount on a
+  // one-time head is charged once (student_fee_items.charged_challan_id), see below.
+  const yearlyHeadIds = [...headById.values()].filter((h) => h.frequency === 'yearly' || h.frequency === 'once').map((h) => h.id);
   const chargedYearly = new Set();
   if (yearlyHeadIds.length) {
     const charged = await FeeChallanItem.findAll({
@@ -364,13 +367,16 @@ const generateChallans = async ({ campusId, sessionId, classGroupId, classGroupI
       const classDueDay = byHead.size ? Math.min(...[...byHead.values()].map((s) => s.due_day)) : 10;
       for (const o of ownItems) {
         if (o.enrollment_id !== enrollment.id) continue;
-        if (!(money(o.amount) > 0)) { byHead.delete(o.fee_head_id); continue; }
+        // a one-time amount already charged on a challan is never fetched again
+        if (!(money(o.amount) > 0) || (o.feeHead.frequency === 'once' && o.charged_challan_id)) { byHead.delete(o.fee_head_id); continue; }
         const base = byHead.get(o.fee_head_id);
-        byHead.set(o.fee_head_id, { fee_head_id: o.fee_head_id, feeHead: o.feeHead, amount: o.amount, due_day: base?.due_day ?? classDueDay });
+        byHead.set(o.fee_head_id, { fee_head_id: o.fee_head_id, feeHead: o.feeHead, amount: o.amount, due_day: base?.due_day ?? classDueDay, own: o });
       }
       const applicable = [...byHead.values()].filter((s) =>
         (!onlyHeads || onlyHeads.has(s.fee_head_id))
-        && (s.feeHead.frequency !== 'yearly' || !chargedYearly.has(`${enrollment.id}-${s.fee_head_id}`)));
+        && (s.own?.feeHead?.frequency === 'once' // the student's own one-time amount (not charged yet)
+          || (s.feeHead.frequency !== 'yearly' && s.feeHead.frequency !== 'once')
+          || !chargedYearly.has(`${enrollment.id}-${s.fee_head_id}`)));
 
       const feeLines = applicable.map((s) => ({ fee_head_id: s.fee_head_id, kind: 'fee', label: null, amount: money(s.amount) }));
       const discountLines = concessionLines(feeLines, concessions.filter((c) => c.student_id === enrollment.student_id), headById);
@@ -435,7 +441,8 @@ const generateChallans = async ({ campusId, sessionId, classGroupId, classGroupI
         carried++;
       }
       for (const s of applicable) {
-        if (s.feeHead.frequency === 'yearly') chargedYearly.add(`${enrollment.id}-${s.fee_head_id}`);
+        if (s.feeHead.frequency === 'yearly' || s.feeHead.frequency === 'once') chargedYearly.add(`${enrollment.id}-${s.fee_head_id}`);
+        if (s.own && s.feeHead.frequency === 'once') await s.own.update({ charged_challan_id: challan.id }, { transaction });
       }
       created++;
     }
@@ -463,6 +470,8 @@ const cancelChallan = async (challanId, campusId) => sequelize.transaction(async
   }
   // old dues it carried are free again (the next challan picks them up)
   await FeeOpeningBalance.update({ carried_challan_id: null }, { where: { carried_challan_id: challan.id }, transaction });
+  // one-time amounts (fines) it charged are free again: the next challan charges them
+  await StudentFeeItem.update({ charged_challan_id: null }, { where: { charged_challan_id: challan.id }, transaction });
   await challan.update({ status: 'cancelled' }, { transaction });
   return challan;
 });

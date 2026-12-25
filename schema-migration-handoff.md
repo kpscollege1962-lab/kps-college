@@ -954,3 +954,18 @@ Applied on the development database `edusphere` on 25 Dec 2026 (backup `eduspher
 
 Dry run by default, `--apply` backs up first. Safe to re-run.
 Applied on the development database `edusphere` on 25 Dec 2026 (backup `edusphere-full-before-step54-2026-12-25T15-37-22-113Z.sql`; nothing to cancel).
+
+## 55. One-time fee heads (fines) (enum value + column + data)
+
+**Script:** `backend/src/scripts/addStep55.js` (in `npm run db:migrate`)
+
+- `fee_heads.frequency` ENUM gets `'once'` = one time: charged on the next challan only, never brought again on
+  later challans.
+- `student_fee_items.charged_challan_id` (INT NULL, FK fee_challans, ON DELETE SET NULL): the challan that charged a
+  student's one-time amount (NULL = still to be charged). Cancelling that challan sets it back to NULL; saving the
+  student's amount again (a new fine) also sets it back to NULL.
+- Every fee head of the Fines category becomes `'once'` (fines are always one time from now on; the app keeps it so).
+
+Must run before the new code is deployed (the models read the new column). Dry run by default, `--apply` backs up
+first. Safe to re-run.
+Applied on the development database `edusphere` on 26 Dec 2026 (backup `edusphere-full-before-step55-2026-12-25T19-17-23-812Z.sql`; 8 Fines heads changed, none had been charged).

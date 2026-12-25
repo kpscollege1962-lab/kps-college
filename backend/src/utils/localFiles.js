@@ -46,6 +46,34 @@ const saveBuffer = (buffer, folder, { name, originalName } = {}) => {
   return { secure_url: `/uploads/${rel}`, url: `/uploads/${rel}`, public_id: `local:${rel}`, bytes: buffer.length, format: ext };
 };
 
+// Big uploads (course PDFs up to 200 MB) are written by multer to TEMP_DIR on disk, never held in
+// memory; saveTempFile moves such a file into the uploads folder (same checks as saveBuffer).
+const TEMP_DIR = path.join(__dirname, '..', '..', 'tmp-uploads');
+const headOfFile = (file, n = 12) => {
+  if (file?.buffer) return file.buffer.subarray(0, n);
+  const fd = fs.openSync(file.path, 'r');
+  try { const b = Buffer.alloc(n); const read = fs.readSync(fd, b, 0, n, 0); return b.subarray(0, read); } finally { fs.closeSync(fd); }
+};
+const saveTempFile = (tmpPath, folder, { originalName } = {}) => {
+  const size = fs.statSync(tmpPath).size;
+  if (!size) throw new Error('The file is empty');
+  const dir = cleanFolder(folder);
+  const ext = extOf(headOfFile({ path: tmpPath }), originalName);
+  const file = `${Date.now()}-${crypto.randomBytes(4).toString('hex')}.${ext}`;
+  const absDir = path.join(ROOT, dir);
+  const abs = path.join(absDir, file);
+  fs.mkdirSync(absDir, { recursive: true });
+  try { fs.renameSync(tmpPath, abs); } catch (err) {
+    if (err.code !== 'EXDEV') throw err;
+    fs.copyFileSync(tmpPath, abs); fs.rmSync(tmpPath, { force: true });
+  }
+  const rel = `${dir}/${file}`;
+  return { secure_url: `/uploads/${rel}`, url: `/uploads/${rel}`, public_id: `local:${rel}`, bytes: size, format: ext };
+};
+// An uploaded file (memory buffer or temp file on disk) saved into the uploads folder.
+const saveUpload = (file, folder, opts = {}) => (file.buffer ? saveBuffer(file.buffer, folder, opts) : saveTempFile(file.path, folder, opts));
+const removeTemp = (file) => { if (file?.path) { try { fs.rmSync(file.path, { force: true }); } catch { /* already moved */ } } };
+
 // Remove every saved copy of a fixed name (`<base>.<ext>` from older versions, `<base>-<time>.<ext>`)
 // except `keep`. Best effort: a file that cannot be removed now is left behind.
 const removeNamed = (folder, base, keep = null) => {
@@ -78,4 +106,4 @@ const removeFile = (publicId) => {
   try { fs.rmSync(abs, { force: true }); return true; } catch { return false; }
 };
 
-module.exports = { ROOT, saveBuffer, removeFile, removeNamed, uploadExists, extOf };
+module.exports = { ROOT, TEMP_DIR, saveBuffer, saveTempFile, saveUpload, removeTemp, headOfFile, removeFile, removeNamed, uploadExists, extOf };

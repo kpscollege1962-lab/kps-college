@@ -5,6 +5,7 @@ const {
 const ApiError = require('../../../utils/ApiError');
 const { money, OPEN, getFeeSettings, fineDueOn, localToday } = require('../utils/feeMath');
 const { listChallans, getChallanDetail } = require('./feeChallans.service');
+const { normName, isDummyCnic } = require('../utils/siblingCheck');
 
 // Siblings (kin) and family challans.
 // Siblings = children of the same GUARDIAN: linked to the same guardian (guardians table), or
@@ -20,18 +21,26 @@ const { listChallans, getChallanDetail } = require('./feeChallans.service');
 
 const digits = (v) => String(v ?? '').replace(/\D/g, '');
 
-// Keys a student can be matched on.
-const familyKeysOf = (student) => {
+// Keys a student can be matched on. Two bases (user, Dec 2026: "by guardian and by father"):
+//   father   = the same father CNIC (13 digits, not a dummy) AND the same father name
+//   guardian = a linked guardian account or the same guardian phone (student contacts)
+// A family set by hand (fee_family_code) wins over both; '-' = never in a family.
+const BASES = ['father', 'guardian'];
+const familyKeysOf = (student, basis = 'father') => {
   const code = student.fee_family_code ?? null;
   if (code === '-') return [];
   if (code) return [`M:${code}`];
   const keys = [];
-  for (const g of student.guardianLinks ?? []) keys.push(`G:${g.guardian_id}`);
-  const cnic = digits(student.father_cnic);
-  if (cnic.length >= 13) keys.push(`C:${cnic}`);
-  for (const c of student.contacts ?? []) {
-    const p = digits(c.phone).slice(-10);
-    if (p.length >= 10) keys.push(`P:${p}`);
+  if (basis === 'father') {
+    const cnic = digits(student.father_cnic);
+    const name = normName(student.father_name);
+    if (cnic.length === 13 && !isDummyCnic(cnic) && name) keys.push(`F:${cnic}:${name}`);
+  } else {
+    for (const g of student.guardianLinks ?? []) keys.push(`G:${g.guardian_id}`);
+    for (const c of student.contacts ?? []) {
+      const p = digits(c.phone).slice(-10);
+      if (p.length >= 10) keys.push(`P:${p}`);
+    }
   }
   return [...new Set(keys)];
 };
@@ -50,12 +59,12 @@ const withGuardianLinks = async (students) => {
 };
 
 // Union-find over the keys, so A~B (same phone) and B~C (same CNIC) end up in one family.
-const groupStudents = (students) => {
+const groupStudents = (students, basis = 'father') => {
   const parent = new Map(students.map((s) => [s.id, s.id]));
   const find = (x) => { while (parent.get(x) !== x) { parent.set(x, parent.get(parent.get(x))); x = parent.get(x); } return x; };
   const byKey = new Map();
   for (const s of students) {
-    for (const k of familyKeysOf(s)) {
+    for (const k of familyKeysOf(s, basis)) {
       if (byKey.has(k)) parent.set(find(s.id), find(byKey.get(k)));
       else byKey.set(k, s.id);
     }
@@ -74,7 +83,7 @@ const groupStudents = (students) => {
 // The match runs over every campus (a family can have children at both); 'separate' only takes
 // THIS campus's challans out (a family left with one child is ended). A family keeps the number it
 // already has, so challans printed before still match.
-const setFamilyChallans = async ({ campusId, sessionId, month, year, mode }) => {
+const setFamilyChallans = async ({ campusId, sessionId, month, year, mode, basis = 'father' }) => {
   const challans = await FeeChallan.findAll({
     where: { session_id: sessionId, month, year, status: { [Op.in]: OPEN } },
     include: [{
@@ -106,7 +115,7 @@ const setFamilyChallans = async ({ campusId, sessionId, month, year, mode }) => 
     byStudent.get(st.id).challans.push(c);
   }
   // only families with a child of this campus are touched
-  const groups = groupStudents([...byStudent.values()].map((v) => v.student))
+  const groups = groupStudents([...byStudent.values()].map((v) => v.student), basis)
     .filter((g) => g.some((sid) => byStudent.get(sid).challans.some(mine)));
   let inFamilies = 0;
   await sequelize.transaction(async (transaction) => {
@@ -209,7 +218,7 @@ const payFamily = async ({ campusId, sessionId, familyNo, amount, paymentDate, m
 };
 
 // The brothers / sisters of one student (active this session, on ANY campus), as matched now.
-const siblingsOf = async ({ campusId, sessionId, enrollmentId }) => {
+const siblingsOf = async ({ campusId, sessionId, enrollmentId, basis = 'father' }) => {
   if (!sessionId) throw new ApiError(422, 'sessionId is required');
   const enrollments = await Enrollment.findAll({
     where: { session_id: sessionId, status: 'active' },
@@ -219,10 +228,14 @@ const siblingsOf = async ({ campusId, sessionId, enrollmentId }) => {
   const me = enrollments.find((e) => e.id === enrollmentId && e.campus_id === campusId);
   if (!me) throw new ApiError(404, 'Student not found in this session');
   await withGuardianLinks(enrollments.map((e) => e.student));
-  const group = groupStudents(enrollments.map((e) => e.student)).find((g) => g.includes(me.student.id)) ?? [me.student.id];
+  const group = groupStudents(enrollments.map((e) => e.student), basis).find((g) => g.includes(me.student.id)) ?? [me.student.id];
   const found = enrollments.filter((e) => group.includes(e.student.id) && e.id !== me.id);
   const names = await campusNames([...new Set(found.map((e) => e.campus_id))]);
   return {
+    basis,
+    me: { enrollmentId: me.id, studentId: me.student.id },
+    fatherName: me.student.father_name ?? null,
+    fatherCnic: me.student.father_cnic ?? null,
     familyCode: me.student.fee_family_code ?? null,
     siblings: found.map((e) => ({
       enrollmentId: e.id, studentId: e.student.id, fullName: e.student.full_name, grNo: e.student.gr_no,
@@ -249,4 +262,45 @@ const setFamilyCode = async ({ studentId, mode, withStudentId }) => {
   return { familyCode: code };
 };
 
-module.exports = { familyKeysOf, groupStudents, setFamilyChallans, familyAccount, payFamily, siblingsOf, setFamilyCode };
+// Collect fee → "Make family challan": the unpaid challans of this student and of the brothers /
+// sisters matched on `basis` (any campus) get one family number, so they are paid together. An
+// existing family number among them is kept. Needs at least one brother / sister with an unpaid
+// challan (409).
+const makeFamilyChallan = async ({ campusId, sessionId, enrollmentId, basis = 'father' }) => {
+  const sib = await siblingsOf({ campusId, sessionId, enrollmentId, basis });
+  const enrollmentIds = [enrollmentId, ...sib.siblings.map((s) => s.enrollmentId)];
+  const challans = await FeeChallan.findAll({ where: { enrollment_id: enrollmentIds, session_id: sessionId, status: { [Op.in]: OPEN } } });
+  const mine = challans.filter((c) => c.enrollment_id === enrollmentId);
+  if (!mine.length) throw new ApiError(409, 'This student has no unpaid challan to put on a family challan');
+  const children = new Set(challans.map((c) => c.enrollment_id));
+  if (children.size < 2) {
+    throw new ApiError(409, sib.siblings.length
+      ? 'The brothers / sisters have no unpaid challan: generate their challans first'
+      : `No brother / sister found ${basis === 'father' ? 'with the same father CNIC and father name' : 'with the same guardian (account or phone)'}`);
+  }
+  const kept = challans.map((c) => c.family_no).filter(Boolean).sort();
+  const familyNo = kept[0] ?? `FM-${String(Math.min(...challans.map((c) => c.id))).padStart(6, '0')}`;
+  await FeeChallan.update({ family_no: familyNo }, { where: { id: challans.map((c) => c.id) } });
+  return { familyNo, children: children.size, challans: challans.length, basis };
+};
+
+// Take this student's unpaid challans off their family challan; a family left with one child ends.
+const leaveFamilyChallan = async ({ campusId, sessionId, enrollmentId }) => {
+  const mine = await FeeChallan.findAll({ where: { enrollment_id: enrollmentId, campus_id: campusId, session_id: sessionId, status: { [Op.in]: OPEN }, family_no: { [Op.ne]: null } } });
+  if (!mine.length) throw new ApiError(409, 'This student is not on a family challan');
+  const numbers = [...new Set(mine.map((c) => c.family_no))];
+  await sequelize.transaction(async (transaction) => {
+    await FeeChallan.update({ family_no: null }, { where: { id: mine.map((c) => c.id) }, transaction });
+    for (const no of numbers) {
+      const left = await FeeChallan.findAll({ where: { family_no: no, status: { [Op.in]: OPEN } }, attributes: ['id', 'enrollment_id'], transaction });
+      if (new Set(left.map((c) => c.enrollment_id)).size < 2) {
+        await FeeChallan.update({ family_no: null }, { where: { id: left.map((c) => c.id) }, transaction });
+      }
+    }
+  });
+  return { separated: mine.length };
+};
+
+module.exports = {
+  BASES, familyKeysOf, groupStudents, setFamilyChallans, familyAccount, payFamily, siblingsOf, setFamilyCode, makeFamilyChallan, leaveFamilyChallan,
+};

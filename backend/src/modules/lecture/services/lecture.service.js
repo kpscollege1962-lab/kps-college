@@ -4,7 +4,7 @@ const {
   ClassGroup, Section, Subject, Staff, User, AcademicSession,
 } = require('../../../models');
 const ApiError = require('../../../utils/ApiError');
-const { saveBuffer, removeFile } = require('../../../utils/localFiles');
+const { saveUpload, headOfFile, removeFile } = require('../../../utils/localFiles');
 const { subjectTeachers } = require('../../exams/utils/examRules');
 const { localToday: todayLocal } = require('../../rota/utils/localDate');
 
@@ -251,11 +251,13 @@ const parseJson = (v, fallback) => {
   try { return JSON.parse(v); } catch { throw new ApiError(422, 'Chapters are not in the right format'); }
 };
 
-const isPdf = (buffer) => buffer && buffer.subarray(0, 5).toString('ascii') === '%PDF-';
+// the upload (memory buffer or temp file on disk) really is a PDF: its first bytes
+const isPdf = (file) => Boolean(file) && headOfFile(file, 5).toString('ascii') === '%PDF-';
+const sizeOf = (file) => file.size ?? file.buffer?.length ?? null;
 
 const createMaterial = async (campusId, actor, body, file) => {
   if (!file) throw new ApiError(422, 'Choose the PDF file');
-  if (!isPdf(file.buffer)) throw new ApiError(422, 'Only PDF files can be uploaded as course content');
+  if (!isPdf(file)) throw new ApiError(422, 'Only PDF files can be uploaded as course content');
   const classGroupId = Number(body.classGroupId);
   const subjectId = Number(body.subjectId);
   const scope = await scopeOf(campusId, actor);
@@ -273,7 +275,7 @@ const createMaterial = async (campusId, actor, body, file) => {
   const pageCount = Number(body.pageCount) > 0 ? Math.min(Number(body.pageCount), 65535) : null;
   const chapters = cleanChapters(parseJson(body.chapters, []), pageCount);
   const title = String(body.title ?? '').trim() || String(file.originalname ?? 'Course content').replace(/\.pdf$/i, '');
-  const saved = saveBuffer(file.buffer, FOLDER, { originalName: file.originalname });
+  const saved = saveUpload(file, FOLDER, { originalName: file.originalname });
   try {
     return await sequelize.transaction(async (transaction) => {
       const m = await CourseMaterial.create({
@@ -288,7 +290,7 @@ const createMaterial = async (campusId, actor, body, file) => {
         file_url: saved.url,
         file_public_id: saved.public_id,
         file_name: String(file.originalname ?? '').slice(0, 255) || null,
-        file_size: file.size ?? file.buffer.length,
+        file_size: sizeOf(file),
         page_count: pageCount,
         visible_to_students: !['false', '0', false, 0].includes(body.visibleToStudents),
       }, { transaction });
@@ -321,11 +323,11 @@ const updateMaterial = async (campusId, actor, id, body, file) => {
   }
   let saved = null;
   if (file) {
-    if (!isPdf(file.buffer)) throw new ApiError(422, 'Only PDF files can be uploaded as course content');
-    saved = saveBuffer(file.buffer, FOLDER, { originalName: file.originalname });
+    if (!isPdf(file)) throw new ApiError(422, 'Only PDF files can be uploaded as course content');
+    saved = saveUpload(file, FOLDER, { originalName: file.originalname });
     Object.assign(patch, {
       file_url: saved.url, file_public_id: saved.public_id,
-      file_name: String(file.originalname ?? '').slice(0, 255) || null, file_size: file.size ?? file.buffer.length,
+      file_name: String(file.originalname ?? '').slice(0, 255) || null, file_size: sizeOf(file),
     });
     if (!(Number(body.pageCount) > 0)) patch.page_count = null;
   }

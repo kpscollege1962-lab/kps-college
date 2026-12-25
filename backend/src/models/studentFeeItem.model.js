@@ -27,6 +27,11 @@ module.exports = (sequelize) => sequelize.define('StudentFeeItem', {
     comment: '0 = this fee head is not charged to the student',
   },
   note: { type: DataTypes.STRING(120), allowNull: true },
+  charged_challan_id: {
+    type: DataTypes.INTEGER.UNSIGNED, allowNull: true,
+    references: { model: 'fee_challans', key: 'id' }, onDelete: 'SET NULL', onUpdate: 'CASCADE',
+    comment: 'one-time fee head: the challan that charged this amount (NULL = still to be charged; step 55)',
+  },
   updated_by: {
     type: DataTypes.INTEGER.UNSIGNED, allowNull: true,
     references: { model: 'users', key: 'id' }, onDelete: 'SET NULL', onUpdate: 'CASCADE',

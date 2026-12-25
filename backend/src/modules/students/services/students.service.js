@@ -6,6 +6,40 @@ const { upsertRegisterEntry } = require('./registerEntries.service');
 
 // ── List ───────────────────────────────────────────────────────────────────────
 
+// General search (user, Dec 2026: "search anything, e.g. the guardian CNIC"): every word typed must
+// match SOME detail of the student: name, GR No, father name / CNIC / occupation / email, B-Form,
+// phone, email, address, domicile, religion, nationality, a contact (guardian) name / relation /
+// phone, a register admission no, or a linked guardian account. CNIC / B-Form / phone numbers
+// match with or without dashes and spaces. `alias` = the Student table's alias in the query.
+const TEXT_FIELDS = ['full_name', 'gr_no', 'father_name', 'father_cnic', 'father_occupation', 'father_email',
+  'b_form_no', 'phone', 'email', 'address', 'domicile_district', 'religion', 'nationality'];
+const NUMBER_FIELDS = ['father_cnic', 'b_form_no', 'phone'];
+const bare = (expr) => `REPLACE(REPLACE(REPLACE(${expr}, '-', ''), ' ', ''), '+', '')`;
+const wordWhere = (word, alias) => {
+  const like = `%${word}%`;
+  const q = sequelize.escape(like);
+  const digits = word.replace(/[^0-9]/g, '');
+  const d = digits.length >= 3 ? sequelize.escape(`%${digits}%`) : null;
+  const ors = TEXT_FIELDS.map((f) => ({ [f]: { [Op.like]: like } }));
+  if (d) {
+    for (const f of NUMBER_FIELDS) {
+      ors.push(sequelize.where(sequelize.literal(bare(`\`${alias}\`.\`${f}\``)), { [Op.like]: `%${digits}%` }));
+    }
+  }
+  const sub = [
+    `SELECT student_id FROM student_contacts WHERE name LIKE ${q} OR label LIKE ${q}${d ? ` OR ${bare('phone')} LIKE ${d}` : ''}`,
+    `SELECT student_id FROM student_register_entries WHERE admission_no LIKE ${q}`,
+    `SELECT gs.student_id FROM guardian_students gs JOIN guardians g ON g.id = gs.guardian_id
+      WHERE CONCAT_WS(' ', g.first_name, g.last_name) LIKE ${q} OR g.email LIKE ${q}${d ? ` OR ${bare('g.phone')} LIKE ${d}` : ''}`,
+  ];
+  for (const x of sub) ors.push({ id: { [Op.in]: sequelize.literal(`(${x})`) } });
+  return { [Op.or]: ors };
+};
+const searchWhere = (search, alias) => {
+  const words = String(search ?? '').trim().split(/\s+/).filter(Boolean).slice(0, 6);
+  return words.length ? { [Op.and]: words.map((w) => wordWhere(w, alias)) } : undefined;
+};
+
 // Students' profile list. view:
 //   'current'  (default) = students with an ACTIVE enrollment in the session (and campus), with
 //              their current class; filters academicLevel → classGroupId → sectionId. Ordered by
@@ -16,12 +50,7 @@ const listStudents = async ({ view = 'register', search, registerLevel, sessionI
   if (view === 'current') return listCurrentStudents({ search, sessionId, campusId, academicLevel, classGroupId, sectionId, page, limit });
   const where = {};
 
-  if (search) {
-    where[Op.or] = [
-      { full_name: { [Op.like]: `%${search}%` } },
-      { gr_no: { [Op.like]: `%${search}%` } },
-    ];
-  }
+  if (search) Object.assign(where, searchWhere(search, 'Student'));
 
   const offset = (page - 1) * limit;
 
@@ -60,9 +89,7 @@ const listCurrentStudents = async ({ search, sessionId, campusId, academicLevel,
   if (campusId) where.campus_id = campusId;
   if (classGroupId) where.class_group_id = classGroupId;
   if (sectionId) where.section_id = sectionId;
-  const studentWhere = search
-    ? { [Op.or]: [{ full_name: { [Op.like]: `%${search}%` } }, { gr_no: { [Op.like]: `%${search}%` } }] }
-    : undefined;
+  const studentWhere = search ? searchWhere(search, 'student') : undefined;
   // page of enrollments first (only belongs-to joins), then the students with their contacts
   const { count, rows } = await Enrollment.findAndCountAll({
     where,

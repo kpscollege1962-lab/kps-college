@@ -67,6 +67,7 @@ const STEPS = [
   ['52', 'Digital signatures on DMCs and certificates (signatures, sign-offs, DMC check numbers)', 'addStep52.js'],
   ['53', 'School stamp next to the Principal\'s digital signature', 'addStep53.js'],
   ['54', 'DMCs signed by the form master + Controller, issued after approval', 'addStep54.js'],
+  ['55', 'One-time fee heads (fines): charged on the next challan only', 'addStep55.js'],
 ];
 
 const backendDir = path.resolve(__dirname, '..', '..');

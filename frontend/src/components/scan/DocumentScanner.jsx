@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import {
-  Camera, ChevronLeft, ChevronRight, Crop, ImagePlus, Loader2, RotateCcw, RotateCw, Trash2,
+  ArrowDownWideNarrow, Camera, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Crop, ImagePlus, Loader2, RotateCcw, RotateCw, Trash2,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -12,7 +12,6 @@ import {
 import EdgeEditor from './EdgeEditor'
 import ScanCamera from './ScanCamera'
 
-const MAX_PAGES = 20
 let nextId = 0
 
 // A small copy of a canvas as a picture link (for the screen only).
@@ -34,13 +33,16 @@ const previewUrl = async (canvas, max = 1400) => {
 // file: a PDF, or a JPG for a single page when `allowPicture`.
 // `startCamera` opens on the document camera (live, when the browser allows it): one tap per page,
 // each shot scanned at once, Done = this review to edit the pages before using them.
+// Pages stay in the order they were taken / chosen (photos are scanned one after another).
 // Mount it with `key` per new scan; keep it mounted (open = false) to edit the pages again.
-export default function DocumentScanner({ open, initialFiles = [], startCamera = false, name = 'scan', allowPicture = true, maxBytes, onClose, onDone }) {
+export default function DocumentScanner({ open, initialFiles = [], startCamera = false, name = 'scan', allowPicture = true, maxBytes, maxPages = 20, onClose, onDone }) {
+  const MAX_PAGES = maxPages
   const [pages, setPages] = useState([])
   const [currentId, setCurrentId] = useState(null)
   const [editing, setEditing] = useState(false)
   const [asPdf, setAsPdf] = useState(true)
   const [building, setBuilding] = useState(false)
+  const [built, setBuilt] = useState(null) // { done, total } while the file is made
   const [adding, setAdding] = useState(0)
   const live = hasLiveCamera()
   const [shooting, setShooting] = useState(startCamera && live)
@@ -49,6 +51,8 @@ export default function DocumentScanner({ open, initialFiles = [], startCamera =
   const photos = useRef(new Map()) // page id -> photo canvas (the last few only)
   const urls = useRef(new Set())
   const started = useRef(false)
+  const queue = useRef(Promise.resolve()) // photos are scanned one at a time, in order
+  const taken = useRef(0) // pages added or waiting (the limit counts both)
 
   const track = (url) => { urls.current.add(url); return url }
   const drop = (url) => { if (url) { URL.revokeObjectURL(url); urls.current.delete(url) } }
@@ -67,32 +71,39 @@ export default function DocumentScanner({ open, initialFiles = [], startCamera =
     const photo = await photoOf(page)
     await new Promise((r) => setTimeout(r, 0))
     const out = scanPage(photo, page)
-    const blob = await toBlob(out, 'image/jpeg', 0.92)
-    return { blob, url: track(URL.createObjectURL(blob)), w: out.width, h: out.height }
+    const blob = await toBlob(out, 'image/jpeg', 0.9)
+    return { blob, url: track(URL.createObjectURL(blob)), thumb: track(await previewUrl(out, 200)), w: out.width, h: out.height }
   }
 
-  const addFiles = async (list) => {
+  // `hints`: the outline the live camera saw for each photo (used when the photo itself is unclear)
+  const addFiles = (list, hints = []) => {
     const files = [...list].filter((f) => f.type.startsWith('image/'))
     if (!files.length) { toast.error('Choose photos (JPG, PNG…)'); return }
-    const room = MAX_PAGES - pages.length
+    const room = Math.max(0, MAX_PAGES - taken.current)
     if (files.length > room) toast.error(`At most ${MAX_PAGES} pages: ${files.length - room} photo(s) left out`)
-    setAdding((n) => n + Math.min(room, files.length))
-    for (const file of files.slice(0, room)) {
-      try {
-        const photo = await loadPhoto(file)
-        const id = ++nextId
-        photos.current.set(id, photo)
-        while (photos.current.size > 2) photos.current.delete(photos.current.keys().next().value)
-        const page = { id, file, quad: detectCorners(photo), filter: 'auto', turns: 0, photoUrl: track(await previewUrl(photo)) }
-        const res = await process(page)
-        setPages((ps) => [...ps, { ...page, out: res }])
-        setCurrentId(id)
-      } catch {
-        toast.error(`${file.name}: this picture cannot be opened`)
-      } finally {
-        setAdding((n) => n - 1)
-      }
-    }
+    const use = files.slice(0, room)
+    taken.current += use.length
+    setAdding((n) => n + use.length)
+    use.forEach((file, i) => {
+      queue.current = queue.current.then(async () => {
+        try {
+          const photo = await loadPhoto(file)
+          const id = ++nextId
+          photos.current.set(id, photo)
+          while (photos.current.size > 2) photos.current.delete(photos.current.keys().next().value)
+          await new Promise((r) => setTimeout(r, 0))
+          const page = { id, file, quad: detectCorners(photo, hints[i] ?? null), filter: 'auto', turns: 0, photoUrl: track(await previewUrl(photo)) }
+          const res = await process(page)
+          setPages((ps) => [...ps, { ...page, out: res }])
+          setCurrentId(id)
+        } catch {
+          taken.current -= 1
+          toast.error(`${file.name}: this picture cannot be opened`)
+        } finally {
+          setAdding((n) => n - 1)
+        }
+      })
+    })
   }
 
   useEffect(() => {
@@ -112,7 +123,7 @@ export default function DocumentScanner({ open, initialFiles = [], startCamera =
       const res = await process(next)
       setPages((ps) => ps.map((p) => {
         if (p.id !== page.id) return p
-        drop(p.out?.url)
+        drop(p.out?.url); drop(p.out?.thumb)
         return { ...p, out: res, busy: false }
       }))
     } catch {
@@ -123,41 +134,43 @@ export default function DocumentScanner({ open, initialFiles = [], startCamera =
 
   const remove = () => {
     if (!page) return
-    drop(page.out?.url); drop(page.photoUrl)
+    drop(page.out?.url); drop(page.out?.thumb); drop(page.photoUrl)
     photos.current.delete(page.id)
+    taken.current -= 1
     const rest = pages.filter((p) => p.id !== page.id)
     setPages(rest)
     setCurrentId(rest[Math.min(current, rest.length - 1)]?.id ?? null)
   }
-  const move = (by) => {
-    const to = current + by
-    if (to < 0 || to >= pages.length) return
+  // move the open page to position `to` (0 = first)
+  const moveTo = (to) => {
+    if (to < 0 || to >= pages.length || to === current) return
     const copy = [...pages]
-    ;[copy[current], copy[to]] = [copy[to], copy[current]]
+    const [p] = copy.splice(current, 1)
+    copy.splice(to, 0, p)
     setPages(copy)
   }
+  const move = (by) => moveTo(current + by)
+  // gallery photos in the order they were taken (the picker may give them in another order)
+  const byTime = () => setPages((ps) => [...ps].sort((a, b) => (a.file.lastModified || 0) - (b.file.lastModified || 0)))
 
   const finish = async () => {
     if (!pages.length || pages.some((p) => p.busy)) return
     setBuilding(true)
+    setBuilt({ done: 0, total: pages.length })
     try {
-      const canvases = []
-      for (const p of pages) {
-        const bmp = await createImageBitmap(p.out.blob)
-        const c = document.createElement('canvas')
-        c.width = bmp.width
-        c.height = bmp.height
-        c.getContext('2d').drawImage(bmp, 0, 0)
-        bmp.close?.()
-        canvases.push(c)
-      }
-      const file = await buildFile(canvases, { asPdf: asPdf || !allowPicture || pages.length > 1, name, ...(maxBytes ? { maxBytes } : {}) })
+      const file = await buildFile(pages.map((p) => p.out.blob), {
+        asPdf: asPdf || !allowPicture || pages.length > 1,
+        name,
+        onProgress: (done, total) => setBuilt({ done, total }),
+        ...(maxBytes ? { maxBytes } : {}),
+      })
       if (maxBytes && file.size > maxBytes) { toast.error(`Still too big (${fileSize(file.size)}): remove a page`); return }
       onDone(file, pages.length)
     } catch {
       toast.error('Could not make the file. Try again.')
     } finally {
       setBuilding(false)
+      setBuilt(null)
     }
   }
 
@@ -176,9 +189,9 @@ export default function DocumentScanner({ open, initialFiles = [], startCamera =
       <DialogContent showCloseButton={!shooting}
         className={cn('flex h-[100dvh] max-h-[100dvh] w-full max-w-full flex-col gap-3 p-3 sm:h-[92vh] sm:max-w-4xl sm:p-4', shooting && 'gap-0 overflow-hidden p-0 sm:p-0')}>
         {shooting && (
-          <ScanCamera count={pages.length + adding} lastUrl={pages.at(-1)?.out.url} scanning={adding > 0}
+          <ScanCamera count={pages.length + adding} lastUrl={pages.at(-1)?.out.thumb} scanning={adding > 0}
             full={pages.length + adding >= MAX_PAGES}
-            onShot={(f) => addFiles([f])}
+            onShot={(f, quad) => addFiles([f], [quad])}
             onGallery={() => { setShooting(false); pick(gallery) }}
             onDone={() => setShooting(false)}
             onCancel={() => (pages.length || adding ? setShooting(false) : onClose())} />
@@ -240,8 +253,14 @@ export default function DocumentScanner({ open, initialFiles = [], startCamera =
               <Button type="button" size="sm" variant="outline" disabled={page.busy} onClick={() => setEditing(true)}><Crop className="mr-1 size-3.5" />Edges</Button>
               <Button type="button" size="sm" variant="outline" disabled={page.busy} onClick={() => change({ turns: page.turns - 1 })} aria-label="Turn left"><RotateCcw className="size-3.5" /></Button>
               <Button type="button" size="sm" variant="outline" disabled={page.busy} onClick={() => change({ turns: page.turns + 1 })} aria-label="Turn right"><RotateCw className="size-3.5" /></Button>
+              <span className="ml-1 text-xs text-muted-foreground">Move:</span>
+              <Button type="button" size="sm" variant="ghost" disabled={current === 0} onClick={() => moveTo(0)} aria-label="Make it the first page"><ChevronsLeft className="size-4" /></Button>
               <Button type="button" size="sm" variant="ghost" disabled={current === 0} onClick={() => move(-1)} aria-label="Move page earlier"><ChevronLeft className="size-4" /></Button>
               <Button type="button" size="sm" variant="ghost" disabled={current >= pages.length - 1} onClick={() => move(1)} aria-label="Move page later"><ChevronRight className="size-4" /></Button>
+              <Button type="button" size="sm" variant="ghost" disabled={current >= pages.length - 1} onClick={() => moveTo(pages.length - 1)} aria-label="Make it the last page"><ChevronsRight className="size-4" /></Button>
+              {pages.length > 1 && (
+                <Button type="button" size="sm" variant="ghost" onClick={byTime} title="Put the pages in the order the photos were taken"><ArrowDownWideNarrow className="mr-1 size-3.5" />By time taken</Button>
+              )}
               <Button type="button" size="sm" variant="ghost" className="text-destructive" onClick={remove}><Trash2 className="mr-1 size-3.5" />Remove page</Button>
             </div>
           </div>
@@ -253,7 +272,7 @@ export default function DocumentScanner({ open, initialFiles = [], startCamera =
             {pages.map((p, i) => (
               <button key={p.id} type="button" onClick={() => setCurrentId(p.id)} aria-label={`Page ${i + 1}`}
                 className={cn('relative h-16 w-12 shrink-0 overflow-hidden rounded-md border-2 bg-background', i === current ? 'border-primary' : 'border-transparent')}>
-                <img src={p.out.url} alt="" className="size-full object-cover" />
+                <img src={p.out.thumb} alt="" loading="lazy" className="size-full object-cover" />
                 <span className="absolute bottom-0 right-0 rounded-tl bg-background/85 px-1 text-[10px]">{i + 1}</span>
               </button>
             ))}
@@ -273,11 +292,11 @@ export default function DocumentScanner({ open, initialFiles = [], startCamera =
                     className={cn('rounded-full border px-2.5 py-0.5', asPdf === v ? 'border-primary bg-primary/10 text-primary' : 'border-border')}>{label}</button>
                 ))}
               </div>
-            ) : <span className="text-sm text-muted-foreground">{pages.length ? `${pages.length} pages · one PDF` : ''}</span>}
+            ) : <span className="text-sm text-muted-foreground">{pages.length ? `${pages.length} pages in this order · one PDF` : ''}{MAX_PAGES > 20 && pages.length ? ` (up to ${MAX_PAGES})` : ''}</span>}
             <div className="ml-auto flex gap-2">
               <Button type="button" variant="outline" onClick={onClose} disabled={building}>Cancel</Button>
               <Button type="button" onClick={finish} disabled={busy || !pages.length}>
-                {building ? <><Loader2 className="mr-1.5 size-4 animate-spin" />Making the file…</> : `Use ${pages.length || ''} page${pages.length === 1 ? '' : 's'}`}
+                {building ? <><Loader2 className="mr-1.5 size-4 animate-spin" />{built && built.total > 1 ? `Making the PDF… ${built.done} / ${built.total}` : 'Making the file…'}</> : `Use ${pages.length || ''} page${pages.length === 1 ? '' : 's'}`}
               </Button>
             </div>
           </DialogFooter>

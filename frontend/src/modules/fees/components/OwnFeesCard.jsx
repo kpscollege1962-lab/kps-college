@@ -39,6 +39,9 @@ export default function OwnFeesCard({ campusId, sessionId, enrollmentId, student
               {h.name}: <b>{h.ownAmount === 0 ? 'not charged' : rupees(h.ownAmount)}</b>
               {h.classAmount !== null && <span className="text-muted-foreground"> (class {rupees(h.classAmount)})</span>}
               {h.note && <span className="text-muted-foreground"> · {h.note}</span>}
+              {h.frequency === 'once' && h.ownAmount > 0 && (
+                <span className="text-muted-foreground"> · {h.chargedOn ? `charged on ${h.chargedOn.challanNo}` : 'next challan'}</span>
+              )}
             </span>
           ))}
         </span>
@@ -60,7 +63,7 @@ function OwnFeesDialog({ campusId, sessionId, enrollmentId, studentName, heads, 
   const [rows, setRows] = useState(() => heads.map((h) => ({ ...h, amount: h.ownAmount === null ? '' : String(h.ownAmount), noteText: h.note ?? '' })))
   const [saving, setSaving] = useState(false)
   const setRow = (id, patch) => setRows((r) => r.map((x) => (x.feeHeadId === id ? { ...x, ...patch } : x)))
-  const changed = rows.filter((r) => (r.amount === '' ? null : Number(r.amount)) !== r.ownAmount || (r.amount !== '' && r.noteText.trim() !== (r.note ?? '')))
+  const changed = rows.filter((r) => (r.amount === '' ? null : Number(r.amount)) !== r.ownAmount || (r.amount !== '' && r.noteText.trim() !== (r.note ?? '')) || r.again)
   const bad = rows.some((r) => r.amount !== '' && !(Number(r.amount) >= 0))
 
   const save = async () => {
@@ -94,7 +97,15 @@ function OwnFeesDialog({ campusId, sessionId, enrollmentId, studentName, heads, 
               <tr key={cat}><td colSpan={4} className="pt-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{CAT[cat]}</td></tr>,
               ...rows.filter((r) => r.category === cat).map((r) => (
                 <tr key={r.feeHeadId} className={r.amount !== '' ? 'bg-primary/5' : undefined}>
-                  <td className="py-1">{r.name}{r.frequency === 'yearly' && <span className="ml-1 text-[11px] text-muted-foreground">(once a year)</span>}</td>
+                  <td className="py-1">
+                    {r.name}{r.frequency === 'yearly' && <span className="ml-1 text-[11px] text-muted-foreground">(once a year)</span>}
+                    {r.frequency === 'once' && <span className="ml-1 text-[11px] text-muted-foreground">(one time)</span>}
+                    {r.frequency === 'once' && r.chargedOn && r.ownAmount > 0 && (
+                      <div className="text-[11px] text-muted-foreground">
+                        {r.again ? 'Charged again on the next challan' : <>Charged on {r.chargedOn.challanNo} · <button type="button" className="font-medium text-primary hover:underline" onClick={() => setRow(r.feeHeadId, { again: true })}>Charge again</button></>}
+                      </div>
+                    )}
+                  </td>
                   <td className="py-1 text-right text-muted-foreground">{r.classAmount === null ? 'not set' : rupees(r.classAmount)}</td>
                   <td className="px-2 py-1">
                     <Input type="number" min="0" step="any" className="h-7 w-28 text-right" placeholder="class" value={r.amount}

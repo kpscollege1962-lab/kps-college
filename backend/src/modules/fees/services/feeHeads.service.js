@@ -24,13 +24,16 @@ const listFeeHeads = async ({ campusId, search, category, isActive, page = 1, li
   return { data: rows, total: count, page, limit };
 };
 
+// Fines are always one-time (step 55): charged on the next challan only, never fetched again.
+const frequencyFor = (category, frequency) => (category === 'fines' ? 'once' : frequency);
+
 const createFeeHead = async ({ campusId, name, category, frequency }) => {
   const trimmed = name.trim();
   const duplicate = await FeeHead.findOne({ where: { campus_id: campusId, name: trimmed } });
   if (duplicate) {
     throw new ApiError(409, `A fee head named "${trimmed}" already exists for this campus`);
   }
-  return FeeHead.create({ campus_id: campusId, name: trimmed, category, frequency: frequency || 'monthly' });
+  return FeeHead.create({ campus_id: campusId, name: trimmed, category, frequency: frequencyFor(category, frequency || 'monthly') });
 };
 
 const updateFeeHead = async (feeHeadId, campusId, { name, category, frequency, is_active }) => {
@@ -42,10 +45,12 @@ const updateFeeHead = async (feeHeadId, campusId, { name, category, frequency, i
     });
     if (duplicate) throw new ApiError(409, `A fee head named "${trimmed}" already exists for this campus`);
   }
+  const nextCategory = category ?? feeHead.category;
+  const nextFrequency = frequencyFor(nextCategory, frequency ?? feeHead.frequency);
   await feeHead.update({
     ...(name      !== undefined && { name: name.trim() }),
     ...(category  !== undefined && { category }),
-    ...(frequency !== undefined && { frequency }),
+    frequency: nextFrequency,
     ...(is_active !== undefined && { is_active }),
   });
   return feeHead.reload();

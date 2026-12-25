@@ -1,6 +1,6 @@
 const { Op } = require('sequelize');
 const {
-  sequelize, StudentFeeItem, FeeStructure, FeeHead, Enrollment, Student, ClassGroup, Section,
+  sequelize, StudentFeeItem, FeeStructure, FeeHead, FeeChallan, Enrollment, Student, ClassGroup, Section,
 } = require('../../../models');
 const ApiError = require('../../../utils/ApiError');
 const { money } = require('../utils/feeMath');
@@ -8,6 +8,16 @@ const { money } = require('../utils/feeMath');
 // Fees → Student fees: a student's own amount for one fee head (e.g. Transport by route).
 // Challans generated after saving use it instead of the class / section amount; 0 = not charged;
 // no row (null) = the class amount. Challans already generated are not changed.
+// One-time heads (fines, step 55): the amount is charged on the next challan only (charged_challan_id);
+// saving the student's amount again = a new fine, charged once more on the next challan.
+
+// { challanId, challanNo } of the challan that charged a one-time amount
+const chargedOn = async (rows) => {
+  const ids = [...new Set(rows.map((r) => r.charged_challan_id).filter(Boolean))];
+  if (!ids.length) return new Map();
+  const challans = await FeeChallan.findAll({ where: { id: { [Op.in]: ids } }, attributes: ['id', 'challan_no', 'month', 'year'] });
+  return new Map(challans.map((c) => [c.id, { challanId: c.id, challanNo: c.challan_no, month: c.month, year: c.year }]));
+};
 
 const headOf = async (campusId, feeHeadId) => {
   const head = await FeeHead.findOne({ where: { id: feeHeadId, campus_id: campusId } });
@@ -35,6 +45,7 @@ const listStudentFees = async ({ campusId, sessionId, feeHeadId, classGroupId, s
     StudentFeeItem.findAll({ where: { campus_id: campusId, session_id: sessionId, fee_head_id: feeHeadId } }),
   ]);
   const ownBy = new Map(own.map((o) => [o.enrollment_id, o]));
+  const charged = await chargedOn(own);
   const classAmount = (e) => {
     const sec = structures.find((s) => s.class_group_id === e.class_group_id && s.section_id === e.section_id);
     const cls = structures.find((s) => s.class_group_id === e.class_group_id && s.section_id === null);
@@ -55,20 +66,21 @@ const listStudentFees = async ({ campusId, sessionId, feeHeadId, classGroupId, s
       classAmount: classAmount(e),
       ownAmount: o ? money(o.amount) : null,
       note: o?.note ?? '',
+      chargedOn: head.frequency === 'once' && o?.charged_challan_id ? charged.get(o.charged_challan_id) ?? null : null,
     };
   });
   if (onlyOwn) students = students.filter((s) => s.ownAmount !== null);
   students.sort((a, b) => (a.level ?? 0) - (b.level ?? 0) || String(a.className).localeCompare(String(b.className))
     || String(a.sectionName).localeCompare(String(b.sectionName)) || (a.classNo ?? 9999) - (b.classNo ?? 9999));
-  const charged = (s) => (s.ownAmount !== null ? s.ownAmount : (s.classAmount ?? 0));
+  const chargedAmount = (s) => (s.ownAmount !== null ? s.ownAmount : (s.classAmount ?? 0));
   return {
     feeHead: { id: head.id, name: head.name, frequency: head.frequency, category: head.category },
     students,
     summary: {
       students: students.length,
       own: students.filter((s) => s.ownAmount !== null).length,
-      charged: students.filter((s) => charged(s) > 0).length,
-      monthly: money(students.reduce((t, s) => t + charged(s), 0)),
+      charged: students.filter((s) => chargedAmount(s) > 0).length,
+      monthly: money(students.reduce((t, s) => t + chargedAmount(s), 0)),
     },
   };
 };
@@ -92,7 +104,8 @@ const saveStudentFees = async ({ campusId, sessionId, feeHeadId, items, userId }
       }
       const amount = money(Number(i.amount));
       if (!(amount >= 0)) throw new ApiError(422, 'An amount cannot be negative');
-      const values = { amount, note: i.note?.trim() || null, updated_by: userId };
+      // saved again = a new amount: a one-time one is charged once more on the next challan
+      const values = { amount, note: i.note?.trim() || null, updated_by: userId, charged_challan_id: null };
       if (row) await row.update(values, { transaction });
       else await StudentFeeItem.create({ ...where, ...values, campus_id: campusId, session_id: sessionId }, { transaction });
       saved += 1;
@@ -106,15 +119,19 @@ const saveStudentFees = async ({ campusId, sessionId, feeHeadId, items, userId }
 const studentFeeSummary = async ({ campusId, sessionId }) => {
   const rows = await StudentFeeItem.findAll({
     where: { campus_id: campusId, session_id: sessionId },
-    attributes: ['fee_head_id', 'amount'],
-    include: [{ model: Enrollment, as: 'enrollment', attributes: [], where: { status: 'active' } }],
+    attributes: ['fee_head_id', 'amount', 'charged_challan_id'],
+    include: [
+      { model: Enrollment, as: 'enrollment', attributes: [], where: { status: 'active' } },
+      { model: FeeHead, as: 'feeHead', attributes: ['frequency'] },
+    ],
     raw: true,
   });
   const by = new Map();
   for (const r of rows) {
     const x = by.get(r.fee_head_id) ?? { feeHeadId: r.fee_head_id, students: 0, charged: 0 };
     x.students += 1;
-    if (money(r.amount) > 0) x.charged += 1;
+    // a one-time amount already charged is not waiting any more
+    if (money(r.amount) > 0 && !(r['feeHead.frequency'] === 'once' && r.charged_challan_id)) x.charged += 1;
     by.set(r.fee_head_id, x);
   }
   return { heads: [...by.values()] };
@@ -136,6 +153,7 @@ const studentFeesOf = async ({ campusId, sessionId, enrollmentId }) => {
     StudentFeeItem.findAll({ where: { enrollment_id: e.id } }),
   ]);
   const ownBy = new Map(own.map((o) => [o.fee_head_id, o]));
+  const charged = await chargedOn(own);
   return {
     enrollmentId: e.id,
     heads: heads.map((h) => {
@@ -148,6 +166,7 @@ const studentFeesOf = async ({ campusId, sessionId, enrollmentId }) => {
         classAmount: st ? money(st.amount) : null,
         ownAmount: o ? money(o.amount) : null,
         note: o?.note ?? '',
+        chargedOn: h.frequency === 'once' && o?.charged_challan_id ? charged.get(o.charged_challan_id) ?? null : null,
       };
     }),
   };
@@ -172,7 +191,8 @@ const saveStudentFeesOf = async ({ campusId, sessionId, enrollmentId, items, use
       }
       const amount = money(Number(i.amount));
       if (!(amount >= 0)) throw new ApiError(422, 'An amount cannot be negative');
-      const values = { amount, note: i.note?.trim() || null, updated_by: userId };
+      // saved again = a new amount: a one-time one is charged once more on the next challan
+      const values = { amount, note: i.note?.trim() || null, updated_by: userId, charged_challan_id: null };
       if (row) await row.update(values, { transaction });
       else await StudentFeeItem.create({ ...where, ...values, campus_id: campusId, session_id: sessionId }, { transaction });
       saved += 1;

@@ -24,7 +24,7 @@ export default function RotaSheet({ rota, periods, rows, staffList, titleUrl, fo
   }
 
   return (
-    <div className="sheet-page bg-white p-[12mm] text-black" style={{ width: '210mm' }}>
+    <div className="sheet-page report-print bg-white p-[12mm] text-black" style={{ width: '210mm' }}>
       {titleUrl && <img src={titleUrl} alt="" className="mb-3 w-full object-contain" />}
       <h1 className="text-center text-xl font-bold uppercase tracking-wide">Rota (Arrangement)</h1>
       <p className="mb-4 text-center text-sm font-semibold">{rota?.date ? longDate(rota.date) : ''}</p>

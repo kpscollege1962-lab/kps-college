@@ -177,7 +177,7 @@ const cell = 'border border-black px-0.5 py-px text-center'
 // Printed copy: A4 landscape, the campus letterhead, the same grid in black and white.
 function MonthlyPrint({ data, titleUrl }) {
   return (
-    <div className="fee-page text-[9px] text-black">
+    <div className="fee-page report-print text-[11px] text-black">
       {titleUrl ? <img src={titleUrl} alt="" className="mb-1 w-full object-contain" style={{ maxHeight: '18mm' }} /> : null}
       <p className="text-center text-[13px] font-bold uppercase">
         Attendance record · <RichText text={classLabelText(data.class.className, data.class.sectionName)} ordinal /> · {monthLabel(data.month)}

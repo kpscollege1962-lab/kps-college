@@ -17,6 +17,7 @@ export const saveFeeSettingsService  = (campusId, data) => call(() => a.saveFeeS
 export const listConcessionsService  = (campusId, params)   => call(() => a.listConcessionsApi(campusId, params), 'Failed to load concessions')
 export const createConcessionService = (campusId, data)     => call(() => a.createConcessionApi(campusId, data), 'Failed to save the concession')
 export const updateConcessionService = (campusId, id, data) => call(() => a.updateConcessionApi(campusId, id, data), 'Failed to update the concession')
+export const concessionRoomService = (campusId, enrollmentId, params) => call(() => a.concessionRoomApi(campusId, enrollmentId, params), 'Could not load this month\'s fee')
 export const concessionSiblingsService = (campusId, enrollmentId, params) => call(() => a.concessionSiblingsApi(campusId, enrollmentId, params), 'Failed to check the brothers / sisters')
 
 export const searchFeeStudentsService = (campusId, params)               => call(() => a.searchFeeStudentsApi(campusId, params), 'Failed to search students')
@@ -40,6 +41,8 @@ export const setFamilyChallansService = (campusId, data) => call(() => a.setFami
 export const getFamilyService = (campusId, familyNo, params) => call(() => a.getFamilyApi(campusId, familyNo, params), 'Could not load the family challan')
 export const payFamilyService = (campusId, familyNo, data) => call(() => a.payFamilyApi(campusId, familyNo, data), 'Could not receive the family payment')
 export const siblingsService = (campusId, enrollmentId, params) => call(() => a.siblingsApi(campusId, enrollmentId, params), 'Could not load the brothers / sisters')
+export const familyChallanService = (campusId, enrollmentId, data) => call(() => a.familyChallanApi(campusId, enrollmentId, data), 'Could not make the family challan')
+export const leaveFamilyChallanService = (campusId, enrollmentId, data) => call(() => a.leaveFamilyChallanApi(campusId, enrollmentId, data), 'Could not take it off the family challan')
 export const setFamilyService = (campusId, enrollmentId, data) => call(() => a.setFamilyApi(campusId, enrollmentId, data), 'Could not change the family')
 
 export const listOpeningBalancesService = (campusId, params) => call(() => a.listOpeningBalancesApi(campusId, params), 'Failed to load opening balances')

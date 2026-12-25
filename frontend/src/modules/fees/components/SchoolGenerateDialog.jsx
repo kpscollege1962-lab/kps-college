@@ -12,7 +12,7 @@ import { listClassesService } from '@/modules/classes/services/classes.service'
 import { useFeeQuery } from '../hooks/useFeeQuery'
 import { listFeeHeadsService } from '../services/feeHeads.service'
 import { generateFeeChallansService, studentFeeSummaryService } from '../services/feeOffice.service'
-import { MONTH_NAMES } from '../utils/feeFormat'
+import { MONTH_NAMES, siblingsBody } from '../utils/feeFormat'
 
 const periodText = (p) => `${MONTH_NAMES[p % 12].slice(0, 3)} ${Math.floor(p / 12)}`
 const keyOf = (name) => String(name ?? '').trim().toLowerCase()
@@ -73,7 +73,7 @@ export default function SchoolGenerateDialog({ open, onOpenChange, campuses, ses
   }
   const headList = [...heads.values()].sort((a, b) => a.name.localeCompare(b.name))
   if (form && !form.heads && q.data) {
-    setForm((f) => ({ ...f, heads: headList.filter((h) => (h.category === 'fees' && h.frequency !== 'yearly') || h.own > 0).map((h) => h.key) }))
+    setForm((f) => ({ ...f, heads: headList.filter((h) => (h.category === 'fees' && h.frequency === 'monthly') || h.own > 0).map((h) => h.key) }))
   }
   const [saving, setSaving] = useState(false)
   if (!form) return null
@@ -100,7 +100,7 @@ export default function SchoolGenerateDialog({ open, onOpenChange, campuses, ses
         const result = await generateFeeChallansService(c.id, {
           sessionId, month: (p % 12) + 1, year: Math.floor(p / 12),
           ...(wholeSchool ? {} : { classGroupIds: classIds }),
-          feeHeadIds: headIds, siblings: form.siblings,
+          feeHeadIds: headIds, ...siblingsBody(form.siblings),
         })
         if (!result.success) { failed = `${periodText(p)}: ${result.message}`; break }
         for (const k of Object.keys(r)) r[k] += result.data[k] || 0
@@ -161,10 +161,11 @@ export default function SchoolGenerateDialog({ open, onOpenChange, campuses, ses
               <div className="space-y-1">
                 <Label className="text-xs text-muted-foreground">Brothers / sisters</Label>
                 <Select value={form.siblings} onValueChange={(v) => set({ siblings: v })}>
-                  <SelectTrigger className="w-full"><SelectValue>{(v) => (v === 'family' ? 'One family challan' : 'A separate challan each')}</SelectValue></SelectTrigger>
+                  <SelectTrigger className="w-full"><SelectValue>{(v) => (v === 'father' ? 'One family challan: by father' : v === 'guardian' ? 'One family challan: by guardian' : 'A separate challan each')}</SelectValue></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="separate">A separate challan each</SelectItem>
-                    <SelectItem value="family">One family challan (both campuses)</SelectItem>
+                    <SelectItem value="father">One family challan: by father (both campuses)</SelectItem>
+                    <SelectItem value="guardian">One family challan: by guardian (both campuses)</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -180,6 +181,7 @@ export default function SchoolGenerateDialog({ open, onOpenChange, campuses, ses
                         <Checkbox checked={picked.includes(h.key)} onCheckedChange={() => set({ heads: toggle(picked, h.key) })} />
                         <span className="flex-1">
                           {h.name}{h.frequency === 'yearly' && <span className="ml-1 text-[11px] text-muted-foreground">(once a year)</span>}
+                        {h.frequency === 'once' && <span className="ml-1 text-[11px] text-muted-foreground">(one time)</span>}
                           {h.campuses.length < school.length && <span className="block text-[11px] text-amber-700 dark:text-amber-400">Only at {school.filter((c) => h.campuses.includes(c.id)).map((c) => c.name).join(', ')}</span>}
                           {h.own > 0 && <span className="block text-[11px] text-muted-foreground">{h.own} student(s) have their own amount</span>}
                         </span>

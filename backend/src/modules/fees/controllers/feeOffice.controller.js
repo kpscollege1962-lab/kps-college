@@ -2,7 +2,7 @@ const { matchedData } = require('express-validator');
 const ApiResponse = require('../../../utils/ApiResponse');
 const { readFeeSettings, saveFeeSettings } = require('../services/feeSettings.service');
 const {
-  listConcessions, createConcession, updateConcession, siblingsForConcession,
+  listConcessions, createConcession, updateConcession, siblingsForConcession, temporaryRoom,
 } = require('../services/concessions.service');
 const { searchStudents, studentAccount } = require('../services/feeCollection.service');
 const { defaulters, collection, monthSummary } = require('../services/feeReports.service');
@@ -12,14 +12,22 @@ const { voidPayment } = require('../services/feePayments.service');
 
 const campusOf = (req) => parseInt(req.params.campusId);
 
-const { siblingsOf, setFamilyCode } = require('../services/families.service');
+const { siblingsOf, setFamilyCode, makeFamilyChallan, leaveFamilyChallan } = require('../services/families.service');
 const { Enrollment } = require('../../../models');
 const ApiError = require('../../../utils/ApiError');
 
 module.exports = {
   siblings: async (req, res) => {
     const q = matchedData(req);
-    res.json(ApiResponse.success('Siblings', await siblingsOf({ campusId: campusOf(req), sessionId: q.sessionId, enrollmentId: q.enrollmentId })));
+    res.json(ApiResponse.success('Siblings', await siblingsOf({ campusId: campusOf(req), sessionId: q.sessionId, enrollmentId: q.enrollmentId, basis: q.basis })));
+  },
+  makeFamilyChallan: async (req, res) => {
+    const d = matchedData(req);
+    res.json(ApiResponse.success('Family challan made', await makeFamilyChallan({ campusId: campusOf(req), sessionId: d.sessionId, enrollmentId: d.enrollmentId, basis: d.basis })));
+  },
+  leaveFamilyChallan: async (req, res) => {
+    const d = matchedData(req);
+    res.json(ApiResponse.success('Taken off the family challan', await leaveFamilyChallan({ campusId: campusOf(req), sessionId: d.sessionId, enrollmentId: d.enrollmentId })));
   },
   setFamily: async (req, res) => {
     const d = matchedData(req);
@@ -56,6 +64,11 @@ module.exports = {
     const { sessionId } = matchedData(req, { locations: ['query'] });
     const { enrollmentId } = matchedData(req, { locations: ['params'] });
     res.json(ApiResponse.success('Sibling check', { check: await siblingsForConcession({ campusId: campusOf(req), sessionId, enrollmentId }) }));
+  },
+  concessionRoom: async (req, res) => {
+    const { sessionId, concessionId } = matchedData(req, { locations: ['query'] });
+    const { enrollmentId } = matchedData(req, { locations: ['params'] });
+    res.json(ApiResponse.success('This month', await temporaryRoom({ campusId: campusOf(req), sessionId, enrollmentId, concessionId })));
   },
   updateConcession: async (req, res) => {
     const { concessionId } = matchedData(req, { locations: ['params'] });

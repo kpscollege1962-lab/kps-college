@@ -19,7 +19,7 @@ import { useCampusPrintBranding } from '@/modules/timetable/hooks/useCampusPrint
 import { useFeeQuery } from '../hooks/useFeeQuery'
 import {
   studentFeeAccountService, getFeeSettingsService, waiveFeeFineService, cancelFeeChallanService, generateFeeChallansService,
-  getFamilyService,
+  getFamilyService, leaveFamilyChallanService,
 } from '../services/feeOffice.service'
 import { CHALLAN_STATUS, concessionText, kindLabel, longDate, methodLabel, monthRangeText, rupees } from '../utils/feeFormat'
 import ChallanPrintMenu from '../components/ChallanPrintMenu'
@@ -148,6 +148,16 @@ export default function FeeCollectPage() {
     if (!result.success) { toast.error(result.message); return }
     setPayingFamily(result.data)
   }
+  // take this student off the family challan (the family ends when one child is left)
+  const leaveFamily = async () => {
+    setBusy(true)
+    const result = await leaveFamilyChallanService(campusId, enrollmentId, { sessionId })
+    setBusy(false)
+    if (!result.success) { toast.error(result.message); return }
+    toast.success('Taken off the family challan: pays separately now')
+    account.reload()
+  }
+  const reloadAccount = () => account.reload()
   const afterFamilyPayment = (result) => {
     account.reload()
     toast.success(`Receipts: ${(result?.receipts ?? []).map((r) => r.receiptNo).filter(Boolean).join(', ')}`)
@@ -232,7 +242,7 @@ export default function FeeCollectPage() {
             {/* fee clearance: close the account when the student leaves (needed for the SLC) */}
             <ClearanceCard campusId={campusId} studentId={acc.student.id} stamp={`${acc.totals.balance}|${acc.totals.paid}`}
               campusName={feeSettings?.campus?.name} onChanged={account.reload} />
-            <SiblingsCard campusId={campusId} sessionId={sessionId} enrollmentId={enrollmentId} onOpen={(id) => pick({ enrollmentId: id })} />
+            <SiblingsCard campusId={campusId} sessionId={sessionId} enrollmentId={enrollmentId} onOpen={(id) => pick({ enrollmentId: id })} onFamilyChanged={reloadAccount} />
 
             {/* Several challans paid at once: owed, paid amount, balance */}
             {acc.openChallans.length > 0 && ability.can('create', 'FeePayment') && (
@@ -264,9 +274,14 @@ export default function FeeCollectPage() {
                 {ch.familyNo && (
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-sky-50 px-3 py-2 text-xs text-sky-900 dark:bg-sky-950/40 dark:text-sky-200">
                     <span>Family challan <b>{ch.familyNo}</b>: brothers / sisters pay together.</span>
-                    {ability.can('create', 'FeePayment') && (
-                      <Button type="button" size="xs" variant="outline" disabled={busy} onClick={() => openFamily(ch.familyNo)}>Receive family payment</Button>
-                    )}
+                    <span className="flex flex-wrap gap-1">
+                      {ability.can('create', 'FeePayment') && (
+                        <Button type="button" size="xs" variant="outline" disabled={busy} onClick={() => openFamily(ch.familyNo)}>Receive family payment</Button>
+                      )}
+                      {ability.can('create', 'FeeChallan') && (
+                        <Button type="button" size="xs" variant="ghost" disabled={busy} onClick={leaveFamily}>Separate</Button>
+                      )}
+                    </span>
                   </div>
                 )}
                 {ch.pendingFine > 0 && (

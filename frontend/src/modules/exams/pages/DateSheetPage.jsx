@@ -121,7 +121,7 @@ function ClassView({ cls, printSheet }) {
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-border text-left text-xs text-muted-foreground">
-              {['Date', 'Subject', 'Time', 'Duration', 'Total', 'Pass', 'Note'].map((h) => <th key={h} className="px-3 py-2 font-medium">{h}</th>)}
+              {['Date', 'Subject', 'Time', 'Duration', 'Total', 'Pass'].map((h) => <th key={h} className="px-3 py-2 font-medium">{h}</th>)}
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
@@ -133,7 +133,6 @@ function ClassView({ cls, printSheet }) {
                 <td className="px-3 py-2">{duration(p.durationMinutes) || '—'}</td>
                 <td className="px-3 py-2">{p.totalMarks}{p.objMarks > 0 && <span className="block text-[11px] text-muted-foreground">{p.subjMarks > 0 ? `Obj/Oral ${p.objMarks} + Subj. ${p.subjMarks}` : 'Obj / Oral'}</span>}</td>
                 <td className="px-3 py-2">{p.effectivePassMarks}</td>
-                <td className="px-3 py-2 text-xs text-muted-foreground">{p.note}</td>
               </tr>
             ))}
           </tbody>
@@ -356,7 +355,7 @@ function ClassEditor({ campusId, exam, cls, classes, onSaved, onCopied, printShe
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border text-left text-xs text-muted-foreground">
-                {['Paper', 'Written / Oral', 'Date', 'Starts', 'Ends', 'Total', 'Obj / Oral', 'Pass', 'Note', ''].map((h, i) => <th key={i} className="px-2 py-2 font-medium">{h}</th>)}
+                {['Paper', 'Written / Oral', 'Date', 'Starts', 'Ends', 'Total', 'Obj / Oral', 'Pass', ''].map((h, i) => <th key={i} className="px-2 py-2 font-medium">{h}</th>)}
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
@@ -394,7 +393,6 @@ function ClassEditor({ campusId, exam, cls, classes, onSaved, onCopied, printShe
                       placeholder={Number(r.totalMarks) > 0 ? String(Math.ceil(Math.round(Number(r.totalMarks) * exam.passPercent) / 100)) : ''}
                       onChange={(e) => setRow(r.key, { passMarks: e.target.value })} />
                   </td>
-                  <td className="px-2 py-1.5"><Input className="h-8 w-40" maxLength={255} value={r.note} placeholder="e.g. Bring geometry box" onChange={(e) => setRow(r.key, { note: e.target.value })} /></td>
                   <td className="px-2 py-1.5">
                     <Button type="button" size="icon-sm" variant="ghost" title="Remove" onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}>
                       <Trash2 className="size-3.5" />

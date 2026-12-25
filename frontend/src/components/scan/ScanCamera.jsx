@@ -1,11 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
-import { Check, ImagePlus, Loader2, SwitchCamera, X } from 'lucide-react'
+import { Check, ImagePlus, Loader2, SwitchCamera, X, Zap, ZapOff } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { findPaper } from '@/lib/docScan'
 
-// The document camera: back camera, a live outline of the paper when it is found, one tap per
-// page (each shot goes to onShot(file) and is scanned while the next page is taken), Done.
+const AUTO_KEY = 'scan.autoCapture'
+const near = (a, b, d) => a && b && a.every((p, i) => Math.abs(p.x - b[i].x) < d && Math.abs(p.y - b[i].y) < d)
+
+// The document camera: back camera, a live outline of the paper when it is found (smoothed,
+// kept for a moment when one look misses it), one tap per page or Auto (takes the photo by
+// itself once the paper is held still), flash light when the phone has one. Each shot goes to
+// onShot(file, outline) and is scanned while the next page is taken; Done.
 export default function ScanCamera({ count, lastUrl, scanning, full, onShot, onGallery, onDone, onCancel }) {
   const area = useRef(null)
   const videoRef = useRef(null)
@@ -17,6 +22,11 @@ export default function ScanCamera({ count, lastUrl, scanning, full, onShot, onG
   const [box, setBox] = useState({ w: 0, h: 0 }) // the video's size on screen
   const [quad, setQuad] = useState(null) // the paper, 0..1, when found
   const [flash, setFlash] = useState(false)
+  const [steady, setSteady] = useState(0) // looks in a row with the paper still
+  const [auto, setAuto] = useState(() => { try { return localStorage.getItem(AUTO_KEY) === '1' } catch { return false } })
+  const [torch, setTorch] = useState(null) // null = the camera has no light
+  const track = useRef(null)
+  const live = useRef({ quad: null, misses: 0, armed: true, steady: 0, auto: false, full: false })
 
   useEffect(() => {
     let stream = null
@@ -27,6 +37,11 @@ export default function ScanCamera({ count, lastUrl, scanning, full, onShot, onG
     }).then((s) => {
       if (!alive) { s.getTracks().forEach((t) => t.stop()); return }
       stream = s
+      const t = s.getVideoTracks()[0]
+      track.current = t
+      const caps = t?.getCapabilities?.() ?? {}
+      setTorch(caps.torch ? false : null)
+      if (caps.focusMode?.includes?.('continuous')) t.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {})
       const v = videoRef.current
       if (v) { v.srcObject = s; v.play().catch(() => {}) }
       navigator.mediaDevices.enumerateDevices?.()
@@ -55,23 +70,6 @@ export default function ScanCamera({ count, lastUrl, scanning, full, onShot, onG
     return () => ro.disconnect()
   }, [ready])
 
-  // look for the paper a few times a second
-  useEffect(() => {
-    if (!ready) return undefined
-    const id = setInterval(() => {
-      const v = videoRef.current
-      if (!v?.videoWidth) return
-      if (!probe.current) probe.current = document.createElement('canvas')
-      const c = probe.current
-      const k = 320 / Math.max(v.videoWidth, v.videoHeight)
-      c.width = Math.round(v.videoWidth * k)
-      c.height = Math.round(v.videoHeight * k)
-      c.getContext('2d', { willReadFrequently: true }).drawImage(v, 0, 0, c.width, c.height)
-      setQuad(findPaper(c))
-    }, 400)
-    return () => clearInterval(id)
-  }, [ready])
-
   const shoot = () => {
     const v = videoRef.current
     if (!v?.videoWidth || full) return
@@ -81,7 +79,62 @@ export default function ScanCamera({ count, lastUrl, scanning, full, onShot, onG
     c.getContext('2d').drawImage(v, 0, 0)
     setFlash(true)
     setTimeout(() => setFlash(false), 150)
-    c.toBlob((b) => b && onShot(new File([b], `page-${Date.now()}.jpg`, { type: 'image/jpeg' })), 'image/jpeg', 0.92)
+    const seen = live.current.quad
+    live.current.armed = false // no auto shot of this page again: wait for the next page
+    c.toBlob((b) => b && onShot(new File([b], `page-${Date.now()}.jpg`, { type: 'image/jpeg', lastModified: Date.now() }), seen), 'image/jpeg', 0.9)
+  }
+  const shootRef = useRef(shoot)
+  useEffect(() => {
+    shootRef.current = shoot
+    live.current.auto = auto
+    live.current.full = full
+  })
+
+  // look for the paper a few times a second
+  useEffect(() => {
+    if (!ready) return undefined
+    const id = setInterval(() => {
+      const v = videoRef.current
+      if (!v?.videoWidth) return
+      if (!probe.current) probe.current = document.createElement('canvas')
+      const c = probe.current
+      const k = 360 / Math.max(v.videoWidth, v.videoHeight)
+      c.width = Math.round(v.videoWidth * k)
+      c.height = Math.round(v.videoHeight * k)
+      c.getContext('2d', { willReadFrequently: true }).drawImage(v, 0, 0, c.width, c.height)
+      const found = findPaper(c, { fast: true })
+      const L = live.current
+      const real = found && found.some((p, i) => Math.abs(p.x - [0, 1, 1, 0][i]) > 0.01 || Math.abs(p.y - [0, 0, 1, 1][i]) > 0.01) ? found : null
+      if (real) {
+        // smooth small shakes; a big change = a new page in view
+        const still = near(real, L.quad, 0.03)
+        L.quad = still ? real.map((p, i) => ({ x: L.quad[i].x * 0.5 + p.x * 0.5, y: L.quad[i].y * 0.5 + p.y * 0.5 })) : real
+        L.misses = 0
+        if (!still) L.armed = true // another page (or moved): may be taken
+        L.steady = still ? L.steady + 1 : 0
+      } else if (L.quad && ++L.misses <= 2) {
+        // keep the outline through a missed look
+      } else {
+        L.quad = null
+        L.armed = true
+        L.steady = 0
+      }
+      // Auto: the paper held still for about a second = take it
+      if (L.auto && L.steady >= 3 && L.armed && !L.full) { L.steady = 0; shootRef.current() }
+      setSteady(L.steady)
+      setQuad(L.quad)
+    }, 330)
+    return () => clearInterval(id)
+  }, [ready])
+
+  const toggleAuto = () => setAuto((a) => {
+    try { localStorage.setItem(AUTO_KEY, a ? '0' : '1') } catch { /* private mode */ }
+    return !a
+  })
+  const toggleTorch = () => {
+    const t = track.current
+    if (!t || torch === null) return
+    t.applyConstraints({ advanced: [{ torch: !torch }] }).then(() => setTorch(!torch)).catch(() => setTorch(null))
   }
 
   if (error) {
@@ -104,15 +157,27 @@ export default function ScanCamera({ count, lastUrl, scanning, full, onShot, onG
           <video ref={videoRef} playsInline muted onLoadedMetadata={() => setReady(true)} className="block size-full" />
           {points && (
             <svg viewBox="0 0 1 1" preserveAspectRatio="none" className="pointer-events-none absolute inset-0 size-full">
-              <polygon points={points} fill="rgb(14 165 233 / 0.18)" stroke="#0ea5e9" strokeWidth="3" vectorEffect="non-scaling-stroke" />
+              <polygon points={points} fill={steady >= 2 ? 'rgb(16 185 129 / 0.2)' : 'rgb(14 165 233 / 0.18)'} stroke={steady >= 2 ? '#10b981' : '#0ea5e9'} strokeWidth="3" vectorEffect="non-scaling-stroke" />
             </svg>
           )}
           {flash && <div className="absolute inset-0 bg-white/70" />}
         </div>
         {!ready && <Loader2 className="absolute size-7 animate-spin text-white" />}
         <span className="absolute left-1/2 top-2 -translate-x-1/2 rounded-full bg-black/55 px-3 py-1 text-xs text-white">
-          {full ? 'Page limit reached' : quad ? 'Paper found: take the photo' : 'Hold the page flat, in good light'}
+          {full ? 'Page limit reached' : !quad ? 'Hold the page flat, in good light' : auto ? (steady >= 2 ? 'Hold still…' : 'Paper found: hold still') : 'Paper found: take the photo'}
         </span>
+        <div className="absolute right-2 top-2 flex gap-1.5">
+          {torch !== null && (
+            <button type="button" onClick={toggleTorch} aria-pressed={torch} aria-label={torch ? 'Light off' : 'Light on'}
+              className={cn('rounded-full p-2 text-white', torch ? 'bg-amber-500/80' : 'bg-black/55')}>
+              {torch ? <Zap className="size-4" /> : <ZapOff className="size-4" />}
+            </button>
+          )}
+          <button type="button" onClick={toggleAuto} aria-pressed={auto} title="Take the photo by itself when the page is held still"
+            className={cn('rounded-full px-3 py-1.5 text-xs font-semibold text-white', auto ? 'bg-emerald-600/90' : 'bg-black/55')}>
+            Auto {auto ? 'on' : 'off'}
+          </button>
+        </div>
       </div>
 
       <div className="flex items-center justify-between gap-2 bg-black/90 px-3 py-3">
@@ -137,7 +202,7 @@ export default function ScanCamera({ count, lastUrl, scanning, full, onShot, onG
           </button>
         </div>
       </div>
-      <p className="bg-black/90 pb-2 text-center text-[11px] text-white/70">Tap the button for each page · tap the last page when done</p>
+      <p className="bg-black/90 pb-2 text-center text-[11px] text-white/70">{auto ? 'Auto: hold each page still, it is taken by itself · tap the last page when done' : 'Tap the button for each page · tap the last page when done'}</p>
     </div>
   )
 }

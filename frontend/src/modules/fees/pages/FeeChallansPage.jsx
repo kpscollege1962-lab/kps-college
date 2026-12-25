@@ -20,7 +20,7 @@ import { useFeeQuery } from '../hooks/useFeeQuery'
 import {
   feeMonthSummaryService, listFeeChallansService, generateFeeChallansService, getFeeSettingsService, studentFeeSummaryService,
 } from '../services/feeOffice.service'
-import { MONTH_NAMES, rupees } from '../utils/feeFormat'
+import { MONTH_NAMES, rupees, siblingsBody } from '../utils/feeFormat'
 import { listFeeHeadsService } from '../services/feeHeads.service'
 import { listAccountsService } from '@/modules/finance/services/finance.service'
 import ChallanPrintMenu from '../components/ChallanPrintMenu'
@@ -441,7 +441,7 @@ function GenerateDialog({ open, onOpenChange, campusId, sessionId, month: initia
   const ownQ = useFeeQuery(open ? `${campusId}|${sessionId}|student-fees-summary` : null, () => studentFeeSummaryService(campusId, { sessionId }))
   const ownBy = new Map((ownQ.data?.heads ?? []).map((x) => [x.feeHeadId, x]))
   if (form && !form.heads && heads.length && (ownQ.data || ownQ.error)) {
-    setForm((f) => ({ ...f, heads: heads.filter((h) => (h.category === 'fees' && h.frequency !== 'yearly') || ownBy.get(h.id)?.charged).map((h) => h.id) }))
+    setForm((f) => ({ ...f, heads: heads.filter((h) => (h.category === 'fees' && h.frequency === 'monthly') || ownBy.get(h.id)?.charged).map((h) => h.id) }))
   }
   const [saving, setSaving] = useState(false)
   if (!form) return null
@@ -463,7 +463,7 @@ function GenerateDialog({ open, onOpenChange, campusId, sessionId, month: initia
         sessionId, month: (p % 12) + 1, year: Math.floor(p / 12),
         ...(allClasses ? {} : { classGroupIds: ids }),
         feeHeadIds: picked,
-        siblings: form.siblings,
+        ...siblingsBody(form.siblings),
         ...(Array.isArray(form.banks) ? { bankAccountIds: form.banks } : {}),
       })
       if (!result.success) {
@@ -556,10 +556,11 @@ function GenerateDialog({ open, onOpenChange, campusId, sessionId, month: initia
             </Field>
             <Field label="Brothers / sisters">
               <Select value={form.siblings} onValueChange={(v) => set({ siblings: v })}>
-                <SelectTrigger className="w-full"><SelectValue>{(v) => (v === 'family' ? 'One family challan' : 'A separate challan each')}</SelectValue></SelectTrigger>
+                <SelectTrigger className="w-full"><SelectValue>{(v) => (v === 'father' ? 'One family challan: by father' : v === 'guardian' ? 'One family challan: by guardian' : 'A separate challan each')}</SelectValue></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="separate">A separate challan each</SelectItem>
-                  <SelectItem value="family">One family challan</SelectItem>
+                  <SelectItem value="father">One family challan: by father (same father CNIC + name)</SelectItem>
+                  <SelectItem value="guardian">One family challan: by guardian (same guardian / phone)</SelectItem>
                 </SelectContent>
               </Select>
             </Field>
@@ -578,6 +579,7 @@ function GenerateDialog({ open, onOpenChange, campusId, sessionId, month: initia
                       <Checkbox checked={picked.includes(h.id)} onCheckedChange={() => toggleHead(h.id)} />
                       <span className="flex-1">
                         {h.name}{h.frequency === 'yearly' && <span className="ml-1 text-[11px] text-muted-foreground">(once a year)</span>}
+                        {h.frequency === 'once' && <span className="ml-1 text-[11px] text-muted-foreground">(one time)</span>}
                         {ownBy.get(h.id)?.students > 0 && <span className="block text-[11px] text-muted-foreground">{ownBy.get(h.id).students} student(s) have their own amount</span>}
                       </span>
                     </div>

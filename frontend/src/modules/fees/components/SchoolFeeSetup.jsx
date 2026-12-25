@@ -21,7 +21,7 @@ import { cn } from '@/lib/utils'
 
 const keyOf = (name) => String(name ?? '').trim().toLowerCase()
 const CATS = [{ value: 'fees', label: 'Fees' }, { value: 'facilities', label: 'Facilities' }, { value: 'fines', label: 'Fines' }]
-const FREQ = [{ value: 'monthly', label: 'Every month' }, { value: 'yearly', label: 'Once a year' }]
+const FREQ = [{ value: 'monthly', label: 'Every month' }, { value: 'yearly', label: 'Once a year' }, { value: 'once', label: 'One time' }]
 
 const loadSchool = async (campuses, sessionId) => {
   const out = []
@@ -160,7 +160,7 @@ export default function SchoolFeeSetup({ campuses, sessionId }) {
                   <tr key={h.key}>
                     <td className="px-3 py-1.5 font-medium">{h.name}</td>
                     <td className="px-3 py-1.5 text-xs text-muted-foreground">
-                      {CATS.find((x) => x.value === h.category)?.label} · {h.frequency === 'yearly' ? 'once a year' : 'monthly'}
+                      {CATS.find((x) => x.value === h.category)?.label} · {h.frequency === 'yearly' ? 'once a year' : h.frequency === 'once' ? 'one time' : 'monthly'}
                     </td>
                     {school.map((c) => (
                       <td key={c.id} className="px-3 py-1.5">
@@ -183,11 +183,11 @@ export default function SchoolFeeSetup({ campuses, sessionId }) {
               <Label className="text-xs">New fee head (both campuses)</Label>
               <Input className="h-8 w-56" placeholder="e.g. Computer Lab Fee" maxLength={100} value={newHead.name} onChange={(e) => setNewHead((x) => ({ ...x, name: e.target.value }))} />
             </div>
-            <Select value={newHead.category} onValueChange={(v) => setNewHead((x) => ({ ...x, category: v }))}>
+            <Select value={newHead.category} onValueChange={(v) => setNewHead((x) => ({ ...x, category: v, ...(v === 'fines' ? { frequency: 'once' } : {}) }))}>
               <SelectTrigger className="h-8 w-32"><SelectValue>{(v) => CATS.find((x) => x.value === v)?.label}</SelectValue></SelectTrigger>
               <SelectContent>{CATS.map((x) => <SelectItem key={x.value} value={x.value}>{x.label}</SelectItem>)}</SelectContent>
             </Select>
-            <Select value={newHead.frequency} onValueChange={(v) => setNewHead((x) => ({ ...x, frequency: v }))}>
+            <Select value={newHead.category === 'fines' ? 'once' : newHead.frequency} disabled={newHead.category === 'fines'} onValueChange={(v) => setNewHead((x) => ({ ...x, frequency: v }))}>
               <SelectTrigger className="h-8 w-36"><SelectValue>{(v) => FREQ.find((x) => x.value === v)?.label}</SelectValue></SelectTrigger>
               <SelectContent>{FREQ.map((x) => <SelectItem key={x.value} value={x.value}>{x.label}</SelectItem>)}</SelectContent>
             </Select>

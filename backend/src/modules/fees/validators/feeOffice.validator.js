@@ -37,6 +37,11 @@ const concessionSiblingsRules = [
   sessionQuery,
   param('enrollmentId').isInt({ min: 1 }).toInt(),
 ];
+const concessionRoomRules = [
+  sessionQuery,
+  param('enrollmentId').isInt({ min: 1 }).toInt(),
+  query('concessionId').optional().isInt({ min: 1 }).toInt(),
+];
 const updateConcessionRules = [
   param('concessionId').isInt({ min: 1 }).toInt(),
   body('feeHeadId').optional({ nullable: true }).isInt({ min: 1 }).toInt(),
@@ -53,6 +58,12 @@ const updateConcessionRules = [
 // allCampuses: both campuses (joining a brother / sister of the other campus)
 const searchStudentsRules = [sessionQuery, query('q').optional().isString().trim().isLength({ max: 100 }), query('allCampuses').optional().isBoolean().toBoolean()];
 const studentAccountRules = [sessionQuery, param('enrollmentId').isInt({ min: 1 }).toInt()];
+const siblingsRules = [...studentAccountRules, query('basis').optional().isIn(['father', 'guardian'])];
+const familyChallanRules = [
+  param('enrollmentId').isInt({ min: 1 }).toInt(),
+  body('sessionId').isInt({ min: 1 }).withMessage('sessionId is required').toInt(),
+  body('basis').optional().isIn(['father', 'guardian']).withMessage('By father or by guardian'),
+];
 const familyCodeRules = [
   param('enrollmentId').isInt({ min: 1 }).toInt(),
   body('mode').isIn(['join', 'separate', 'auto']).withMessage('join, separate or auto'),
@@ -105,6 +116,6 @@ const voidPaymentRules = [
 ];
 
 module.exports = {
-  saveSettingsRules, listConcessionsRules, createConcessionRules, updateConcessionRules, concessionSiblingsRules,
-  searchStudentsRules, studentAccountRules, familyCodeRules, defaultersRules, feeCardsRules, collectionRules, monthSummaryRules, voidPaymentRules,
+  saveSettingsRules, listConcessionsRules, createConcessionRules, updateConcessionRules, concessionSiblingsRules, concessionRoomRules,
+  searchStudentsRules, studentAccountRules, siblingsRules, familyChallanRules, familyCodeRules, defaultersRules, feeCardsRules, collectionRules, monthSummaryRules, voidPaymentRules,
 };

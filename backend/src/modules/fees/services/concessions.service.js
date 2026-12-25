@@ -1,21 +1,24 @@
 const { Op } = require('sequelize');
 const {
-  StudentConcession, Enrollment, Student, ClassGroup, Section, FeeHead, User, sequelize,
+  StudentConcession, Enrollment, Student, ClassGroup, Section, FeeHead, FeeChallan, FeeChallanItem, User, sequelize,
 } = require('../../../models');
 const ApiError = require('../../../utils/ApiError');
-const { money, localToday } = require('../utils/feeMath');
+const { money, localToday, OPEN } = require('../utils/feeMath');
+const { concessionLines } = require('../utils/concessionLines');
 const { siblingChecks } = require('../utils/siblingCheck');
 const { syncChallans } = require('./concessionSync.service');
 
 // Saving one also changes the challans already made that are still to be paid (concessionSync);
 // a paid challan stays as it is.
 // Two types:
-//   permanent  = sibling concession. Only for a student with a brother / sister of the same father
-//                CNIC + father name studying this session at either campus (utils/siblingCheck.js).
+//   permanent  = any kind (sibling, staff child, merit, need-based, medical, other). The SIBLING kind
+//                only for a student with a brother / sister of the same father CNIC + father name
+//                studying this session at either campus (utils/siblingCheck.js).
 //                Belongs to the STUDENT: applies in every session until switched off. Rows from
 //                before this rule that fail the check keep applying, shown as "Not verified".
-//   temporary  = given by hand for the months from..to (medical leave, hardship...), reason needed;
-//                stops by itself after the last month.
+//   temporary  = given by hand for the CURRENT month only (26 Dec 2026, user), an amount in rupees on
+//                the month's monthly fees, at most what that month can still take off (temporaryRoom);
+//                reason = the kind (medical, need…), a note is optional. Stops by itself after the month.
 // Only whoever can create FeeConcession gives them (Campus Admin, Super Admin, School Admin).
 
 const userName = (u) => (u ? [u.first_name, u.last_name].filter(Boolean).join(' ') || u.username || null : null);
@@ -118,16 +121,15 @@ const checkValues = async ({ campusId, feeHeadId, mode, value }) => {
 // The rules of each type; returns the clean { kind, from_month, to_month, note }.
 const checkType = ({ duration, kind, fromMonth, toMonth, note }) => {
   if (duration === 'permanent') {
-    if (kind && kind !== 'sibling') throw new ApiError(422, 'A permanent concession is the sibling concession: give other concessions as temporary');
-    return { kind: 'sibling', from_month: null, to_month: null, note: note?.trim() || null };
+    // any kind (sibling, staff child, merit…); only the sibling kind needs the CNIC check
+    return { kind: kind || 'sibling', from_month: null, to_month: null, note: note?.trim() || null };
   }
   if (kind === 'sibling') throw new ApiError(422, 'The sibling concession is permanent: choose Permanent');
   if (!fromMonth || !toMonth) throw new ApiError(422, 'Choose the first and the last month of the temporary concession');
   const span = monthsBetween(fromMonth.slice(0, 7), toMonth.slice(0, 7));
   if (span < 0) throw new ApiError(422, 'The last month cannot be before the first month');
   if (span >= MAX_TEMP_MONTHS) throw new ApiError(422, `A temporary concession is for at most ${MAX_TEMP_MONTHS} months`);
-  if (!note?.trim()) throw new ApiError(422, 'Write the reason of the temporary concession (e.g. medical leave)');
-  return { kind: kind || 'other', from_month: monthDate(fromMonth), to_month: monthDate(toMonth), note: note.trim() };
+  return { kind: kind || 'other', from_month: monthDate(fromMonth), to_month: monthDate(toMonth), note: note?.trim() || null };
 };
 
 // The same student must not get the same concession twice: permanent = one per fee head ("all"
@@ -152,6 +154,51 @@ const assertSiblingVerified = async (studentId, sessionId) => {
   if (!check?.verified) throw new ApiError(422, `No sibling concession: ${check?.message ?? 'the sibling check failed'}`);
 };
 
+// A temporary concession (this month): what the student owes now, this month's challan and the most
+// that can still be taken off it = this month's monthly fees (tuition etc.) left after the student's
+// other concessions, never more than the challan still owes (a paid part is never given back).
+// No challan for the month yet = maxOff null (the concession is taken off when the challan is made).
+const temporaryRoom = async ({ campusId, sessionId, enrollmentId, concessionId = null }) => {
+  const enrollment = await Enrollment.findOne({ where: { id: enrollmentId, campus_id: campusId, session_id: sessionId } });
+  if (!enrollment) throw new ApiError(404, 'That student is not enrolled at this campus in this session');
+  const month = thisMonth();
+  const [y, m] = month.split('-').map(Number);
+  const open = await FeeChallan.findAll({ where: { enrollment_id: enrollment.id, status: { [Op.in]: OPEN } }, attributes: ['total_amount', 'paid_amount'] });
+  const payableNow = money(open.reduce((sum, c) => sum + money(c.total_amount) - money(c.paid_amount), 0));
+  const challan = await FeeChallan.findOne({
+    where: { enrollment_id: enrollment.id, session_id: sessionId, year: y, month: m, status: { [Op.ne]: 'cancelled' } },
+    include: [{ model: FeeChallanItem, as: 'items' }],
+  });
+  const base = { month, payableNow, challan: null, maxOff: null };
+  if (!challan) return base;
+  const heads = await FeeHead.findAll({ where: { campus_id: campusId } });
+  const headById = new Map(heads.map((h) => [h.id, h]));
+  const feeLines = challan.items.filter((i) => i.kind === 'fee');
+  const concessions = await concessionsForMonth([enrollment.student_id], m, y);
+  const others = concessions.filter((c) => c.id !== Number(concessionId));
+  const own = concessions.filter((c) => c.id === Number(concessionId));
+  const offOf = (list) => money(-concessionLines(feeLines, list, headById).reduce((sum, l) => sum + money(l.amount), 0));
+  const everything = { fee_head_id: null, mode: 'fixed', value: 1e12, kind: 'other' };
+  const room = money(offOf([...others, everything]) - offOf(others)); // what is left of the monthly fees
+  const ownNow = money(offOf([...others, ...own]) - offOf(others)); // this concession's part now (edit)
+  const owes = money(money(challan.total_amount) - money(challan.paid_amount));
+  const maxOff = challan.status === 'carried' ? room : Math.max(0, Math.min(room, money(owes + ownNow)));
+  return {
+    ...base,
+    challan: { id: challan.id, challanNo: challan.challan_no, status: challan.status, total: money(challan.total_amount), paid: money(challan.paid_amount), balance: owes },
+    maxOff: money(maxOff),
+  };
+};
+
+const assertRoom = async ({ campusId, sessionId, enrollmentId, concessionId, value }) => {
+  const r = await temporaryRoom({ campusId, sessionId, enrollmentId, concessionId });
+  if (r.maxOff !== null && money(value) > r.maxOff) {
+    throw new ApiError(422, r.maxOff > 0
+      ? `At most Rs ${r.maxOff.toLocaleString('en-PK')} can be taken off this month's challan`
+      : 'Nothing more can be taken off this month\'s challan');
+  }
+};
+
 const rangesOf = (c) => (c.from_month ? [{ from: ym(c.from_month), to: ym(c.to_month) }] : []);
 
 const createConcession = async ({
@@ -160,8 +207,14 @@ const createConcession = async ({
   const enrollment = await Enrollment.findOne({ where: { id: enrollmentId, campus_id: campusId, session_id: sessionId } });
   if (!enrollment) throw new ApiError(422, 'That student is not enrolled at this campus in this session');
   await checkValues({ campusId, feeHeadId, mode, value });
+  if (duration === 'temporary') {
+    // this month only, an amount on the monthly fees
+    if (mode !== 'fixed') throw new ApiError(422, 'A temporary concession is an amount in rupees');
+    fromMonth = thisMonth(); toMonth = thisMonth(); feeHeadId = null;
+    await assertRoom({ campusId, sessionId, enrollmentId, value });
+  }
   const type = checkType({ duration, kind, fromMonth, toMonth, note });
-  if (duration === 'permanent') await assertSiblingVerified(enrollment.student_id, sessionId);
+  if (duration === 'permanent' && type.kind === 'sibling') await assertSiblingVerified(enrollment.student_id, sessionId);
   await assertNoClash({ studentId: enrollment.student_id, duration, feeHeadId, fromMonth: type.from_month, toMonth: type.to_month });
   const { row, challans } = await sequelize.transaction(async (transaction) => {
     const created = await StudentConcession.create({
@@ -195,9 +248,15 @@ const updateConcession = async ({ campusId, concessionId, data, userId }) => {
     is_active: data.isActive !== undefined ? Boolean(data.isActive) : row.is_active,
   };
   await checkValues({ campusId, feeHeadId: next.fee_head_id, mode: next.mode, value: next.value });
+  if (row.duration === 'temporary' && next.mode !== 'fixed') throw new ApiError(422, 'A temporary concession is an amount in rupees');
+  if (row.duration === 'temporary' && next.is_active && ym(next.from_month) <= thisMonth() && ym(next.to_month) >= thisMonth()) {
+    await assertRoom({ campusId, sessionId: row.session_id, enrollmentId: row.enrollment_id, concessionId: row.id, value: next.value });
+  }
   if (next.is_active) {
-    // switching a permanent one back ON needs the sibling check (rows already on keep working)
-    if (row.duration === 'permanent' && !row.is_active) await assertSiblingVerified(row.student_id, row.session_id);
+    // a permanent SIBLING one switched back on, or made sibling now, needs the check (rows already on keep working)
+    if (row.duration === 'permanent' && next.kind === 'sibling' && (!row.is_active || row.kind !== 'sibling')) {
+      await assertSiblingVerified(row.student_id, row.session_id);
+    }
     await assertNoClash({
       id: row.id, studentId: row.student_id, duration: row.duration, feeHeadId: next.fee_head_id, fromMonth: next.from_month, toMonth: next.to_month,
     });
@@ -228,5 +287,5 @@ const concessionsForMonth = (studentIds, month, year) => {
 };
 
 module.exports = {
-  listConcessions, createConcession, updateConcession, siblingsForConcession, concessionsForMonth,
+  listConcessions, createConcession, updateConcession, siblingsForConcession, concessionsForMonth, temporaryRoom,
 };

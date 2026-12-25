@@ -17,6 +17,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Alert, AlertDescription } from '@/components/ui/alert'
+import { FREQUENCIES } from '../utils/feeFormat'
 
 const CATEGORY_OPTIONS = [
   { value: 'fees',       label: 'Fees' },
@@ -48,7 +49,7 @@ export default function FeeHeadDialog({
 
   const handleSubmit = (e) => {
     e.preventDefault()
-    onSubmit({ name, category, frequency })
+    onSubmit({ name, category, frequency: category === 'fines' ? 'once' : frequency })
   }
 
   return (
@@ -82,7 +83,7 @@ export default function FeeHeadDialog({
 
           <div className="space-y-1.5">
             <Label htmlFor="fee-head-category">Category</Label>
-            <Select value={category} onValueChange={setCategory} disabled={saving}>
+            <Select value={category} onValueChange={(v) => { setCategory(v); if (v === 'fines') setFrequency('once') }} disabled={saving}>
               <SelectTrigger id="fee-head-category">
                 <SelectValue>{(v) => CATEGORY_OPTIONS.find((o) => o.value === v)?.label ?? 'Select category'}</SelectValue>
               </SelectTrigger>
@@ -99,16 +100,19 @@ export default function FeeHeadDialog({
 
           <div className="space-y-1.5">
             <Label htmlFor="fee-head-frequency">Charged</Label>
-            <Select value={frequency} onValueChange={setFrequency} disabled={saving}>
+            <Select value={category === 'fines' ? 'once' : frequency} onValueChange={setFrequency} disabled={saving || category === 'fines'}>
               <SelectTrigger id="fee-head-frequency">
-                <SelectValue>{(v) => (v === 'yearly' ? 'Once a year (first challan of the session)' : 'Every month')}</SelectValue>
+                <SelectValue>{(v) => FREQUENCIES.find((f) => f.value === v)?.label ?? 'Every month'}</SelectValue>
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="monthly">Every month</SelectItem>
-                <SelectItem value="yearly">Once a year (first challan of the session)</SelectItem>
+                {FREQUENCIES.map((f) => <SelectItem key={f.value} value={f.value}>{f.label}</SelectItem>)}
               </SelectContent>
             </Select>
-            <p className="text-[11px] text-muted-foreground">Use "once a year" for Admission, Annual or Exam charges.</p>
+            <p className="text-[11px] text-muted-foreground">
+              {category === 'fines'
+                ? 'Fines are always one time: charged on the next challan only, never brought again on later challans.'
+                : 'Use "once a year" for Admission, Annual or Exam charges; "one time" is charged on the next challan only.'}
+            </p>
           </div>
 
           <DialogFooter>

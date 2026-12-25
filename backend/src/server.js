@@ -8,9 +8,11 @@ const start = async () => {
   try {
     await testDbConnection();
 
-    app.listen(PORT, () => {
+    const server = app.listen(PORT, () => {
       console.log(`Server running on port ${PORT}`);
     });
+    // big uploads (course PDFs up to 200 MB) on a slow line: allow 30 minutes per request
+    server.requestTimeout = 30 * 60 * 1000;
   } catch (err) {
     console.error('Failed to start:', err);
     process.exit(1);

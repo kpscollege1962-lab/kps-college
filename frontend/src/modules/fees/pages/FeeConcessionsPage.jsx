@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useOutletContext, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import { useAbility } from '@casl/react'
-import { CalendarClock, Plus, ShieldAlert, ShieldCheck, Users } from 'lucide-react'
+import { CalendarClock, Plus, ShieldAlert, ShieldCheck, User, Users } from 'lucide-react'
 import { AbilityContext } from '@/casl/AbilityProvider'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -17,29 +17,29 @@ import RichText from '@/modules/homework/components/RichText'
 import { classLabelText } from '@/modules/homework/utils/labels'
 import { useFeeQuery } from '../hooks/useFeeQuery'
 import {
-  listConcessionsService, createConcessionService, updateConcessionService, concessionSiblingsService,
+  listConcessionsService, createConcessionService, updateConcessionService, concessionSiblingsService, concessionRoomService,
 } from '../services/feeOffice.service'
 import { listFeeHeadsService } from '../services/feeHeads.service'
 import {
-  CONCESSION_STATE, MONTH_NAMES, TEMP_KINDS, concessionText, kindLabel, monthRangeText, rupees,
+  CONCESSION_KINDS, CONCESSION_STATE, TEMP_KINDS, concessionText, kindLabel, monthRangeText, monthText, rupees,
 } from '../utils/feeFormat'
 import StudentSearch from '../components/StudentSearch'
 import { useTableSort } from '@/hooks/useTableSort'
 import { SortHead } from '@/components/ui/sort-head'
 
 // Fees → Concessions, two types (URL ?type=permanent|temporary):
-//   Permanent = the sibling concession. Only for a student whose brother / sister (same father CNIC
-//     AND the same father name, either campus) studies this session; stays from session to session
-//     until switched off. Older ones that fail the check still apply, marked "Not verified".
-//   Temporary = given by hand for some months (medical leave, hardship…) with a reason; it stops by
-//     itself after the last month.
+//   Permanent = any kind (sibling, staff child, merit…); stays from session to session until switched
+//     off. The SIBLING kind only for a student whose brother / sister (same father CNIC AND the same
+//     father name, either campus) studies this session. Older ones that fail the check still apply,
+//     marked "Not verified".
+//   Temporary = THIS month only: an amount in rupees off the month's fee (at most what the month can
+//     still take off, shown with the amount payable now), with a reason (medical, need…).
 // Saving one changes the student's unpaid challan at once (paid ones stay); the message says how the
 // payable amount changed. Switched off, never deleted.
 const TYPES = [
-  { value: 'permanent', label: 'Permanent (sibling)', icon: Users },
+  { value: 'permanent', label: 'Permanent', icon: Users },
   { value: 'temporary', label: 'Temporary', icon: CalendarClock },
 ]
-const REASONS = ['Medical leave', 'Long absence', 'Financial hardship', 'Death in the family']
 
 // What a saved concession did to the challans already made: { changed, kept } from the server.
 const showResult = (title, challans, inForce) => {
@@ -118,8 +118,8 @@ export default function FeeConcessionsPage() {
       </div>
       <p className="text-xs text-muted-foreground">
         {type === 'permanent'
-          ? 'Sibling concession: only when a brother / sister with the same father CNIC and the same father name studies this session (either campus). It stays from session to session until switched off.'
-          : 'Given by hand for some months (medical leave, hardship…). It stops by itself after the last month.'}
+          ? 'Stays from session to session until switched off (sibling, staff child, merit…). A sibling concession only when a brother / sister with the same father CNIC and the same father name studies this session (either campus).'
+          : 'This month only: an amount off the payable fee, with a reason (medical leave, need…).'}
         {' '}The payable amount of the student’s unpaid challan changes at once; paid challans stay as they are.
       </p>
 
@@ -147,7 +147,7 @@ export default function FeeConcessionsPage() {
               <tr className="border-b border-border text-left text-xs text-muted-foreground">
                 <SortHead sort={sort} k="name" className="px-3 py-2 font-medium">Student</SortHead>
                 <SortHead sort={sort} k="cls" className="px-3 py-2 font-medium">Class</SortHead>
-                {type === 'temporary' && <SortHead sort={sort} k="kind" className="px-3 py-2 font-medium">Reason</SortHead>}
+                <SortHead sort={sort} k="kind" className="px-3 py-2 font-medium">{type === 'temporary' ? 'Reason' : 'Kind'}</SortHead>
                 {type === 'temporary' && <SortHead sort={sort} k="months" className="px-3 py-2 font-medium">Months</SortHead>}
                 <SortHead sort={sort} k="value" className="px-3 py-2 font-medium">Concession</SortHead>
                 {type === 'permanent' && <SortHead sort={sort} k="kin" className="px-3 py-2 font-medium">Brothers / sisters</SortHead>}
@@ -166,12 +166,10 @@ export default function FeeConcessionsPage() {
                   <td className="whitespace-nowrap px-3 py-2">
                     {c.class ? <RichText text={classLabelText(c.class.className, c.class.sectionName)} ordinal /> : <span className="text-xs">not here this session</span>}
                   </td>
-                  {type === 'temporary' && (
-                    <td className="px-3 py-2">
-                      <p>{kindLabel(c.kind)}</p>
-                      <p className="text-xs text-muted-foreground">{c.note}</p>
-                    </td>
-                  )}
+                  <td className="px-3 py-2">
+                    <p>{kindLabel(c.kind)}</p>
+                    {type === 'temporary' && <p className="text-xs text-muted-foreground">{c.note}</p>}
+                  </td>
                   {type === 'temporary' && (
                     <td className="whitespace-nowrap px-3 py-2">
                       <p>{monthRangeText(c.fromMonth, c.toMonth)}</p>
@@ -236,53 +234,79 @@ function SiblingCell({ check }) {
   )
 }
 
-// The sibling check of the picked student (new permanent concession): CNIC, father, the list.
-function SiblingCheckBox({ q }) {
-  const check = q.data?.check
-  if (q.loading) return <Skeleton className="h-16 w-full rounded-lg" />
-  if (q.error) return <p className="text-xs text-destructive">{q.error}</p>
-  if (!check) return null
+// The picked student's family as a tree, PARENT based only (user, Dec 2026: never guardian / phone):
+// the father (name · CNIC) on top, then this student and the brothers / sisters with the same father
+// CNIC and the same father name (either campus). For the Sibling kind it ends with the verdict that
+// decides whether Save may go.
+function FamilyTree({ student, sib, sibling }) {
+  const check = sib.data?.check
+  if (sib.loading) return <Skeleton className="h-20 w-full rounded-lg" />
+  if (!check) return sib.error ? <p className="text-xs text-destructive">{sib.error}</p> : null
+  const kids = check.siblings ?? []
+  const tone = !sibling ? 'border-border bg-muted/30'
+    : check?.verified ? 'border-emerald-300 bg-emerald-50 dark:border-emerald-800 dark:bg-emerald-950/40'
+      : 'border-red-300 bg-red-50 dark:border-red-800 dark:bg-red-950/40'
   return (
-    <div className={cn('space-y-1.5 rounded-lg border px-3 py-2 text-xs',
-      check.verified ? 'border-emerald-300 bg-emerald-50 dark:border-emerald-800 dark:bg-emerald-950/40' : 'border-red-300 bg-red-50 dark:border-red-800 dark:bg-red-950/40')}>
-      <p className="text-muted-foreground">
-        Father: <b className="text-foreground">{check.fatherName || '—'}</b> · CNIC: <b className="font-mono text-foreground">{check.cnic || '—'}</b>
+    <div className={cn('space-y-2 rounded-lg border px-3 py-2 text-xs', tone)}>
+      <p className="flex items-center gap-1.5">
+        <Users className="size-3.5 text-muted-foreground" />
+        Father: <b>{check?.fatherName || '—'}</b>
+        <span className="text-muted-foreground">· CNIC</span> <b className="font-mono">{check?.cnic || '—'}</b>
       </p>
-      {check.verified ? (
-        <>
-          <p className="flex items-center gap-1 font-medium text-emerald-800 dark:text-emerald-300">
-            <ShieldCheck className="size-3.5" />Brothers / sisters this session (same CNIC and father name):
-          </p>
-          <div className="flex flex-wrap gap-1">{check.siblings.map((s) => <SiblingLine key={s.enrollmentId} s={s} />)}</div>
-        </>
+      <ul className="ml-1.5 space-y-1 border-l border-border pl-3">
+        <li className="relative before:absolute before:-left-3 before:top-2 before:h-px before:w-2.5 before:bg-border">
+          <span className="inline-flex flex-wrap items-center gap-1">
+            <User className="size-3.5 text-primary" />
+            <b>{student.student?.fullName}</b>
+            {student.class && <>· <RichText text={classLabelText(student.class.className, student.class.sectionName)} ordinal /></>}
+            <span className="rounded bg-primary/10 px-1 text-[10px] font-medium text-primary">this student</span>
+          </span>
+        </li>
+        {kids.map((k) => (
+          <li key={k.enrollmentId} className="relative before:absolute before:-left-3 before:top-2 before:h-px before:w-2.5 before:bg-border">
+            <span className="inline-flex flex-wrap items-center gap-1">
+              <User className="size-3.5 text-muted-foreground" />
+              <b>{k.fullName}</b> · <RichText text={classLabelText(k.className, k.sectionName)} ordinal />
+              {k.grNo && <span className="font-mono text-muted-foreground">· GR {k.grNo}</span>}
+              <span className="text-muted-foreground">· {k.campusName}</span>
+            </span>
+          </li>
+        ))}
+        {kids.length === 0 && <li className="text-muted-foreground">No brother / sister with the same father CNIC and father name this session.</li>}
+      </ul>
+      {sibling && check && (check.verified ? (
+        <p className="flex items-center gap-1 font-medium text-emerald-800 dark:text-emerald-300">
+          <ShieldCheck className="size-3.5" />Sibling concession allowed: same father CNIC and father name.
+        </p>
       ) : (
         <p className="flex items-start gap-1 font-medium text-red-800 dark:text-red-300">
           <ShieldAlert className="mt-0.5 size-3.5 shrink-0" /><span>No sibling concession: {check.message}</span>
         </p>
-      )}
+      ))}
     </div>
   )
 }
-function MonthPick({ value, onChange, id }) {
-  const [y, m] = (value || nowMonth()).split('-')
-  const year = Number(new Date().getFullYear())
-  const years = [year - 1, year, year + 1, year + 2].map(String)
+// Temporary concession: the month it is for (this month), what the student owes now and the most
+// that can be taken off this month's challan.
+function TempMonthBox({ room, target }) {
+  if (room.loading) return <Skeleton className="h-14 w-full rounded-lg" />
+  if (room.error) return <p className="text-xs text-destructive">{room.error}</p>
+  const r = room.data
+  if (!r) return null
+  const month = target?.id && target.fromMonth ? monthRangeText(target.fromMonth, target.toMonth) : monthText(r.month)
   return (
-    <div className="flex gap-1.5" id={id}>
-      <Select value={m} onValueChange={(v) => onChange(`${y}-${v}`)}>
-        <SelectTrigger className="w-full"><SelectValue>{(v) => MONTH_NAMES[Number(v) - 1]}</SelectValue></SelectTrigger>
-        <SelectContent>
-          {MONTH_NAMES.map((n, i) => <SelectItem key={n} value={String(i + 1).padStart(2, '0')}>{n}</SelectItem>)}
-        </SelectContent>
-      </Select>
-      <Select value={y} onValueChange={(v) => onChange(`${v}-${m}`)}>
-        <SelectTrigger className="w-28"><SelectValue>{(v) => v}</SelectValue></SelectTrigger>
-        <SelectContent>{years.map((v) => <SelectItem key={v} value={v}>{v}</SelectItem>)}</SelectContent>
-      </Select>
+    <div className="grid gap-2 rounded-lg border border-border bg-muted/30 px-3 py-2 text-xs sm:grid-cols-3">
+      <p><span className="block text-muted-foreground">Month</span><b className="text-sm">{month}</b></p>
+      <p><span className="block text-muted-foreground">Payable now</span><b className="text-sm">{rupees(r.payableNow)}</b></p>
+      <p>
+        <span className="block text-muted-foreground">Most concession</span>
+        {r.maxOff !== null
+          ? <b className="text-sm text-emerald-700 dark:text-emerald-400">{rupees(r.maxOff)}</b>
+          : <span className="text-muted-foreground">{monthText(r.month)} challan not made yet</span>}
+      </p>
     </div>
   )
 }
-
 function ConcessionDialog({ target, onClose, campusId, sessionId, heads, onSaved }) {
   const isNew = target && !target.id
   const [form, setForm] = useState(null)
@@ -293,7 +317,7 @@ function ConcessionDialog({ target, onClose, campusId, sessionId, heads, onSaved
     setForm({
       duration: target.id ? target.duration : null, // a new one asks the type first
       student: target.id ? { enrollmentId: target.enrollmentId, student: target.student } : null,
-      kind: target.kind ?? 'medical',
+      kind: target.kind ?? null, // set when the type is chosen
       fromMonth: target.fromMonth ?? nowMonth(),
       toMonth: target.toMonth ?? nowMonth(),
       mode: target.mode ?? 'percent',
@@ -304,33 +328,40 @@ function ConcessionDialog({ target, onClose, campusId, sessionId, heads, onSaved
   }
   if (key === null && formFor !== null) setFormFor(null)
   const [saving, setSaving] = useState(false)
-  // a new permanent concession: the sibling check of the picked student decides whether Save may go
-  const sibEnrollment = target && !target.id && form?.duration === 'permanent' ? form.student?.enrollmentId : null
+  // the picked student's family tree (every kind); for a new Sibling concession the check decides Save
+  const sibEnrollment = target && form?.duration ? form.student?.enrollmentId ?? null : null
   const sib = useFeeQuery(sibEnrollment ? `${campusId}|${sessionId}|conc-sib|${sibEnrollment}` : null,
     () => concessionSiblingsService(campusId, sibEnrollment, { sessionId }))
+  // temporary: this month, what the student owes now and the most that can be taken off
+  const roomFor = form?.duration === 'temporary' ? sibEnrollment : null
+  const room = useFeeQuery(roomFor ? `${campusId}|${sessionId}|conc-room|${roomFor}|${target?.id ?? ''}` : null,
+    () => concessionRoomService(campusId, roomFor, { sessionId, ...(target?.id ? { concessionId: target.id } : {}) }))
   if (!target || !form) return null
 
   const set = (patch) => setForm((f) => ({ ...f, ...patch }))
+  // a new one: Sibling = the tuition fee, any other kind = all monthly fees (can be changed)
+  const tuition = heads.find((h) => /tuition/i.test(h.name))
+  const headFor = (kind) => (kind === 'sibling' && tuition ? String(tuition.id) : 'all')
+  const pickType = (duration, kind) => set({ duration, kind, feeHeadId: headFor(kind), ...(duration === 'temporary' ? { mode: 'fixed' } : {}) })
   const temp = form.duration === 'temporary'
+  const sibling = !temp && form.kind === 'sibling'
+  const maxOff = temp ? room.data?.maxOff ?? null : null
   const value = Number(form.value)
-  const badMonths = temp && form.toMonth < form.fromMonth
   const invalid = !form.student || !(value > 0) || (form.mode === 'percent' && value > 100)
-    || (temp && (badMonths || !form.note.trim()))
-    || (isNew && !temp && !sib.data?.check?.verified)
+    || (temp && (room.loading || (maxOff !== null && value > maxOff)))
+    || (isNew && sibling && !sib.data?.check?.verified)
 
   const submit = async (e) => {
     e.preventDefault()
     if (invalid) return
     setSaving(true)
-    const body = {
-      mode: form.mode, value,
-      feeHeadId: form.feeHeadId === 'all' ? null : Number(form.feeHeadId),
-      note: form.note.trim() || null,
-      ...(temp ? { kind: form.kind, fromMonth: form.fromMonth, toMonth: form.toMonth } : {}),
-    }
+    // temporary: an amount on this month's fees (the server sets the month)
+    const body = temp
+      ? { mode: 'fixed', value, kind: form.kind, feeHeadId: null }
+      : { mode: form.mode, value, kind: form.kind, feeHeadId: form.feeHeadId === 'all' ? null : Number(form.feeHeadId), note: form.note.trim() || null }
     const result = isNew
       ? await createConcessionService(campusId, {
-        ...body, kind: temp ? form.kind : 'sibling', duration: form.duration, sessionId, enrollmentId: form.student.enrollmentId,
+        ...body, duration: form.duration, sessionId, enrollmentId: form.student.enrollmentId,
       })
       : await updateConcessionService(campusId, target.id, body)
     setSaving(false)
@@ -350,17 +381,17 @@ function ConcessionDialog({ target, onClose, campusId, sessionId, heads, onSaved
               <DialogDescription>Which type of concession?</DialogDescription>
             </DialogHeader>
             <div className="grid gap-3 sm:grid-cols-2">
-              <button type="button" onClick={() => set({ duration: 'permanent' })}
+              <button type="button" onClick={() => pickType('permanent', 'sibling')}
                 className="space-y-1 rounded-xl border border-border p-4 text-left hover:border-primary hover:bg-muted/50">
                 <Users className="size-5 text-primary" />
-                <p className="font-semibold">Permanent (sibling)</p>
-                <p className="text-xs text-muted-foreground">A brother / sister studies here (either campus): same father CNIC and father name. Stays every session.</p>
+                <p className="font-semibold">Permanent</p>
+                <p className="text-xs text-muted-foreground">Sibling, staff child, merit… Stays every session until switched off. Sibling: same father CNIC and father name.</p>
               </button>
-              <button type="button" onClick={() => set({ duration: 'temporary' })}
+              <button type="button" onClick={() => pickType('temporary', 'medical')}
                 className="space-y-1 rounded-xl border border-border p-4 text-left hover:border-primary hover:bg-muted/50">
                 <CalendarClock className="size-5 text-primary" />
                 <p className="font-semibold">Temporary</p>
-                <p className="text-xs text-muted-foreground">For some months only, with a reason: medical leave, hardship… Ends by itself.</p>
+                <p className="text-xs text-muted-foreground">This month only: an amount off the payable fee, with a reason (medical leave, need…).</p>
               </button>
             </div>
             <DialogFooter><Button type="button" variant="outline" onClick={onClose}>Cancel</Button></DialogFooter>
@@ -368,7 +399,7 @@ function ConcessionDialog({ target, onClose, campusId, sessionId, heads, onSaved
         ) : (
           <form onSubmit={submit} className="space-y-4">
             <DialogHeader>
-              <DialogTitle>{isNew ? 'Add' : 'Edit'} {temp ? 'temporary' : 'permanent (sibling)'} concession</DialogTitle>
+              <DialogTitle>{isNew ? 'Add' : 'Edit'} {temp ? 'temporary' : 'permanent'} concession</DialogTitle>
               <DialogDescription>Changes the unpaid challan at once and applies to the next ones. A paid challan is not changed.</DialogDescription>
             </DialogHeader>
 
@@ -382,11 +413,19 @@ function ConcessionDialog({ target, onClose, campusId, sessionId, heads, onSaved
               ) : (
                 <StudentSearch campusId={campusId} sessionId={sessionId} onPick={(s) => set({ student: s })} compact autoFocus />
               )}
-              {isNew && !temp && form.student && <SiblingCheckBox q={sib} />}
-              {!isNew && !temp && target.check && <SiblingCell check={target.check} />}
+              {form.student && <FamilyTree student={form.student} sib={sib} sibling={sibling} />}
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2">
+              {!temp && (
+                <div className="space-y-1.5 sm:col-span-2">
+                  <Label>Kind</Label>
+                  <Select value={form.kind} onValueChange={(v) => set({ kind: v, ...(isNew ? { feeHeadId: headFor(v) } : {}) })}>
+                    <SelectTrigger className="w-full"><SelectValue>{(v) => kindLabel(v)}</SelectValue></SelectTrigger>
+                    <SelectContent>{CONCESSION_KINDS.map((k) => <SelectItem key={k.value} value={k.value}>{k.label}</SelectItem>)}</SelectContent>
+                  </Select>
+                </div>
+              )}
               {temp && (
                 <>
                   <div className="space-y-1.5 sm:col-span-2">
@@ -396,17 +435,11 @@ function ConcessionDialog({ target, onClose, campusId, sessionId, heads, onSaved
                       <SelectContent>{TEMP_KINDS.map((k) => <SelectItem key={k.value} value={k.value}>{k.label}</SelectItem>)}</SelectContent>
                     </Select>
                   </div>
-                  <div className="space-y-1.5">
-                    <Label>From month</Label>
-                    <MonthPick value={form.fromMonth} onChange={(v) => set({ fromMonth: v, toMonth: form.toMonth < v ? v : form.toMonth })} />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label>To month (last)</Label>
-                    <MonthPick value={form.toMonth} onChange={(v) => set({ toMonth: v })} />
-                    {badMonths && <p className="text-xs text-destructive">Cannot be before the first month.</p>}
-                  </div>
+                  <div className="sm:col-span-2"><TempMonthBox room={room} target={target} /></div>
                 </>
               )}
+              {!temp && (
+                <>
               <div className="space-y-1.5 sm:col-span-2">
                 <Label>On</Label>
                 <Select value={form.feeHeadId} onValueChange={(v) => set({ feeHeadId: v })}>
@@ -429,25 +462,29 @@ function ConcessionDialog({ target, onClose, campusId, sessionId, heads, onSaved
                   </SelectContent>
                 </Select>
               </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="conc-value">{form.mode === 'percent' ? 'Percent off' : 'Rupees off each month'}</Label>
-                <Input id="conc-value" type="number" min="1" max={form.mode === 'percent' ? 100 : undefined} step="any"
-                  value={form.value} onChange={(e) => set({ value: e.target.value })} />
-                {form.mode === 'percent' && value > 100 && <p className="text-xs text-destructive">At most 100%.</p>}
-              </div>
-              <div className="space-y-1.5 sm:col-span-2">
-                <Label htmlFor="conc-note">{temp ? 'Reason (details)' : 'Note (optional)'}</Label>
-                <Input id="conc-note" value={form.note} maxLength={255} onChange={(e) => set({ note: e.target.value })}
-                  placeholder={temp ? 'e.g. medical leave, hospital in Peshawar' : 'e.g. brother in 7th EAGLE'} />
-                {temp && (
-                  <div className="flex flex-wrap gap-1">
-                    {REASONS.map((r) => (
-                      <button key={r} type="button" onClick={() => set({ note: r })}
-                        className="rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground hover:bg-muted">{r}</button>
-                    ))}
+                </>
+              )}
+              {temp ? (
+                <div className="space-y-1.5 sm:col-span-2">
+                  <Label htmlFor="conc-value">Concession amount (Rs)</Label>
+                  <Input id="conc-value" type="number" min="1" max={maxOff ?? undefined} step="any"
+                    value={form.value} onChange={(e) => set({ value: e.target.value })} />
+                  {maxOff !== null && value > maxOff && <p className="text-xs text-destructive">At most {rupees(maxOff)}.</p>}
+                </div>
+              ) : (
+                <>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="conc-value">{form.mode === 'percent' ? 'Percent off' : 'Rupees off each month'}</Label>
+                    <Input id="conc-value" type="number" min="1" max={form.mode === 'percent' ? 100 : undefined} step="any"
+                      value={form.value} onChange={(e) => set({ value: e.target.value })} />
+                    {form.mode === 'percent' && value > 100 && <p className="text-xs text-destructive">At most 100%.</p>}
                   </div>
-                )}
-              </div>
+                  <div className="space-y-1.5 sm:col-span-2">
+                    <Label htmlFor="conc-note">Note (optional)</Label>
+                    <Input id="conc-note" value={form.note} maxLength={255} onChange={(e) => set({ note: e.target.value })} placeholder="e.g. brother in 7th EAGLE" />
+                  </div>
+                </>
+              )}
             </div>
 
             <DialogFooter>

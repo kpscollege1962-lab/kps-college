@@ -18,7 +18,7 @@ export function SyllabusPrint({ exam, classes, titleUrl }) {
   return (
     <>
       {classes.map((g) => (
-        <div key={g.id} className="fee-page bg-white text-black" style={PORTRAIT}>
+        <div key={g.id} className="fee-page report-print bg-white text-black" style={PORTRAIT}>
           <Letterhead titleUrl={titleUrl} />
           <h1 className="text-center text-lg font-bold uppercase">Syllabus · {exam.name}</h1>
           <p className="mb-3 text-center text-sm font-semibold"><RichText text={classNameText(g.name)} ordinal /> class</p>

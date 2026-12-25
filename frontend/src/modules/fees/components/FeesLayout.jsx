@@ -76,7 +76,7 @@ export default function FeesLayout() {
           This tab works one campus at a time: choose a campus above, or open Challans, Defaulters, Collection report or Fee setup for both campuses.
         </div>
       ) : (
-        <Outlet context={{ campusId, sessionId: activeSession.id, campusQuery, search, campuses: [...campuses].sort((a, b) => a.id - b.id) }} />
+        <Outlet context={{ campusId, sessionId: activeSession.id, sessionName: activeSession.name, campusQuery, search, campuses: [...campuses].sort((a, b) => a.id - b.id) }} />
       )}
     </div>
   )

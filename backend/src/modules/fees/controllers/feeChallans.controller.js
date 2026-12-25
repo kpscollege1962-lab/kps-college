@@ -6,7 +6,7 @@ const { setFamilyChallans, familyAccount, payFamily } = require('../services/fam
 
 const generateCtrl = async (req, res) => {
   const campusId = parseInt(req.params.campusId);
-  const { sessionId, month, year, classGroupId, sectionId, enrollmentId, siblings, classGroupIds, feeHeadIds, bankAccountIds } = matchedData(req, { locations: ['body'] });
+  const { sessionId, month, year, classGroupId, sectionId, enrollmentId, siblings, familyBasis, classGroupIds, feeHeadIds, bankAccountIds } = matchedData(req, { locations: ['body'] });
   const result = await generateChallans({
     campusId,
     sessionId: parseInt(sessionId),
@@ -19,7 +19,7 @@ const generateCtrl = async (req, res) => {
   });
   // Siblings on one family challan, or separate ones (the whole month of the campus).
   if (siblings) {
-    result.siblings = await setFamilyChallans({ campusId, sessionId: parseInt(sessionId), month: parseInt(month), year: parseInt(year), mode: siblings });
+    result.siblings = await setFamilyChallans({ campusId, sessionId: parseInt(sessionId), month: parseInt(month), year: parseInt(year), mode: siblings, basis: familyBasis ?? 'father' });
   }
   res.status(201).json(ApiResponse.success('Fee challans generated', result));
 };

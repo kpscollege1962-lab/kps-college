@@ -10,6 +10,7 @@ export const saveFeeSettingsApi = (campusId, data) => api.put(`${c(campusId)}/fe
 export const listConcessionsApi  = (campusId, params)    => api.get(`${c(campusId)}/fee-concessions`, { params })
 export const createConcessionApi = (campusId, data)      => api.post(`${c(campusId)}/fee-concessions`, data)
 export const updateConcessionApi = (campusId, id, data)  => api.patch(`${c(campusId)}/fee-concessions/${id}`, data)
+export const concessionRoomApi = (campusId, enrollmentId, params) => api.get(`${c(campusId)}/fee-concessions/room/${enrollmentId}`, { params })
 export const concessionSiblingsApi = (campusId, enrollmentId, params) => api.get(`${c(campusId)}/fee-concessions/siblings/${enrollmentId}`, { params })
 
 // Counter
@@ -38,6 +39,8 @@ export const setFamilyChallansApi = (campusId, data)        => api.post(`${c(cam
 export const getFamilyApi          = (campusId, familyNo, params) => api.get(`${c(campusId)}/fee-challans/families/${familyNo}`, { params })
 export const payFamilyApi          = (campusId, familyNo, data) => api.post(`${c(campusId)}/fee-challans/families/${familyNo}/payments`, data)
 export const siblingsApi = (campusId, enrollmentId, params) => api.get(`${c(campusId)}/fee-collection/students/${enrollmentId}/siblings`, { params })
+export const familyChallanApi = (campusId, enrollmentId, data) => api.post(`${c(campusId)}/fee-collection/students/${enrollmentId}/family-challan`, data)
+export const leaveFamilyChallanApi = (campusId, enrollmentId, data) => api.post(`${c(campusId)}/fee-collection/students/${enrollmentId}/family-challan/separate`, data)
 export const setFamilyApi = (campusId, enrollmentId, data) => api.put(`${c(campusId)}/fee-collection/students/${enrollmentId}/family`, data)
 
 // Opening balance (old unpaid fee per student, added to the next challan as previous dues)

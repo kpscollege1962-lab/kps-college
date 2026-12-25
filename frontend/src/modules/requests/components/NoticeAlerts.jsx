@@ -82,7 +82,7 @@ export default function NoticeAlerts() {
         key={n.id}
         role="alertdialog" aria-live="assertive" aria-label="New announcement"
         className={cn(
-          'pointer-events-auto relative w-full max-w-[390px] overflow-hidden rounded-2xl border border-white/30 bg-card text-card-foreground shadow-[0_18px_50px_-12px_rgba(36,39,95,0.45)]',
+          'pointer-events-auto relative w-full max-w-[390px] overflow-hidden rounded-2xl border border-white/30 bg-popover text-popover-foreground backdrop-blur-xl shadow-[0_18px_50px_-12px_rgba(36,39,95,0.45)]',
           leaving ? 'animate-out fade-out slide-out-to-right-8 duration-200' : 'animate-in fade-in slide-in-from-right-8 zoom-in-95 duration-300',
         )}
       >

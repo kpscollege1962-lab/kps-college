@@ -26,10 +26,11 @@ export default function StudentsHeader({
         <div className="relative">
           <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground pointer-events-none" />
           <Input
-            placeholder="Name or GR Number"
+            placeholder="Search anything: name, GR No, CNIC, phone…"
+            title="Searches every detail: name, GR No, father name / CNIC, B-Form, phones, contacts, email, address, admission no"
             value={search}
             onChange={(e) => onSearchChange(e.target.value)}
-            className="h-7 w-44 sm:w-64 text-sm pl-8"
+            className="h-7 w-52 sm:w-80 text-sm pl-8"
           />
         </div>
 
