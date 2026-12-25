@@ -1,12 +1,14 @@
 const { Op } = require('sequelize');
 const {
-  StudentConcession, Enrollment, Student, ClassGroup, Section, FeeHead, User,
+  StudentConcession, Enrollment, Student, ClassGroup, Section, FeeHead, User, sequelize,
 } = require('../../../models');
 const ApiError = require('../../../utils/ApiError');
 const { money, localToday } = require('../utils/feeMath');
 const { siblingChecks } = require('../utils/siblingCheck');
+const { syncChallans } = require('./concessionSync.service');
 
-// Concessions apply to challans generated AFTER they are saved; existing challans are not changed.
+// Saving one also changes the challans already made that are still to be paid (concessionSync);
+// a paid challan stays as it is.
 // Two types:
 //   permanent  = sibling concession. Only for a student with a brother / sister of the same father
 //                CNIC + father name studying this session at either campus (utils/siblingCheck.js).
@@ -150,6 +152,8 @@ const assertSiblingVerified = async (studentId, sessionId) => {
   if (!check?.verified) throw new ApiError(422, `No sibling concession: ${check?.message ?? 'the sibling check failed'}`);
 };
 
+const rangesOf = (c) => (c.from_month ? [{ from: ym(c.from_month), to: ym(c.to_month) }] : []);
+
 const createConcession = async ({
   campusId, sessionId, enrollmentId, feeHeadId, kind, duration = 'permanent', fromMonth, toMonth, mode, value, note, userId,
 }) => {
@@ -159,13 +163,16 @@ const createConcession = async ({
   const type = checkType({ duration, kind, fromMonth, toMonth, note });
   if (duration === 'permanent') await assertSiblingVerified(enrollment.student_id, sessionId);
   await assertNoClash({ studentId: enrollment.student_id, duration, feeHeadId, fromMonth: type.from_month, toMonth: type.to_month });
-  const row = await StudentConcession.create({
-    campus_id: campusId, session_id: sessionId, enrollment_id: enrollmentId, student_id: enrollment.student_id,
-    fee_head_id: feeHeadId ?? null, duration, ...type, mode, value: money(value),
-    approved_by_user_id: userId, is_active: true,
+  const { row, challans } = await sequelize.transaction(async (transaction) => {
+    const created = await StudentConcession.create({
+      campus_id: campusId, session_id: sessionId, enrollment_id: enrollmentId, student_id: enrollment.student_id,
+      fee_head_id: feeHeadId ?? null, duration, ...type, mode, value: money(value),
+      approved_by_user_id: userId, is_active: true,
+    }, { transaction });
+    return { row: created, challans: await syncChallans({ studentId: enrollment.student_id, duration, ranges: rangesOf(type) }, transaction) };
   });
   const [out] = (await listConcessions({ campusId, sessionId, enrollmentId })).filter((c) => c.id === row.id);
-  return out;
+  return { concession: out, challans };
 };
 
 // The type (permanent / temporary) never changes: switch it off and add the other one.
@@ -195,9 +202,13 @@ const updateConcession = async ({ campusId, concessionId, data, userId }) => {
       id: row.id, studentId: row.student_id, duration: row.duration, feeHeadId: next.fee_head_id, fromMonth: next.from_month, toMonth: next.to_month,
     });
   }
-  await row.update({ ...next, approved_by_user_id: userId });
+  const ranges = [...rangesOf(row), ...rangesOf(next)]; // the months before and after the change
+  const challans = await sequelize.transaction(async (transaction) => {
+    await row.update({ ...next, approved_by_user_id: userId }, { transaction });
+    return syncChallans({ studentId: row.student_id, duration: row.duration, ranges }, transaction);
+  });
   const [out] = (await listConcessions({ campusId, sessionId: row.session_id, enrollmentId: row.enrollment_id })).filter((c) => c.id === row.id);
-  return out;
+  return { concession: out, challans };
 };
 
 // generateChallans: the concessions that apply to these students in month / year.

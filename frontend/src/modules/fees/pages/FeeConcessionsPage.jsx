@@ -21,7 +21,7 @@ import {
 } from '../services/feeOffice.service'
 import { listFeeHeadsService } from '../services/feeHeads.service'
 import {
-  CONCESSION_STATE, MONTH_NAMES, TEMP_KINDS, concessionText, kindLabel, monthRangeText,
+  CONCESSION_STATE, MONTH_NAMES, TEMP_KINDS, concessionText, kindLabel, monthRangeText, rupees,
 } from '../utils/feeFormat'
 import StudentSearch from '../components/StudentSearch'
 import { useTableSort } from '@/hooks/useTableSort'
@@ -33,12 +33,29 @@ import { SortHead } from '@/components/ui/sort-head'
 //     until switched off. Older ones that fail the check still apply, marked "Not verified".
 //   Temporary = given by hand for some months (medical leave, hardship…) with a reason; it stops by
 //     itself after the last month.
-// They apply to challans generated after they are saved. Switched off, never deleted.
+// Saving one changes the student's unpaid challan at once (paid ones stay); the message says how the
+// payable amount changed. Switched off, never deleted.
 const TYPES = [
   { value: 'permanent', label: 'Permanent (sibling)', icon: Users },
   { value: 'temporary', label: 'Temporary', icon: CalendarClock },
 ]
 const REASONS = ['Medical leave', 'Long absence', 'Financial hardship', 'Death in the family']
+
+// What a saved concession did to the challans already made: { changed, kept } from the server.
+const showResult = (title, challans, inForce) => {
+  const { changed = [], kept = [] } = challans ?? {}
+  const lines = [
+    ...changed.map((c) => `${c.period}: payable ${rupees(c.balanceBefore)} → ${rupees(c.balance)}`),
+    ...kept.map((k) => `${k.period} (${k.challanNo}) not changed: ${k.reason}`),
+  ]
+  if (!lines.length && inForce) lines.push('No unpaid challan changed: it applies to the next challans.')
+  const options = {
+    description: lines.length ? <div className="space-y-0.5">{lines.map((l) => <p key={l}>{l}</p>)}</div> : undefined,
+    duration: lines.length ? 10000 : undefined,
+  }
+  if (kept.length) toast.warning(title, options)
+  else toast.success(title, options)
+}
 
 const nowMonth = () => {
   const d = new Date()
@@ -74,7 +91,7 @@ export default function FeeConcessionsPage() {
   const toggle = async (c) => {
     const result = await updateConcessionService(campusId, c.id, { isActive: !c.isActive })
     if (!result.success) { toast.error(result.message); return }
-    toast.success(c.isActive ? 'Concession switched off' : 'Concession switched on')
+    showResult(c.isActive ? 'Concession switched off' : 'Concession switched on', result.data?.challans, !c.isActive)
     list.reload()
   }
 
@@ -103,7 +120,7 @@ export default function FeeConcessionsPage() {
         {type === 'permanent'
           ? 'Sibling concession: only when a brother / sister with the same father CNIC and the same father name studies this session (either campus). It stays from session to session until switched off.'
           : 'Given by hand for some months (medical leave, hardship…). It stops by itself after the last month.'}
-        {' '}Changes apply to challans generated from now on.
+        {' '}The payable amount of the student’s unpaid challan changes at once; paid challans stay as they are.
       </p>
 
       {type === 'permanent' && unverified.length > 0 && (
@@ -318,7 +335,7 @@ function ConcessionDialog({ target, onClose, campusId, sessionId, heads, onSaved
       : await updateConcessionService(campusId, target.id, body)
     setSaving(false)
     if (!result.success) { toast.error(result.message); return }
-    toast.success('Concession saved: it applies to challans generated from now on')
+    showResult('Concession saved', result.data?.challans, isNew || target.isActive)
     onClose()
     onSaved?.(form.duration)
   }
@@ -352,7 +369,7 @@ function ConcessionDialog({ target, onClose, campusId, sessionId, heads, onSaved
           <form onSubmit={submit} className="space-y-4">
             <DialogHeader>
               <DialogTitle>{isNew ? 'Add' : 'Edit'} {temp ? 'temporary' : 'permanent (sibling)'} concession</DialogTitle>
-              <DialogDescription>Applies to challans generated after you save; challans already made are not changed.</DialogDescription>
+              <DialogDescription>Changes the unpaid challan at once and applies to the next ones. A paid challan is not changed.</DialogDescription>
             </DialogHeader>
 
             <div className="space-y-1.5">

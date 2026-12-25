@@ -49,8 +49,8 @@ module.exports = {
   },
   createConcession: async (req, res) => {
     const data = matchedData(req, { locations: ['body'] });
-    const concession = await createConcession({ campusId: campusOf(req), ...data, userId: req.user.id });
-    res.status(201).json(ApiResponse.success('Concession saved', { concession }));
+    // { concession, challans: { changed, kept } } = the open challans whose payable amount changed
+    res.status(201).json(ApiResponse.success('Concession saved', await createConcession({ campusId: campusOf(req), ...data, userId: req.user.id })));
   },
   concessionSiblings: async (req, res) => {
     const { sessionId } = matchedData(req, { locations: ['query'] });
@@ -60,8 +60,7 @@ module.exports = {
   updateConcession: async (req, res) => {
     const { concessionId } = matchedData(req, { locations: ['params'] });
     const data = matchedData(req, { locations: ['body'] });
-    const concession = await updateConcession({ campusId: campusOf(req), concessionId, data, userId: req.user.id });
-    res.json(ApiResponse.success('Concession updated', { concession }));
+    res.json(ApiResponse.success('Concession updated', await updateConcession({ campusId: campusOf(req), concessionId, data, userId: req.user.id })));
   },
 
   searchStudents: async (req, res) => {
