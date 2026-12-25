@@ -2,6 +2,9 @@ import RichText from '@/modules/homework/components/RichText'
 import { classLabelText, classNameText } from '@/modules/homework/utils/labels'
 import { cellText, dateRange, longDate, marksText, ordinal, orderGazetteRows, shortDate, timeRange } from '../utils/examFormat'
 import { attendanceText, examsOfCard } from '@/modules/cards/utils/printoutData'
+import { QrSvg } from '@/modules/cards/components/CardSide'
+import { verifyUrl } from '@/modules/cards/utils/fields'
+import { dmcCode, signatureByTitle, stampByTitle } from '@/modules/signatures/utils/signing'
 
 // Printed exam papers, all on the campus letterhead (titleUrl). Each `.fee-page` is one printed
 // page (see usePrintJob in fees/components/FeePrint.jsx).
@@ -20,9 +23,18 @@ function Watermark({ url }) {
   return <img src={url} alt="" className="pointer-events-none absolute left-1/2 top-1/2 w-2/3 -translate-x-1/2 -translate-y-1/2 opacity-[0.06]" />
 }
 
-const Signatures = ({ labels }) => (
-  <div className="mt-10 flex justify-between gap-6 text-xs">
-    {labels.map((l) => <div key={l} className="w-40 border-t border-black pt-1 text-center">{l}</div>)}
+// images: { [label]: signature picture } = digitally signed lines (step 52), drawn just above the line;
+// stamps: { [label]: school stamp } = drawn at the left end of that signature, slightly over it (step 53)
+const Signatures = ({ labels, images = {}, stamps = {}, lead = null }) => (
+  <div className={`${Object.keys(stamps).length ? 'mt-20' : Object.keys(images).length ? 'mt-16' : 'mt-10'} flex items-end justify-between gap-6 text-xs`}>
+    {lead}
+    {labels.map((l) => (
+      <div key={l} className="relative w-40 border-t border-black pt-1 text-center">
+        {stamps[l] && <img src={stamps[l]} alt="" className="absolute bottom-[1mm] left-[-6mm] size-[22mm] -rotate-[8deg] object-contain opacity-90" />}
+        {images[l] && <img src={images[l]} alt="" className="absolute bottom-full left-1/2 h-[13mm] max-w-[40mm] -translate-x-1/2 object-contain" />}
+        {l}
+      </div>
+    ))}
   </div>
 )
 
@@ -323,7 +335,10 @@ export function ResultSheetPrint({ exam, data, titleUrl, title }) {
 }
 
 // ── DMC (Detailed Marks Certificate), one student per page ───────────────────
-export function DmcPrint({ exam, rows, classInfo, titleUrl, watermarkUrl, sizesOf, sheetOf }) {
+// signing (step 52): the class's DMC signatures; signed lines get the picture, a fully signed DMC its QR check
+export function DmcPrint({ exam, rows, classInfo, titleUrl, watermarkUrl, sizesOf, sheetOf, signing = null }) {
+  const signed = signatureByTitle(signing)
+  const stamped = stampByTitle(signing)
   const WORD = { pass: 'PASSED', fail: 'FAILED', pending: 'PENDING' }
   const p2 = (n) => (n === null || n === undefined ? '' : Number(n).toFixed(2))
   const blank = (n) => (n ? marksText(n) : '')
@@ -465,7 +480,14 @@ export function DmcPrint({ exam, rows, classInfo, titleUrl, watermarkUrl, sizesO
           </div>
           <p className="mt-2 text-[10px]">Grades: {exam.gradeScale.map((g) => `${g.grade} ${g.min}%+`).join(' · ')}</p>
           <p className="text-[10px] text-gray-600">This result card is issued provisionally; errors, misprinting and omissions will be considered on application.</p>
-          <Signatures labels={['Form master', 'Controller of Examinations', 'Principal']} />
+          <Signatures labels={['Form master', 'Controller of Examinations', 'Principal']} images={signed} stamps={stamped}
+            lead={dmcCode(signing, r.enrollmentId) && (
+              <div className="flex w-[30mm] shrink-0 flex-col items-center text-center text-[8px] leading-tight text-gray-600">
+                <div className="size-[18mm]"><QrSvg text={verifyUrl(dmcCode(signing, r.enrollmentId))} /></div>
+                <span>Digitally signed · scan to check</span>
+                <span className="font-mono font-semibold text-black">{dmcCode(signing, r.enrollmentId)}</span>
+              </div>
+            )} />
           <p className="mt-4 text-center text-[10px] text-gray-500">Parent&apos;s signature: ____________________</p>
         </div>
         )

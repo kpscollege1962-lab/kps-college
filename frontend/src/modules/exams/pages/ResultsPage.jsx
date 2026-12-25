@@ -1,10 +1,8 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { useOutletContext, useSearchParams } from 'react-router'
-import { toast } from 'sonner'
 import { FileText, Printer } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -12,11 +10,13 @@ import RichText from '@/modules/homework/components/RichText'
 import { classLabelText, classNameText } from '@/modules/homework/utils/labels'
 import { useFeeQuery } from '@/modules/fees/hooks/useFeeQuery'
 import { useMyFormMasterClasses } from '@/modules/my-classes/hooks/useMyFormMasterClasses'
-import { resultsService, saveRemarksService } from '../services/exams.service'
+import { resultsService } from '../services/exams.service'
 import { RESULT, cellText, marksText, ordinal } from '../utils/examFormat'
 import { Empty, Stat } from '../components/Bits'
 import { DmcPrint, ResultSheetPrint } from '../components/PrintSheets'
 import OverallPolicy from '../components/OverallPolicy'
+import SigningBar from '@/modules/signatures/components/SigningBar'
+import { dmcSigningService, signDmcService, withdrawSignatureService } from '@/modules/signatures/services/signatures.service'
 import CardPrint from '@/modules/cards/components/CardPrint'
 import { usePrintDesign } from '@/modules/cards/hooks/usePrintDesign'
 import { resultCardData } from '@/modules/cards/utils/printoutData'
@@ -62,6 +62,10 @@ export default function ResultsPage() {
   const key = exam && classId ? `${campusId}|res|${exam.id}|${classId}|${sectionId ?? 'all'}` : null
   const q = useFeeQuery(key, () => resultsService(campusId, exam.id, { classGroupId: classId, ...(sectionId ? { sectionId } : {}) }))
   const data = q.data
+  // digital signatures of the class (step 52): Controller of Examinations + Principal, all sections
+  const sigKey = exam && classId ? `${campusId}|sig|${exam.id}|${classId}|${exam.status}` : null
+  const sig = useFeeQuery(sigKey, () => dmcSigningService(campusId, exam.id, classId))
+  const signing = sig.data
 
   if (!exam) return null
   if (!office && fm.loaded && !options.length) {
@@ -74,8 +78,8 @@ export default function ResultsPage() {
   // the marks sheet of a student: the session's exams + overall result (server, step 32)
   const sheetOf = (r) => ({ card: data?.cards?.[r.enrollmentId], policy: data?.policy, declaredOn: data?.declaredOn })
   const printDmcs = (rows) => printer.print(resultTpl.design
-    ? <CardPrint design={resultTpl.design} cards={rows.map((r) => ({ key: r.enrollmentId, data: resultCardData(resultTpl.common, exam, r, data.classInfo.name, sizesOf(r), sheetOf(r)) }))} />
-    : <DmcPrint exam={exam} rows={rows} classInfo={data.classInfo} titleUrl={branding.titleUrl} watermarkUrl={branding.watermarkUrl} sizesOf={sizesOf} sheetOf={sheetOf} />,
+    ? <CardPrint design={resultTpl.design} cards={rows.map((r) => ({ key: r.enrollmentId, data: resultCardData(resultTpl.common, exam, r, data.classInfo.name, sizesOf(r), sheetOf(r), signing) }))} />
+    : <DmcPrint exam={exam} rows={rows} classInfo={data.classInfo} titleUrl={branding.titleUrl} watermarkUrl={branding.watermarkUrl} sizesOf={sizesOf} sheetOf={sheetOf} signing={signing} />,
     'portrait',
   )
 
@@ -108,6 +112,24 @@ export default function ResultsPage() {
         )}
       </div>
 
+      {signing && cls && (
+        <SigningBar
+          signing={signing}
+          what={`the DMCs of ${classNameText(cls.name)} (every section), ${exam.name}`}
+          closed={signing.published ? null : 'Signing opens when the results are published. Taking the results back (unpublish) cancels the signatures.'}
+          doneText="Signed: every DMC of this class prints with the signatures and a QR code that anyone can scan to check it."
+          onSign={async (slot) => {
+            const r = await signDmcService(campusId, { examId: exam.id, classGroupId: classId, slot })
+            if (r.success) sig.setData(r.data)
+            return r
+          }}
+          onWithdraw={async (id) => {
+            const r = await withdrawSignatureService(campusId, id)
+            if (r.success) sig.setData(r.data.dmc)
+            return r
+          }}
+        />
+      )}
       {(q.loading || (!office && !fm.loaded)) && <Skeleton className="h-64 w-full rounded-2xl" />}
       {q.error && <Alert variant="destructive"><AlertDescription>{q.error}</AlertDescription></Alert>}
 
@@ -136,36 +158,21 @@ export default function ResultsPage() {
               {data.summary.top.map((t) => <span key={t.enrollmentId} className="mr-3"><b>{ordinal(t.position)}</b> <RichText text={t.name} /> ({t.percent}%)</span>)}
             </p>
           )}
-          <ResultTable key={key} data={data} campusId={campusId} exam={exam} classId={classId} sectionId={sectionId}
-            onPrintOne={(r) => printDmcs([r])} onSaved={q.reload} />
+          <ResultTable key={key} data={data} sectionId={sectionId}
+            onPrintOne={(r) => printDmcs([r])} />
         </>
       )}
     </div>
   )
 }
 
-function ResultTable({ data, campusId, exam, classId, sectionId, onPrintOne, onSaved }) {
-  const [remarks, setRemarks] = useState(() => Object.fromEntries(data.rows.map((r) => [r.enrollmentId, r.remarks ?? ''])))
-  const [saving, setSaving] = useState(false)
-  const changed = data.rows.filter((r) => (remarks[r.enrollmentId] ?? '') !== (r.remarks ?? ''))
-  const canEdit = data.canEditRemarks && Boolean(sectionId)
+function ResultTable({ data, sectionId, onPrintOne }) {
   const sort = useTableSort(data.rows, {
     roll: (r) => r.rollNo ?? r.classNo, name: (r) => r.student.fullName, sec: (r) => r.sectionName,
     ...Object.fromEntries(data.papers.map((p) => [`p${p.id}`, (r) => r.subjects.find((x) => x.paperId === p.id)?.marks])),
     total: (r) => r.obtained, pct: (r) => (r.result === 'pending' ? null : Number(r.percent)), grade: (r) => (r.grade ? Number(r.percent) : null),
     spos: (r) => r.sectionPosition, cpos: (r) => r.classPosition, result: (r) => RESULT[r.result]?.label,
   })
-
-  const save = async () => {
-    setSaving(true)
-    const result = await saveRemarksService(campusId, exam.id, {
-      classGroupId: classId, sectionId, entries: changed.map((r) => ({ enrollmentId: r.enrollmentId, remarks: remarks[r.enrollmentId] || null })),
-    })
-    setSaving(false)
-    if (!result.success) { toast.error(result.message); return }
-    toast.success('Remarks saved')
-    onSaved()
-  }
 
   if (!data.rows.length) return <Empty>No students in this class.</Empty>
   return (
@@ -179,7 +186,7 @@ function ResultTable({ data, campusId, exam, classId, sectionId, onPrintOne, onS
               {!sectionId && <SortHead sort={sort} k="sec" className="px-2 py-2 font-medium">Sec.</SortHead>}
               {data.papers.map((p) => <SortHead key={p.id} sort={sort} k={`p${p.id}`} className="px-2 py-2 text-center font-medium">{p.subject}<br /><span className="font-normal">/{p.totalMarks}</span></SortHead>)}
               {[['total', 'Total'], ['pct', '%'], ['grade', 'Grade'], ['spos', 'Sec. pos.'], ['cpos', 'Class pos.'], ['result', 'Result']].map(([k, h]) => <SortHead key={k} sort={sort} k={k} className="px-2 py-2 text-center font-medium">{h}</SortHead>)}
-              <th className="px-2 py-2 font-medium">Remarks (on the DMC)</th>
+              <th className="px-2 py-2 font-medium">Remarks (from the grade)</th>
               <th className="px-2 py-2" />
             </tr>
           </thead>
@@ -208,9 +215,7 @@ function ResultTable({ data, campusId, exam, classId, sectionId, onPrintOne, onS
                   {RESULT[r.result].label}{r.result === 'fail' && <span className="block text-[10px] font-normal">{r.failedSubjects} subject(s)</span>}
                 </td>
                 <td className="px-2 py-1.5">
-                  {canEdit
-                    ? <Input className="h-8 w-56" maxLength={500} value={remarks[r.enrollmentId] ?? ''} onChange={(e) => setRemarks((m) => ({ ...m, [r.enrollmentId]: e.target.value }))} placeholder="e.g. Good effort, keep it up" />
-                    : <span className="text-xs">{r.remarks}</span>}
+                  <span className="whitespace-nowrap text-xs">{r.remarks ?? '—'}</span>
                 </td>
                 <td className="px-2 py-1.5">
                   <Button type="button" size="icon-sm" variant="ghost" title="Print this DMC" onClick={() => onPrintOne(r)}><FileText className="size-3.5" /></Button>
@@ -222,12 +227,7 @@ function ResultTable({ data, campusId, exam, classId, sectionId, onPrintOne, onS
       </div>
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
         <span>Abs = absent (fails the paper) · Ex = exempt (not counted) · … = marks not entered · positions only for students who passed.</span>
-        {data.canEditRemarks && !sectionId && <span>Pick one section to write remarks.</span>}
-        {canEdit && (
-          <Button type="button" size="sm" className="ml-auto" disabled={saving || !changed.length} onClick={save}>
-            {saving ? 'Saving…' : `Save remarks${changed.length ? ` (${changed.length})` : ''}`}
-          </Button>
-        )}
+        <span>Remarks come from the grade scale of the exam (the overall result when the DMC counts several exams).</span>
       </div>
     </div>
   )

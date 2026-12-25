@@ -318,11 +318,16 @@ const setStatus = async (campusId, examId, userId, status, { force = false } = {
       throw new ApiError(409, `${missing} award list(s) are not submitted yet. Submit them, or publish anyway.`);
     }
   }
-  await exam.update({
-    status,
-    updated_by: userId,
-    ...(status === 'published' ? { results_published_at: new Date(), results_published_by: userId } : {}),
-    ...(exam.status === 'published' && status !== 'published' ? { results_published_at: null, results_published_by: null } : {}),
+  const unpublished = exam.status === 'published' && status !== 'published';
+  await sequelize.transaction(async (transaction) => {
+    await exam.update({
+      status,
+      updated_by: userId,
+      ...(status === 'published' ? { results_published_at: new Date(), results_published_by: userId } : {}),
+      ...(unpublished ? { results_published_at: null, results_published_by: null } : {}),
+    }, { transaction });
+    // results taken back: the DMC signatures are cancelled (signed again after publishing)
+    if (unpublished) await require('../../signatures/services/signatures.service').voidDmcSignatures(exam.id, 'Results taken back (unpublished)', userId, transaction);
   });
   return examDto(exam);
 };

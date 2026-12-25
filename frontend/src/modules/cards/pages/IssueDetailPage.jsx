@@ -11,9 +11,11 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { classLabelText } from '@/modules/homework/utils/labels'
 import { usePrintJob } from '@/modules/fees/components/FeePrint'
 import { useFeeQuery } from '@/modules/fees/hooks/useFeeQuery'
+import SigningBar from '@/modules/signatures/components/SigningBar'
+import { issueSigningService, signIssueService, withdrawSignatureService } from '@/modules/signatures/services/signatures.service'
 import { issueService, reissueService, updateIssueService, updateItemService, withdrawIssueService } from '../services/cards.service'
 import { KINDS, isCardSize } from '../utils/design'
-import { cardData, dmy, todayIso } from '../utils/fields'
+import { cardData, dmy, hasValidity, todayIso } from '../utils/fields'
 import CardThumb from '../components/CardThumb'
 import CardPrint from '../components/CardPrint'
 import { useCardExport } from '../components/useCardExport'
@@ -34,7 +36,11 @@ export default function IssueDetailPage() {
   const printJob = usePrintJob()
   const exporter = useCardExport()
 
-  const issue = q.data?.issue
+  // certificates are signed digitally by the Principal (step 52); any change cancels the signature
+  const isCert = q.data?.issue?.kind === 'certificate'
+  const sig = useFeeQuery(isCert ? `card-issue-sig:${campusId}:${issueId}` : null, () => issueSigningService(campusId, issueId))
+  const loaded = q.data?.issue
+  const issue = loaded && isCert ? { ...loaded, signing: sig.data ?? { complete: false, slots: [] } } : loaded
   const items = useMemo(() => q.data?.items ?? [], [q.data])
   const needle = search.trim().toLowerCase()
   const shown = useMemo(() => items.filter((it) => !needle || [it.data?.name, it.data?.father_name, it.data?.gr_no, it.data?.class, it.code, it.data?.employee_no]
@@ -49,7 +55,7 @@ export default function IssueDetailPage() {
   const expired = issue.validUntil && issue.validUntil < todayIso()
   const small = isCardSize(issue.design.size)
 
-  const replace = (data) => q.setData({ ...q.data, ...data })
+  const replace = (data) => { q.setData({ ...q.data, ...data }); if (isCert) sig.reload() }
   const run = async (fn, okText) => {
     setBusy(true)
     const r = await fn()
@@ -96,6 +102,25 @@ export default function IssueDetailPage() {
           )}
         </div>
       </div>
+
+      {isCert && sig.data && (
+        <SigningBar
+          signing={sig.data}
+          what={`these certificates (${issue.title}, ${issue.people} ${issue.people === 1 ? 'person' : 'people'})`}
+          closed={issue.status === 'withdrawn' ? 'This issue is withdrawn: nothing to sign.' : null}
+          doneText="Signed: the certificates print with the signature and their QR check. Changing the title, a person's own line or re-issuing cancels the signature."
+          onSign={async (slot) => {
+            const r = await signIssueService(campusId, issueId, slot)
+            if (r.success) sig.setData(r.data)
+            return r
+          }}
+          onWithdraw={async (id) => {
+            const r = await withdrawSignatureService(campusId, id)
+            if (r.success) sig.setData(r.data.certificate)
+            return r
+          }}
+        />
+      )}
 
       <div className="grid gap-4 lg:grid-cols-[1fr_360px]">
         <div className="rounded-xl border bg-card">
@@ -209,20 +234,22 @@ function EditDialog({ open, onOpenChange, issue, busy, onSave }) {
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Title and validity</DialogTitle>
+          <DialogTitle>{hasValidity(issue.kind) ? 'Title and validity' : 'Title'}</DialogTitle>
           <DialogDescription>Changes show at once on every card of this issue.</DialogDescription>
         </DialogHeader>
         <div className="grid gap-1.5">
           <Label htmlFor="ed-title">Title</Label>
           <Input id="ed-title" value={form.title} maxLength={150} onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))} />
         </div>
-        <div className="grid gap-1.5">
-          <Label htmlFor="ed-until">Valid until (empty = no end)</Label>
-          <Input id="ed-until" type="date" min={issue.issueDate} value={form.validUntil} onChange={(e) => setForm((f) => ({ ...f, validUntil: e.target.value }))} />
-        </div>
+        {hasValidity(issue.kind) && (
+          <div className="grid gap-1.5">
+            <Label htmlFor="ed-until">Valid until (empty = no end)</Label>
+            <Input id="ed-until" type="date" min={issue.issueDate} value={form.validUntil} onChange={(e) => setForm((f) => ({ ...f, validUntil: e.target.value }))} />
+          </div>
+        )}
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button disabled={busy || !form.title.trim()} onClick={() => onSave({ title: form.title.trim(), validUntil: form.validUntil || null })}>Save</Button>
+          <Button disabled={busy || !form.title.trim()} onClick={() => onSave(hasValidity(issue.kind) ? { title: form.title.trim(), validUntil: form.validUntil || null } : { title: form.title.trim() })}>Save</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

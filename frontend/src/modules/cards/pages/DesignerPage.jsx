@@ -18,7 +18,7 @@ import { EXAM_KINDS, usePreviewExams, usePreviewLists } from '../hooks/usePrevie
 import { useSessionContext } from '@/shells/portal/hooks/useSessionContext'
 import { useDesignHistory } from '../hooks/useDesignHistory'
 import {
-  AUDIENCES, KINDS, PX_PER_MM, addElement, audienceOfKind, blankSide, clone, isCardSize, isDocumentKind, isPrintoutKind, moveElement, newImage, newPhoto, newQr, newShape, passportBox,
+  AUDIENCES, KINDS, PX_PER_MM, addElement, audienceOfKind, blankSide, clone, isCardSize, isDocumentKind, isPrintoutKind, moveElement, SIGNATURE_SRC, signaturesForKind, newImage, newPhoto, newQr, newShape, passportBox,
   newTable, newText, removeElement, round1, uid, updateElement,
 } from '../utils/design'
 import { EXTRA_SOURCES_OF_KIND, SOURCE_OF_KIND, columnsFor, detailsRowsFor, fieldsFor } from '../utils/fields'
@@ -128,6 +128,8 @@ function Designer({ tpl, campusId, readOnly, canShare, canIssue, onBack, onIssue
         table: { size: small ? 6 : 9, headFill: '', rows: detailsRowsFor(meta.kind) },
       })
     }
+    else if (kind === 'image' && src === '{stamp}') el = newImage(src, { w: 22, h: 22, opacity: 0.9, rotate: -8 })
+    else if (kind === 'image' && SIGNATURE_SRC[src]) el = newImage(src, { w: 40, h: 14 })
     else if (kind === 'image') el = newImage(src, src === '{letterhead}' ? { w: round1(w * 0.8), h: round1(w * 0.8 / 5) } : { w: round1(20 * k), h: round1(20 * k) })
     else el = newShape(kind, kind === 'line' ? { w: round1(40 * k), h: round1(0.4 * Math.max(1, k)) } : { w: round1(30 * k), h: round1(20 * k) })
     el.x = round1((w - el.w) / 2)
@@ -315,6 +317,7 @@ function Designer({ tpl, campusId, readOnly, canShare, canIssue, onBack, onIssue
               onSelect={setSelectedId}
               onToggle={(id, patch) => change((d) => updateElement(d, side, id, patch))}
               tableSource={tableSource}
+              signatures={signaturesForKind(meta.kind)}
             />
           </aside>
         )}

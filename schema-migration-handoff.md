@@ -899,3 +899,41 @@ Applied on the development database `edusphere` on 25 Dec 2026 (backup `eduspher
 
 Dry run by default, `--apply` backs up first.
 Applied on the development database `edusphere` on 25 Dec 2026 (backup `edusphere-full-before-step50-2026-12-24T19-20-33-245Z.sql`).
+
+## 51. Misspelt duplicate subject "C. Scinece" removed (data only)
+
+**Script:** `backend/src/scripts/addStep51.js` (in `npm run db:migrate`)
+
+- Removes the subject "C. Scinece" (a typing mistake; the real subject is Computer Science, used in the 8th class
+  timetable and date sheet). Only when it is used nowhere (same check as Delete on the Subjects page), else kept.
+
+Dry run by default, `--apply` backs up first. Safe to re-run.
+Applied on the development database `edusphere` on 25 Dec 2026 (backup `edusphere-full-before-step51-2026-12-25T09-04-18-725Z.sql`).
+
+## 52. Digital signatures on DMCs and certificates (new tables)
+
+**Script:** `backend/src/scripts/addStep52.js` (in `npm run db:migrate`)
+
+- New table `user_signatures`: the signature of a Principal / Controller of Examinations (Settings → My signature),
+  a PNG kept in the database (never a public file).
+- New table `doc_signatures`: who signed the DMCs of a class (exam + class) or an issue of certificates, when, a copy
+  of the signature picture and a SHA-256 fingerprint of what was signed. Cancelled (voided_at / by / reason), never
+  deleted.
+- New table `dmc_codes`: the check number of each signed DMC (printed with a QR code, opened on `/verify/<code>`)
+  and the result as it was signed.
+- Nothing existing is changed.
+
+Dry run by default, `--apply` backs up first. Safe to re-run.
+Applied on the development database `edusphere` on 25 Dec 2026 (backup `edusphere-full-before-step52-2026-12-25T11-26-04-513Z.sql`).
+
+## 53. School stamp next to the Principal's digital signature (new table + column)
+
+**Script:** `backend/src/scripts/addStep53.js` (in `npm run db:migrate`, after step 52)
+
+- New table `campus_stamps`: the school stamp of each campus (PNG in the database), uploaded by the campus's
+  Principal in Settings → My signature.
+- `doc_signatures.stamp` (MEDIUMTEXT NULL): a copy of the stamp on what the Principal signed.
+- Nothing existing is changed.
+
+Dry run by default, `--apply` backs up first. Safe to re-run.
+Applied on the development database `edusphere` on 25 Dec 2026 (backup `edusphere-full-before-step53-2026-12-25T11-28-20-022Z.sql`).

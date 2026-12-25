@@ -14,6 +14,8 @@ const { listPhotos } = require('../../photos/services/photos.service');
 const { cleanDesign } = require('../utils/design');
 const { activeSession, commonData, peopleData, day, shortDate, longDate } = require('../utils/cardData');
 const { merge } = require('../../website/utils/defaults');
+// signatures are cancelled when a certificate changes (step 52); required lazily (it requires us back)
+const signatures = () => require('../../signatures/services/signatures.service');
 
 const KINDS = TEMPLATE_KINDS;
 // printout designs (admit card, result card, fee card, roll slip) are filled with students' /
@@ -347,8 +349,12 @@ const findIssue = async (campusId, id, transaction) => {
 
 // people: [{ id, extraText }] of one kind (audience). Each must be at the campus (enrolled this
 // session / posted) or the whole issue is refused with the names that are not.
-const createIssue = async (campusId, userId, { templateId, title, audience, issueDate, validUntil, people }) => {
+// A certificate (SLC, character, bonafide…) never expires: it gets no "valid until" (Dec 2026, client).
+const NO_VALIDITY = ['certificate'];
+
+const createIssue = async (campusId, userId, { templateId, title, audience, issueDate, validUntil: askedUntil, people }) => {
   const template = await findTemplate(campusId, templateId);
+  const validUntil = NO_VALIDITY.includes(template.kind) ? null : askedUntil;
   if (template.is_archived) throw new ApiError(422, 'This template is archived: restore it first');
   if (PRINTOUT_KINDS.includes(template.kind)) throw new ApiError(422, 'This is a printout design: choose it in the Printouts tab, it is printed from its own page');
   if (DOCUMENT_KINDS.includes(template.kind)) throw new ApiError(422, 'This is one of the school\'s documents: print it from the Printouts tab');
@@ -455,11 +461,13 @@ const getIssue = async (campusId, id) => {
   };
 };
 
-const updateIssue = async (campusId, id, { title, validUntil }) => {
+const updateIssue = async (campusId, id, { title, validUntil }, userId = null) => {
   const issue = await findIssue(campusId, id);
   const patch = {};
   if (title !== undefined) patch.title = title.trim().slice(0, 150);
-  if (validUntil !== undefined) {
+  if (validUntil !== undefined && NO_VALIDITY.includes(issue.kind)) {
+    if (validUntil) throw new ApiError(422, 'A certificate has no "valid until": it never expires');
+  } else if (validUntil !== undefined) {
     if (validUntil && validUntil < day(issue.issue_date)) throw new ApiError(422, '"Valid until" cannot be before the issue date');
     patch.valid_until = validUntil || null;
     // an expired issue brought back into force: nobody in it may have got the same card since
@@ -473,19 +481,26 @@ const updateIssue = async (campusId, id, { title, validUntil }) => {
       });
     }
   }
-  await issue.update(patch);
+  const changed = patch.title !== undefined && patch.title !== issue.title;
+  await sequelize.transaction(async (transaction) => {
+    await issue.update(patch, { transaction });
+    if (changed) await signatures().voidIssueSignatures(issue.id, 'The title was changed after signing', userId, transaction);
+  });
   return getIssue(campusId, id);
 };
 
 const withdrawIssue = async (campusId, id, userId, reason) => {
   const issue = await findIssue(campusId, id);
   if (issue.status === 'withdrawn') throw new ApiError(409, 'Already withdrawn');
-  await issue.update({ status: 'withdrawn', withdrawn_at: new Date(), withdrawn_by: userId, withdrawn_reason: reason?.trim() || null });
+  await sequelize.transaction(async (transaction) => {
+    await issue.update({ status: 'withdrawn', withdrawn_at: new Date(), withdrawn_by: userId, withdrawn_reason: reason?.trim() || null }, { transaction });
+    await signatures().voidIssueSignatures(issue.id, 'Withdrawn', userId, transaction);
+  });
   return getIssue(campusId, id);
 };
 
 // one person's card: withdraw / give back, or change their own line
-const updateItem = async (campusId, issueId, itemId, { status, reason, extraText }) => {
+const updateItem = async (campusId, issueId, itemId, { status, reason, extraText }, userId = null) => {
   const issue = await findIssue(campusId, issueId);
   const item = await CardIssueItem.findOne({ where: { id: itemId, issue_id: issue.id } });
   if (!item) throw new ApiError(404, 'Card not found');
@@ -504,7 +519,12 @@ const updateItem = async (campusId, issueId, itemId, { status, reason, extraText
     }
     Object.assign(patch, { status: 'issued', withdrawn_at: null, withdrawn_reason: null });
   }
-  await item.update(patch);
+  const lineChanged = patch.extra_text !== undefined && patch.extra_text !== (item.extra_text ?? null);
+  await sequelize.transaction(async (transaction) => {
+    await item.update(patch, { transaction });
+    // the printed text changed: the signatures of the issue no longer cover it
+    if (lineChanged) await signatures().voidIssueSignatures(issue.id, "A certificate's own line was changed after signing", userId, transaction);
+  });
   return itemDto(item);
 };
 
@@ -527,11 +547,17 @@ const reissue = async (campusId, id, userId) => {
       await it.update({ data: stripSort(d) }, { transaction });
       refreshed += 1;
     }
+    await signatures().voidIssueSignatures(issue.id, 'Re-issued with the current design and details', userId, transaction);
   });
   return { ...(await getIssue(campusId, id)), refreshed, kept: items.length - refreshed };
 };
 
 // ── The person's own cards ───────────────────────────────────────────────────
+// what a card holder needs to print their own signed certificate (no "who may sign" details)
+const publicSigning = (st) => (st ? {
+  complete: st.complete,
+  slots: st.slots.map((x) => ({ slot: x.slot, title: x.title, signed: x.signed ? { name: x.signed.name, at: x.signed.at, image: x.signed.image, stamp: x.signed.stamp } : null })),
+} : null);
 const myCards = async (userId) => {
   const [students, staff] = await Promise.all([
     Student.findAll({ where: { user_id: userId }, attributes: ['id'] }),
@@ -549,10 +575,15 @@ const myCards = async (userId) => {
     }],
     order: [[{ model: CardIssue, as: 'issue' }, 'issue_date', 'DESC'], ['id', 'DESC']],
   });
+  // certificates: their signatures (pictures printed on the lines, the QR only once fully signed)
+  const signing = new Map();
+  for (const issue of new Map(items.map((it) => [it.issue.id, it.issue])).values()) {
+    signing.set(issue.id, await signatures().issueSigning(issue.campus_id, issue));
+  }
   return {
     cards: items.map((it) => ({
       ...itemDto(it),
-      issue: { ...issueDto(it.issue), campusName: it.issue.campus?.name ?? null, design: it.issue.design },
+      issue: { ...issueDto(it.issue), campusName: it.issue.campus?.name ?? null, design: it.issue.design, signing: publicSigning(signing.get(it.issue.id)) },
     })),
   };
 };
@@ -565,15 +596,26 @@ const verify = async (code) => {
     where: { code: String(code ?? '').toUpperCase().slice(0, 16) },
     include: [{ model: CardIssue, as: 'issue', include: [{ model: Campus, as: 'campus', attributes: ['id', 'name'] }] }],
   });
-  if (!item) throw new ApiError(404, 'No card or certificate has this number');
+  if (!item) {
+    // a signed DMC's check number
+    const dmc = await signatures().verifyDmc(String(code ?? '').toUpperCase().slice(0, 16));
+    if (!dmc) throw new ApiError(404, 'No card, certificate or DMC has this number');
+    const g = await WebsiteContent.findOne({ where: { section: 'general' } });
+    return { ...dmc, schoolName: merge('general', g?.data).schoolName };
+  }
   const i = item.issue;
   const general = await WebsiteContent.findOne({ where: { section: 'general' } });
   const d = item.data ?? {};
   let state = 'valid';
   if (i.status === 'withdrawn' || item.status === 'withdrawn') state = 'withdrawn';
   else if (i.valid_until && day(i.valid_until) < today()) state = 'expired';
+  // a certificate is valid only while it is signed (step 52)
+  const check = await signatures().certificateCheck(i);
+  if (check && state === 'valid' && !check.complete) state = 'unsigned';
   return {
+    type: 'card',
     state,
+    signedBy: check?.signedBy ?? null,
     code: item.code,
     title: i.title,
     kind: i.kind,

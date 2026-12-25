@@ -55,6 +55,10 @@ const definePayslip = require('./payslip.model');
 const defineHomework           = require('./homework.model');
 const defineHomeworkSubmission = require('./homeworkSubmission.model');
 const defineHomeworkDayQuote   = require('./homeworkDayQuote.model');
+const defineUserSignature      = require('./userSignature.model');
+const defineDocSignature       = require('./docSignature.model');
+const defineDmcCode            = require('./dmcCode.model');
+const defineCampusStamp        = require('./campusStamp.model');
 const defineRotaDay            = require('./rotaDay.model');
 const defineRotaAbsence        = require('./rotaAbsence.model');
 const defineRotaEntry          = require('./rotaEntry.model');
@@ -156,6 +160,10 @@ const Payslip = definePayslip(sequelize);
 const Homework           = defineHomework(sequelize);
 const HomeworkSubmission = defineHomeworkSubmission(sequelize);
 const HomeworkDayQuote   = defineHomeworkDayQuote(sequelize);
+const UserSignature      = defineUserSignature(sequelize);
+const DocSignature       = defineDocSignature(sequelize);
+const DmcCode            = defineDmcCode(sequelize);
+const CampusStamp        = defineCampusStamp(sequelize);
 const RotaDay            = defineRotaDay(sequelize);
 const RotaAbsence        = defineRotaAbsence(sequelize);
 const RotaEntry          = defineRotaEntry(sequelize);
@@ -259,6 +267,10 @@ const db = {
   Homework,
   HomeworkSubmission,
   HomeworkDayQuote,
+  UserSignature,
+  DocSignature,
+  DmcCode,
+  CampusStamp,
   RotaDay,
   RotaAbsence,
   RotaEntry,

@@ -88,4 +88,12 @@ const updateRules = [
   ...usageRules,
 ];
 
-module.exports = { listRules, idParamRules, createRules, updateRules };
+// ── PATCH /subjects/:subjectId/exam-subject ────────────────────────────────────
+const examSubjectRules = [
+  ...idParamRules,
+  body('name').optional().isString().trim().isLength({ min: 2, max: 100 }).withMessage('Type the subject name (2 to 100 letters)'),
+  body('parentId').optional({ values: 'undefined' }).custom((v) => v === null || (Number.isInteger(Number(v)) && Number(v) > 0)).withMessage('Invalid subject')
+    .customSanitizer((v) => (v === null ? null : Number(v))),
+];
+
+module.exports = { listRules, idParamRules, createRules, updateRules, examSubjectRules };

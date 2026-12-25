@@ -3,7 +3,7 @@ const ApiError = require('../../../utils/ApiError');
 const { getMyActiveEnrollment } = require('../../me/services/myFees.service');
 const { num, passMarksOf } = require('../utils/examRules');
 const { examDto } = require('./exams.service');
-const { classResults, sessionCards } = require('./results.service');
+const { classResults, sessionCards, overallRemarks } = require('./results.service');
 const { approvedSyllabiForClass } = require('./courseContent.service');
 const { exclusionsOf } = require('../utils/exclusions');
 const { seatLabel } = require('./sittingPlan.service');
@@ -93,11 +93,20 @@ const myResult = async (userId, examId) => {
   if (exam.status !== 'published') throw new ApiError(409, 'The result of this exam is not published yet');
   if ((await exclusionsOf(exam.id)).isOut(enrollment)) throw new ApiError(404, 'You did not sit this exam');
   const data = await classResults(exam, enrollment.class_group_id);
-  const row = data.rows.find((r) => r.enrollmentId === enrollment.id);
-  if (!row) throw new ApiError(404, 'You have no result in this exam');
-  const sectionRows = data.rows.filter((r) => r.sectionId === row.sectionId);
+  if (!data.rows.some((r) => r.enrollmentId === enrollment.id)) throw new ApiError(404, 'You have no result in this exam');
   const sheet = await sessionCards(exam, enrollment.class_group_id, data);
+  const row = overallRemarks(data.rows, sheet).find((r) => r.enrollmentId === enrollment.id);
+  const sectionRows = data.rows.filter((r) => r.sectionId === row.sectionId);
+  // the signatures of the class (step 52): pictures on the lines, the check number once fully signed
+  const { dmcSigning } = require('../../signatures/services/signatures.service');
+  const st = await dmcSigning(exam.campus_id, exam.id, enrollment.class_group_id, null, [enrollment.id]);
+  const signing = st ? {
+    complete: st.complete,
+    slots: st.slots.map((x) => ({ slot: x.slot, title: x.title, signed: x.signed ? { name: x.signed.name, at: x.signed.at, image: x.signed.image, stamp: x.signed.stamp } : null })),
+    codes: st.codes,
+  } : null;
   return {
+    signing,
     papers: data.papers,
     card: sheet.cards[row.enrollmentId] ?? null,
     policy: sheet.policy,

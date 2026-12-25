@@ -1,6 +1,7 @@
 const { matchedData } = require('express-validator');
 const ApiResponse = require('../../../utils/ApiResponse');
 const { listSubjects, getSubjectById, createSubject, updateSubject, deleteSubject } = require('../services/subjects.service');
+const { updateExamSubject } = require('../../exams/services/subjectPapers.service');
 
 // ── GET /subjects ──────────────────────────────────────────────────────────────
 
@@ -49,4 +50,17 @@ const deleteCtrl = async (req, res) => {
   res.json(ApiResponse.success('Subject deleted successfully'));
 };
 
-module.exports = { list: listCtrl, getOne: getOneCtrl, create: createCtrl, update: updateCtrl, delete: deleteCtrl };
+// ── PATCH /subjects/:subjectId/exam-subject ────────────────────────────────────
+
+const updateExamSubjectCtrl = async (req, res) => {
+  const { subjectId } = matchedData(req, { locations: ['params'] });
+  const body = matchedData(req, { locations: ['body'], includeOptionals: false });
+  const subject = await updateExamSubject(parseInt(subjectId), {
+    name: body.name, parentId: 'parentId' in req.body ? body.parentId ?? null : undefined,
+  });
+  res.json(ApiResponse.success('Exam subject updated', { subject }));
+};
+
+module.exports = {
+  list: listCtrl, getOne: getOneCtrl, create: createCtrl, update: updateCtrl, delete: deleteCtrl, updateExamSubject: updateExamSubjectCtrl,
+};

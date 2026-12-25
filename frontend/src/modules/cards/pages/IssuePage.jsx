@@ -14,7 +14,7 @@ import { useFeeQuery } from '@/modules/fees/hooks/useFeeQuery'
 import { createIssueService, peopleService, personService, templatesService } from '../services/cards.service'
 import { useCardSample } from '../hooks/useCardSample'
 import { AUDIENCES, KINDS, isCardSize, isIssuedKind } from '../utils/design'
-import { dmy, longDay, todayIso } from '../utils/fields'
+import { dmy, hasValidity, longDay, todayIso } from '../utils/fields'
 import CardThumb from '../components/CardThumb'
 
 const ALL = 'all'
@@ -135,7 +135,7 @@ function IssueForm({ tpl, campusId, sample, onDone }) {
       title: form.title.trim() || tpl.name,
       audience,
       issueDate: form.issueDate,
-      validUntil: form.validUntil || null,
+      validUntil: hasValidity(tpl.kind) ? form.validUntil || null : null,
       people: [...picked].map(([id, text]) => ({ id, extraText: extra ? (text.trim() || sameExtra.trim() || null) : null })),
     })
     setBusy(false)
@@ -156,10 +156,12 @@ function IssueForm({ tpl, campusId, sample, onDone }) {
             <Label htmlFor="iss-date">Issue date</Label>
             <Input id="iss-date" type="date" value={form.issueDate} onChange={(e) => setForm((f) => ({ ...f, issueDate: e.target.value || todayIso() }))} />
           </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="iss-until">Valid until (optional)</Label>
-            <Input id="iss-until" type="date" value={form.validUntil} min={form.issueDate} onChange={(e) => setForm((f) => ({ ...f, validUntil: e.target.value }))} />
-          </div>
+          {hasValidity(tpl.kind) && (
+            <div className="grid gap-1.5">
+              <Label htmlFor="iss-until">Valid until (optional)</Label>
+              <Input id="iss-until" type="date" value={form.validUntil} min={form.issueDate} onChange={(e) => setForm((f) => ({ ...f, validUntil: e.target.value }))} />
+            </div>
+          )}
           {extra && (
             <div className="grid gap-1.5">
               <Label htmlFor="iss-extra">Their own line, same for all</Label>

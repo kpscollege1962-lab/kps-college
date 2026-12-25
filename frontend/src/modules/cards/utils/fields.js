@@ -1,3 +1,4 @@
+import { signFields } from '@/modules/signatures/utils/signing'
 // The {fields} a design can use. The server fills them per person (modules/cards/utils/cardData.js);
 // the issue adds title / dates / card number. `sample` is shown in the designer before a real
 // person is picked.
@@ -239,7 +240,8 @@ export const FIELD_GROUPS = [
       { key: 'extra', label: "The person's own line", sample: 'First position in class 5th' },
       { key: 'issue_date', label: 'Issue date', sample: '06/12/2026' },
       { key: 'issue_date_long', label: 'Issue date (in words)', sample: '6 December 2026' },
-      { key: 'valid_until', label: 'Valid until', sample: '31/03/2027' },
+      // a certificate (SLC, character…) never expires: no "valid until" (Dec 2026, client)
+      { key: 'valid_until', label: 'Valid until', sample: '31/03/2027', notKinds: ['certificate'] },
       { key: 'code', label: 'Card number', sample: 'K7Q2M9XH4P' },
     ],
   },
@@ -268,11 +270,16 @@ export const FIELD_GROUPS = [
   },
 ]
 
+// a field may also leave out some kinds (notKinds: valid_until is not on certificates)
+const offeredFor = (kind) => (x) => !x.notKinds || !kind || !x.notKinds.includes(kind)
 export const fieldsFor = (audience, kind) => FIELD_GROUPS.filter((g) => (
   (!g.kinds || !kind || g.kinds.includes(kind))
-  && (!g.notKinds || !kind || !g.notKinds.includes(kind))
+  && offeredFor(kind)(g)
   && (g.audience === 'any' || audience === 'any' || g.audience === audience)
-))
+)).map((g) => (g.fields.some((f) => f.notKinds) ? { ...g, fields: g.fields.filter(offeredFor(kind)) } : g))
+
+// certificates never expire (no "valid until"); ID cards and other cards may
+export const hasValidity = (kind) => kind !== 'certificate'
 
 // ── tables (printouts): the lists a table element can show ──
 // Each source: its columns (key → label) and made-up rows for the designer. The printing page puts
@@ -440,7 +447,9 @@ export const cardData = (issue, item) => ({
   issue_date: dmy(issue?.issueDate),
   issue_date_long: longDay(issue?.issueDate),
   valid_until: dmy(issue?.validUntil),
-  code: item?.code ?? '',
+  // a signed certificate (step 52): the signature pictures; its QR code only once fully signed
+  ...signFields(issue?.signing),
+  code: issue?.signing && !issue.signing.complete ? null : item?.code ?? '',
 })
 
 // "{name} of class {class}" -> filled text. Unknown fields are left as they are; empty ones vanish.

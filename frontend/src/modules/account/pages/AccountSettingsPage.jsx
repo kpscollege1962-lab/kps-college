@@ -17,6 +17,7 @@ import {
 import PersonAvatar from '../components/PersonAvatar'
 import PhotoUploadDialog from '@/components/photo/PhotoUploadDialog'
 import AppearanceCard from '../components/AppearanceCard'
+import MySignatureCard from '@/modules/signatures/components/MySignatureCard'
 import MyDetails from '../components/MyDetails'
 import StaffDialog from '@/modules/staff/components/StaffDialog'
 
@@ -76,6 +77,7 @@ export default function AccountSettingsPage() {
         <ContactCard key={`${user.email ?? ''}|${user.phone ?? ''}`} user={user} onSaved={reload} />
         <PasswordCard />
       </div>
+      <MySignatureCard />
       <AppearanceCard />
     </div>
   )

@@ -63,6 +63,9 @@ const STEPS = [
   ['47', 'Fees: permanent (sibling) and temporary concessions', 'addStep47.js'],
   ['48', 'Exam fines on the fee card', 'addStep48.js'],
   ['49', 'Remove six student records that have no enrollment', 'addStep49.js'],
+  ['51', 'Remove the misspelt duplicate subject "C. Scinece"', 'addStep51.js'],
+  ['52', 'Digital signatures on DMCs and certificates (signatures, sign-offs, DMC check numbers)', 'addStep52.js'],
+  ['53', 'School stamp next to the Principal\'s digital signature', 'addStep53.js'],
 ];
 
 const backendDir = path.resolve(__dirname, '..', '..');

@@ -1,7 +1,7 @@
 import { useRef } from 'react'
-import { Circle, Eye, EyeOff, Image, Lock, Minus, QrCode, Square, Table2, Type, Upload, UserRound } from 'lucide-react'
+import { Circle, Eye, EyeOff, Image, Lock, Minus, PenLine, QrCode, Square, Stamp, Table2, Type, Upload, UserRound } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { ELEMENT_LABEL, elementTitle } from '../../utils/design'
+import { ELEMENT_LABEL, SIGNATURE_SRC, elementTitle } from '../../utils/design'
 import { Section } from './Controls'
 
 // Left side of the designer: add things, the person's details, the layers (top first).
@@ -17,7 +17,7 @@ function Tile({ icon, label, onClick, title }) {
 }
 
 // tableSource: printout designs can add a table (the papers / marks / fee months list)
-export default function AddPanel({ onAdd, onUpload, fieldGroups, onField, elements, selectedId, onSelect, onToggle, tableSource, extraSources = [] }) {
+export default function AddPanel({ onAdd, onUpload, fieldGroups, onField, elements, selectedId, onSelect, onToggle, tableSource, extraSources = [], signatures = [] }) {
   const file = useRef(null)
   const layers = [...elements].reverse()
   return (
@@ -37,6 +37,15 @@ export default function AddPanel({ onAdd, onUpload, fieldGroups, onField, elemen
           <Tile icon={Upload} label="Picture" onClick={() => file.current?.click()} title="Upload a picture (signature, stamp, logo …)" />
           {tableSource && <Tile icon={Table2} label="Table" onClick={() => onAdd('table')} title="The list of this printout (papers, marks, fee months …)" />}
           {extraSources.map((x) => <Tile key={x.source} icon={Table2} label={x.label} onClick={() => onAdd('table', x.source)} title={x.title} />)}
+          {signatures.map((src) => (
+            src === '{stamp}' ? (
+              <Tile key={src} icon={Stamp} label="School stamp" onClick={() => onAdd('image', src)}
+                title="The campus's school stamp: printed next to the Principal's signature once the Principal has signed (empty before)" />
+            ) : (
+              <Tile key={src} icon={PenLine} label={src === '{sign_principal}' ? 'Sign: Principal' : 'Sign: Controller'} onClick={() => onAdd('image', src)}
+                title={`The ${SIGNATURE_SRC[src]}'s digital signature: printed once they have signed (empty before)`} />
+            )
+          ))}
           <Tile icon={Table2} label="Details" onClick={() => onAdd('details')} title="A small table: one row per detail you choose (percentage, grade, result, positions …)" />
         </div>
         <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={async (e) => {

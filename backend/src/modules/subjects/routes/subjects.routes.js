@@ -3,7 +3,9 @@ const authenticate      = require('../../../middlewares/authenticate');
 const loadAbility       = require('../../../middlewares/loadAbility');
 const requirePermission = require('../../../middlewares/requirePermission');
 const validate          = require('../../../middlewares/validate');
-const { listRules, idParamRules, createRules, updateRules } = require('../validators/subjects.validator');
+const {
+  listRules, idParamRules, createRules, updateRules, examSubjectRules,
+} = require('../validators/subjects.validator');
 const ctrl = require('../controllers/subjects.controller');
 
 const router = Router();
@@ -31,6 +33,13 @@ router.patch('/:subjectId',
   updateRules, validate,
   requirePermission('update', 'Subject'),
   ctrl.update);
+
+// an exam-only subject: name + "Paper of" (Subjects page → Exam only → Edit)
+router.patch('/:subjectId/exam-subject',
+  authenticate, loadAbility,
+  examSubjectRules, validate,
+  requirePermission('update', 'Subject'),
+  ctrl.updateExamSubject);
 
 router.delete('/:subjectId',
   authenticate, loadAbility,

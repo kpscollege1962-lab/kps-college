@@ -5,6 +5,7 @@ import { classLabelText, classNameText } from '@/modules/homework/utils/labels'
 import { clock, marksText, ordinal, timeRange } from '@/modules/exams/utils/examFormat'
 import { longDate, methodLabel, rupees } from '@/modules/fees/utils/feeFormat'
 import { dmy, longDay } from './fields'
+import { dmcCode, signFields } from '@/modules/signatures/utils/signing'
 
 const weekday = (iso) => (iso ? new Date(`${String(iso).slice(0, 10)}T00:00`).toLocaleDateString('en-GB', { weekday: 'long' }) : '')
 const text = (v) => (v === null || v === undefined ? '' : String(v))
@@ -83,7 +84,8 @@ export const examsOfCard = (exam, r, sizes, sheet) => sheet?.card?.exams?.length
 }
 export const attendanceText = (a) => (a && a.days ? `${a.present}/${a.days}` : a ? '0/0' : '')
 
-export const resultCardData = (common, exam, r, className, sizes = null, sheet = null) => {
+// signing (step 52): the class's DMC signatures; their pictures + the check number (QR) once complete
+export const resultCardData = (common, exam, r, className, sizes = null, sheet = null, signing = null) => {
   // pass marks as the exam office set them: one number when every paper has the same, else the
   // exam's pass percentage of each paper
   const counted = (r.subjects ?? []).filter((x) => x.attendance !== 'exempt' && x.passMarks != null)
@@ -112,6 +114,8 @@ export const resultCardData = (common, exam, r, className, sizes = null, sheet =
     section_size: text(sizes?.section),
     class_size: text(sizes?.class),
     remarks: text(r.remarks),
+    ...signFields(signing),
+    code: dmcCode(signing, r.enrollmentId),
     pass_marks: passSet.length === 1 ? passSet[0] : passPercent ? `${passPercent} of each paper` : '',
     pass_percent: passPercent,
     grade_scale: (exam?.gradeScale ?? []).map((g) => `${g.grade} ${g.min}%+`).join(' · '),

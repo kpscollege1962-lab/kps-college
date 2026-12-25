@@ -15,6 +15,24 @@ const { exclusionsOf, keepIn } = require('../utils/exclusions');
 
 const day = (d) => (d ? String(d).slice(0, 10) : null);
 
+// The DMC remark (Dec 2026, user: "one remark like Outstanding, Good… based on the DMC result";
+// always automatic, never typed): the remark of the student's grade in the exam's grade scale
+// (A1 Outstanding … F Fail, editable with the scale). One exam = this exam's grade; several exams
+// counted (overall policy added / weighted) = the overall grade. No grade yet (marks missing) = none.
+const DEFAULT_REMARKS = ['Outstanding', 'Excellent', 'Very good', 'Good', 'Fair', 'Satisfactory'];
+const remarkOf = (grade, scale) => {
+  if (!grade) return null;
+  const i = scale.findIndex((g) => g.grade === grade);
+  if (i < 0) return null;
+  if (scale[i].remark) return scale[i].remark;
+  return i === scale.length - 1 ? 'Fail' : DEFAULT_REMARKS[Math.min(i, DEFAULT_REMARKS.length - 1)];
+};
+// rows of classResults: the remark from the OVERALL result when several exams count
+const overallRemarks = (rows, sheet) => {
+  if (sheet.policy.mode === 'this') return rows;
+  return rows.map((r) => ({ ...r, remarks: sheet.cards[r.enrollmentId]?.overall?.remark ?? null }));
+};
+
 // Competition ranking (1, 1, 3) of the PASSED students by percentage, then marks obtained.
 const rank = (rows, field) => {
   const passed = rows.filter((r) => r.result === 'pass').sort((a, b) => b.percent - a.percent || b.obtained - a.obtained);
@@ -111,7 +129,7 @@ const classResults = async (exam, classGroupId) => {
       sectionId: e.section_id,
       sectionName: e.section?.name,
       rollNo: candOf.get(e.id)?.roll_no ?? null,
-      remarks: candOf.get(e.id)?.remarks ?? null,
+      remarks: remarkOf(grade?.grade, scale),
       student: {
         id: e.student?.id, fullName: e.student?.full_name, fatherName: e.student?.father_name,
         grNo: e.student?.gr_no, dateOfBirth: day(e.student?.date_of_birth), photoUrl: e.student?.photo_url ?? null, address: e.student?.address ?? null,
@@ -218,7 +236,7 @@ const sessionCards = async (exam, classGroupId, data) => {
     return {
       enrollmentId: row.enrollmentId, sectionId: row.sectionId, exams,
       overall: {
-        total, obtained, percent, grade, result, attendance, classStrength: data.rows.length,
+        total, obtained, percent, grade, remark: remarkOf(grade, scale), result, attendance, classStrength: data.rows.length,
         classPosition: policy.mode === 'this' ? (self?.classPosition ?? null) : null,
         sectionPosition: policy.mode === 'this' ? (self?.sectionPosition ?? null) : null,
       },
@@ -265,8 +283,9 @@ const getResults = async (campusId, examId, { classGroupId, sectionId }, actor) 
   const exam = await findExam(campusId, examId);
   await assertMayReadResults(exam, actor, classGroupId, sectionId);
   const data = await classResults(exam, classGroupId);
-  const rows = sectionId ? data.rows.filter((r) => r.sectionId === sectionId) : data.rows;
   const sheet = await sessionCards(exam, classGroupId, data);
+  const all = overallRemarks(data.rows, sheet);
+  const rows = sectionId ? all.filter((r) => r.sectionId === sectionId) : all;
   const shownIds = new Set(rows.map((r) => r.enrollmentId));
   return {
     exam: examDto(exam),
@@ -280,28 +299,15 @@ const getResults = async (campusId, examId, { classGroupId, sectionId }, actor) 
     // for "position x of n" on the DMC
     classSize: data.rows.length,
     sectionSizes: Object.fromEntries(data.sections.map((s) => [s.id, data.rows.filter((r) => r.sectionId === s.id).length])),
-    canEditRemarks: exam.status !== 'published' && (actor.manageResults || (Boolean(sectionId) && !actor.readResults)),
+    // remarks come from the result (remarkOf), never typed
+    canEditRemarks: false,
   };
 };
 
-// Form master (or office) remarks for the DMCs: [{ enrollmentId, remarks }].
-const saveRemarks = async (campusId, examId, { classGroupId, sectionId, entries }, actor) => {
-  const exam = await findExam(campusId, examId);
-  if (exam.status === 'published') throw new ApiError(409, 'Results are published: remarks are locked');
-  if (!actor.manageResults && !(await isMyFormMasterClass(actor.userId, campusId, classGroupId, sectionId))) {
-    throw new ApiError(403, 'Only the form master of this class (or the exam office) can write remarks');
-  }
-  const enrollments = keepIn(await Enrollment.findAll({
-    where: { campus_id: campusId, session_id: exam.session_id, class_group_id: classGroupId, section_id: sectionId, status: 'active' },
-    attributes: ['id', 'class_group_id', 'section_id'],
-  }), await exclusionsOf(exam.id));
-  const valid = new Set(enrollments.map((e) => e.id));
-  for (const e of entries) {
-    if (!valid.has(e.enrollmentId)) throw new ApiError(422, 'A student is not in this section');
-    const [row] = await ExamCandidate.findOrCreate({ where: { exam_id: exam.id, enrollment_id: e.enrollmentId } });
-    await row.update({ remarks: e.remarks?.trim() || null, remarks_by: actor.userId });
-  }
-  return { saved: entries.length };
+// Typed DMC remarks are switched off (Dec 2026): the remark comes from the result (remarkOf).
+// Kept so an old screen gets a clear answer.
+const saveRemarks = async () => {
+  throw new ApiError(409, 'DMC remarks come from the result (the remark of the grade): they are not typed');
 };
 
 // Subject-wise evaluation: per paper (and per section) the appeared / absent counts, average,
@@ -495,4 +501,6 @@ const gazette = async (campusId, examId, { classGroupId } = {}) => {
   };
 };
 
-module.exports = { sessionCards, classResults, getResults, saveRemarks, analysis, absentees, summarise, gazette };
+module.exports = {
+  sessionCards, classResults, getResults, saveRemarks, analysis, absentees, summarise, gazette, overallRemarks, remarkOf,
+};

@@ -21,7 +21,7 @@ const CATEGORY_LABEL = {
   general:  'General',
 }
 
-export default function SubjectRow({ subject, saving, deleting, onEdit, onDelete }) {
+export default function SubjectRow({ subject, saving, deleting, onEdit, onEditExam, onDelete }) {
   const [deleteOpen, setDeleteOpen] = useState(false)
 
   const busy = saving || deleting
@@ -56,11 +56,12 @@ export default function SubjectRow({ subject, saving, deleting, onEdit, onDelete
       </div>
 
       <div className="flex items-center gap-0.5 shrink-0">
-        {subject.used_for !== 'exam' && <Can I="update" a="Subject">
+        {<Can I="update" a="Subject">
           <Button
             size="icon-sm"
             variant="ghost"
-            onClick={() => onEdit(subject)}
+            title={subject.used_for === 'exam' ? 'Edit name and "Paper of"' : 'Edit'}
+            onClick={() => (subject.used_for === 'exam' ? onEditExam(subject) : onEdit(subject))}
             disabled={busy}
           >
             <Pencil className="size-3.5" />

@@ -45,7 +45,7 @@ module.exports = {
   getIssue: async (req, res) => ok(res, 'Issue', await s.getIssue(campus(req), data(req).issueId)),
   updateIssue: async (req, res) => {
     const { issueId, ...rest } = data(req);
-    ok(res, 'Saved', await s.updateIssue(campus(req), issueId, rest));
+    ok(res, 'Saved', await s.updateIssue(campus(req), issueId, rest, req.user.id));
   },
   withdrawIssue: async (req, res) => {
     const d = data(req);
@@ -54,7 +54,7 @@ module.exports = {
   reissue: async (req, res) => ok(res, 'Re-issued', await s.reissue(campus(req), data(req).issueId, req.user.id)),
   updateItem: async (req, res) => {
     const { issueId, itemId, ...rest } = data(req);
-    ok(res, 'Saved', { item: await s.updateItem(campus(req), issueId, itemId, rest) });
+    ok(res, 'Saved', { item: await s.updateItem(campus(req), issueId, itemId, rest, req.user.id) });
   },
 
   // the person's own cards; the public check

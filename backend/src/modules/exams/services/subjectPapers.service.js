@@ -66,20 +66,39 @@ const writeAppointments = async (campusId, items, userId, transaction) => {
 // exams, not itself a paper): its timetable teacher enters the marks. A name already in use is
 // reused when it may be an exam paper (a different "Paper of" = 409); a timetable-only subject
 // (Drill…) = 409.
-const addExamSubject = async (rawName, parentId = null) => {
+// "Paper of": a taught subject (timetable + exams, not itself a paper), or null.
+const parentFor = async (parentId, name, transaction) => {
+  if (!parentId) return null;
+  const parent = await Subject.findByPk(parentId, { attributes: ['id', 'name', 'category', 'used_for', 'parent_subject_id'], transaction });
+  if (!parent) throw new ApiError(404, 'Subject not found');
+  if (parent.used_for !== 'both' || parent.parent_subject_id || !isExamSubject(parent)) {
+    throw new ApiError(422, `${parent.name} is not a taught exam subject: a paper can only belong to a subject of the timetable`);
+  }
+  if (parent.name.toLowerCase() === name.toLowerCase()) throw new ApiError(422, `Give the paper of ${parent.name} its own name (English Grammar, English Oral…)`);
+  return parent;
+};
+
+const checkName = (rawName) => {
   const name = cleanName(rawName);
   if (name.length < 2 || name.length > 100) throw new ApiError(422, 'Type the subject name (2 to 100 letters)');
   if (!isExamSubject(name)) throw new ApiError(422, `${name} is never an exam subject`);
+  return name;
+};
+
+const examSubjectDto = async (subject, parent, transaction) => {
+  const of = subject.parent_subject_id
+    ? (parent?.id === subject.parent_subject_id ? parent : await Subject.findByPk(subject.parent_subject_id, { attributes: ['id', 'name'], transaction }))
+    : null;
+  return {
+    id: subject.id, name: subject.name, usedFor: subject.used_for, examOnly: subject.used_for === 'exam',
+    splitFrom: of?.name ?? null, parent: of ? { id: of.id, name: of.name } : null,
+  };
+};
+
+const addExamSubject = async (rawName, parentId = null) => {
+  const name = checkName(rawName);
   return sequelize.transaction(async (transaction) => {
-    let parent = null;
-    if (parentId) {
-      parent = await Subject.findByPk(parentId, { attributes: ['id', 'name', 'category', 'used_for', 'parent_subject_id'], transaction });
-      if (!parent) throw new ApiError(404, 'Subject not found');
-      if (parent.used_for !== 'both' || parent.parent_subject_id || !isExamSubject(parent)) {
-        throw new ApiError(422, `${parent.name} is not a taught exam subject: a paper can only belong to a subject of the timetable`);
-      }
-      if (parent.name.toLowerCase() === name.toLowerCase()) throw new ApiError(422, `Give the paper of ${parent.name} its own name (English Grammar, English Oral…)`);
-    }
+    const parent = await parentFor(parentId, name, transaction);
     const found = await sameName(name, transaction);
     let subject = found;
     if (found) {
@@ -98,12 +117,26 @@ const addExamSubject = async (rawName, parentId = null) => {
         used_for: 'exam', parent_subject_id: parent?.id ?? null,
       }, { transaction });
     }
-    const of = subject.parent_subject_id ? (parent ?? await Subject.findByPk(subject.parent_subject_id, { attributes: ['name'], transaction })) : null;
-    return {
-      created: !found,
-      subject: { id: subject.id, name: subject.name, usedFor: subject.used_for, examOnly: subject.used_for === 'exam', splitFrom: of?.name ?? null },
-    };
+    return { created: !found, subject: await examSubjectDto(subject, parent, transaction) };
   });
 };
 
-module.exports = { checkAppointments, writeAppointments, addExamSubject };
+// ── Edit an exam-only subject (Subjects page → "Exam only" → Edit) ──────────
+// name (renames it everywhere: date sheets, award lists, results / DMCs, old ones too) and
+// "Paper of" (parentId: a taught subject whose timetable teacher of each section then enters the
+// marks; null = none, the date sheet names who does). A teacher named on the date sheet for a
+// section ("Who enters the marks") still comes first. Only exam-only subjects (used_for 'exam').
+const updateExamSubject = async (subjectId, { name: rawName, parentId }) => sequelize.transaction(async (transaction) => {
+  const subject = await Subject.findByPk(subjectId, { transaction, lock: transaction.LOCK.UPDATE });
+  if (!subject) throw new ApiError(404, 'Subject not found');
+  if (subject.used_for !== 'exam') throw new ApiError(409, `${subject.name} is a timetable subject: edit it with the timetable subjects`);
+  const name = rawName === undefined ? subject.name : checkName(rawName);
+  const dup = await sameName(name, transaction);
+  if (dup && dup.id !== subject.id) throw new ApiError(409, `A subject named ${dup.name} already exists`);
+  const nextParent = parentId === undefined ? subject.parent_subject_id : parentId;
+  const parent = await parentFor(nextParent, name, transaction);
+  await subject.update({ name, parent_subject_id: parent?.id ?? null }, { transaction });
+  return examSubjectDto(subject, parent, transaction);
+});
+
+module.exports = { checkAppointments, writeAppointments, addExamSubject, updateExamSubject };

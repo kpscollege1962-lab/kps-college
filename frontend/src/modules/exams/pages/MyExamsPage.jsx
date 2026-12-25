@@ -214,7 +214,7 @@ function MyResult({ examId, printer, branding, design }) {
   const q = useFeeQuery(`my-result|${examId}`, () => myResultService(examId))
   if (q.loading) return <Skeleton className="h-40 w-full rounded-xl" />
   if (q.error) return <Alert variant="destructive"><AlertDescription>{q.error}</AlertDescription></Alert>
-  const { exam, row, classInfo, classSize, sectionSize } = q.data
+  const { exam, row, classInfo, classSize, sectionSize, signing } = q.data
   const sheet = { card: q.data.card, policy: q.data.policy, declaredOn: q.data.declaredOn }
   const meta = RESULT[row.result]
   return (
@@ -253,11 +253,12 @@ function MyResult({ examId, printer, branding, design }) {
         </table>
       </div>
       {row.remarks && <p className="text-sm"><span className="text-muted-foreground">Remarks: </span>{row.remarks}</p>}
+      {signing?.complete && <p className="text-xs text-emerald-700 dark:text-emerald-400">Digitally signed by {signing.slots.map((s) => `${s.title} (${s.signed.name})`).join(' and ')}: your DMC prints with a QR code anyone can scan to check it.</p>}
       <Button type="button" size="sm" variant="outline"
         onClick={() => printer.print(design.design
-          ? <CardPrint design={design.design} cards={[{ key: row.enrollmentId ?? 0, data: resultCardData(design.common, exam, row, classInfo.name ?? classInfo.className, { class: classSize, section: sectionSize }, sheet) }]} />
+          ? <CardPrint design={design.design} cards={[{ key: row.enrollmentId ?? 0, data: resultCardData(design.common, exam, row, classInfo.name ?? classInfo.className, { class: classSize, section: sectionSize }, sheet, signing) }]} />
           : <DmcPrint exam={exam} rows={[row]} classInfo={classInfo} titleUrl={branding.titleUrl} watermarkUrl={branding.watermarkUrl}
-            sizesOf={() => ({ class: classSize, section: sectionSize })} sheetOf={() => sheet} />, 'portrait')}>
+            sizesOf={() => ({ class: classSize, section: sectionSize })} sheetOf={() => sheet} signing={signing} />, 'portrait')}>
         <Printer className="mr-1 size-3.5" />Print DMC
       </Button>
     </div>

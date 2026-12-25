@@ -16,6 +16,7 @@ import { cn } from '@/lib/utils'
 import { useSubjects } from '../hooks/useSubjects'
 import SubjectRow from '../components/SubjectRow'
 import SubjectDialog from '../components/SubjectDialog'
+import ExamSubjectDialog from '../components/ExamSubjectDialog'
 import { EXAM_PAPER, USED_FOR } from '../utils/usage'
 
 const CATEGORIES = [
@@ -40,6 +41,7 @@ export default function SubjectsPage() {
   } = useSubjects()
 
   const [dialog, setDialog]                   = useState({ open: false, data: null })
+  const [examEditing, setExamEditing]         = useState(null)
   const [formError, setFormError]             = useState(null)
   const [formFieldErrors, setFormFieldErrors] = useState({})
 
@@ -186,7 +188,7 @@ export default function SubjectsPage() {
       </div>
       {usedFor === 'exam' && (
         <p className="-mt-3 text-xs text-muted-foreground">
-          Exam-only subjects are never in the timetable. To add one: Examination → Date sheet → "Add exam subject".
+          Exam-only subjects are never in the timetable. To add one: Examination → Date sheet → "Add exam subject". Edit changes the name and "Paper of" (whose teacher enters the marks).
         </p>
       )}
 
@@ -234,12 +236,15 @@ export default function SubjectsPage() {
               saving={saving}
               deleting={deleting}
               onEdit={openEdit}
+              onEditExam={setExamEditing}
               onDelete={handleDelete}
             />
           </div>
         ))}
 
       </div>
+
+      {examEditing && <ExamSubjectDialog key={examEditing.id} subject={examEditing} onClose={() => setExamEditing(null)} onSaved={() => fetchSubjects()} />}
 
       <SubjectDialog
         open={dialog.open}

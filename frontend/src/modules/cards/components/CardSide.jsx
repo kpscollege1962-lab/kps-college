@@ -11,13 +11,14 @@ import { applyCase, caseOfText } from '../utils/textCase'
 // tell which one was clicked. Used by the designer, previews, printing and downloads alike.
 
 // picture links: {letterhead} / {watermark} / {photo} come from the card's details
+// {sign_principal} / {sign_exam_controller} = the signature picture once that person has signed
 const resolveSrc = (src, data) => {
-  const m = /^\{(letterhead|watermark|photo)\}$/.exec(src ?? '')
+  const m = /^\{(letterhead|watermark|photo|sign_principal|sign_exam_controller|stamp)\}$/.exec(src ?? '')
   return assetUrl(m ? data?.[m[1]] || '' : src) || ''
 }
 
 // QR code as an SVG drawn at once (no waiting: printing never misses it)
-function QrSvg({ text, color, fill }) {
+export function QrSvg({ text, color, fill }) {
   const path = useMemo(() => {
     const qr = QRCode.create(text || 'KPS', { errorCorrectionLevel: 'M' })
     const n = qr.modules.size
@@ -198,7 +199,7 @@ function Element({ el, data, scale, placeholders }) {
         ) : (el.type === 'photo' || placeholders) ? (
           <div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: '#eef2f7', color: '#94a3b8', fontSize: Math.max(8, 2.6 * scale) }}>
             <UserRound style={{ width: '45%', height: '45%' }} strokeWidth={1.4} />
-            {el.type === 'photo' ? 'Photo' : 'Picture'}
+            {el.type === 'photo' ? 'Photo' : el.src === '{stamp}' ? 'Stamp' : /^\{sign_/.test(el.src ?? '') ? 'Signature' : 'Picture'}
           </div>
         ) : null}
       </div>
@@ -212,6 +213,8 @@ function Element({ el, data, scale, placeholders }) {
     )
   }
   if (el.type === 'qr') {
+    // code null = not signed yet: no QR code (a sample QR only in the designer / previews)
+    if (data?.code === null && !placeholders) return null
     return (
       <div data-el-id={el.id} style={{ ...box, border, borderRadius: radius, overflow: 'hidden' }}>
         <QrSvg text={verifyUrl(data?.code || 'SAMPLE')} color={el.color} fill={el.fill} />
