@@ -16,7 +16,9 @@ import { Empty, Stat } from '../components/Bits'
 import { DmcPrint, ResultSheetPrint } from '../components/PrintSheets'
 import OverallPolicy from '../components/OverallPolicy'
 import SigningBar from '@/modules/signatures/components/SigningBar'
-import { dmcSigningService, signDmcService, withdrawSignatureService } from '@/modules/signatures/services/signatures.service'
+import DmcIssueBar from '@/modules/signatures/components/DmcIssueBar'
+import { decideDmcService, dmcSigningService, issueDmcService, signDmcService, withdrawDmcIssueService, withdrawSignatureService } from '@/modules/signatures/services/signatures.service'
+import { dmcPrintSigning } from '@/modules/signatures/utils/signing'
 import CardPrint from '@/modules/cards/components/CardPrint'
 import { usePrintDesign } from '@/modules/cards/hooks/usePrintDesign'
 import { resultCardData } from '@/modules/cards/utils/printoutData'
@@ -62,7 +64,8 @@ export default function ResultsPage() {
   const key = exam && classId ? `${campusId}|res|${exam.id}|${classId}|${sectionId ?? 'all'}` : null
   const q = useFeeQuery(key, () => resultsService(campusId, exam.id, { classGroupId: classId, ...(sectionId ? { sectionId } : {}) }))
   const data = q.data
-  // digital signatures of the class (step 52): Controller of Examinations + Principal, all sections
+  // digital signatures of the class (steps 52–54): a form master line per section + the Controller,
+  // then Issue -> approval (students see results only once issued)
   const sigKey = exam && classId ? `${campusId}|sig|${exam.id}|${classId}|${exam.status}` : null
   const sig = useFeeQuery(sigKey, () => dmcSigningService(campusId, exam.id, classId))
   const signing = sig.data
@@ -78,8 +81,8 @@ export default function ResultsPage() {
   // the marks sheet of a student: the session's exams + overall result (server, step 32)
   const sheetOf = (r) => ({ card: data?.cards?.[r.enrollmentId], policy: data?.policy, declaredOn: data?.declaredOn })
   const printDmcs = (rows) => printer.print(resultTpl.design
-    ? <CardPrint design={resultTpl.design} cards={rows.map((r) => ({ key: r.enrollmentId, data: resultCardData(resultTpl.common, exam, r, data.classInfo.name, sizesOf(r), sheetOf(r), signing) }))} />
-    : <DmcPrint exam={exam} rows={rows} classInfo={data.classInfo} titleUrl={branding.titleUrl} watermarkUrl={branding.watermarkUrl} sizesOf={sizesOf} sheetOf={sheetOf} signing={signing} />,
+    ? <CardPrint design={resultTpl.design} cards={rows.map((r) => ({ key: r.enrollmentId, data: resultCardData(resultTpl.common, exam, r, data.classInfo.name, sizesOf(r), sheetOf(r), dmcPrintSigning(signing, r.sectionId)) }))} />
+    : <DmcPrint exam={exam} rows={rows} classInfo={data.classInfo} titleUrl={branding.titleUrl} watermarkUrl={branding.watermarkUrl} sizesOf={sizesOf} sheetOf={sheetOf} signing={(r) => dmcPrintSigning(signing, r.sectionId)} />,
     'portrait',
   )
 
@@ -112,24 +115,52 @@ export default function ResultsPage() {
         )}
       </div>
 
-      {signing && cls && (
-        <SigningBar
-          signing={signing}
-          what={`the DMCs of ${classNameText(cls.name)} (every section), ${exam.name}`}
-          closed={signing.published ? null : 'Signing opens when the results are published. Taking the results back (unpublish) cancels the signatures.'}
-          doneText="Signed: every DMC of this class prints with the signatures and a QR code that anyone can scan to check it."
-          onSign={async (slot) => {
-            const r = await signDmcService(campusId, { examId: exam.id, classGroupId: classId, slot })
-            if (r.success) sig.setData(r.data)
-            return r
-          }}
-          onWithdraw={async (id) => {
-            const r = await withdrawSignatureService(campusId, id)
-            if (r.success) sig.setData(r.data.dmc)
-            return r
-          }}
-        />
-      )}
+      {signing && cls && (() => {
+        const what = (l) => (l?.sectionId
+          ? `the DMCs of ${classLabelText(cls.name, l.sectionName)}, ${exam.name}`
+          : `the DMCs of ${classNameText(cls.name)} (every section), ${exam.name}`)
+        // a teacher sees the lines of their own section(s) + the Controller
+        const sections = office || signing.isSuper ? signing.sections : signing.sections.filter((l) => signing.mySections?.includes(l.sectionId))
+        const lines = [
+          ...sections.map((l) => ({ ...l, id: `fm-${l.sectionId}`, label: `Form master · ${l.sectionName}` })),
+          ...signing.slots.map((l) => ({ ...l, id: l.slot, label: l.title })),
+        ]
+        const body = { examId: exam.id, classGroupId: classId }
+        return (
+          <SigningBar
+            signing={signing}
+            lines={lines}
+            what={what}
+            campusId={campusId}
+            done={signing.issued}
+            closed={signing.published ? null : 'Signing opens when the results are final (published). Taking the results back (unpublish) cancels the signatures and the issue.'}
+            note={signing.issued ? null : 'Each signature prints as soon as it is given; the QR check comes once the DMCs are issued and approved.'}
+            onSign={async (line, signerUserId) => {
+              const r = await signDmcService(campusId, { ...body, slot: line.slot, ...(line.sectionId ? { sectionId: line.sectionId } : {}), ...(signerUserId ? { signerUserId } : {}) })
+              if (r.success) sig.setData(r.data)
+              return r
+            }}
+            onWithdraw={async (id) => {
+              const r = await withdrawSignatureService(campusId, id)
+              if (r.success) sig.setData(r.data.dmc)
+              return r
+            }}
+          >
+            {signing.published && (
+              <DmcIssueBar
+                state={signing}
+                what={what(null)}
+                act={async (kind, extra) => {
+                  const fn = kind === 'issue' ? issueDmcService : kind === 'decide' ? decideDmcService : withdrawDmcIssueService
+                  const r = await fn(campusId, { ...body, ...extra })
+                  if (r.success) sig.setData(r.data)
+                  return r
+                }}
+              />
+            )}
+          </SigningBar>
+        )
+      })()}
       {(q.loading || (!office && !fm.loaded)) && <Skeleton className="h-64 w-full rounded-2xl" />}
       {q.error && <Alert variant="destructive"><AlertDescription>{q.error}</AlertDescription></Alert>}
 

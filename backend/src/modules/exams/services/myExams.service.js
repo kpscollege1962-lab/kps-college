@@ -25,6 +25,9 @@ const listMyExams = async (userId) => {
     Section.findByPk(enrollment.section_id, { attributes: ['id', 'name'] }),
     Campus.findByPk(enrollment.campus_id, { attributes: ['id', 'name'] }),
   ]);
+  // students see a result only once their class's DMCs are signed, approved and issued (step 54)
+  const { issuedExamIds } = require('../../signatures/services/signatures.service');
+  const issued = await issuedExamIds(exams.filter((e) => e.status === 'published').map((e) => e.id), enrollment.class_group_id);
   const out = [];
   for (const exam of exams) {
     const papers = await ExamPaper.findAll({
@@ -74,7 +77,7 @@ const listMyExams = async (userId) => {
         // course articulation: what the paper covers (approved by the exam office)
         syllabus: syllabi.get(p.id) ?? null,
       })),
-      resultPublished: exam.status === 'published' && !leftOut,
+      resultPublished: exam.status === 'published' && issued.has(exam.id) && !leftOut,
     });
   }
   return {
@@ -91,20 +94,17 @@ const myResult = async (userId, examId) => {
   const exam = await Exam.findOne({ where: { id: examId, campus_id: enrollment.campus_id, session_id: activeSession.id } });
   if (!exam) throw new ApiError(404, 'Exam not found');
   if (exam.status !== 'published') throw new ApiError(409, 'The result of this exam is not published yet');
+  const sig = require('../../signatures/services/signatures.service');
+  if (!(await sig.issuedExamIds([exam.id], enrollment.class_group_id)).has(exam.id)) throw new ApiError(409, 'The DMCs of your class are not issued yet');
   if ((await exclusionsOf(exam.id)).isOut(enrollment)) throw new ApiError(404, 'You did not sit this exam');
   const data = await classResults(exam, enrollment.class_group_id);
   if (!data.rows.some((r) => r.enrollmentId === enrollment.id)) throw new ApiError(404, 'You have no result in this exam');
   const sheet = await sessionCards(exam, enrollment.class_group_id, data);
   const row = overallRemarks(data.rows, sheet).find((r) => r.enrollmentId === enrollment.id);
   const sectionRows = data.rows.filter((r) => r.sectionId === row.sectionId);
-  // the signatures of the class (step 52): pictures on the lines, the check number once fully signed
-  const { dmcSigning } = require('../../signatures/services/signatures.service');
-  const st = await dmcSigning(exam.campus_id, exam.id, enrollment.class_group_id, null, [enrollment.id]);
-  const signing = st ? {
-    complete: st.complete,
-    slots: st.slots.map((x) => ({ slot: x.slot, title: x.title, signed: x.signed ? { name: x.signed.name, at: x.signed.at, image: x.signed.image, stamp: x.signed.stamp } : null })),
-    codes: st.codes,
-  } : null;
+  // the signatures (steps 52–54): their section's form master + the Controller, their own check number
+  const st = await sig.dmcSigning(exam.campus_id, exam.id, enrollment.class_group_id, null);
+  const signing = sig.printSigning(st, row.sectionId, [enrollment.id]);
   return {
     signing,
     papers: data.papers,
@@ -127,7 +127,7 @@ const myProgress = async (userId) => {
   const { testsOfEnrollment } = require('./classTests.service');
   const { finesOfEnrollment } = require('./examFines.service');
   const [progress, classTests, fines] = await Promise.all([
-    studentProgress(enrollment, { publishedOnly: true }),
+    studentProgress(enrollment, { publishedOnly: true, issuedOnly: true }),
     testsOfEnrollment(enrollment),
     finesOfEnrollment(enrollment.id),
   ]);

@@ -31,7 +31,7 @@ const CARDS = /^\/api\/v1\/campuses\/\d+\/cards\/(templates|issues)(\/\d+)?$/;
 const cardsJson = express.json({ limit: '3mb' });
 app.use((req, res, next) => (CARDS.test(req.path) ? cardsJson(req, res, next) : next()));
 // a signature picture (PNG) can be larger than 100 KB
-const SIGNATURE = /^\/api\/v1\/signatures\/me(\/stamps\/\d+)?\/?$/;
+const SIGNATURE = /^\/api\/v1\/(signatures\/me|signatures\/users\/\d+|campuses\/\d+\/signatures\/stamp)\/?$/;
 const signatureJson = express.json({ limit: '600kb' });
 app.use((req, res, next) => (SIGNATURE.test(req.path) ? signatureJson(req, res, next) : next()));
 app.use(express.json());

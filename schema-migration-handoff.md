@@ -930,10 +930,27 @@ Applied on the development database `edusphere` on 25 Dec 2026 (backup `eduspher
 
 **Script:** `backend/src/scripts/addStep53.js` (in `npm run db:migrate`, after step 52)
 
-- New table `campus_stamps`: the school stamp of each campus (PNG in the database), uploaded by the campus's
-  Principal in Settings → My signature.
+- New table `campus_stamps`: the school stamp of each campus (PNG in the database), uploaded by the Super Admin
+  in Settings → Campus settings (School stamp).
 - `doc_signatures.stamp` (MEDIUMTEXT NULL): a copy of the stamp on what the Principal signed.
 - Nothing existing is changed.
 
 Dry run by default, `--apply` backs up first. Safe to re-run.
 Applied on the development database `edusphere` on 25 Dec 2026 (backup `edusphere-full-before-step53-2026-12-25T11-28-20-022Z.sql`).
+
+## 54. DMCs signed by the form master + Controller, issued after approval (new table + columns)
+
+**Script:** `backend/src/scripts/addStep54.js` (in `npm run db:migrate`, after steps 52 and 53)
+
+- `doc_signatures.section_id` (INT NULL, FK sections): the section a form master signed the DMCs for (NULL = the
+  whole class, the Controller of Examinations).
+- `doc_signatures.applied_by` (INT NULL, FK users): the Super Admin who put someone's saved signature on a line
+  (NULL = signed by the signer themselves).
+- New table `dmc_issues` (one row per exam + class): Issue by the Controller -> approval by the Campus Admin,
+  Principal or Super Admin (pending / issued / returned / withdrawn, who / when / note). Students see their result
+  and DMC only once their class is issued.
+- DMC signatures of the step-52 layout on the Principal line (if any) are cancelled: DMCs are now signed by the
+  form master of each section + the Controller.
+
+Dry run by default, `--apply` backs up first. Safe to re-run.
+Applied on the development database `edusphere` on 25 Dec 2026 (backup `edusphere-full-before-step54-2026-12-25T15-37-22-113Z.sql`; nothing to cancel).

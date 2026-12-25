@@ -29,8 +29,13 @@ const trendOf = (values) => {
 };
 
 // One student: exams + subjects across them.
-const studentProgress = async (enrollment, { publishedOnly = true } = {}) => {
-  const exams = await examsOfClass(enrollment.campus_id, enrollment.session_id, enrollment.class_group_id, { publishedOnly });
+// issuedOnly (the student themselves): only exams whose DMCs are issued for their class (step 54)
+const studentProgress = async (enrollment, { publishedOnly = true, issuedOnly = false } = {}) => {
+  let exams = await examsOfClass(enrollment.campus_id, enrollment.session_id, enrollment.class_group_id, { publishedOnly });
+  if (issuedOnly) {
+    const issued = await require('../../signatures/services/signatures.service').issuedExamIds(exams.map((e) => e.id), enrollment.class_group_id);
+    exams = exams.filter((e) => issued.has(e.id));
+  }
   const shown = [];
   const subjects = new Map(); // subjectId -> { subject, byExam }
   for (const exam of exams) {

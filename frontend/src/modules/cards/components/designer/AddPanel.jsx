@@ -42,7 +42,7 @@ export default function AddPanel({ onAdd, onUpload, fieldGroups, onField, elemen
               <Tile key={src} icon={Stamp} label="School stamp" onClick={() => onAdd('image', src)}
                 title="The campus's school stamp: printed next to the Principal's signature once the Principal has signed (empty before)" />
             ) : (
-              <Tile key={src} icon={PenLine} label={src === '{sign_principal}' ? 'Sign: Principal' : 'Sign: Controller'} onClick={() => onAdd('image', src)}
+              <Tile key={src} icon={PenLine} label={src === '{sign_principal}' ? 'Sign: Principal' : src === '{sign_form_master}' ? 'Sign: Form master' : 'Sign: Controller'} onClick={() => onAdd('image', src)}
                 title={`The ${SIGNATURE_SRC[src]}'s digital signature: printed once they have signed (empty before)`} />
             )
           ))}

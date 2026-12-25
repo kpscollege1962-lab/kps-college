@@ -335,10 +335,10 @@ export function ResultSheetPrint({ exam, data, titleUrl, title }) {
 }
 
 // ── DMC (Detailed Marks Certificate), one student per page ───────────────────
-// signing (step 52): the class's DMC signatures; signed lines get the picture, a fully signed DMC its QR check
+// signing (steps 52–54): what a student's DMC prints (or a function of the row: each section has its
+// own form master); signed lines get the picture, an issued DMC its QR check
 export function DmcPrint({ exam, rows, classInfo, titleUrl, watermarkUrl, sizesOf, sheetOf, signing = null }) {
-  const signed = signatureByTitle(signing)
-  const stamped = stampByTitle(signing)
+  const signingOf = (r) => (typeof signing === 'function' ? signing(r) : signing)
   const WORD = { pass: 'PASSED', fail: 'FAILED', pending: 'PENDING' }
   const p2 = (n) => (n === null || n === undefined ? '' : Number(n).toFixed(2))
   const blank = (n) => (n ? marksText(n) : '')
@@ -480,12 +480,12 @@ export function DmcPrint({ exam, rows, classInfo, titleUrl, watermarkUrl, sizesO
           </div>
           <p className="mt-2 text-[10px]">Grades: {exam.gradeScale.map((g) => `${g.grade} ${g.min}%+`).join(' · ')}</p>
           <p className="text-[10px] text-gray-600">This result card is issued provisionally; errors, misprinting and omissions will be considered on application.</p>
-          <Signatures labels={['Form master', 'Controller of Examinations', 'Principal']} images={signed} stamps={stamped}
-            lead={dmcCode(signing, r.enrollmentId) && (
+          <Signatures labels={['Form master', 'Controller of Examinations']} images={signatureByTitle(signingOf(r))} stamps={stampByTitle(signingOf(r))}
+            lead={dmcCode(signingOf(r), r.enrollmentId) && (
               <div className="flex w-[30mm] shrink-0 flex-col items-center text-center text-[8px] leading-tight text-gray-600">
-                <div className="size-[18mm]"><QrSvg text={verifyUrl(dmcCode(signing, r.enrollmentId))} /></div>
+                <div className="size-[18mm]"><QrSvg text={verifyUrl(dmcCode(signingOf(r), r.enrollmentId))} /></div>
                 <span>Digitally signed · scan to check</span>
-                <span className="font-mono font-semibold text-black">{dmcCode(signing, r.enrollmentId)}</span>
+                <span className="font-mono font-semibold text-black">{dmcCode(signingOf(r), r.enrollmentId)}</span>
               </div>
             )} />
           <p className="mt-4 text-center text-[10px] text-gray-500">Parent&apos;s signature: ____________________</p>

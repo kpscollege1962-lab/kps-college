@@ -129,8 +129,9 @@ export const blankDesign = (w = 85.6, h = 54) => ({ size: { w, h }, sides: [blan
 
 export const ELEMENT_LABEL = { text: 'Text', image: 'Picture', photo: 'Photo', shape: 'Shape', qr: 'QR code', table: 'Table' }
 // digital signatures (step 52): pictures filled in once that person has signed (empty before)
-export const SIGNATURE_SRC = { '{sign_exam_controller}': 'Controller of Examinations', '{sign_principal}': 'Principal', '{stamp}': 'School stamp' }
-export const signaturesForKind = (kind) => (kind === 'result_card' ? ['{sign_exam_controller}', '{sign_principal}', '{stamp}'] : kind === 'certificate' ? ['{sign_principal}', '{stamp}'] : [])
+export const SIGNATURE_SRC = { '{sign_form_master}': 'Form master', '{sign_exam_controller}': 'Controller of Examinations', '{sign_principal}': 'Principal', '{stamp}': 'School stamp' }
+// DMCs: the section's form master + the Controller (stamp beside it); certificates: the Principal + stamp
+export const signaturesForKind = (kind) => (kind === 'result_card' ? ['{sign_form_master}', '{sign_exam_controller}', '{stamp}'] : kind === 'certificate' ? ['{sign_principal}', '{stamp}'] : [])
 
 export const elementTitle = (e) => e.name || (e.type === 'image' && SIGNATURE_SRC[e.src] ? (e.src === '{stamp}' ? 'School stamp' : `Signature: ${SIGNATURE_SRC[e.src]}`) : null) || (e.type === 'text' ? (e.text?.content || 'Text').replace(/\s+/g, ' ').slice(0, 28) : e.type === 'shape' ? ({ rect: 'Box', ellipse: 'Circle', line: 'Line' })[e.shape] : ELEMENT_LABEL[e.type])
 

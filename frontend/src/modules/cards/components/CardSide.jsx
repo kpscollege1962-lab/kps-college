@@ -11,9 +11,9 @@ import { applyCase, caseOfText } from '../utils/textCase'
 // tell which one was clicked. Used by the designer, previews, printing and downloads alike.
 
 // picture links: {letterhead} / {watermark} / {photo} come from the card's details
-// {sign_principal} / {sign_exam_controller} = the signature picture once that person has signed
+// {sign_form_master} / {sign_principal} / {sign_exam_controller} = the signature picture once that person has signed
 const resolveSrc = (src, data) => {
-  const m = /^\{(letterhead|watermark|photo|sign_principal|sign_exam_controller|stamp)\}$/.exec(src ?? '')
+  const m = /^\{(letterhead|watermark|photo|sign_form_master|sign_principal|sign_exam_controller|stamp)\}$/.exec(src ?? '')
   return assetUrl(m ? data?.[m[1]] || '' : src) || ''
 }
 

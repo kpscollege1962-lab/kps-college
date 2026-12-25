@@ -575,13 +575,17 @@ const myCards = async (userId) => {
     }],
     order: [[{ model: CardIssue, as: 'issue' }, 'issue_date', 'DESC'], ['id', 'DESC']],
   });
-  // certificates: their signatures (pictures printed on the lines, the QR only once fully signed)
+  // certificates: their signatures (pictures printed on the lines, the QR only once fully signed).
+  // A certificate reaches the person only once it is signed (step 54); other cards right away.
+  const issues = [...new Map(items.map((it) => [it.issue.id, it.issue])).values()];
+  const signedIds = await signatures().issuesSigned(issues);
   const signing = new Map();
-  for (const issue of new Map(items.map((it) => [it.issue.id, it.issue])).values()) {
+  for (const issue of issues) {
     signing.set(issue.id, await signatures().issueSigning(issue.campus_id, issue));
   }
+  const shown = items.filter((it) => !signatures().SIGNED_KINDS.includes(it.issue.kind) || signedIds.has(it.issue.id));
   return {
-    cards: items.map((it) => ({
+    cards: shown.map((it) => ({
       ...itemDto(it),
       issue: { ...issueDto(it.issue), campusName: it.issue.campus?.name ?? null, design: it.issue.design, signing: publicSigning(signing.get(it.issue.id)) },
     })),

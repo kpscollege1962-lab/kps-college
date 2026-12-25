@@ -19,6 +19,7 @@ router.use('/me',          require('../modules/me/routes'));
 router.use('/finance',     require('../modules/finance/routes/schoolFinance.routes'));
 router.use('/school-exams', require('../modules/exams/routes/schoolExams.routes'));
 router.use('/signatures/me', require('../modules/signatures/routes/signatures.routes').meRouter);
+router.use('/signatures/users', require('../modules/signatures/routes/signatures.routes').usersRouter);
 router.use('/homework-quotes', require('../modules/homework/routes/sheetQuote.routes'));
 router.use('/teacher', require('../modules/teacher/routes'));
 router.use('/dashboard',   require('../modules/dashboard/routes/dashboard.routes'));

@@ -2,6 +2,7 @@ import { Outlet } from 'react-router'
 import Sidebar from './parts/Sidebar'
 import Topbar from './parts/Topbar'
 import NoticeAlerts from '@/modules/requests/components/NoticeAlerts'
+import WaitingAlerts from '@/modules/signatures/components/WaitingAlerts'
 
 export default function PortalLayout() {
   return (
@@ -17,6 +18,8 @@ export default function PortalLayout() {
       </div>
       {/* new announcements pop up with a chime, for every account */}
       <NoticeAlerts />
+      {/* DMCs / certificates waiting for my signature, issue or approval */}
+      <WaitingAlerts />
     </div>
   )
 }

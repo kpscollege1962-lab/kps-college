@@ -28,7 +28,7 @@ const num = (v, min, max, fallback) => {
 };
 const str = (v, max = 60) => (typeof v === 'string' ? v.slice(0, max) : undefined);
 // pictures: our uploads, the school crest, the campus letterhead / watermark fields, or https links
-const SRC = /^(\/uploads\/[\w./-]+|\/kps-logo\.png|\/favicon-\d+\.png|\{(letterhead|watermark|photo|sign_principal|sign_exam_controller|stamp)\}|https:\/\/[^\s"'<>]+)$/;
+const SRC = /^(\/uploads\/[\w./-]+|\/kps-logo\.png|\/favicon-\d+\.png|\{(letterhead|watermark|photo|sign_form_master|sign_principal|sign_exam_controller|stamp)\}|https:\/\/[^\s"'<>]+)$/;
 const src = (v) => {
   const s = typeof v === 'string' ? v.trim() : '';
   // links made absolute by the frontend (http://host/uploads/...) are stored relative again

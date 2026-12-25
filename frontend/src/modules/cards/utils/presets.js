@@ -363,12 +363,12 @@ const resultCard = () => ({
     T('Grades: {grade_scale}', 14, 243, 182, 4.5, { size: 7.5, color: '#64748b' }),
     T('This result card is issued provisionally; errors, misprinting and omissions will be considered on application.', 14, 248, 182, 4.5, { size: 7, color: '#64748b' }),
     ...sign(18, 266, 46, 'Form master', 8),
-    // digital signatures (step 52): filled in once the class is signed; the QR check once fully signed
+    // digital signatures (steps 52–54): the section's form master + the Controller (school stamp
+    // beside it), each printed once signed; the QR check once the DMCs are issued
+    IMG('{sign_form_master}', 21, 252.5, 40, 13),
     IMG('{sign_exam_controller}', 85, 252.5, 40, 13),
-    IMG('{sign_principal}', 149, 252.5, 40, 13),
-    IMG('{stamp}', 137, 250, 22, 22, { opacity: 0.9, rotate: -8 }),
+    IMG('{stamp}', 73, 250, 22, 22, { opacity: 0.9, rotate: -8 }),
     ...sign(82, 266, 46, 'Controller of Examinations', 8),
-    ...sign(146, 266, 46, 'Principal', 8),
     T("Parent's signature: ______________________", 14, 280, 182, 5, { size: 8, align: 'center', color: '#64748b' }),
     QR(182, 276, 14),
     T('Digitally signed · scan to check · {code}', 120, 285, 60, 4, { size: 6.5, align: 'right', color: '#64748b' }),

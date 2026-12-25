@@ -1,7 +1,8 @@
 const { DataTypes } = require('sequelize');
 
 // One signature on a document (step 52): the results of a class in an exam (DMCs, doc_type 'dmc')
-// or an issue of certificates ('card_issue'). slot = who signs ('principal', 'exam_controller').
+// or an issue of certificates ('card_issue'). slot = who signs ('form_master' per section,
+// 'exam_controller', 'principal').
 // The signer's picture is COPIED here when they sign, so a later change of their signature never
 // changes a signed document. Never deleted: cancelled with who / when / why (voided_*).
 module.exports = (sequelize) => sequelize.define('DocSignature', {
@@ -23,12 +24,23 @@ module.exports = (sequelize) => sequelize.define('DocSignature', {
     type: DataTypes.INTEGER.UNSIGNED, allowNull: true,
     references: { model: 'card_issues', key: 'id' }, onDelete: 'CASCADE', onUpdate: 'CASCADE',
   },
+  // DMCs: the section the form master signed for (step 54); NULL = the whole class (Controller)
+  section_id: {
+    type: DataTypes.INTEGER.UNSIGNED, allowNull: true,
+    references: { model: 'sections', key: 'id' }, onDelete: 'CASCADE', onUpdate: 'CASCADE',
+  },
   slot: { type: DataTypes.STRING(30), allowNull: false },
   user_id: {
     type: DataTypes.INTEGER.UNSIGNED, allowNull: true,
     references: { model: 'users', key: 'id' }, onDelete: 'SET NULL', onUpdate: 'CASCADE',
   },
   signer_name: { type: DataTypes.STRING(150), allowNull: false },
+  // the Super Admin who put this signature on the line with someone's saved signature (step 54);
+  // NULL = signed by the signer themselves
+  applied_by: {
+    type: DataTypes.INTEGER.UNSIGNED, allowNull: true,
+    references: { model: 'users', key: 'id' }, onDelete: 'SET NULL', onUpdate: 'CASCADE',
+  },
   image: { type: DataTypes.TEXT('medium'), allowNull: false },
   // the campus's school stamp, copied when the Principal signs (step 53); NULL = none
   stamp: { type: DataTypes.TEXT('medium'), allowNull: true },

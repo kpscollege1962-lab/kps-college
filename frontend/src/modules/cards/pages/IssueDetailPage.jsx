@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Link, useOutletContext, useParams } from 'react-router'
+import { Link, useOutletContext, useParams, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import { ArrowLeft, Download, FileDown, Pencil, Printer, RefreshCw, Search, Undo2, XCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -38,6 +38,9 @@ export default function IssueDetailPage() {
 
   // certificates are signed digitally by the Principal (step 52); any change cancels the signature
   const isCert = q.data?.issue?.kind === 'certificate'
+  // ?sign=1 (Issue page "Sign it now"): open the Sign dialog once
+  const [params, setParams] = useSearchParams()
+  const autoSign = params.get('sign') === '1'
   const sig = useFeeQuery(isCert ? `card-issue-sig:${campusId}:${issueId}` : null, () => issueSigningService(campusId, issueId))
   const loaded = q.data?.issue
   const issue = loaded && isCert ? { ...loaded, signing: sig.data ?? { complete: false, slots: [] } } : loaded
@@ -66,12 +69,17 @@ export default function IssueDetailPage() {
   }
   const replaceItem = (item) => replace({ items: items.map((it) => (it.id === item.id ? item : it)) })
 
+  // a certificate is printed / downloaded only once the Principal has signed it (step 54)
+  const waitingSign = isCert && !issue.signing?.complete
+  const WAIT_TEXT = 'Waiting for the signature: a certificate is printed once it is signed'
   const printCards = (list) => {
+    if (waitingSign) { toast.error(WAIT_TEXT); return }
     const cards = list.filter((it) => it.status === 'issued').map((it) => ({ key: it.id, data: cardData(issue, it) }))
     if (!cards.length) { toast.error('Nothing to print: withdrawn cards are not printed'); return }
     printJob.print(<CardPrint design={issue.design} cards={cards} />)
   }
   const download = async (it, format) => {
+    if (waitingSign) { toast.error(WAIT_TEXT); return }
     const r = await exporter.download(issue.design, cardData(issue, it), format, `${issue.title} - ${it.data?.name ?? it.code}`)
     if (!r.success) toast.error(r.message)
   }
@@ -92,7 +100,7 @@ export default function IssueDetailPage() {
           {issue.status === 'withdrawn' && issue.withdrawnReason && <p className="mt-1 text-xs text-destructive">Reason: {issue.withdrawnReason}</p>}
         </div>
         <div className="flex flex-wrap gap-1.5">
-          <Button size="sm" onClick={() => printCards(shown)} disabled={printJob.printing}><Printer /> Print {needle ? `these ${shown.length}` : 'all'}</Button>
+          <Button size="sm" onClick={() => printCards(shown)} disabled={printJob.printing || waitingSign} title={waitingSign ? WAIT_TEXT : undefined}><Printer /> Print {needle ? `these ${shown.length}` : 'all'}</Button>
           {editable && (
             <>
               <Button size="sm" variant="outline" onClick={() => setDialog('edit')}><Pencil /> Title / dates</Button>
@@ -106,11 +114,18 @@ export default function IssueDetailPage() {
       {isCert && sig.data && (
         <SigningBar
           signing={sig.data}
-          what={`these certificates (${issue.title}, ${issue.people} ${issue.people === 1 ? 'person' : 'people'})`}
+          lines={sig.data.slots.map((l) => ({ ...l, id: l.slot, label: l.title }))}
+          what={() => `these certificates (${issue.title}, ${issue.people} ${issue.people === 1 ? 'person' : 'people'})`}
+          campusId={campusId}
+          autoOpen={autoSign}
+          onAutoOpened={() => { const next = new URLSearchParams(params); next.delete('sign'); setParams(next, { replace: true }) }}
+          done={sig.data.complete}
           closed={issue.status === 'withdrawn' ? 'This issue is withdrawn: nothing to sign.' : null}
-          doneText="Signed: the certificates print with the signature and their QR check. Changing the title, a person's own line or re-issuing cancels the signature."
-          onSign={async (slot) => {
-            const r = await signIssueService(campusId, issueId, slot)
+          note={sig.data.complete
+            ? 'Signed: the certificates reach the students and print with the signature and their QR check. Changing the title, a person\'s own line or re-issuing cancels the signature.'
+            : 'Not signed yet: the certificates reach the students and can be printed only once the Principal (or the Super Admin) has signed.'}
+          onSign={async (line, signerUserId) => {
+            const r = await signIssueService(campusId, issueId, line.slot, signerUserId)
             if (r.success) sig.setData(r.data)
             return r
           }}

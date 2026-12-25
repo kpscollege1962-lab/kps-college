@@ -11,6 +11,7 @@ import OfficeDashboard from '../components/OfficeDashboard'
 import TeacherDashboard from '../components/TeacherDashboard'
 import StudentDashboard from '../components/StudentDashboard'
 import AnnouncementsBoard from '@/modules/requests/components/AnnouncementsBoard'
+import WaitingCard from '@/modules/signatures/components/WaitingCard'
 
 // Same check as the server (GET /dashboard/office): whoever runs a campus.
 const OFFICE = [['read', 'AttendanceReports'], ['read', 'FinanceReports'], ['manage', 'Exam'], ['read', 'EntryTest'], ['read', 'Student']]
@@ -84,6 +85,8 @@ export default function DashboardPage() {
       </div>
       {/* every account: the latest announcements (a student's Home lists them in its Notices part) */}
       {!(role === ROLES.STUDENT || hasRole(ROLES.STUDENT)) && <AnnouncementsBoard />}
+      {/* DMCs / certificates waiting for my signature, issue or approval (step 54) */}
+      {!(role === ROLES.STUDENT || hasRole(ROLES.STUDENT)) && <WaitingCard />}
       {body}
     </div>
   )

@@ -59,6 +59,7 @@ const defineUserSignature      = require('./userSignature.model');
 const defineDocSignature       = require('./docSignature.model');
 const defineDmcCode            = require('./dmcCode.model');
 const defineCampusStamp        = require('./campusStamp.model');
+const defineDmcIssue           = require('./dmcIssue.model');
 const defineRotaDay            = require('./rotaDay.model');
 const defineRotaAbsence        = require('./rotaAbsence.model');
 const defineRotaEntry          = require('./rotaEntry.model');
@@ -164,6 +165,7 @@ const UserSignature      = defineUserSignature(sequelize);
 const DocSignature       = defineDocSignature(sequelize);
 const DmcCode            = defineDmcCode(sequelize);
 const CampusStamp        = defineCampusStamp(sequelize);
+const DmcIssue           = defineDmcIssue(sequelize);
 const RotaDay            = defineRotaDay(sequelize);
 const RotaAbsence        = defineRotaAbsence(sequelize);
 const RotaEntry          = defineRotaEntry(sequelize);
@@ -271,6 +273,7 @@ const db = {
   DocSignature,
   DmcCode,
   CampusStamp,
+  DmcIssue,
   RotaDay,
   RotaAbsence,
   RotaEntry,

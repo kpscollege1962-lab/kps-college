@@ -66,6 +66,7 @@ const STEPS = [
   ['51', 'Remove the misspelt duplicate subject "C. Scinece"', 'addStep51.js'],
   ['52', 'Digital signatures on DMCs and certificates (signatures, sign-offs, DMC check numbers)', 'addStep52.js'],
   ['53', 'School stamp next to the Principal\'s digital signature', 'addStep53.js'],
+  ['54', 'DMCs signed by the form master + Controller, issued after approval', 'addStep54.js'],
 ];
 
 const backendDir = path.resolve(__dirname, '..', '..');

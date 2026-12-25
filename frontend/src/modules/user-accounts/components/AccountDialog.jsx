@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useFeeQuery } from '@/modules/fees/hooks/useFeeQuery'
 import ProfilePhoto from '@/components/photo/ProfilePhoto'
+import AccountSignature from '@/modules/signatures/components/AccountSignature'
 import {
   roleOptionsService, setUsernameService, resetPasswordService, addRoleService, removeRoleService, removeGlobalRoleService,
   saveAccountPhotoService, removeAccountPhotoService,
@@ -233,6 +234,9 @@ export default function AccountDialog({ account, onClose, onChanged, canChange, 
             </p>
           )}
         </section>
+
+        {/* Super Admin: this person's signature (DMCs / certificates; also to sign for them) */}
+        {isSuper && u.person?.kind !== 'student' && <AccountSignature userId={u.id} />}
       </DialogContent>
     </Dialog>
   )
