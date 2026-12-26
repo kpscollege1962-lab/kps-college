@@ -176,7 +176,7 @@ const leavingCertificate = () => ({
       ['Date of birth', '{dob}  ({dob_long})'],
       ['Date of admission', '{admission_date}'],
       ['Class at leaving', '{class}'],
-      ['Date of leaving', '{issue_date}'],
+      ['Date of leaving', '{leaving_date}'],
       ['Reason for leaving', '{extra}'],
       ['Conduct', 'Good'],
     ], { x: 24, y: 98, step: 11.5, lw: 54, vw: 108, size: 11.5, h: 8, labelColor: '#374151', font: 'serif', valueWeight: 700, rule: '#cbd5e1' }),

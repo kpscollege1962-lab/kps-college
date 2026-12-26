@@ -69,7 +69,7 @@ export function DateSheetPrint({ exam, classes, titleUrl }) {
                   {p.postponedFrom && <span className="block text-[10px] italic">Postponed (was {new Date(`${p.postponedFrom}T00:00`).toLocaleDateString('en-GB')})</span>}
                 </td>
                 <td className={cellB}>{p.date ? new Date(`${p.date}T00:00`).toLocaleDateString('en-GB', { weekday: 'long' }) : ''}</td>
-                <td className={`${cellB} font-semibold`}>{p.subject}{p.mode === 'oral' ? ' (Oral)' : ''}{p.note ? <span className="font-normal"> ({p.note})</span> : null}</td>
+                <td className={`${cellB} font-semibold`}>{p.subject}{p.mode === 'oral' ? ' (Oral)' : ''}</td>
                 <td className={cellB}>{timeRange(p.startTime, p.durationMinutes)}</td>
                 <td className={cellB}>{p.totalMarks}</td>
               </tr>
@@ -268,7 +268,7 @@ export function AwardListPrint({ list, titleUrl }) {
               {list.paper.mode !== 'oral' && (
                 <td className={cellB}>
                   {s.answerSheetNo ?? ''}
-                  {s.extraSheetNos?.length > 0 && <span className="block text-[10px]">+ {s.extraSheetNos.join(', ')}</span>}
+                  {s.extraSheetNos?.length > 0 && <span className="block text-[10px]">+ {s.extraSheetNos.map((n) => ((s.singleSheetNos ?? []).includes(n) ? `${n} (S)` : n)).join(', ')}</span>}
                 </td>
               )}
               <td className={cellB}>{s.student.fullName}</td>

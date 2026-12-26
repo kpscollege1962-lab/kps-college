@@ -329,6 +329,45 @@ const clearPlan = async (campusId, examId, { day = null } = {}) => {
   return { removed: await ExamSeat.destroy({ where: { exam_id: exam.id, ...(isDay(day) ? { plan_day: day } : {}) } }) };
 };
 
+// Copies one plan to other paper days (each gets it as its OWN plan, replacing one it had):
+// `from` 'all' (the whole-exam plan) or a day with its own plan; `to` = paper days with a written
+// paper. Each day keeps only the seats of students who write a paper that day; students who write
+// that day but have no seat in the copied plan are counted (`notSeated`) to be seated by hand.
+// Removing students never puts two of a class on one desk, so the desk rule still holds.
+const copyPlan = async (campusId, examId, { from = ALL, to = [] }) => {
+  const exam = await findExam(campusId, examId);
+  if (exam.status === 'published') throw new ApiError(409, 'Results are published: the sitting plan is closed');
+  const source = isDay(from) ? from : ALL;
+  const seats = await ExamSeat.findAll({ where: { exam_id: exam.id, plan_day: source }, raw: true });
+  if (!seats.length) throw new ApiError(404, source === ALL ? 'There is no whole-exam plan to copy' : 'That day has no plan of its own to copy');
+  const { days } = await paperDays(exam.id);
+  const targets = [...new Set(to.map(String))].filter((d) => d !== source).sort();
+  if (!targets.length) throw new ApiError(422, 'Choose the day(s) to copy the plan to');
+  const label = (date) => new Date(`${date}T00:00`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+  const { candidates } = await listCandidates(campusId, examId);
+  const classOf = new Map(candidates.filter((c) => c.rollNo).map((c) => [c.enrollmentId, c.classGroupId]));
+  const out = [];
+  const rows = [];
+  for (const date of targets) {
+    const x = days.find((y) => y.date === date && y.written.length);
+    if (!x) throw new ApiError(422, `${label(date)} is not a day with a written paper of this exam`);
+    const writing = new Set(x.written.map((p) => p.classGroupId));
+    const kept = seats.filter((s) => writing.has(classOf.get(s.enrollment_id)));
+    if (!kept.length) throw new ApiError(422, `Nobody in this plan writes a paper on ${label(date)}`);
+    const seated = new Set(kept.map((s) => s.enrollment_id));
+    const writers = [...classOf].filter(([, cg]) => writing.has(cg)).map(([id]) => id);
+    out.push({ date, seated: kept.length, notSeated: writers.filter((id) => !seated.has(id)).length });
+    for (const s of kept) {
+      rows.push({ exam_id: exam.id, plan_day: date, room_id: s.room_id, enrollment_id: s.enrollment_id, row_no: s.row_no, col_no: s.col_no, seat_no: s.seat_no });
+    }
+  }
+  await sequelize.transaction(async (transaction) => {
+    await ExamSeat.destroy({ where: { exam_id: exam.id, plan_day: targets }, transaction });
+    await ExamSeat.bulkCreate(rows, { transaction });
+  });
+  return { from: source, days: out };
+};
+
 // Move one student to a seat (a student already there swaps places with them), in one plan:
 // planDay 'all' (default) or a day that has its own plan.
 const moveSeat = async (campusId, examId, enrollmentId, { roomId, row, col, seat = 1, planDay = ALL }) => {
@@ -401,4 +440,4 @@ const seatsOn = async (examId, date) => {
   return new Map(seats.map((s) => [s.enrollment_id, seatDto(s)]));
 };
 
-module.exports = { listRooms, saveRoom, deleteRoom, getPlan, generatePlan, clearPlan, moveSeat, seatsOf, seatsOn, seatLabel, paperDays };
+module.exports = { listRooms, saveRoom, deleteRoom, getPlan, generatePlan, clearPlan, copyPlan, moveSeat, seatsOf, seatsOn, seatLabel, paperDays };

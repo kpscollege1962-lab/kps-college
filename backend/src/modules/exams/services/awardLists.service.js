@@ -5,7 +5,8 @@ const {
 } = require('../../../models');
 const ApiError = require('../../../utils/ApiError');
 const { uploadBufferToCloudinary, deleteFromCloudinary } = require('../../../utils/cloudinaryUpload');
-const { num, round2, passMarksOf, partsOf, subjectTeachers, teaches, findExam, paperEndsAt, marksClosedReason } = require('../utils/examRules');
+const { num, round2, passMarksOf, partsOf, subjectTeachers, teaches, findExam, paperEndsAt, marksClosedReason, sheetPagesOf, sheetPagesText } = require('../utils/examRules');
+const { pageCountOf } = require('../../../utils/pageCount');
 const { examDto } = require('./exams.service');
 const { exclusionsOf, keepIn } = require('../utils/exclusions');
 const { registersOn, examAttendanceOf, REGISTER_LABEL } = require('../utils/registerAttendance');
@@ -105,6 +106,9 @@ const rowsFor = async (exam, paper, sectionId, { register = null, live = false, 
       // extra (continuation) sheets given with the answer sheet, and their checked copies (step 38)
       extraSheets: m?.extra_sheets ?? null,
       extraSheetNos: m?.extra_sheet_nos ?? [],
+      singleSheetNos: (m?.extra_sheet_singles ?? []).filter((n) => (m?.extra_sheet_nos ?? []).includes(n)),
+      // pages the checked answer copy must have (answer sheet 4 + continuation sheets, step 57)
+      sheetPages: sheetPagesOf(m?.extra_sheet_nos ?? [], m?.extra_sheet_singles ?? []),
       extraSheetFiles: (m?.extra_sheet_files ?? []).map((f) => ({ url: f.url, name: f.name })),
     };
   });
@@ -254,6 +258,7 @@ const saveAwardList = async (campusId, examId, paperId, sectionId, actor, { reco
       const row = byEnrollment.get(r.enrollmentId);
       values.answer_sheet_no = r.off ? null : (row?.answer_sheet_no ?? null);
       values.extra_sheet_nos = r.off ? [] : (row?.extra_sheet_nos ?? []);
+      values.extra_sheet_singles = r.off ? [] : (row?.extra_sheet_singles ?? []);
       values.extra_sheets = Math.max(values.extra_sheet_nos.length, row?.extra_sheet_files?.length ?? 0) || null;
       if (!r.attendance && !hasMarks && !values.remarks && !values.answer_sheet_no && !values.extra_sheet_nos.length && !row?.answer_sheet_url && !row?.extra_sheet_files?.length) {
         if (row) await row.destroy({ transaction }); // cleared
@@ -404,9 +409,22 @@ const findMarkRow = async (campusId, examId, paperId, enrollmentId, actor) => {
   return row;
 };
 
+// The checked answer copy = ONE file with every page: the answer sheet (4 pages) and the
+// continuation sheets entered in the hall (double 4, single 2 pages) (step 57). A file with a page
+// missing (or more pages than entered) is refused, nothing is saved.
 const uploadAnswerSheet = async (campusId, examId, paperId, enrollmentId, actor, file) => {
   if (!file) throw new ApiError(422, 'Choose the answer sheet (photo or PDF)');
   const row = await findMarkRow(campusId, examId, paperId, enrollmentId, actor);
+  const need = sheetPagesOf(row.extra_sheet_nos, row.extra_sheet_singles);
+  const got = await pageCountOf(file.buffer);
+  if (got === null) throw new ApiError(422, 'Upload the answer sheet as a PDF or photos (scan every page): the pages of this file cannot be counted');
+  if (got < need.expected) {
+    const missing = need.expected - got;
+    throw new ApiError(422, `${missing} page${missing === 1 ? ' is' : 's are'} missing: it needs ${need.expected} pages (${sheetPagesText(need)}), the file has ${got}. Scan every page and upload again.`);
+  }
+  if (got > need.expected) {
+    throw new ApiError(422, `The file has ${got} pages but the entry says ${need.expected} (${sheetPagesText(need)}). Check the continuation sheets on the Exam hall page (Double = 4 pages, Single = 2) or remove the extra pages.`);
+  }
   let up;
   try {
     up = await uploadBufferToCloudinary(file.buffer, 'exams/answer-sheets');
@@ -420,24 +438,11 @@ const uploadAnswerSheet = async (campusId, examId, paperId, enrollmentId, actor,
   return { enrollmentId, answerSheet: { url: row.answer_sheet_url, name: row.answer_sheet_name } };
 };
 
-// Extra (continuation) sheets (step 38): the checked copies of the extra sheets a student took
-// with the answer sheet, up to 10 files; the count of extra sheets goes up with them.
-const MAX_EXTRA_FILES = 10;
-const uploadExtraSheet = async (campusId, examId, paperId, enrollmentId, actor, file) => {
-  if (!file) throw new ApiError(422, 'Choose the extra sheet (photo or PDF)');
-  const row = await findMarkRow(campusId, examId, paperId, enrollmentId, actor);
-  const files = row.extra_sheet_files;
-  if (files.length >= MAX_EXTRA_FILES) throw new ApiError(422, `At most ${MAX_EXTRA_FILES} extra sheets per student`);
-  let up;
-  try {
-    up = await uploadBufferToCloudinary(file.buffer, 'exams/answer-sheets');
-  } catch (err) {
-    console.error('[exams] extra sheet upload failed:', err?.message ?? err);
-    throw new ApiError(502, 'The file could not be uploaded right now. Please try again.');
-  }
-  const next = [...files, { url: up.secure_url, publicId: up.public_id, name: file.originalname }];
-  await row.update({ extra_sheet_files: next, extra_sheets: Math.max(row.extra_sheet_nos.length, next.length) });
-  return { enrollmentId, extraSheets: row.extra_sheets, extraSheetNos: row.extra_sheet_nos, extraSheetFiles: next.map((f) => ({ url: f.url, name: f.name })) };
+// Extra (continuation) sheets (step 38): their checked copies were separate files (up to 10).
+// Since step 57 they go in the SAME file as the answer sheet (pages counted), so a separate
+// upload is refused; copies uploaded before stay and can still be removed.
+const uploadExtraSheet = async () => {
+  throw new ApiError(409, 'Scan the continuation sheets together with the answer sheet into one file and upload it as the answer sheet');
 };
 
 const removeExtraSheet = async (campusId, examId, paperId, enrollmentId, actor, index) => {

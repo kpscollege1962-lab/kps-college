@@ -19,6 +19,7 @@ export const removeExamFineApi = (campusId, examId, fineId) => api.delete(`${exa
 
 export const sittingPlanApi = (campusId, examId, day) => api.get(`${exams(campusId)}/${examId}/sitting-plan`, { params: day ? { day } : {} })
 export const makeSittingPlanApi = (campusId, examId, body) => api.post(`${exams(campusId)}/${examId}/sitting-plan`, body)
+export const copySittingPlanApi = (campusId, examId, body) => api.post(`${exams(campusId)}/${examId}/sitting-plan/copy`, body)
 export const clearSittingPlanApi = (campusId, examId, day) => api.delete(`${exams(campusId)}/${examId}/sitting-plan`, { params: day ? { day } : {} })
 export const moveSeatApi = (campusId, examId, enrollmentId, body) => api.put(`${exams(campusId)}/${examId}/sitting-plan/seats/${enrollmentId}`, body)
 export const saveExamDutiesApi = (campusId, examId, body) => api.put(`${exams(campusId)}/${examId}/duties`, body)

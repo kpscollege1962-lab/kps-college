@@ -121,7 +121,7 @@ function ClassView({ cls, printSheet }) {
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-border text-left text-xs text-muted-foreground">
-              {['Date', 'Subject', 'Time', 'Duration', 'Total', 'Pass'].map((h) => <th key={h} className="px-3 py-2 font-medium">{h}</th>)}
+              {['Date', 'Subject', 'Time', 'Duration', 'Total', 'Pass %'].map((h) => <th key={h} className="px-3 py-2 font-medium">{h}</th>)}
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
@@ -132,7 +132,7 @@ function ClassView({ cls, printSheet }) {
                 <td className="whitespace-nowrap px-3 py-2">{timeRange(p.startTime, p.durationMinutes) || '—'}</td>
                 <td className="px-3 py-2">{duration(p.durationMinutes) || '—'}</td>
                 <td className="px-3 py-2">{p.totalMarks}{p.objMarks > 0 && <span className="block text-[11px] text-muted-foreground">{p.subjMarks > 0 ? `Obj/Oral ${p.objMarks} + Subj. ${p.subjMarks}` : 'Obj / Oral'}</span>}</td>
-                <td className="px-3 py-2">{p.effectivePassMarks}</td>
+                <td className="px-3 py-2">{p.effectivePassPercent}%<span className="block text-[11px] text-muted-foreground">{p.effectivePassMarks} marks</span></td>
               </tr>
             ))}
           </tbody>
@@ -174,13 +174,14 @@ const toRow = (p) => ({
   totalMarks: String(p.totalMarks),
   objMarks: p.objMarks ? String(p.objMarks) : '',
   mode: p.mode ?? 'written',
-  passMarks: p.passMarks !== null && p.passMarks !== undefined ? String(p.passMarks) : '',
-  note: p.note ?? '',
+  passPercent: p.passPercent !== null && p.passPercent !== undefined ? String(p.passPercent) : '',
 })
-const strip = (r) => ({ subjectId: r.subjectId, date: r.date, startTime: r.startTime, endTime: r.endTime, totalMarks: r.totalMarks, objMarks: r.objMarks, mode: r.mode, passMarks: r.passMarks, note: r.note })
+const strip = (r) => ({ subjectId: r.subjectId, date: r.date, startTime: r.startTime, endTime: r.endTime, totalMarks: r.totalMarks, objMarks: r.objMarks, mode: r.mode, passPercent: r.passPercent })
+// pass marks a pass % means: that % of the total, rounded up to whole marks (as on the server)
+const passMarksFor = (total, pct) => (Number(total) > 0 && Number(pct) > 0 ? Math.ceil(Math.round(Number(total) * Number(pct)) / 100) : null)
 
 // One class's date sheet. At the top, once for the class: which papers, start and end time, total
-// and pass marks ("Apply to all papers"). Each row can still be changed by hand for its own day.
+// and pass % ("Apply to all papers"). Each row can still be changed by hand for its own day.
 function ClassEditor({ campusId, exam, cls, classes, onSaved, onCopied, printSheet }) {
   const [rows, setRows] = useState(() => cls.papers.map(toRow))
   const first = cls.papers[0]
@@ -188,7 +189,7 @@ function ClassEditor({ campusId, exam, cls, classes, onSaved, onCopied, printShe
     startTime: first?.startTime ?? '08:30',
     endTime: first?.startTime && first?.durationMinutes ? addMinutes(first.startTime, first.durationMinutes) : '11:30',
     totalMarks: first ? String(first.totalMarks) : '100',
-    passMarks: first?.passMarks != null ? String(first.passMarks) : '',
+    passPercent: first?.passPercent != null ? String(first.passPercent) : '',
   }))
   const [saving, setSaving] = useState(false)
   const [copyOpen, setCopyOpen] = useState(false)
@@ -232,19 +233,19 @@ function ClassEditor({ campusId, exam, cls, classes, onSaved, onCopied, printShe
   const nameOf = (id) => subjects.find((x) => String(x.id) === String(id))?.name ?? (exam.allSubjects ?? []).find((x) => String(x.id) === String(id))?.name
   const fromTop = (subjectId, name = nameOf(subjectId)) => ({
     key: `n${subjectId}`, subjectId: String(subjectId), date: '',
-    startTime: top.startTime, endTime: top.endTime, totalMarks: top.totalMarks, objMarks: '', mode: guessPaperMode(name), passMarks: top.passMarks, note: '',
+    startTime: top.startTime, endTime: top.endTime, totalMarks: top.totalMarks, objMarks: '', mode: guessPaperMode(name), passPercent: top.passPercent,
   })
   const toggleSubject = (id) => setRows((rs) => (rs.some((r) => r.subjectId === String(id))
     ? rs.filter((r) => r.subjectId !== String(id))
     : [...rs, fromTop(id)]))
-  const applyTop = () => setRows((rs) => rs.map((r) => ({ ...r, startTime: top.startTime, endTime: top.endTime, totalMarks: top.totalMarks, passMarks: top.passMarks })))
+  const applyTop = () => setRows((rs) => rs.map((r) => ({ ...r, startTime: top.startTime, endTime: top.endTime, totalMarks: top.totalMarks, passPercent: top.passPercent })))
   const topMinutes = minutesBetween(top.startTime, top.endTime)
 
   const problems = rows.map((r) => {
     if (!r.subjectId) return 'Choose the subject'
     if (openSections(markers, choices, staff, r.subjectId, cls.sections).length) return 'Who enters the marks? Choose'
     if (!(Number(r.totalMarks) > 0)) return 'Total marks?'
-    if (r.passMarks !== '' && (Number(r.passMarks) < 0 || Number(r.passMarks) > Number(r.totalMarks))) return 'Pass marks more than total'
+    if (r.passPercent !== '' && !(Number(r.passPercent) > 0 && Number(r.passPercent) <= 100)) return 'Pass % must be 1 to 100'
     if (r.objMarks !== '' && (Number(r.objMarks) < 0 || Number(r.objMarks) > Number(r.totalMarks))) return 'Objective / Oral more than total'
     if (r.startTime && r.endTime && !minutesBetween(r.startTime, r.endTime)) return 'Ends before it starts'
     if (r.date && exam.startDate && r.date < exam.startDate) return 'Before the exam starts'
@@ -272,8 +273,7 @@ function ClassEditor({ campusId, exam, cls, classes, onSaved, onCopied, printShe
       totalMarks: Number(r.totalMarks),
       objMarks: r.objMarks === '' ? null : Number(r.objMarks),
       mode: r.mode,
-      passMarks: r.passMarks === '' ? null : Number(r.passMarks),
-      note: r.note.trim() || null,
+      passPercent: r.passPercent === '' ? null : Number(r.passPercent),
     })), markerList)
     setSaving(false)
     if (!result.success) { toast.error(result.message); return }
@@ -328,9 +328,6 @@ function ClassEditor({ campusId, exam, cls, classes, onSaved, onCopied, printShe
             <Button type="button" size="sm" variant="outline" className="h-8" onClick={() => setAddOpen(true)}>
               <Plus className="mr-1 size-3.5" />Add exam subject
             </Button>
-            <span className="text-[11px] text-muted-foreground">
-              A subject in several papers (English Grammar, English Oral…)? Add each paper with “Paper of” that subject: its teacher enters the marks.
-            </span>
           </div>
         </div>
         <div className="flex flex-wrap items-end gap-2">
@@ -338,10 +335,9 @@ function ClassEditor({ campusId, exam, cls, classes, onSaved, onCopied, printShe
           <div className="space-y-1"><p className="text-[11px] text-muted-foreground">Ends</p><Input type="time" className="h-8 w-28" value={top.endTime} onChange={(e) => setTop((t) => ({ ...t, endTime: e.target.value }))} /></div>
           <div className="space-y-1"><p className="text-[11px] text-muted-foreground">Total marks</p><Input type="number" min="1" className="h-8 w-24" value={top.totalMarks} onChange={(e) => setTop((t) => ({ ...t, totalMarks: e.target.value }))} /></div>
           <div className="space-y-1">
-            <p className="text-[11px] text-muted-foreground">Pass marks</p>
-            <Input type="number" min="0" className="h-8 w-24" value={top.passMarks}
-              placeholder={Number(top.totalMarks) > 0 ? String(Math.ceil(Math.round(Number(top.totalMarks) * exam.passPercent) / 100)) : ''}
-              onChange={(e) => setTop((t) => ({ ...t, passMarks: e.target.value }))} />
+            <p className="text-[11px] text-muted-foreground">Pass %</p>
+            <Input type="number" min="1" max="100" step="any" className="h-8 w-24" value={top.passPercent} placeholder={String(exam.passPercent)}
+              onChange={(e) => setTop((t) => ({ ...t, passPercent: e.target.value }))} />
           </div>
           <Button type="button" size="sm" variant="outline" disabled={!rows.length || !topMinutes} onClick={applyTop}>Apply to all papers</Button>
           {topMinutes ? <span className="text-xs text-muted-foreground">{duration(topMinutes)}</span> : <span className="text-xs text-destructive">Ends before it starts</span>}
@@ -355,7 +351,7 @@ function ClassEditor({ campusId, exam, cls, classes, onSaved, onCopied, printShe
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border text-left text-xs text-muted-foreground">
-                {['Paper', 'Written / Oral', 'Date', 'Starts', 'Ends', 'Total', 'Obj / Oral', 'Pass', ''].map((h, i) => <th key={i} className="px-2 py-2 font-medium">{h}</th>)}
+                {['Paper', 'Written / Oral', 'Date', 'Starts', 'Ends', 'Total', 'Obj / Oral', 'Pass %', ''].map((h, i) => <th key={i} className="px-2 py-2 font-medium">{h}</th>)}
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
@@ -389,9 +385,11 @@ function ClassEditor({ campusId, exam, cls, classes, onSaved, onCopied, printShe
                     <p className="mt-0.5 text-[10px] text-muted-foreground">Subj. {Math.max(0, (Number(r.totalMarks) || 0) - (Number(r.objMarks) || 0))}</p>
                   </td>
                   <td className="px-2 py-1.5">
-                    <Input type="number" min="0" step="any" className="h-8 w-20" value={r.passMarks}
-                      placeholder={Number(r.totalMarks) > 0 ? String(Math.ceil(Math.round(Number(r.totalMarks) * exam.passPercent) / 100)) : ''}
-                      onChange={(e) => setRow(r.key, { passMarks: e.target.value })} />
+                    <Input type="number" min="1" max="100" step="any" className="h-8 w-20" value={r.passPercent} placeholder={String(exam.passPercent)}
+                      onChange={(e) => setRow(r.key, { passPercent: e.target.value })} />
+                    {passMarksFor(r.totalMarks, r.passPercent === '' ? exam.passPercent : r.passPercent) != null && (
+                      <p className="mt-0.5 text-[10px] text-muted-foreground">{passMarksFor(r.totalMarks, r.passPercent === '' ? exam.passPercent : r.passPercent)} marks</p>
+                    )}
                   </td>
                   <td className="px-2 py-1.5">
                     <Button type="button" size="icon-sm" variant="ghost" title="Remove" onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}>
@@ -406,7 +404,6 @@ function ClassEditor({ campusId, exam, cls, classes, onSaved, onCopied, printShe
       )}
 
       <div className="flex flex-wrap items-center gap-2">
-        <p className="text-xs text-muted-foreground">Empty pass marks = {exam.passPercent}% of the total. Obj / Oral = the objective or oral part of the total (Viva: all of it); the rest is Subjective. An Oral paper has no answer sheets and its class needs no seat in the sitting plan that day. A row with its own time keeps it until you “Apply to all papers”.</p>
         <Button type="button" size="sm" className="ml-auto" disabled={saving || !dirty || problems.some(Boolean)} onClick={save}>
           {saving ? 'Saving…' : 'Save date sheet'}
         </Button>

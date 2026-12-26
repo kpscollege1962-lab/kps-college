@@ -13,6 +13,7 @@ export const examFineOnFeeCardService = (campusId, examId, fineId, body) => hand
 export const removeExamFineService = (campusId, examId, fineId) => handleApiCall(() => a.removeExamFineApi(campusId, examId, fineId), 'Could not remove the fine')
 export const sittingPlanService = (campusId, examId, day = null) => handleApiCall(() => a.sittingPlanApi(campusId, examId, day), 'Could not load the sitting plan')
 export const makeSittingPlanService = (campusId, examId, body) => handleApiCall(() => a.makeSittingPlanApi(campusId, examId, body), 'Could not make the sitting plan')
+export const copySittingPlanService = (campusId, examId, body) => handleApiCall(() => a.copySittingPlanApi(campusId, examId, body), 'Could not copy the sitting plan')
 export const clearSittingPlanService = (campusId, examId, day = null) => handleApiCall(() => a.clearSittingPlanApi(campusId, examId, day), 'Could not clear the sitting plan')
 export const moveSeatService = (campusId, examId, enrollmentId, body) => handleApiCall(() => a.moveSeatApi(campusId, examId, enrollmentId, body), 'Could not move the student')
 export const saveExamDutiesService = (campusId, examId, body) => handleApiCall(() => a.saveExamDutiesApi(campusId, examId, body), 'Could not save the duties')

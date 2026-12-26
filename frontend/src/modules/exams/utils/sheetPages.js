@@ -1,0 +1,22 @@
+// Pages of a checked answer copy (step 57, same rule as the server's examRules sheetPagesOf):
+// answer sheet 4 pages + 4 per double + 2 per single continuation sheet. `p` = the award list
+// row's `sheetPages` { answerSheet, doubles, singles, expected }.
+export const sheetPagesText = (p) => [
+  `answer sheet ${p.answerSheet}`,
+  p.doubles ? `${p.doubles} double continuation sheet${p.doubles === 1 ? '' : 's'} (${p.doubles * 4})` : null,
+  p.singles ? `${p.singles} single continuation sheet${p.singles === 1 ? '' : 's'} (${p.singles * 2})` : null,
+].filter(Boolean).join(' + ')
+
+// what is wrong with `got` pages, or null when it is right
+export const pagesProblem = (p, got) => {
+  if (!p) return null
+  if (got < p.expected) {
+    const n = p.expected - got
+    return `${n} page${n === 1 ? ' is' : 's are'} missing: it needs ${p.expected} pages (${sheetPagesText(p)})`
+  }
+  if (got > p.expected) return `${got - p.expected} page${got - p.expected === 1 ? '' : 's'} too many: the entry says ${p.expected} (${sheetPagesText(p)})`
+  return null
+}
+
+// "1043 (S)" for a single continuation sheet, "1043" for a double one (prints, read-only lists)
+export const sheetNoText = (n, singles = []) => (singles.includes(n) ? `${n} (S)` : n)

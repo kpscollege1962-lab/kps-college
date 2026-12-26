@@ -4,7 +4,46 @@ const {
 } = require('../../../models');
 const ApiError = require('../../../utils/ApiError');
 
-const getStatusListReport = async ({ campusId, sessionId, dateFrom, dateTo, statuses }) => {
+// Each listed student's attendance up to `upTo` (submitted registers of this campus + session):
+// days absent in a row ending on `upTo` (register days of the student, newest first), this month
+// and this session (absent / leave / late / days marked) and the earlier days not present (date,
+// status, reason; newest first). Used by the office "Absent students" list.
+const historyOf = async ({ campusId, sessionId, studentIds, upTo }) => {
+  if (!studentIds.length) return new Map();
+  const rows = await AttendanceRecord.findAll({
+    where: { student_id: studentIds },
+    attributes: ['id', 'student_id', 'status', 'remarks'],
+    include: [{
+      model: AttendanceSession, as: 'attendanceSession', required: true, attributes: ['id', 'date'],
+      where: { campus_id: campusId, session_id: sessionId, status: 'submitted', date: { [Op.lte]: upTo } },
+    }],
+  });
+  const month = String(upTo).slice(0, 7);
+  const blank = () => ({ days: 0, absent: 0, leave: 0, late: 0 });
+  const out = new Map();
+  for (const id of studentIds) out.set(id, { consecutive: 0, month: blank(), session: blank(), earlier: [] });
+  const byStudent = new Map();
+  for (const r of rows) {
+    const list = byStudent.get(r.student_id) ?? [];
+    list.push({ date: String(r.attendanceSession.date).slice(0, 10), status: r.status, remarks: r.remarks ?? null });
+    byStudent.set(r.student_id, list);
+  }
+  for (const [id, list] of byStudent) {
+    list.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+    const h = out.get(id);
+    for (const x of list) {
+      for (const bucket of x.date.startsWith(month) ? [h.month, h.session] : [h.session]) {
+        bucket.days += 1;
+        if (['absent', 'leave', 'late'].includes(x.status)) bucket[x.status] += 1;
+      }
+      if (x.date < upTo && x.status !== 'present') h.earlier.push(x);
+    }
+    for (const x of list) { if (x.status !== 'absent') break; h.consecutive += 1; }
+  }
+  return out;
+};
+
+const getStatusListReport = async ({ campusId, sessionId, dateFrom, dateTo, statuses, withHistory = false }) => {
   const campusIdInt = parseInt(campusId);
   const academicSessionId = parseInt(sessionId);
   const statusFilter = statuses && statuses.length ? statuses : ['absent'];
@@ -55,7 +94,12 @@ const getStatusListReport = async ({ campusId, sessionId, dateFrom, dateTo, stat
     ],
   });
 
+  const history = withHistory
+    ? await historyOf({ campusId: campusIdInt, sessionId: academicSessionId, studentIds: [...new Set(records.map((r) => r.student.id))], upTo: dateTo })
+    : null;
+
   return records.map((record) => ({
+    ...(history ? { history: history.get(record.student.id) } : {}),
     date: record.attendanceSession.date,
     classGroupId: record.attendanceSession.section.classGroup.id,
     className: record.attendanceSession.section.classGroup.name,

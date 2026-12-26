@@ -37,6 +37,12 @@ module.exports = {
     body('shuffle').optional().isBoolean().toBoolean(),
   ],
   planDay: [examId, query('day').optional().isISO8601({ strict: true }).withMessage('day must be a date')],
+  copyPlan: [
+    examId,
+    body('from').matches(/^(all|\d{4}-\d{2}-\d{2})$/).withMessage('Copy from: the whole-exam plan or a day'),
+    body('to').isArray({ min: 1, max: 60 }).withMessage('Choose the day(s) to copy to'),
+    body('to.*').isISO8601({ strict: true }).withMessage('A day must be a date'),
+  ],
   moveSeat: [
     examId, id('enrollmentId'), body('roomId').isInt({ min: 1 }).toInt(), body('row').isInt({ min: 1, max: 50 }).toInt(),
     body('col').isInt({ min: 1, max: 50 }).toInt(), body('seat').optional().isInt({ min: 1, max: 3 }).toInt(),
@@ -60,6 +66,8 @@ module.exports = {
     body('records.*.answerSheetNo').optional({ nullable: true }).isString().trim().isLength({ max: 30 }).withMessage('A sheet number is at most 30 letters'),
     body('records.*.extraSheetNos').optional().isArray({ max: 20 }).withMessage('At most 20 continuation sheets'),
     body('records.*.extraSheetNos.*').isString().trim().isLength({ min: 1, max: 30 }).withMessage('A sheet number is at most 30 letters'),
+    body('records.*.singleSheetNos').optional().isArray({ max: 20 }).withMessage('At most 20 continuation sheets'),
+    body('records.*.singleSheetNos.*').isString().trim().isLength({ min: 1, max: 30 }),
   ],
   room: [
     body('name').isString().trim().notEmpty().withMessage('Name the room').isLength({ max: 60 }),

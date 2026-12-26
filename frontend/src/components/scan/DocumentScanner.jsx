@@ -35,8 +35,10 @@ const previewUrl = async (canvas, max = 1400) => {
 // each shot scanned at once, Done = this review to edit the pages before using them.
 // Pages stay in the order they were taken / chosen (photos are scanned one after another).
 // Mount it with `key` per new scan; keep it mounted (open = false) to edit the pages again.
-export default function DocumentScanner({ open, initialFiles = [], startCamera = false, name = 'scan', allowPicture = true, maxBytes, maxPages = 20, onClose, onDone }) {
-  const MAX_PAGES = maxPages
+// `needPages` { count, text, problem(n) }: the file must have exactly `count` pages (e.g. an answer
+// copy: answer sheet + continuation sheets); "Use" stays off and the footer says what is missing.
+export default function DocumentScanner({ open, initialFiles = [], startCamera = false, name = 'scan', allowPicture = true, maxBytes, maxPages = 20, needPages = null, onClose, onDone }) {
+  const MAX_PAGES = Math.max(maxPages, needPages?.count ?? 0)
   const [pages, setPages] = useState([])
   const [currentId, setCurrentId] = useState(null)
   const [editing, setEditing] = useState(false)
@@ -155,6 +157,7 @@ export default function DocumentScanner({ open, initialFiles = [], startCamera =
 
   const finish = async () => {
     if (!pages.length || pages.some((p) => p.busy)) return
+    if (needPages && needPages.problem(pages.length)) { toast.error(needPages.problem(pages.length)); return }
     setBuilding(true)
     setBuilt({ done: 0, total: pages.length })
     try {
@@ -292,10 +295,15 @@ export default function DocumentScanner({ open, initialFiles = [], startCamera =
                     className={cn('rounded-full border px-2.5 py-0.5', asPdf === v ? 'border-primary bg-primary/10 text-primary' : 'border-border')}>{label}</button>
                 ))}
               </div>
-            ) : <span className="text-sm text-muted-foreground">{pages.length ? `${pages.length} pages in this order · one PDF` : ''}{MAX_PAGES > 20 && pages.length ? ` (up to ${MAX_PAGES})` : ''}</span>}
+            ) : <span className="text-sm text-muted-foreground">{pages.length ? `${pages.length} pages in this order · one PDF` : ''}{MAX_PAGES > 20 && pages.length && !needPages ? ` (up to ${MAX_PAGES})` : ''}</span>}
+            {needPages && (
+              <span className={cn('w-full text-xs', needPages.problem(pages.length) ? 'font-medium text-destructive' : 'text-emerald-700 dark:text-emerald-400')}>
+                {needPages.problem(pages.length) ?? `All ${needPages.count} pages are here (${needPages.text})`}
+              </span>
+            )}
             <div className="ml-auto flex gap-2">
               <Button type="button" variant="outline" onClick={onClose} disabled={building}>Cancel</Button>
-              <Button type="button" onClick={finish} disabled={busy || !pages.length}>
+              <Button type="button" onClick={finish} disabled={busy || !pages.length || Boolean(needPages?.problem(pages.length))}>
                 {building ? <><Loader2 className="mr-1.5 size-4 animate-spin" />{built && built.total > 1 ? `Making the PDF… ${built.done} / ${built.total}` : 'Making the file…'}</> : `Use ${pages.length || ''} page${pages.length === 1 ? '' : 's'}`}
               </Button>
             </div>

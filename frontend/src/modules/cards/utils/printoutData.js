@@ -52,6 +52,7 @@ export const admitCardData = (common, exam, c, papers = []) => {
           end: range.includes(' – ') ? range.split(' – ')[1] : '',
           total_marks: text(p.totalMarks),
           pass_marks: text(p.effectivePassMarks ?? p.passMarks),
+          pass_percent: p.effectivePassPercent != null ? `${p.effectivePassPercent}%` : '',
         }
       }),
     },
@@ -375,9 +376,10 @@ export const dateSheetData = (common, exam, cls) => {
       papers: list.map((p) => {
         const range = timeRange(p.startTime, p.durationMinutes)
         return {
-          date: dmy(p.date), day: weekday(p.date), subject: `${text(p.subject)}${p.mode === 'oral' ? ' (Oral)' : ''}${p.note ? ` (${p.note})` : ''}`, time: range,
+          date: dmy(p.date), day: weekday(p.date), subject: `${text(p.subject)}${p.mode === 'oral' ? ' (Oral)' : ''}`, time: range,
           start: clock(p.startTime) || '', end: range.includes(' – ') ? range.split(' – ')[1] : '',
           total_marks: text(p.totalMarks), pass_marks: text(p.effectivePassMarks ?? p.passMarks),
+          pass_percent: p.effectivePassPercent != null ? `${p.effectivePassPercent}%` : '',
         }
       }),
     },

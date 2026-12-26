@@ -1,4 +1,8 @@
-import { Printer } from 'lucide-react'
+import { Link } from 'react-router'
+import { useAbility } from '@casl/react'
+import { FileBadge, Printer } from 'lucide-react'
+import { AbilityContext } from '@/casl/AbilityProvider'
+import { templatesService } from '@/modules/cards/services/cards.service'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -26,6 +30,8 @@ const TONE = {
   issued: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300',
 }
 const STATE_LABEL = { blocked: 'Blocked', ready: 'Ready to issue', issued: 'Issued' }
+// a school leaving certificate design: a certificate whose name says "leaving" / SLC (same rule as the server)
+const SLC_RE = /leaving|\bSLC\b/i
 const day = (iso) => (iso ? longDate(String(iso).slice(0, 10)) : '')
 const libraryText = (l) => (l.clear ? 'Clear' : [l.books ? `${l.books} book(s) out` : '', l.fines > 0 ? `fine ${rupees(l.fines)}` : ''].filter(Boolean).join(' · '))
 
@@ -40,6 +46,12 @@ export default function LeaversReport({ campusId, campusName, q, state, from, to
   const rep = useFeeQuery(`${campusId}|leavers|${JSON.stringify(params)}|${stamp}`, () => leaversReportService(campusId, params))
   const rows = rep.data?.rows ?? []
   const totals = rep.data?.totals
+  // "Issue SLC" opens Cards & certificates → Issue cards with the leaving certificate and the student
+  const ability = useAbility(AbilityContext)
+  const canIssue = ability.can('create', 'CardIssue')
+  const tpls = useFeeQuery(canIssue ? `${campusId}|slc-templates` : null, () => templatesService(campusId, false))
+  const slcTemplate = (tpls.data?.templates ?? []).find((t) => t.kind === 'certificate' && SLC_RE.test(t.name ?? '')) ?? null
+  const issueLink = (r) => `/portal/cards/issue?campus=${campusId}&template=${slcTemplate.id}&student=${r.id}`
   const sort = useTableSort(rows, {
     name: (r) => r.fullName, cls: (r) => `${r.className ?? ''} ${r.sectionName ?? ''}`, left: (r) => r.leftOn,
     owed: (r) => r.owed, state: (r) => r.state,
@@ -143,10 +155,24 @@ export default function LeaversReport({ campusId, campusName, q, state, from, to
                   <td className="px-3 py-2 text-xs">
                     <span className={cn('rounded-full px-2 py-0.5 font-medium', TONE[r.state])}>{STATE_LABEL[r.state]}</span>
                     {r.slc && <p className="mt-0.5 text-muted-foreground">{day(r.slc.issuedOn)} · {r.slc.code}</p>}
+                    {r.slc && r.slc.signed === false && (
+                      <p className="mt-0.5 font-medium text-amber-700 dark:text-amber-400">
+                        Waiting for the Principal&apos;s signature{canIssue && <> · <Link className="underline" to={`/portal/cards/issued/${r.slc.issueId}?campus=${campusId}&sign=1`}>Sign</Link></>}
+                      </p>
+                    )}
                     {r.state === 'blocked' && <p className="mt-0.5 text-muted-foreground">{r.reasons.join('; ')}</p>}
                   </td>
                   <td className="px-3 py-2 text-right">
-                    <Button type="button" size="xs" variant="outline" onClick={() => onOpen(r.id)}>Open</Button>
+                    <div className="flex justify-end gap-1">
+                      {r.state === 'ready' && canIssue && (slcTemplate ? (
+                        <Link to={issueLink(r)} className="inline-flex h-6 items-center rounded-md bg-primary px-2 text-xs font-medium text-primary-foreground hover:bg-primary/90">
+                          <FileBadge className="mr-1 size-3.5" />Issue SLC
+                        </Link>
+                      ) : (
+                        <Link to={`/portal/cards?campus=${campusId}`} className="text-[11px] text-primary underline" title="Cards & certificates → Templates: ready-made School leaving certificate → Use this">Make the SLC design first</Link>
+                      ))}
+                      <Button type="button" size="xs" variant="outline" onClick={() => onOpen(r.id)}>Open</Button>
+                    </div>
                   </td>
                 </tr>
               ))}

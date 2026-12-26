@@ -9,7 +9,7 @@ const TYPES = new Set(['text', 'image', 'photo', 'shape', 'qr', 'table']);
 // table = a list filled from the printout's data (one row per paper / subject / month).
 // Columns: the source's own keys, or 'blank' (an empty column, e.g. for a signature).
 const TABLE_SOURCES = {
-  papers: ['date', 'day', 'subject', 'time', 'start', 'end', 'total_marks', 'pass_marks'],
+  papers: ['date', 'day', 'subject', 'time', 'start', 'end', 'total_marks', 'pass_marks', 'pass_percent'],
   marks: ['sr', 'subject', 'total_marks', 'obj_total', 'subj_total', 'pass_marks', 'obtained', 'obj_obtained', 'subj_obtained', 'percent', 'grade', 'status'],
   exams: ['exam', 'total', 'obtained', 'percentage', 'grade', 'result', 'class_position', 'section_position', 'class_strength', 'attendance'],
   months: ['month', 'fee', 'concession', 'arrears', 'fine', 'total', 'paid', 'balance', 'paid_on', 'receipt_no', 'status'],

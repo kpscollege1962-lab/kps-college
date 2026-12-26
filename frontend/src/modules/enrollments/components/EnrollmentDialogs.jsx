@@ -116,6 +116,7 @@ export function StatusDialog({ enrollment, initialStatus, onClose, onDone }) {
             <p className="flex gap-1.5 text-xs text-muted-foreground"><CheckCircle2 className="size-3.5 shrink-0 text-emerald-600" />
               Nothing is deleted: marks, roll numbers, DMCs, fees paid and attendance stay. The student only leaves the class lists, registers and fee counter. You can set them back to Active at any time.</p>
             {status === 'transferred' && <p className="text-xs text-muted-foreground">Moving to the other campus: after this, enroll the student there (Enrollments, that campus).</p>}
+            <p className="text-xs text-muted-foreground">School leaving certificate (SLC) next: Fees → Clearance (SLC) → “Students who left”: clear the fees, close the fee account and return the library books, then “Issue SLC”.</p>
           </div>
         )}
 

@@ -13,6 +13,7 @@ import { useFeeQuery } from '@/modules/fees/hooks/useFeeQuery'
 import { examHallService, saveExamHallService } from '../services/examExtras.service'
 import { Empty } from '../components/Bits'
 import SheetNos from '../components/SheetNos'
+import { sheetNoText } from '../utils/sheetPages'
 import { clock, longDate, shortDate } from '../utils/examFormat'
 
 const SEAT = ['A', 'B', 'C']
@@ -74,7 +75,7 @@ export default function ExamHallPage() {
             <Empty>{data.days.find((d) => d.date === data.date)?.myDuty || data.role || data.office ? 'No student sits a written paper in a hall on this day.' : 'You have no hall duty on this day.'}</Empty>
           )}
           {data.halls.map((h) => (
-            <HallCard key={`${data.date}|${h.roomId ?? 'none'}|${JSON.stringify(h.rows.map((r) => [r.answerSheetNo, r.extraSheetNos]))}`}
+            <HallCard key={`${data.date}|${h.roomId ?? 'none'}|${JSON.stringify(h.rows.map((r) => [r.answerSheetNo, r.extraSheetNos, r.singleSheetNos]))}`}
               campusId={campusId} exam={exam} date={data.date} hall={h} printer={printer} branding={branding} onSaved={q.reload} />
           ))}
         </>
@@ -84,7 +85,7 @@ export default function ExamHallPage() {
 }
 
 function HallCard({ campusId, exam, date, hall, printer, branding, onSaved }) {
-  const start = () => Object.fromEntries(hall.rows.map((r) => [keyOf(r), { sheet: r.answerSheetNo ?? '', nos: r.extraSheetNos ?? [] }]))
+  const start = () => Object.fromEntries(hall.rows.map((r) => [keyOf(r), { sheet: r.answerSheetNo ?? '', nos: r.extraSheetNos ?? [], singles: r.singleSheetNos ?? [] }]))
   const [draft, setDraft] = useState(start)
   const [from, setFrom] = useState('')
   const [busy, setBusy] = useState(false)
@@ -92,7 +93,7 @@ function HallCard({ campusId, exam, date, hall, printer, branding, onSaved }) {
   const changed = hall.rows.filter((r) => {
     const d = draft[keyOf(r)]
     const b = base[keyOf(r)]
-    return d.sheet.trim() !== b.sheet || JSON.stringify(d.nos) !== JSON.stringify(b.nos)
+    return d.sheet.trim() !== b.sheet || JSON.stringify(d.nos) !== JSON.stringify(b.nos) || JSON.stringify(d.singles) !== JSON.stringify(b.singles)
   })
   const set = (k, patch) => setDraft((x) => ({ ...x, [k]: { ...x[k], ...patch } }))
   const writable = hall.rows.filter((r) => r.canWrite)
@@ -114,7 +115,7 @@ function HallCard({ campusId, exam, date, hall, printer, branding, onSaved }) {
     setBusy(true)
     const r = await saveExamHallService(campusId, exam.id, {
       date,
-      records: changed.map((x) => ({ enrollmentId: x.enrollmentId, paperId: x.paperId, answerSheetNo: draft[keyOf(x)].sheet.trim() || null, extraSheetNos: draft[keyOf(x)].nos })),
+      records: changed.map((x) => ({ enrollmentId: x.enrollmentId, paperId: x.paperId, answerSheetNo: draft[keyOf(x)].sheet.trim() || null, extraSheetNos: draft[keyOf(x)].nos, singleSheetNos: draft[keyOf(x)].singles.filter((n) => draft[keyOf(x)].nos.includes(n)) })),
     })
     setBusy(false)
     if (!r.success) return toast.error(r.message)
@@ -131,7 +132,7 @@ function HallCard({ campusId, exam, date, hall, printer, branding, onSaved }) {
       <h1 className="text-center text-lg font-bold uppercase">{hall.name} · answer sheets</h1>
       <p className="mb-2 text-center text-xs">{exam.name} · {longDate(date)} · Supervisor(s): {hall.supervisors.join(', ') || '____________________'}</p>
       <table className="w-full border-collapse text-[11px]">
-        <thead><tr>{['Seat', 'Roll No', 'Student', 'Class', 'Paper', 'Sheet no.', 'Continuation nos.', 'Signature'].map((x) => <th key={x} className="border border-black px-1 py-1 text-left">{x}</th>)}</tr></thead>
+        <thead><tr>{['Seat', 'Roll No', 'Student', 'Class', 'Paper', 'Sheet no.', 'Continuation nos. (S = single)', 'Signature'].map((x) => <th key={x} className="border border-black px-1 py-1 text-left">{x}</th>)}</tr></thead>
         <tbody>
           {hall.rows.map((r) => (
             <tr key={keyOf(r)}>
@@ -141,7 +142,7 @@ function HallCard({ campusId, exam, date, hall, printer, branding, onSaved }) {
               <td className="border border-black px-1 py-0.5"><RichText text={classLabelText(r.className, r.sectionName)} ordinal /></td>
               <td className="border border-black px-1 py-0.5">{r.subject}</td>
               <td className="border border-black px-1 py-0.5 font-mono">{r.attendance === 'absent' ? 'Absent' : r.attendance === 'exempt' ? 'Exempt' : draft[keyOf(r)].sheet}</td>
-              <td className="border border-black px-1 py-0.5 font-mono">{draft[keyOf(r)].nos.join(', ')}</td>
+              <td className="border border-black px-1 py-0.5 font-mono">{draft[keyOf(r)].nos.map((n) => sheetNoText(n, draft[keyOf(r)].singles)).join(', ')}</td>
               <td className="min-w-20 border border-black px-1 py-0.5" />
             </tr>
           ))}
@@ -172,7 +173,7 @@ function HallCard({ campusId, exam, date, hall, printer, branding, onSaved }) {
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-border text-left text-xs text-muted-foreground">
-              {['Seat', 'Roll', 'Student', 'Class', 'Paper', 'Attendance', 'Answer sheet no.', 'Continuation sheet nos.'].map((x) => <th key={x} className="px-3 py-2 font-medium">{x}</th>)}
+              {['Seat', 'Roll', 'Student', 'Class', 'Paper', 'Attendance', 'Answer sheet no.', 'Continuation sheet nos. (D 4 pages · S 2)'].map((x) => <th key={x} className="px-3 py-2 font-medium">{x}</th>)}
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
@@ -203,7 +204,7 @@ function HallCard({ campusId, exam, date, hall, printer, branding, onSaved }) {
                   </td>
                   <td className="px-3 py-1.5">
                     {off ? <span className="text-xs text-muted-foreground">—</span>
-                      : <SheetNos value={d.nos} disabled={!r.canWrite} onChange={(v) => set(keyOf(r), { nos: v })} />}
+                      : <SheetNos value={d.nos} singles={d.singles} disabled={!r.canWrite} onChange={(v) => set(keyOf(r), { nos: v })} onSinglesChange={(v) => set(keyOf(r), { singles: v })} />}
                   </td>
                 </tr>
               )

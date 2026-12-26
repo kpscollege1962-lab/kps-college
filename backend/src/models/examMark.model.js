@@ -42,6 +42,18 @@ module.exports = (sequelize) => sequelize.define('ExamMark', {
     },
     set(v) { this.setDataValue('extra_sheet_nos', Array.isArray(v) && v.length ? JSON.stringify(v) : null); },
   },
+  // which of those numbers are SINGLE continuation sheets (2 pages); the others are double (4
+  // pages) (step 57). The checked answer sheet upload = 4 + 4 per double + 2 per single pages.
+  extra_sheet_singles: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+    get() {
+      const raw = this.getDataValue('extra_sheet_singles');
+      if (!raw) return [];
+      try { const v = JSON.parse(raw); return Array.isArray(v) ? v.map(String) : []; } catch { return []; }
+    },
+    set(v) { this.setDataValue('extra_sheet_singles', Array.isArray(v) && v.length ? JSON.stringify(v) : null); },
+  },
   entered_by: { type: DataTypes.INTEGER.UNSIGNED, allowNull: true, references: { model: 'users', key: 'id' }, onDelete: 'SET NULL', onUpdate: 'CASCADE' },
 }, {
   tableName: 'exam_marks',

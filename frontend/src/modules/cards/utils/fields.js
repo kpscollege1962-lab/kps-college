@@ -41,6 +41,18 @@ export const FIELD_GROUPS = [
     ],
   },
   {
+    // school leaving certificate: filled for a student marked Left school / Transferred (the issue
+    // date when the certificate is issued before that)
+    label: 'Leaving',
+    audience: 'student',
+    kinds: ['certificate'],
+    fields: [
+      { key: 'leaving_date', label: 'Date of leaving', sample: '15/12/2026' },
+      { key: 'leaving_date_long', label: 'Date of leaving (in words)', sample: 'Tuesday, 15 December 2026' },
+      { key: 'leaving_reason', label: 'Reason for leaving (as marked)', sample: 'Moved to another city' },
+    ],
+  },
+  {
     label: 'Staff',
     audience: 'staff',
     kinds: [...ISSUED, ...DOCUMENTS, 'payslip'],
@@ -287,13 +299,13 @@ export const hasValidity = (kind) => kind !== 'certificate'
 export const TABLE_SOURCES = {
   papers: {
     label: 'Date sheet papers',
-    columns: { date: 'Date', day: 'Day', subject: 'Subject', time: 'Time', start: 'Starts', end: 'Ends', total_marks: 'Total marks', pass_marks: 'Pass marks' },
+    columns: { date: 'Date', day: 'Day', subject: 'Subject', time: 'Time', start: 'Starts', end: 'Ends', total_marks: 'Total marks', pass_marks: 'Pass marks', pass_percent: 'Pass %' },
     sample: [
       ['01/03/2027', 'Monday', 'English', '9:00 – 12:00'], ['02/03/2027', 'Tuesday', 'Mathematics', '9:00 – 12:00'],
       ['03/03/2027', 'Wednesday', 'Urdu', '9:00 – 11:30'], ['04/03/2027', 'Thursday', 'General Science', '9:00 – 11:30'],
       ['06/03/2027', 'Saturday', 'Islamiyat', '9:00 – 11:00'], ['08/03/2027', 'Monday', 'Pakistan Studies', '9:00 – 11:00'],
       ['10/03/2027', 'Wednesday', 'Computer', '9:00 – 10:30'],
-    ].map(([date, day, subject, time]) => ({ date, day, subject, time, start: time.split(' – ')[0], end: time.split(' – ')[1], total_marks: '100', pass_marks: '33' })),
+    ].map(([date, day, subject, time]) => ({ date, day, subject, time, start: time.split(' – ')[0], end: time.split(' – ')[1], total_marks: '100', pass_marks: '33', pass_percent: '33%' })),
   },
   marks: {
     label: 'Subject marks',

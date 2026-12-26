@@ -36,6 +36,7 @@ module.exports = {
 
   plan: async (req, res) => ok(res, 'Sitting plan', await plan.getPlan(campus(req), d(req).examId, { day: d(req).day ?? null })),
   makePlan: async (req, res) => ok(res, 'Sitting plan made', await plan.generatePlan(campus(req), d(req).examId, d(req))),
+  copyPlan: async (req, res) => ok(res, 'Sitting plan copied', await plan.copyPlan(campus(req), d(req).examId, d(req))),
   clearPlan: async (req, res) => ok(res, 'Sitting plan cleared', await plan.clearPlan(campus(req), d(req).examId, { day: d(req).day ?? null })),
   moveSeat: async (req, res) => ok(res, 'Seat changed', await plan.moveSeat(campus(req), d(req).examId, d(req).enrollmentId, d(req))),
   // step 42: duties (superintendent, deputy, hall supervisors) and the hall supervisor's page

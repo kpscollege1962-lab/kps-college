@@ -283,7 +283,13 @@ const leaversReport = async ({ campusId, status = 'all', q, from, to, limit = 50
   for (const it of slcItems) {
     if (!SLC_RE.test(`${it.issue.title} ${it.issue.template?.name ?? ''}`)) continue;
     const prev = slcOf.get(it.student_id);
-    if (!prev || String(it.issue.issue_date) > String(prev.issuedOn)) slcOf.set(it.student_id, { code: it.code, title: it.issue.title, issuedOn: it.issue.issue_date });
+    if (!prev || String(it.issue.issue_date) > String(prev.issuedOn)) slcOf.set(it.student_id, { code: it.code, title: it.issue.title, issuedOn: it.issue.issue_date, issueId: it.issue.id });
+  }
+  // signed by the Principal (or the Super Admin)? Until then it cannot be printed or reach the student
+  if (slcOf.size) {
+    const { issuesSigned } = require('../../signatures/services/signatures.service');
+    const signed = await issuesSigned([...slcOf.values()].map((x) => ({ id: x.issueId, kind: 'certificate' })));
+    for (const x of slcOf.values()) x.signed = signed.has(x.issueId);
   }
   const seen = new Set();
   const people = [];

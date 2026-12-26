@@ -23,3 +23,15 @@
     border-spacing: 0;
   }
 }
+
+/* Absent students list (office): wide table (history columns) → A4 lying, and long lists run on
+   to more pages (absolute, not fixed). */
+@page absentees { size: A4 landscape; margin: 10mm; }
+@media print {
+  .attendance-report-print-target.absentees-print {
+    page: absentees;
+    position: absolute;
+    width: 277mm;
+  }
+  .absentees-print tr { break-inside: avoid; }
+}

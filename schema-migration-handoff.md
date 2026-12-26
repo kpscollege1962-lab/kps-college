@@ -969,3 +969,43 @@ Applied on the development database `edusphere` on 25 Dec 2026 (backup `eduspher
 Must run before the new code is deployed (the models read the new column). Dry run by default, `--apply` backs up
 first. Safe to re-run.
 Applied on the development database `edusphere` on 26 Dec 2026 (backup `edusphere-full-before-step55-2026-12-25T19-17-23-812Z.sql`; 8 Fines heads changed, none had been charged).
+
+## 56. Pass percentage per exam paper (column + data)
+
+**Script:** `backend/src/scripts/addStep56.js` (in `npm run db:migrate`)
+
+- `exam_papers.pass_percent` (DECIMAL(5,2) NULL): the paper's own pass % on the date sheet (NULL = the exam's pass %).
+  Pass marks = that % of the paper's total, rounded up to whole marks (the same rule as before).
+- Papers that had their own pass marks get them as a percentage (60 of 100 -> 60%) and `pass_marks` is emptied
+  (no longer written; the code still reads it for a paper without a pass %).
+
+Must run before the new code is deployed (the model reads the new column). Dry run by default, `--apply` backs up
+first. Safe to re-run.
+Applied on the development database `edusphere` on 26 Dec 2026 (backup `edusphere-full-before-step56-2026-12-26T08-37-27-976Z.sql`; 7 papers of exam 2 had 60 of 100 -> 60%, pass marks unchanged).
+
+## 57. Continuation sheets: Double (4 pages) or Single (2 pages) (column)
+
+**Script:** `backend/src/scripts/addStep57.js` (in `npm run db:migrate`)
+
+- `exam_marks.extra_sheet_singles` (TEXT NULL, JSON list): the continuation sheet numbers that are SINGLE sheets
+  (2 pages). Every other continuation sheet number is a double sheet (4 pages), so the numbers entered before count as
+  double until changed on the Exam hall page.
+- The checked answer copy is now ONE file (answer sheet 4 pages + 4 per double + 2 per single continuation sheet);
+  the upload is refused when pages are missing or more than entered. Backend needs `npm install` (new package
+  `pdf-lib`, counts the PDF's pages).
+
+Must run before the new code is deployed (the model reads the new column). Dry run by default, `--apply` backs up
+first. Safe to re-run.
+Applied on the development database `edusphere` on 26 Dec 2026 (backup `edusphere-full-before-step57-2026-12-26T08-46-56-598Z.sql`; 108 student papers already had continuation sheet numbers: they count as Double).
+
+## 58. Leaving certificates print the real date of leaving (data, card templates)
+
+**Script:** `backend/src/scripts/addStep58.js` (in `npm run db:migrate`)
+
+- Saved leaving certificate designs (kind certificate, name "leaving" / SLC) that print `{issue_date}` right after the
+  "Date of leaving" label get `{leaving_date}` there instead (the day the student was marked Left school /
+  Transferred; the issue date when the certificate is issued before that). Nothing else in the design changes;
+  certificates already issued keep the copy they were issued with.
+
+Dry run by default, `--apply` backs up first. Safe to re-run (no code depends on it running first).
+Applied on the development database `edusphere` on 26 Dec 2026 (templates 7 (Female) and 20 (Male)).

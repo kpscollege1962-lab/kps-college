@@ -40,13 +40,36 @@ const gradeFor = (percent, scale) => {
   return scale.find((g) => percent >= Number(g.min)) ?? scale[scale.length - 1];
 };
 
-// Pass marks of a paper: its own, else the exam's pass percentage of its total (rounded up).
+// Pass % of a paper: its own (date sheet, step 56), else the exam's.
+const passPercentOf = (paper, exam) => num(paper.pass_percent) ?? num(exam.pass_percent);
+
+// Pass marks of a paper: its pass % of its total, rounded up to whole marks (33% of 50 = 16.5 -> 17).
+// Old own pass marks (before step 56) still count when the paper has no pass %.
 const passMarksOf = (paper, exam) => {
-  const own = num(paper.pass_marks);
-  if (own !== null) return own;
-  // whole marks, rounded up: 33% of 50 = 16.5 -> 17
-  return Math.ceil(round2((num(paper.total_marks) * num(exam.pass_percent)) / 100));
+  if (num(paper.pass_percent) === null && num(paper.pass_marks) !== null) return num(paper.pass_marks);
+  return Math.ceil(round2((num(paper.total_marks) * passPercentOf(paper, exam)) / 100));
 };
+
+// Pages of a checked answer copy (step 57): the answer sheet has 4 pages, a continuation sheet 4
+// (double) or 2 (single). `nos` = the continuation sheet numbers entered in the hall, `singles` =
+// those that are single. The upload must have exactly `expected` pages.
+const ANSWER_SHEET_PAGES = 4;
+const CONTINUATION_PAGES = { double: 4, single: 2 };
+const sheetPagesOf = (nos = [], singles = []) => {
+  const single = new Set(singles.map((n) => String(n).toLowerCase()));
+  const singlesCount = nos.filter((n) => single.has(String(n).toLowerCase())).length;
+  const doubles = nos.length - singlesCount;
+  return {
+    answerSheet: ANSWER_SHEET_PAGES, doubles, singles: singlesCount,
+    expected: ANSWER_SHEET_PAGES + doubles * CONTINUATION_PAGES.double + singlesCount * CONTINUATION_PAGES.single,
+  };
+};
+// "answer sheet 4 + 2 double continuation sheets (8) + 1 single (2)"
+const sheetPagesText = (p) => [
+  `answer sheet ${p.answerSheet}`,
+  p.doubles ? `${p.doubles} double continuation sheet${p.doubles === 1 ? '' : 's'} (${p.doubles * CONTINUATION_PAGES.double})` : null,
+  p.singles ? `${p.singles} single continuation sheet${p.singles === 1 ? '' : 's'} (${p.singles * CONTINUATION_PAGES.single})` : null,
+].filter(Boolean).join(' + ');
 
 // The two parts of a paper's total (step 32): Objective / Oral and Subjective. obj_marks NULL / 0 =
 // the whole paper is subjective (papers made before). `split` = both parts > 0 (two mark boxes).
@@ -218,6 +241,6 @@ const marksClosedReason = (paper, now = new Date()) => {
 };
 
 module.exports = {
-  DEFAULT_GRADE_SCALE, KINDS, STATUSES, isExamSubject, num, round2, scaleOf, gradeFor, passMarksOf, partsOf, paperEndsAt, marksClosedReason,
+  DEFAULT_GRADE_SCALE, KINDS, STATUSES, isExamSubject, num, round2, scaleOf, gradeFor, passMarksOf, passPercentOf, sheetPagesOf, sheetPagesText, ANSWER_SHEET_PAGES, CONTINUATION_PAGES, partsOf, paperEndsAt, marksClosedReason,
   subjectTeachers, levelPaperMap, teaches, findExam, actorOf,
 };

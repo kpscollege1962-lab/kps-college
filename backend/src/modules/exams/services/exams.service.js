@@ -5,7 +5,7 @@ const {
 } = require('../../../models');
 const ApiError = require('../../../utils/ApiError');
 const {
-  DEFAULT_GRADE_SCALE, STATUSES, isExamSubject, num, scaleOf, passMarksOf, partsOf, subjectTeachers, levelPaperMap, findExam,
+  DEFAULT_GRADE_SCALE, STATUSES, isExamSubject, num, scaleOf, passMarksOf, passPercentOf, partsOf, subjectTeachers, levelPaperMap, findExam,
 } = require('../utils/examRules');
 const { exclusionsOf, keepIn } = require('../utils/exclusions');
 
@@ -82,9 +82,10 @@ const paperDto = (p, exam) => ({
   subjMarks: partsOf(p).subj,
   // written = answer sheets + a seat in the sitting plan; oral = neither (step 42)
   mode: p.paper_mode === 'oral' ? 'oral' : 'written',
-  passMarks: num(p.pass_marks),
+  // own pass % (null = the exam's), the % in force and the marks it means (step 56)
+  passPercent: num(p.pass_percent),
+  effectivePassPercent: passPercentOf(p, exam),
   effectivePassMarks: passMarksOf(p, exam),
-  note: p.note,
   // postponed (step 37): the original date, shown "Postponed (was …)" (not when moved back to it)
   postponedFrom: p.postponed_from && day(p.postponed_from) !== day(p.paper_date) ? day(p.postponed_from) : null,
   postponeReason: p.postponed_from && day(p.postponed_from) !== day(p.paper_date) ? p.postpone_reason : null,
@@ -382,7 +383,7 @@ const deleteExam = async (campusId, examId) => {
 // ── Date sheet: the papers of one class ──────────────────────────────────────
 
 // Replaces the class's papers with `papers` [{ id?, subjectId, date, startTime, durationMinutes,
-// totalMarks, passMarks, note }]. A paper left out is removed (only if it has no marks / files).
+// totalMarks, objMarks, mode, passPercent }] (passPercent empty = the exam's pass %). A paper left out is removed (only if it has no marks / files).
 // `markers` [{ sectionId, subjectId, mode teacher | office | staff, staffId }] = who enters the
 // marks, saved with the papers. `requireMarkers` (the campus date sheet): every paper needs
 // someone in every section of the class (its timetable teacher, a chosen teacher or the exam
@@ -397,9 +398,9 @@ const saveClassPapers = async (campusId, examId, classGroupId, papers, { markers
   if (new Set(subjectIds).size !== subjectIds.length) throw new ApiError(422, 'A subject appears twice for this class');
   for (const p of papers) {
     const total = Number(p.totalMarks);
-    const pass = p.passMarks === null || p.passMarks === undefined || p.passMarks === '' ? null : Number(p.passMarks);
+    const pass = p.passPercent === null || p.passPercent === undefined || p.passPercent === '' ? null : Number(p.passPercent);
     if (!(total > 0)) throw new ApiError(422, 'Total marks must be more than 0');
-    if (pass !== null && (pass < 0 || pass > total)) throw new ApiError(422, 'Pass marks must be between 0 and the total marks');
+    if (pass !== null && !(pass > 0 && pass <= 100)) throw new ApiError(422, 'Pass percentage must be more than 0 and at most 100');
     const obj = p.objMarks === null || p.objMarks === undefined || p.objMarks === '' ? 0 : Number(p.objMarks);
     if (!(obj >= 0 && obj <= total)) throw new ApiError(422, 'Objective / Oral marks must be between 0 and the total marks');
     if (exam.start_date && p.date && p.date < day(exam.start_date)) throw new ApiError(422, `A paper date (${p.date}) is before the exam starts`);
@@ -442,8 +443,9 @@ const saveClassPapers = async (campusId, examId, classGroupId, papers, { markers
         total_marks: p.totalMarks,
         obj_marks: p.objMarks ? Number(p.objMarks) : null,
         ...(p.mode ? { paper_mode: p.mode === 'oral' ? 'oral' : 'written' } : {}),
-        pass_marks: p.passMarks === '' || p.passMarks === undefined ? null : p.passMarks,
-        note: p.note?.trim() || null,
+        pass_percent: p.passPercent === '' || p.passPercent === undefined || p.passPercent === null ? null : Number(p.passPercent),
+        pass_marks: null,
+        note: null,
       };
       const row = existing.find((e) => e.subject_id === p.subjectId);
       if (row) {
@@ -507,7 +509,7 @@ const copyClassPapers = async (campusId, examId, fromClassGroupId, toClassGroupI
     for (const cls of targets) {
       await ExamPaper.bulkCreate(source.map((p) => ({
         exam_id: exam.id, class_group_id: cls.id, subject_id: p.subject_id, paper_date: p.paper_date, start_time: p.start_time,
-        duration_minutes: p.duration_minutes, total_marks: p.total_marks, obj_marks: p.obj_marks, paper_mode: p.paper_mode, pass_marks: p.pass_marks, note: p.note,
+        duration_minutes: p.duration_minutes, total_marks: p.total_marks, obj_marks: p.obj_marks, paper_mode: p.paper_mode, pass_marks: p.pass_marks, pass_percent: p.pass_percent,
       })), { transaction });
     }
     if (markers.length) await writeAppointments(campusId, markers, userId, transaction);

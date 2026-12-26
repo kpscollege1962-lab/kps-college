@@ -1,8 +1,8 @@
 import api from '@/lib/api'
 
-export const getStatusListReportApi = (campusId, { sessionId, dateFrom, dateTo, statuses }) =>
+export const getStatusListReportApi = (campusId, { sessionId, dateFrom, dateTo, statuses, withHistory }) =>
   api.get(`/campuses/${campusId}/attendance/reports/status-list`, {
-    params: { sessionId, dateFrom, dateTo, ...(statuses ? { statuses: statuses.join(',') } : {}) },
+    params: { sessionId, dateFrom, dateTo, ...(statuses ? { statuses: statuses.join(',') } : {}), ...(withHistory ? { withHistory: true } : {}) },
   })
 
 export const listReportSectionsApi = (campusId, { sessionId }) =>

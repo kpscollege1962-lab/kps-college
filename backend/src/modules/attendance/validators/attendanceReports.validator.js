@@ -29,6 +29,9 @@ const statusListReportRules = [
       }
       return true;
     }),
+
+  // each student's earlier absences, days absent in a row, month + session counts
+  query('withHistory').optional().isBoolean().toBoolean(),
 ];
 
 const listReportSectionsRules = [

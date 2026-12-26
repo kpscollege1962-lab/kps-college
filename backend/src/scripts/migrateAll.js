@@ -68,6 +68,9 @@ const STEPS = [
   ['53', 'School stamp next to the Principal\'s digital signature', 'addStep53.js'],
   ['54', 'DMCs signed by the form master + Controller, issued after approval', 'addStep54.js'],
   ['55', 'One-time fee heads (fines): charged on the next challan only', 'addStep55.js'],
+  ['56', 'Pass percentage per exam paper (date sheet) instead of pass marks', 'addStep56.js'],
+  ['57', 'Continuation sheets: Double (4 pages) or Single (2 pages)', 'addStep57.js'],
+  ['58', 'Leaving certificates print the real date of leaving', 'addStep58.js'],
 ];
 
 const backendDir = path.resolve(__dirname, '..', '..');

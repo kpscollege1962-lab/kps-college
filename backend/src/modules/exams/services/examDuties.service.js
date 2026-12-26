@@ -186,6 +186,8 @@ const buildHall = async (campusId, examId, date, actor) => {
         register: reg ? { status: reg.status, label: REGISTER_LABEL[reg.status], remarks: reg.remarks ?? null } : null,
         answerSheetNo: m?.answer_sheet_no ?? null,
         extraSheetNos: m?.extra_sheet_nos ?? [],
+        // the continuation sheets above that are single (2 pages); the rest are double (step 57)
+        singleSheetNos: (m?.extra_sheet_singles ?? []).filter((n) => (m?.extra_sheet_nos ?? []).includes(n)),
         lock,
         canWrite: canWrite && !lock,
       };
@@ -229,7 +231,8 @@ const hallView = async (campusId, examId, date, actor) => {
   return view;
 };
 
-// records [{ enrollmentId, paperId, answerSheetNo, extraSheetNos }] of ONE paper day.
+// records [{ enrollmentId, paperId, answerSheetNo, extraSheetNos, singleSheetNos }] of ONE paper day
+// (singleSheetNos = the continuation sheets that are single, 2 pages; the others are double).
 const saveHall = async (campusId, examId, actor, { date, records }) => {
   const { index } = await buildHall(campusId, examId, date, actor);
   const clean = [];
@@ -238,14 +241,17 @@ const saveHall = async (campusId, examId, actor, { date, records }) => {
     if (!row) throw new ApiError(422, 'A student in the list does not sit a written paper on this day');
     const sheetNo = String(r.answerSheetNo ?? '').trim() || null;
     const nos = [...new Set((r.extraSheetNos ?? []).map((n) => String(n).trim()).filter(Boolean))];
-    const same = (row.answerSheetNo ?? null) === sheetNo && JSON.stringify(row.extraSheetNos) === JSON.stringify(nos);
+    const singleSet = new Set((r.singleSheetNos ?? []).map((n) => String(n).trim().toLowerCase()));
+    const singles = nos.filter((n) => singleSet.has(n.toLowerCase()));
+    const same = (row.answerSheetNo ?? null) === sheetNo && JSON.stringify(row.extraSheetNos) === JSON.stringify(nos)
+      && JSON.stringify(row.singleSheetNos) === JSON.stringify(singles);
     if (same) continue; // nothing changed on this line
     if (!row.canWrite) {
       throw new ApiError(row.lock ? 409 : 403, row.lock
         ? `${row.rollNo ?? row.student.fullName}: ${row.lock}`
         : 'Only the supervisor on duty in this hall (or the superintendent / deputy superintendent) writes its answer sheet numbers');
     }
-    clean.push({ ...r, row, sheetNo, nos });
+    clean.push({ ...r, row, sheetNo, nos, singles });
   }
   if (!clean.length) return { saved: 0 };
 
@@ -280,13 +286,13 @@ const saveHall = async (campusId, examId, actor, { date, records }) => {
         if (!c.sheetNo && !c.nos.length && empty) await m.destroy({ transaction });
         else {
           await m.update({
-            answer_sheet_no: c.sheetNo, extra_sheet_nos: c.nos, extra_sheets: Math.max(c.nos.length, files) || null,
+            answer_sheet_no: c.sheetNo, extra_sheet_nos: c.nos, extra_sheet_singles: c.singles, extra_sheets: Math.max(c.nos.length, files) || null,
           }, { transaction });
         }
       } else if (c.sheetNo || c.nos.length) {
         await ExamMark.create({
           exam_paper_id: c.paperId, enrollment_id: c.enrollmentId, attendance: 'present', marks: null,
-          answer_sheet_no: c.sheetNo, extra_sheet_nos: c.nos, extra_sheets: c.nos.length || null, entered_by: actor.userId,
+          answer_sheet_no: c.sheetNo, extra_sheet_nos: c.nos, extra_sheet_singles: c.singles, extra_sheets: c.nos.length || null, entered_by: actor.userId,
         }, { transaction });
       }
     }

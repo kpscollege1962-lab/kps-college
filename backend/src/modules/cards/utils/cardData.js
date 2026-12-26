@@ -71,50 +71,89 @@ const primaryPhone = (list) => {
   return rows[0]?.phone ?? '';
 };
 
+const STUDENT_ATTRS = ['id', 'gr_no', 'full_name', 'father_name', 'gender', 'date_of_birth', 'blood_group', 'address', 'admission_date', 'b_form_no', 'religion', 'photo_url'];
+const studentIncludes = () => [
+  {
+    model: Student, as: 'student', required: true,
+    attributes: STUDENT_ATTRS,
+    include: [{ model: StudentContact, as: 'contacts', attributes: ['phone', 'is_primary'], required: false }],
+  },
+  { model: ClassGroup, as: 'classGroup', attributes: ['id', 'name'] },
+  { model: Section, as: 'section', attributes: ['id', 'name'] },
+];
+const LEFT = ['withdrawn', 'transferred'];
+
+// The card details of one enrollment's student. Leaving fields (leaving certificates) are filled
+// for a student who left (`leaving_date` empty for a current student: the issue fills it in).
+const studentRow = (e) => {
+  const s = e.student;
+  const cls = classText(e.classGroup?.name);
+  return {
+    name: s.full_name ?? '',
+    father_name: s.father_name ?? '',
+    photo: s.photo_url ?? '',
+    gender: s.gender === 'female' ? 'Female' : s.gender === 'male' ? 'Male' : '',
+    dob: shortDate(s.date_of_birth),
+    dob_long: longDate(s.date_of_birth),
+    address: s.address ?? '',
+    phone: primaryPhone(s.contacts),
+    blood_group: s.blood_group ?? '',
+    religion: s.religion ?? '',
+    class: [cls, e.section?.name].filter(Boolean).join(' '),
+    class_name: cls,
+    section: e.section?.name ?? '',
+    roll_no: e.class_no != null ? String(e.class_no) : '',
+    gr_no: s.gr_no ?? '',
+    b_form: s.b_form_no ?? '',
+    admission_date: shortDate(s.admission_date),
+    // leaving certificate: when and why the student left (empty for a current student: the issue
+    // fills the date in)
+    leaving_date: LEFT.includes(e.status) ? shortDate(e.left_on) : '',
+    leaving_date_long: LEFT.includes(e.status) ? longDate(e.left_on) : '',
+    leaving_reason: LEFT.includes(e.status) ? (e.status_reason ?? '') : '',
+    // used for sorting / the picker; not a field
+    _sort: [e.classGroup?.name ?? '', e.section?.name ?? '', String(e.class_no ?? 0).padStart(4, '0')].join('|'),
+    // where the student is (the designer's "Preview a person" loads real exam / fee lists with it); not a field
+    _ctx: { enrollmentId: e.id, classGroupId: e.class_group_id, sectionId: e.section_id },
+  };
+};
+
 // Students of the campus in the active session (ids = only those). Returns Map(studentId -> data).
-const studentsData = async (campusId, session, ids = null) => {
+// `leavers` (leaving certificates): also the students who LEFT this campus (Left school /
+// Transferred, any session) and are not active anywhere, with the class they left from.
+const studentsData = async (campusId, session, ids = null, { leavers = false } = {}) => {
   const where = { campus_id: campusId, session_id: session.id, status: 'active' };
   if (ids) where.student_id = ids;
   const rows = await Enrollment.findAll({
     where,
-    attributes: ['id', 'student_id', 'class_no', 'class_group_id', 'section_id'],
-    include: [
-      {
-        model: Student, as: 'student', required: true,
-        attributes: ['id', 'gr_no', 'full_name', 'father_name', 'gender', 'date_of_birth', 'blood_group', 'address', 'admission_date', 'b_form_no', 'religion', 'photo_url'],
-        include: [{ model: StudentContact, as: 'contacts', attributes: ['phone', 'is_primary'], required: false }],
-      },
-      { model: ClassGroup, as: 'classGroup', attributes: ['id', 'name'] },
-      { model: Section, as: 'section', attributes: ['id', 'name'] },
-    ],
+    attributes: ['id', 'student_id', 'class_no', 'class_group_id', 'section_id', 'status', 'left_on', 'status_reason'],
+    include: studentIncludes(),
   });
   const out = new Map();
+  for (const e of rows) out.set(e.student.id, studentRow(e));
+  if (leavers) for (const [id, d] of await leaversData(campusId, ids)) if (!out.has(id)) out.set(id, d);
+  return out;
+};
+
+// Students who left this campus and are not active anywhere: their latest Left / Transferred
+// enrollment here. Map(studentId -> data with _left { on, reason, status }).
+const leaversData = async (campusId, ids = null) => {
+  const where = { campus_id: campusId, status: LEFT };
+  if (ids) where.student_id = ids;
+  const rows = await Enrollment.findAll({
+    where,
+    attributes: ['id', 'student_id', 'class_no', 'class_group_id', 'section_id', 'status', 'left_on', 'status_reason'],
+    include: studentIncludes(),
+    order: [['left_on', 'DESC'], ['id', 'DESC']],
+  });
+  if (!rows.length) return new Map();
+  const active = new Set((await Enrollment.findAll({
+    where: { student_id: [...new Set(rows.map((e) => e.student_id))], status: 'active' }, attributes: ['student_id'], raw: true,
+  })).map((r) => r.student_id));
+  const out = new Map();
   for (const e of rows) {
-    const s = e.student;
-    const cls = classText(e.classGroup?.name);
-    out.set(s.id, {
-      name: s.full_name ?? '',
-      father_name: s.father_name ?? '',
-      photo: s.photo_url ?? '',
-      gender: s.gender === 'female' ? 'Female' : s.gender === 'male' ? 'Male' : '',
-      dob: shortDate(s.date_of_birth),
-      dob_long: longDate(s.date_of_birth),
-      address: s.address ?? '',
-      phone: primaryPhone(s.contacts),
-      blood_group: s.blood_group ?? '',
-      religion: s.religion ?? '',
-      class: [cls, e.section?.name].filter(Boolean).join(' '),
-      class_name: cls,
-      section: e.section?.name ?? '',
-      roll_no: e.class_no != null ? String(e.class_no) : '',
-      gr_no: s.gr_no ?? '',
-      b_form: s.b_form_no ?? '',
-      admission_date: shortDate(s.admission_date),
-      // used for sorting / the picker; not a field
-      _sort: [e.classGroup?.name ?? '', e.section?.name ?? '', String(e.class_no ?? 0).padStart(4, '0')].join('|'),
-      // where the student is (the designer's "Preview a person" loads real exam / fee lists with it); not a field
-      _ctx: { enrollmentId: e.id, classGroupId: e.class_group_id, sectionId: e.section_id },
-    });
+    if (active.has(e.student_id) || out.has(e.student_id)) continue;
+    out.set(e.student_id, { ...studentRow(e), _left: { on: day(e.left_on), reason: e.status_reason ?? null, status: e.status } });
   }
   return out;
 };
@@ -170,15 +209,16 @@ const staffData = async (campusId, ids = null) => {
 
 // Details of the given people (type 'student' | 'staff'): Map(id -> data incl. the common part).
 // A person not at the campus is simply missing from the map.
-const peopleData = async (campusId, type, ids = null) => {
+// `leavers`: students who left the campus count too (leaving certificates).
+const peopleData = async (campusId, type, ids = null, { leavers = false } = {}) => {
   const session = await activeSession();
   const [common, people] = await Promise.all([
     commonData(campusId, session),
-    type === 'staff' ? staffData(campusId, ids) : studentsData(campusId, session, ids),
+    type === 'staff' ? staffData(campusId, ids) : studentsData(campusId, session, ids, { leavers }),
   ]);
   const out = new Map();
   for (const [id, d] of people) out.set(id, { ...common, ...d });
   return { session, map: out };
 };
 
-module.exports = { activeSession, commonData, peopleData, studentsData, shortDate, longDate, day };
+module.exports = { activeSession, commonData, peopleData, studentsData, leaversData, shortDate, longDate, day };

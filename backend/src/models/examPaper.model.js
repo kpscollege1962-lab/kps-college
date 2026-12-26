@@ -1,7 +1,8 @@
 const { DataTypes } = require('sequelize');
 
 // One paper of an exam: a subject for a class (all its sections), with its date, time and marks.
-// pass_marks NULL = the exam's pass percentage of total_marks.
+// pass_percent NULL = the exam's pass percentage; pass marks = that % of total_marks, rounded up (step 56).
+// pass_marks: old own pass marks (no longer written; step 56 turned them into pass_percent).
 module.exports = (sequelize) => sequelize.define('ExamPaper', {
   id: { type: DataTypes.INTEGER.UNSIGNED, primaryKey: true, autoIncrement: true },
   exam_id: { type: DataTypes.INTEGER.UNSIGNED, allowNull: false, references: { model: 'exams', key: 'id' }, onDelete: 'CASCADE', onUpdate: 'CASCADE' },
@@ -15,6 +16,7 @@ module.exports = (sequelize) => sequelize.define('ExamPaper', {
   // written (answer sheets, a seat in the sitting plan) or oral (step 42)
   paper_mode: { type: DataTypes.ENUM('written', 'oral'), allowNull: false, defaultValue: 'written' },
   pass_marks: { type: DataTypes.DECIMAL(6, 2), allowNull: true },
+  pass_percent: { type: DataTypes.DECIMAL(5, 2), allowNull: true }, // own pass % (step 56)
   note: { type: DataTypes.STRING(255), allowNull: true },
   // postponement (step 37): the ORIGINAL date (kept on a second postponement), why, when
   postponed_from: { type: DataTypes.DATEONLY, allowNull: true },

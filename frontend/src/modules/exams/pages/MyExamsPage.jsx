@@ -176,7 +176,7 @@ function ExamCard({ view, exam, data, printer, branding, designs }) {
               <tr key={p.id} className={cn(p.date === today && 'bg-sky-50 dark:bg-sky-950/30', p.date && p.date < today && 'text-muted-foreground')}>
                 <td className="whitespace-nowrap px-3 py-2">{shortDate(p.date)}{p.date === today && <span className="ml-1 text-xs font-semibold text-sky-700 dark:text-sky-400">today</span>}
                   {p.postponedFrom && <span className="block text-[11px] font-medium text-amber-700 dark:text-amber-400" title={p.postponeReason || undefined}>Postponed (was {shortDate(p.postponedFrom)}){p.postponeReason ? `: ${p.postponeReason}` : ''}</span>}</td>
-                <td className="px-3 py-2 font-medium">{p.subject}{p.note && <span className="block text-xs font-normal text-muted-foreground">{p.note}</span>}</td>
+                <td className="px-3 py-2 font-medium">{p.subject}</td>
                 <td className="whitespace-nowrap px-3 py-2">{timeRange(p.startTime, p.durationMinutes) || '—'}</td>
                 <td className="px-3 py-2">{p.totalMarks}</td>
                 <td className="px-3 py-2 text-xs">

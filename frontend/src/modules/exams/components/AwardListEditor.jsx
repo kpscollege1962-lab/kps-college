@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { useOutletContext } from 'react-router'
 import { toast } from 'sonner'
-import { ArrowLeft, ClipboardCheck, Clock, ExternalLink, FilePlus2, FileUp, Lock, Printer, Unlock, X } from 'lucide-react'
+import { ArrowLeft, ClipboardCheck, Clock, ExternalLink, FileUp, Lock, Printer, Unlock, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import DocumentScanner from '@/components/scan/DocumentScanner'
@@ -13,7 +13,8 @@ import RichText from '@/modules/homework/components/RichText'
 import { classLabelText } from '@/modules/homework/utils/labels'
 import { useFeeQuery } from '@/modules/fees/hooks/useFeeQuery'
 import { getAwardListService, saveAwardListService, unlockAwardListService, uploadAnswerSheetService, removeAnswerSheetService } from '../services/exams.service'
-import { removeExtraSheetService, uploadExtraSheetService } from '../services/examExtras.service'
+import { removeExtraSheetService } from '../services/examExtras.service'
+import { pagesProblem, sheetPagesText } from '../utils/sheetPages'
 import { longDate, marksText } from '../utils/examFormat'
 import { Stat } from './Bits'
 import { AnswerSheetCoversPrint, AwardListPrint } from './PrintSheets'
@@ -159,7 +160,9 @@ export default function AwardListEditor({ paperId, sectionId, onBack }) {
   }
 
   const canSheets = marksOpen && exam.status !== 'published' && (list.editable || list.status === 'submitted') && can('enter', 'ExamMarks')
-  const pickSheet = (enrollmentId, extra = false) => { setSheetFor({ enrollmentId, extra }); fileRef.current?.click() }
+  // ONE file per student: the answer sheet (4 pages) + its continuation sheets (double 4, single 2),
+  // the page count must match the Exam hall entry (`sheetPages`, step 57; the server checks too)
+  const pickSheet = (enrollmentId) => { setSheetFor({ enrollmentId }); fileRef.current?.click() }
   // Update just that student's sheet; marks typed but not saved stay as they are.
   const patchSheet = (enrollmentId, answerSheet) => {
     const next = { ...list, students: list.students.map((st) => (st.enrollmentId === enrollmentId ? { ...st, answerSheet } : st)) }
@@ -173,27 +176,28 @@ export default function AwardListEditor({ paperId, sectionId, onBack }) {
     setDraftFor(next)
     q.setData({ list: next })
   }
-  const sendSheet = async (enrollmentId, file, extra = false) => {
+  const sendSheet = async (enrollmentId, file) => {
     if (file.size > 10 * 1024 * 1024) { toast.error('At most 10 MB'); return }
     setSheetBusy(enrollmentId)
     const fd = new FormData()
     fd.append('file', file)
-    const result = extra
-      ? await uploadExtraSheetService(campusId, exam.id, paperId, enrollmentId, fd)
-      : await uploadAnswerSheetService(campusId, exam.id, paperId, enrollmentId, fd)
+    const result = await uploadAnswerSheetService(campusId, exam.id, paperId, enrollmentId, fd)
     setSheetBusy(null)
-    if (!result.success) { toast.error(result.message); return }
-    toast.success(extra ? 'Extra sheet attached' : 'Answer sheet attached')
-    if (extra) patchExtra(enrollmentId, result.data)
-    else patchSheet(enrollmentId, result.data.answerSheet)
+    if (!result.success) { toast.error(result.message, { duration: 10000 }); return }
+    toast.success('Answer sheet attached')
+    patchSheet(enrollmentId, result.data.answerSheet)
+  }
+  const needOf = (enrollmentId) => {
+    const p = list.students.find((x) => x.enrollmentId === enrollmentId)?.sheetPages
+    return p ? { count: p.expected, text: sheetPagesText(p), problem: (n) => pagesProblem(p, n) } : null
   }
   const uploadSheet = (e) => {
     const files = [...(e.target.files ?? [])]
     e.target.value = ''
     if (!files.length || !sheetFor) return
     const photos = files.filter((f) => f.type.startsWith('image/'))
-    if (photos.length) { setSheetScan({ key: Date.now(), files: photos, enrollmentId: sheetFor.enrollmentId, extra: sheetFor.extra }); return }
-    sendSheet(sheetFor.enrollmentId, files[0], sheetFor.extra)
+    if (photos.length) { setSheetScan({ key: Date.now(), files: photos, enrollmentId: sheetFor.enrollmentId }); return }
+    sendSheet(sheetFor.enrollmentId, files[0])
   }
   const removeExtra = async (enrollmentId, index) => {
     setSheetBusy(enrollmentId)
@@ -303,8 +307,9 @@ export default function AwardListEditor({ paperId, sectionId, onBack }) {
       {sheetScan && (
         <DocumentScanner key={sheetScan.key} open initialFiles={sheetScan.files} maxBytes={9.5 * 1024 * 1024}
           name={`answer-sheet-${list.students.find((x) => x.enrollmentId === sheetScan.enrollmentId)?.rollNo ?? sheetScan.enrollmentId}`}
+          needPages={needOf(sheetScan.enrollmentId)}
           onClose={() => setSheetScan(null)}
-          onDone={(file) => { const { enrollmentId: id, extra } = sheetScan; setSheetScan(null); sendSheet(id, file, extra) }} />
+          onDone={(file) => { const { enrollmentId: id } = sheetScan; setSheetScan(null); sendSheet(id, file) }} />
       )}
       <div className="overflow-x-auto rounded-2xl border border-border bg-card">
         <table className="w-full text-sm">
@@ -344,7 +349,10 @@ export default function AwardListEditor({ paperId, sectionId, onBack }) {
                     </td>
                     <td className="px-3 py-1.5">
                       {off || !(s.extraSheetNos ?? []).length ? <span className="text-xs text-muted-foreground">—</span> : (
-                        <div className="flex max-w-40 flex-wrap gap-1">{s.extraSheetNos.map((n) => <span key={n} className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px]">{n}</span>)}</div>
+                        <div className="flex max-w-40 flex-wrap gap-1">{s.extraSheetNos.map((n) => {
+                          const single = (s.singleSheetNos ?? []).includes(n)
+                          return <span key={n} title={single ? 'Single sheet (2 pages)' : 'Double sheet (4 pages)'} className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px]">{n}{single && <span className="ml-0.5 font-sans text-[10px] font-semibold text-amber-700 dark:text-amber-400">S</span>}</span>
+                        })}</div>
                       )}
                     </td>
                   </>}
@@ -420,9 +428,12 @@ export default function AwardListEditor({ paperId, sectionId, onBack }) {
                         )}
                       </span>
                     ) : canSheets && !off ? (
-                      <Button type="button" size="xs" variant="ghost" disabled={sheetBusy === s.enrollmentId} onClick={() => pickSheet(s.enrollmentId)}>
-                        <FileUp className="mr-1 size-3.5" />{sheetBusy === s.enrollmentId ? 'Uploading…' : 'Attach'}
-                      </Button>
+                      <div>
+                        <Button type="button" size="xs" variant="ghost" disabled={sheetBusy === s.enrollmentId} onClick={() => pickSheet(s.enrollmentId)}>
+                          <FileUp className="mr-1 size-3.5" />{sheetBusy === s.enrollmentId ? 'Uploading…' : 'Attach'}
+                        </Button>
+                        {s.sheetPages && <p className="px-2 text-[10px] text-muted-foreground" title={sheetPagesText(s.sheetPages)}>{s.sheetPages.expected} pages in one file</p>}
+                      </div>
                     ) : <span className="text-xs text-muted-foreground">—</span>}
                     {(s.extraSheetFiles ?? []).map((f, x) => (
                       <span key={f.url} className="mt-0.5 flex items-center gap-1 text-xs">
@@ -432,11 +443,6 @@ export default function AwardListEditor({ paperId, sectionId, onBack }) {
                         {canSheets && <button type="button" title="Remove" disabled={sheetBusy === s.enrollmentId} onClick={() => removeExtra(s.enrollmentId, x)}><X className="size-3" /></button>}
                       </span>
                     ))}
-                    {canSheets && !off && s.answerSheet && (s.extraSheetFiles ?? []).length < 10 && (
-                      <Button type="button" size="xs" variant="ghost" className="mt-0.5" disabled={sheetBusy === s.enrollmentId} onClick={() => pickSheet(s.enrollmentId, true)}>
-                        <FilePlus2 className="mr-1 size-3.5" />Extra sheet
-                      </Button>
-                    )}
                   </td>}
                 </tr>
               )

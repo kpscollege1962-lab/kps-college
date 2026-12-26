@@ -44,8 +44,7 @@ module.exports = {
     body('papers.*.totalMarks').isFloat({ min: 1, max: 1000 }).toFloat(),
     body('papers.*.mode').optional({ values: 'null' }).isIn(['written', 'oral']).withMessage('A paper is written or oral'),
     body('papers.*.objMarks').optional({ values: 'null' }).isFloat({ min: 0, max: 1000 }).withMessage('Objective / Oral marks: 0 to the total').toFloat(),
-    body('papers.*.passMarks').optional({ values: 'falsy' }).isFloat({ min: 0, max: 1000 }).toFloat(),
-    body('papers.*.note').optional({ nullable: true }).isString().trim().isLength({ max: 255 }),
+    body('papers.*.passPercent').optional({ values: 'null' }).isFloat({ gt: 0, max: 100 }).withMessage('Pass percentage: more than 0, at most 100').toFloat(),
     // who enters the marks of a paper in each section (the timetable teacher, the exam office or a
     // named teacher), saved with the papers
     body('markers').optional().isArray({ max: 400 }),

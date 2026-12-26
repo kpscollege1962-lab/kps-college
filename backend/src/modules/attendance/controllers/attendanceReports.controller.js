@@ -4,10 +4,10 @@ const { getStatusListReport, listReportSections, getClassRegisterReport } = requ
 
 const getStatusListReportCtrl = async (req, res) => {
   const { campusId } = req.params;
-  const { sessionId, dateFrom, dateTo, statuses } = matchedData(req, { locations: ['query'] });
+  const { sessionId, dateFrom, dateTo, statuses, withHistory } = matchedData(req, { locations: ['query'] });
   const statusList = statuses ? statuses.split(',') : undefined;
 
-  const records = await getStatusListReport({ campusId, sessionId, dateFrom, dateTo, statuses: statusList });
+  const records = await getStatusListReport({ campusId, sessionId, dateFrom, dateTo, statuses: statusList, withHistory: withHistory === true });
   res.json(ApiResponse.success('Status list report generated', { records }));
 };
 

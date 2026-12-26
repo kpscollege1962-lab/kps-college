@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useOutletContext, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import { Search, Send } from 'lucide-react'
@@ -59,12 +59,13 @@ export default function IssuePage() {
           <p className="text-sm text-muted-foreground">No templates yet: make one under Templates first.</p>
         )}
       </div>
-      {tpl && <IssueForm key={tpl.id} tpl={tpl} campusId={campusId} sample={sample} onDone={(id, sign) => navigate(withCampus(`/portal/cards/issued/${id}`, sign ? { sign: '1' } : {}))} />}
+      {tpl && <IssueForm key={tpl.id} tpl={tpl} campusId={campusId} sample={sample} startStudent={Number(params.get('student')) || null} onDone={(id, sign) => navigate(withCampus(`/portal/cards/issued/${id}`, sign ? { sign: '1' } : {}))} />}
     </div>
   )
 }
 
-function IssueForm({ tpl, campusId, sample, onDone }) {
+// `startStudent` (from the SLC status report's "Issue SLC"): that student is ticked and shown
+function IssueForm({ tpl, campusId, sample, startStudent = null, onDone }) {
   const [audience, setAudience] = useState(tpl.audience === 'staff' ? 'staff' : 'student')
   const [classId, setClassId] = useState(ALL)
   const [sectionId, setSectionId] = useState(ALL)
@@ -85,27 +86,36 @@ function IssueForm({ tpl, campusId, sample, onDone }) {
   const classes = people.data?.classes ?? []
   const sections = classes.find((c) => String(c.id) === classId)?.sections ?? []
   const needle = q.trim().toLowerCase()
+  // a leaving certificate also lists the students who left (marked Left school / Transferred):
+  // Left the school (default) | Current students | All
+  const leaving = Boolean(people.data?.leaving)
+  const [who, setWho] = useState('left')
+  const whoNow = leaving ? who : 'current'
+  const leftCount = (people.data?.rows ?? []).filter((r) => r.left).length
   const rows = useMemo(() => (people.data?.rows ?? []).filter((r) => (
-    (audience !== 'student' || classId === ALL || String(r.classGroupId) === classId)
-    && (audience !== 'student' || sectionId === ALL || String(r.sectionId) === sectionId)
+    (whoNow === 'all' || (whoNow === 'left') === Boolean(r.left))
+    && (audience !== 'student' || whoNow === 'left' || classId === ALL || String(r.classGroupId) === classId)
+    && (audience !== 'student' || whoNow === 'left' || sectionId === ALL || String(r.sectionId) === sectionId)
     && (!needle || [r.name, r.fatherName, r.code].some((v) => String(v ?? '').toLowerCase().includes(needle)))
-  )), [people.data, needle, audience, classId, sectionId])
+  )), [people.data, needle, audience, classId, sectionId, whoNow])
   // an ID card still in force cannot be given again: withdraw it first, or wait until it expires
   const tickable = rows.filter((r) => !r.liveCard?.blocked)
   const blockedCount = rows.length - tickable.length
   const allShown = tickable.length > 0 && tickable.every((r) => picked.has(r.id))
 
+  // a student who left: their own line starts with the reason marked when they left
+  const lineFor = (id) => (people.data?.rows ?? []).find((r) => r.id === id)?.left?.reason ?? ''
   const toggle = (id) => setPicked((m) => {
     const next = new Map(m)
     if (next.has(id)) next.delete(id)
-    else next.set(id, '')
+    else next.set(id, lineFor(id))
     return next
   })
   const tickShown = (on) => setPicked((m) => {
     const next = new Map(m)
     for (const r of rows) {
       if (on && r.liveCard?.blocked) continue
-      if (on && !next.has(r.id)) next.set(r.id, '')
+      if (on && !next.has(r.id)) next.set(r.id, r.left?.reason ?? '')
       if (!on) next.delete(r.id)
     }
     return next
@@ -118,6 +128,23 @@ function IssueForm({ tpl, campusId, sample, onDone }) {
     if (!res.success) { toast.error(res.message); return }
     setPreview({ id: r.id, data: res.data.data })
   }
+  // "Issue SLC" from the SLC status report: tick and show that student once the list is here
+  const [started, setStarted] = useState(false)
+  const startRow = startStudent ? (people.data?.rows ?? []).find((x) => x.id === startStudent) ?? null : null
+  if (!started && startStudent && people.data) {
+    setStarted(true)
+    if (startRow) {
+      if (!startRow.left) setWho('current')
+      setPicked((m) => new Map(m).set(startRow.id, startRow.left?.reason ?? ''))
+    }
+  }
+  useEffect(() => {
+    if (!started || !startStudent) return undefined
+    if (!startRow) { toast.error('That student is not in this list (left from another campus, or active again?)'); return undefined }
+    let alive = true
+    personService(campusId, 'student', startRow.id).then((res) => { if (alive && res.success) setPreview({ id: startRow.id, data: res.data.data }) })
+    return () => { alive = false }
+  }, [started]) // eslint-disable-line react-hooks/exhaustive-deps
   const previewData = {
     ...sample,
     ...(preview?.data ?? {}),
@@ -187,7 +214,15 @@ function IssueForm({ tpl, campusId, sample, onDone }) {
                 <SelectContent><SelectItem value="student">Students</SelectItem><SelectItem value="staff">Staff</SelectItem></SelectContent>
               </Select>
             )}
-            {audience === 'student' && (
+            {leaving && (
+              <div className="flex gap-1">
+                {[['left', `Left the school (${leftCount})`], ['current', 'Current students'], ['all', 'All']].map(([v, label]) => (
+                  <button key={v} type="button" onClick={() => setWho(v)} aria-pressed={who === v}
+                    className={`rounded-full border px-2.5 py-1 text-xs ${who === v ? 'border-primary bg-primary text-primary-foreground' : 'border-border hover:bg-muted'}`}>{label}</button>
+                ))}
+              </div>
+            )}
+            {audience === 'student' && whoNow !== 'left' && (
               <>
                 <Select value={classId} onValueChange={(v) => { setClassId(v); setSectionId(ALL) }}>
                   <SelectTrigger className="h-8 w-36"><SelectValue>{(v) => (v === ALL ? 'All classes' : classNameText(classes.find((c) => String(c.id) === v)?.name))}</SelectValue></SelectTrigger>
@@ -238,6 +273,11 @@ function IssueForm({ tpl, campusId, sample, onDone }) {
                     <span className="block truncate text-xs text-muted-foreground">
                       {[r.className && classLabelText(r.className, r.sectionName), r.code && (audience === 'student' ? `GR ${r.code}` : r.code), r.fatherName && `s/o ${r.fatherName}`, !r.photoUrl && 'no photo'].filter(Boolean).join(' · ')}
                     </span>
+                    {r.left && (
+                      <span className="mt-0.5 block truncate text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                        {r.left.status === 'transferred' ? 'Transferred' : 'Left school'}{r.left.on ? ` on ${dmy(r.left.on)}` : ''}{r.left.reason ? ` · ${r.left.reason}` : ''}
+                      </span>
+                    )}
                     {live && (
                       <span className={`mt-0.5 block truncate text-[11px] font-medium ${live.blocked ? 'text-amber-700 dark:text-amber-300' : 'text-muted-foreground'}`}>
                         {live.blocked ? 'Has an ID card in force' : 'Already has this'}: {live.code}{live.validUntil ? ` · valid until ${dmy(live.validUntil)}` : ' · no end date'}{!live.blocked && live.extraText ? ` · “${live.extraText}”` : ''}

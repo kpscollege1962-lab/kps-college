@@ -14,7 +14,7 @@ import RichText from '@/modules/homework/components/RichText'
 import { classLabelText, classNameText } from '@/modules/homework/utils/labels'
 import { useFeeQuery } from '@/modules/fees/hooks/useFeeQuery'
 import {
-  addExamRoomService, clearSittingPlanService, makeSittingPlanService, moveSeatService, removeExamRoomService, saveExamDutiesService, sittingPlanService, updateExamRoomService,
+  addExamRoomService, clearSittingPlanService, copySittingPlanService, makeSittingPlanService, moveSeatService, removeExamRoomService, saveExamDutiesService, sittingPlanService, updateExamRoomService,
 } from '../services/examExtras.service'
 import { Empty, FieldLabel, Stat } from '../components/Bits'
 import { OralTag } from '../components/PaperMode'
@@ -42,6 +42,7 @@ export default function SittingPlanPage() {
   const [making, setMaking] = useState(false)
   const [moving, setMoving] = useState(null) // seat
   const [busy, setBusy] = useState(false)
+  const [copying, setCopying] = useState(false)
   const data = q.data
   // a colour per class, the same on every day
   const classTint = useMemo(() => new Map((data?.classes ?? []).map((c, i) => [c.classGroupId, TINTS[i % TINTS.length]])), [data])
@@ -55,6 +56,8 @@ export default function SittingPlanPage() {
   const dayPlans = new Set(data?.dayPlans ?? [])
   const ownDay = Boolean(day && data?.planDay === day.date)
   const anyPlan = Boolean(data && (data.hasWholePlan || dayPlans.size))
+  // the plan shown, to copy to other days: this day's own plan, else the whole-exam plan
+  const copyFrom = ownDay ? day.date : data?.hasWholePlan && plan.length ? 'all' : null
 
   // a day: removes its own plan (it uses the whole-exam plan again); whole exam: every plan
   const clear = async (oneDay) => {
@@ -141,20 +144,11 @@ export default function SittingPlanPage() {
             )}
           </section>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {open && <Button type="button" size="sm" disabled={!data.totals.withRollNo || !data.rooms.some((r) => r.isActive)} onClick={() => setMaking(true)}><Shuffle className="mr-1 size-3.5" />{anyPlan ? 'Make / shuffle the plan' : 'Make the sitting plan'}</Button>}
-            {open && ownDay && <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => clear(day.date)}><Trash2 className="mr-1 size-3.5" />Remove this day's plan</Button>}
-            {open && !day && anyPlan && <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => clear(null)}><Trash2 className="mr-1 size-3.5" />Clear{dayPlans.size ? ' all plans' : ''}</Button>}
-            <div className="ml-auto flex gap-2">
-              <Button type="button" size="sm" variant="outline" disabled={!plan.length} onClick={printCharts}><Printer className="mr-1 size-3.5" />Room charts{day ? ' (this day)' : ''}</Button>
-              <Button type="button" size="sm" variant="outline" disabled={!plan.length} onClick={printList}><Printer className="mr-1 size-3.5" />Seat list{day ? ' (this day)' : ''}</Button>
-            </div>
-          </div>
-
-          {anyPlan && writtenDays.length > 0 && (
+          {writtenDays.length > 0 && (
             <div className="space-y-1.5">
               <div className="flex flex-wrap items-center gap-1.5">
                 <CalendarDays className="size-4 text-muted-foreground" />
+                <span className="mr-1 text-xs font-medium text-muted-foreground">Paper day:</span>
                 {[{ date: null }, ...writtenDays].map((d) => (
                   <button key={d.date ?? 'all'} type="button" onClick={() => setDay(d.date)}
                     title={d.date ? (dayPlans.has(d.date) ? 'This day has its own plan' : 'Uses the whole-exam plan') : 'The whole-exam plan'}
@@ -193,12 +187,30 @@ export default function SittingPlanPage() {
             <DutiesPanel key={JSON.stringify(data.duties)} campusId={campusId} exam={exam} data={data} days={writtenDays} editable={open}
               printer={printer} branding={branding} onSaved={q.reload} />
           )}
+          <div className="flex flex-wrap items-center gap-2">
+            {open && <Button type="button" size="sm" disabled={!data.totals.withRollNo || !data.rooms.some((r) => r.isActive)} onClick={() => setMaking(true)}><Shuffle className="mr-1 size-3.5" />{day ? `Make the plan for ${shortDate(day.date)}` : anyPlan ? 'Make / shuffle the plan' : 'Make the sitting plan'}</Button>}
+            {open && copyFrom && writtenDays.some((d) => d.date !== copyFrom) && (
+              <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => setCopying(true)}
+                title="Use the same seats on other paper days (each day keeps only the students who write that day)">
+                <Copy className="mr-1 size-3.5" />Copy this plan to other days
+              </Button>
+            )}
+            {open && ownDay && <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => clear(day.date)}><Trash2 className="mr-1 size-3.5" />Remove this day's plan</Button>}
+            {open && !day && anyPlan && <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => clear(null)}><Trash2 className="mr-1 size-3.5" />Clear{dayPlans.size ? ' all plans' : ''}</Button>}
+            <div className="ml-auto flex gap-2">
+              <Button type="button" size="sm" variant="outline" disabled={!plan.length} onClick={printCharts}><Printer className="mr-1 size-3.5" />Room charts{day ? ' (this day)' : ''}</Button>
+              <Button type="button" size="sm" variant="outline" disabled={!plan.length} onClick={printList}><Printer className="mr-1 size-3.5" />Seat list{day ? ' (this day)' : ''}</Button>
+            </div>
+          </div>
+
         </>
       )}
       {roomEdit && <RoomDialog campusId={campusId} room={roomEdit} onClose={() => setRoomEdit(null)} onDone={() => { setRoomEdit(null); q.reload() }} />}
       {making && data && <MakeDialog campusId={campusId} exam={exam} rooms={data.rooms.filter((r) => r.isActive)} classes={data.classes}
         days={writtenDays} dayPlans={dayPlans} startDay={day?.date ?? null}
         onClose={() => setMaking(false)} onDone={() => { setMaking(false); q.reload() }} />}
+      {copying && data && copyFrom && <CopyPlanDialog campusId={campusId} exam={exam} from={copyFrom} days={writtenDays} dayPlans={dayPlans}
+        onClose={() => setCopying(false)} onDone={() => { setCopying(false); q.reload() }} />}
       {moving && data && <MoveDialog campusId={campusId} exam={exam} seat={moving} rooms={data.rooms} planDay={data.planDay} onClose={() => setMoving(null)} onDone={() => { setMoving(null); q.reload() }} />}
     </div>
   )
@@ -212,6 +224,65 @@ function DayPapers({ day }) {
       <b>Written:</b> {list(day.written)}
       {day.oral.length > 0 && <> · <b>Oral (no seat):</b> {list(day.oral)}</>}
     </>
+  )
+}
+
+// Copy the plan shown (a day's own plan, or the whole-exam plan) to other paper days: each chosen
+// day gets the same seats as its own plan (replacing one it had), keeping only the students who
+// write a paper that day; students of that day who had no seat are counted, to seat by hand.
+function CopyPlanDialog({ campusId, exam, from, days, dayPlans, onClose, onDone }) {
+  const others = days.filter((d) => d.date !== from)
+  const [picked, setPicked] = useState(() => new Set())
+  const [busy, setBusy] = useState(false)
+  const flip = (date) => setPicked((s) => { const n = new Set(s); if (n.has(date)) n.delete(date); else n.add(date); return n })
+  const replacing = others.filter((d) => picked.has(d.date) && dayPlans.has(d.date))
+  const save = async () => {
+    setBusy(true)
+    const r = await copySittingPlanService(campusId, exam.id, { from, to: [...picked] })
+    setBusy(false)
+    if (!r.success) { toast.error(r.message); return }
+    const short = r.data.days.filter((x) => x.notSeated > 0)
+    toast.success(`Plan copied to ${r.data.days.length} day(s)`, {
+      description: short.length ? short.map((x) => `${shortDate(x.date)}: ${x.notSeated} student(s) writing that day have no seat: seat them by hand`).join(' · ') : undefined,
+      duration: short.length ? 10000 : 4000,
+    })
+    onDone()
+  }
+  return (
+    <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Copy the plan to other days</DialogTitle>
+          <DialogDescription>
+            The seats of {from === 'all' ? 'the whole-exam plan' : shortDate(from)} become each chosen day&apos;s own plan. A day keeps only the students who write a paper that day; you can still move seats on each day.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-2">
+          <div className="flex items-center gap-2">
+            <FieldLabel>Copy to</FieldLabel>
+            <button type="button" className="ml-auto text-xs text-primary hover:underline" onClick={() => setPicked(new Set(others.map((d) => d.date)))}>All other days</button>
+            <button type="button" className="text-xs text-muted-foreground hover:underline" onClick={() => setPicked(new Set())}>None</button>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {others.map((d) => (
+              <button key={d.date} type="button" onClick={() => flip(d.date)}
+                className={cn('inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs', picked.has(d.date) ? 'border-primary bg-primary text-primary-foreground' : 'border-border hover:bg-muted')}>
+                {shortDate(d.date)}{dayPlans.has(d.date) && <Shuffle className="size-3" aria-label="has its own plan" />}
+              </button>
+            ))}
+          </div>
+          {replacing.length > 0 && (
+            <p className="text-xs text-amber-700 dark:text-amber-400">
+              {replacing.map((d) => shortDate(d.date)).join(', ')} already {replacing.length === 1 ? 'has' : 'have'} its own plan: it is replaced.
+            </p>
+          )}
+        </div>
+        <DialogFooter>
+          <Button type="button" variant="outline" disabled={busy} onClick={onClose}>Cancel</Button>
+          <Button type="button" disabled={busy || !picked.size} onClick={save}>{busy ? 'Copying…' : `Copy to ${picked.size || ''} day${picked.size === 1 ? '' : 's'}`}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }
 

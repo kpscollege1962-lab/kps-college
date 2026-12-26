@@ -12,7 +12,11 @@ const ApiError = require('../../../utils/ApiError');
 const { saveBuffer, extOf } = require('../../../utils/localFiles');
 const { listPhotos } = require('../../photos/services/photos.service');
 const { cleanDesign } = require('../utils/design');
-const { activeSession, commonData, peopleData, day, shortDate, longDate } = require('../utils/cardData');
+const { activeSession, commonData, peopleData, leaversData, day, shortDate, longDate } = require('../utils/cardData');
+
+// a school leaving certificate (SLC): a certificate whose title / design name says "leaving" / SLC
+const SLC_RE = /leaving|\bSLC\b/i;
+const isLeavingCert = (template, title = '') => template?.kind === 'certificate' && SLC_RE.test(`${title} ${template.name ?? ''}`);
 const { merge } = require('../../website/utils/defaults');
 // signatures are cancelled when a certificate changes (step 52); required lazily (it requires us back)
 const signatures = () => require('../../signatures/services/signatures.service');
@@ -173,10 +177,23 @@ const listPeople = async (campusId, { type, classGroupId, sectionId, search, tem
   if (!templateId) return res;
   const template = await findTemplate(campusId, templateId);
   const audience = type === 'staff' ? 'staff' : 'student';
-  const live = await liveCardsOf({ audience, ids: (res.rows ?? []).map((r) => r.id), kind: template.kind, templateId: template.id });
+  // a leaving certificate: the students who LEFT this campus are listed too (after the current
+  // ones), with when and why they left, so the SLC is issued after "Left school"
+  let rows = res.rows ?? [];
+  if (audience === 'student' && isLeavingCert(template)) {
+    const here = new Set(rows.map((r) => r.id));
+    const left = [...(await leaversData(campusId)).entries()].filter(([id]) => !here.has(id));
+    rows = [...rows, ...left.map(([id, d]) => ({
+      id, name: d.name, fatherName: d.father_name, code: d.gr_no, classNo: d.roll_no ? Number(d.roll_no) : null,
+      classGroupId: d._ctx.classGroupId, sectionId: d._ctx.sectionId, className: d.class_name || null, sectionName: d.section || null,
+      photoUrl: d.photo || null, left: d._left,
+    }))];
+  }
+  const live = await liveCardsOf({ audience, ids: rows.map((r) => r.id), kind: template.kind, templateId: template.id });
   return {
     ...res,
-    rows: (res.rows ?? []).map((r) => {
+    leaving: audience === 'student' && isLeavingCert(template),
+    rows: rows.map((r) => {
       const c = live.get(r.id)?.[0];
       return c ? { ...r, liveCard: { code: c.code, title: c.title, validUntil: c.validUntil, extraText: c.extraText, blocked: template.kind === 'id_card' } } : r;
     }),
@@ -184,10 +201,10 @@ const listPeople = async (campusId, { type, classGroupId, sectionId, search, tem
 };
 
 const personPreview = async (campusId, type, id) => {
-  const { map } = await peopleData(campusId, type, [id]);
+  const { map } = await peopleData(campusId, type, [id], { leavers: true });
   const d = map.get(id);
   if (!d) throw new ApiError(404, type === 'staff' ? 'This staff member is not at this campus' : 'This student is not in this campus this session');
-  const { _sort, ...data } = d; // eslint-disable-line no-unused-vars
+  const { _sort, _left, ...data } = d; // eslint-disable-line no-unused-vars
   return { data };
 };
 
@@ -303,7 +320,7 @@ const freshCodes = async (n, transaction) => {
   return [...codes];
 };
 
-const stripSort = ({ _sort, _ctx, ...rest }) => rest; // eslint-disable-line no-unused-vars
+const stripSort = ({ _sort, _ctx, _left, ...rest }) => rest; // eslint-disable-line no-unused-vars
 
 const issueDto = (i, counts) => ({
   id: i.id,
@@ -365,9 +382,20 @@ const createIssue = async (campusId, userId, { templateId, title, audience, issu
   const ids = [...new Set(people.map((p) => Number(p.id)))];
   if (ids.length !== people.length) throw new ApiError(422, 'Someone is in the list twice');
   if (validUntil && issueDate && validUntil < issueDate) throw new ApiError(422, '"Valid until" cannot be before the issue date');
-  const { session, map } = await peopleData(campusId, audience, ids);
+  const finalTitle = (title || template.name || '').trim();
+  const slc = audience === 'student' && isLeavingCert(template, finalTitle);
+  // a leaving certificate may go to a student who already left this campus
+  const { session, map } = await peopleData(campusId, audience, ids, { leavers: slc });
   const missing = ids.filter((id) => !map.has(id));
   if (missing.length) throw new ApiError(422, `${missing.length} of the chosen people are not at this campus this session`);
+  // date of leaving on the certificate: the day marked "Left school", else the issue date
+  if (slc) {
+    const on = issueDate || today();
+    for (const id of ids) {
+      const d = map.get(id);
+      if (!d.leaving_date) map.set(id, { ...d, leaving_date: shortDate(on), leaving_date_long: longDate(on) });
+    }
+  }
   const extra = new Map(people.map((p) => [Number(p.id), String(p.extraText ?? '').trim().slice(0, 300) || null]));
   const order = [...ids].sort((a, b) => String(map.get(a)._sort).localeCompare(String(map.get(b)._sort)));
   // never a second copy while the first is in force (withdraw it first, or wait until it expires)
@@ -379,8 +407,7 @@ const createIssue = async (campusId, userId, { templateId, title, audience, issu
   }
   // school leaving certificate = the student's accounts are closed: the fee account closed by the
   // accounts office (Fees → Clearance) and library clearance (no book out, no unpaid library fine)
-  const finalTitle = (title || template.name || '').trim();
-  if (audience === 'student' && template.kind === 'certificate' && /leaving|\bSLC\b/i.test(`${finalTitle} ${template.name ?? ''}`)) {
+  if (slc) {
     const { clearanceOf } = require('../../library/services/library.service');
     const { closedStudentIds, owedOf } = require('../../fees/services/feeClearance.service');
     const feeClosed = await closedStudentIds(order);
@@ -537,7 +564,7 @@ const reissue = async (campusId, id, userId) => {
   if (!template) throw new ApiError(409, 'The template of this issue no longer exists');
   const items = await CardIssueItem.findAll({ where: { issue_id: issue.id } });
   const ids = items.map((i) => i.student_id ?? i.staff_id);
-  const { map } = await peopleData(campusId, issue.audience, ids);
+  const { map } = await peopleData(campusId, issue.audience, ids, { leavers: issue.audience === 'student' && isLeavingCert(template, issue.title) });
   let refreshed = 0;
   await sequelize.transaction(async (transaction) => {
     await issue.update({ design: template.design }, { transaction });
