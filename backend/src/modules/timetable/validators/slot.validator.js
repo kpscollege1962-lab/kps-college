@@ -66,4 +66,19 @@ const swapSlotsRules = [
   body('slotB.sectionId').isInt({ min: 1 }).withMessage('Invalid slotB.sectionId'),
 ];
 
-module.exports = { upsertSlotRules, clearSlotRules, swapSlotsRules };
+// ── PUT /slots/batch (Undo / Reset: set several cells at once) ──────────────────
+const setSlotsRules = [
+  ...campusIdParamRules,
+  body('cells').isArray({ min: 1, max: 600 }).withMessage('cells must be a list of 1 to 600 cells'),
+  body('cells.*.periodId').isInt({ min: 1 }).withMessage('Invalid period'),
+  body('cells.*.classGroupId').isInt({ min: 1 }).withMessage('Invalid class'),
+  body('cells.*.sectionId').isInt({ min: 1 }).withMessage('Invalid section'),
+  body('cells.*.content').optional({ nullable: true }).isObject().withMessage('Invalid content'),
+  body('cells.*.content.label').optional({ nullable: true }).isString().isLength({ max: 100 }),
+  body('cells.*.content.subjectId1').optional({ nullable: true }).isInt({ min: 1 }),
+  body('cells.*.content.subjectId2').optional({ nullable: true }).isInt({ min: 1 }),
+  body('cells.*.content.staffId1').optional({ nullable: true }).isInt({ min: 1 }),
+  body('cells.*.content.staffId2').optional({ nullable: true }).isInt({ min: 1 }),
+];
+
+module.exports = { upsertSlotRules, clearSlotRules, swapSlotsRules, setSlotsRules };

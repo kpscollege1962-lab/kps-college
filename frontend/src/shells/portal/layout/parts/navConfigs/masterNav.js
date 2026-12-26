@@ -78,11 +78,15 @@ export const MASTER_NAV = [
             items: [
           { id: 'class-teachers', title: 'Class teachers', page: '/portal/class-teacher-assignments', roles: [SUPER_ADMIN, CAMPUS_ADMIN] },
           { id: 'subjects', title: 'Subjects', page: '/portal/subjects', roles: [SUPER_ADMIN, SCHOOL_ADMIN] },
-          // Teachers have their timetable inside Classes (Manage classes), so no entry for them.
+          // The campus timetable: admins edit it; every other staff role (Principal with the day's
+          // rota rows, teachers, exam office, accountant, librarian, reception) reads it. Teachers
+          // also keep their own timetable on top of Manage classes and every class tab.
           { id: 'timetable', title: 'Timetable',
-            // Principal: read-only, including the day's rota rows.
-            pages: { [SUPER_ADMIN]: '/portal/timetable', [CAMPUS_ADMIN]: '/portal/timetable', [PRINCIPAL]: '/portal/timetable', [STUDENT]: '/portal/my-timetable' },
-            hideFor: [TEACHER] },
+            pages: {
+              ...Object.fromEntries([SUPER_ADMIN, CAMPUS_ADMIN, PRINCIPAL, TEACHER, EXAM_CONTROLLER, ACCOUNTANT, LIBRARIAN, RECEPTIONIST]
+                .map((r) => [r, '/portal/timetable'])),
+              [STUDENT]: '/portal/my-timetable',
+            } },
           // Teachers post homework and classwork inside Classes (Manage classes): no entry for them.
           // Admins and the principal get the Assignments page (view, proformas; admins also edit,
           // delete, restore). Campus roles and Super Admin land on their own / Working campus.

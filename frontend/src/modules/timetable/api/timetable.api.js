@@ -2,14 +2,18 @@ import api from '@/lib/api'
 
 const BASE = (campusId) => `/campuses/${campusId}/timetable`
 
-export const getCampusTimetableApi  = (campusId, sessionId) =>
-  api.get(BASE(campusId), { params: { ...(sessionId ? { sessionId } : {}) } })
+// tempId: a temporary timetable (step 59); none / 0 = the normal timetable.
+const board = (tempId) => (tempId ? { tempId } : {})
+
+export const getCampusTimetableApi  = (campusId, sessionId, tempId) =>
+  api.get(BASE(campusId), { params: { ...(sessionId ? { sessionId } : {}), ...board(tempId) } })
 export const getTimetableStaffApi   = (campusId)                           => api.get(`${BASE(campusId)}/staff`)
 export const getClassTimetableApi   = (campusId, classGroupId, sectionId)  =>
   api.get(`${BASE(campusId)}/class`, { params: { classGroupId, sectionId } })
 
-export const createPeriodApi        = (campusId, data)               => api.post(`${BASE(campusId)}/periods`, data)
+export const createPeriodApi        = (campusId, data, tempId)       => api.post(`${BASE(campusId)}/periods`, { ...data, ...board(tempId) })
 export const deletePeriodApi        = (campusId, periodId)           => api.delete(`${BASE(campusId)}/periods/${periodId}`)
+export const emptyPeriodApi         = (campusId, periodId)           => api.post(`${BASE(campusId)}/periods/${periodId}/empty`)
 
 export const upsertSlotApi          = (campusId, periodId, classGroupId, sectionId, data) =>
   api.put(`${BASE(campusId)}/periods/${periodId}/classes/${classGroupId}/sections/${sectionId}/slot`, data)
@@ -24,3 +28,19 @@ export const batchUpdateTimingsApi  = (campusId, data) =>
 
 export const swapSlotsApi = (campusId, slotA, slotB) =>
   api.post(`${BASE(campusId)}/slots/swap`, { slotA, slotB })
+
+// Undo / Reset: cells [{ periodId, classGroupId, sectionId, content: {label, subjectId1, subjectId2, staffId1, staffId2} | null }]
+export const setSlotsApi = (campusId, cells) => api.put(`${BASE(campusId)}/slots/batch`, { cells })
+
+// Temporary timetables
+export const listTempsApi    = (campusId, sessionId) => api.get(`${BASE(campusId)}/temps`, { params: sessionId ? { sessionId } : {} })
+export const tempOnApi       = (campusId, date)      => api.get(`${BASE(campusId)}/temps/on`, { params: { date } })
+export const getTempApi      = (campusId, tempId)    => api.get(`${BASE(campusId)}/temps/${tempId}`)
+export const createTempApi   = (campusId, data)      => api.post(`${BASE(campusId)}/temps`, data)
+export const updateTempApi   = (campusId, tempId, data) => api.patch(`${BASE(campusId)}/temps/${tempId}`, data)
+export const issueTempApi    = (campusId, tempId)    => api.post(`${BASE(campusId)}/temps/${tempId}/issue`)
+export const withdrawTempApi = (campusId, tempId)    => api.post(`${BASE(campusId)}/temps/${tempId}/withdraw`)
+export const deleteTempApi   = (campusId, tempId)    => api.delete(`${BASE(campusId)}/temps/${tempId}`)
+
+// Header / footer's first line per print + "in force from" date
+export const savePrintSettingsApi = (campusId, data) => api.put(`${BASE(campusId)}/print-settings`, data)

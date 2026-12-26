@@ -1,5 +1,7 @@
-import { useState, useCallback, useRef } from 'react'
+import { useState, useCallback, useRef, useEffect } from 'react'
 import {
+  emptyPeriodService,
+  setSlotsService,
   getCampusTimetableService,
   createPeriodService,
   deletePeriodService,
@@ -33,16 +35,57 @@ export const useTimetable = () => {
 
   const campusIdRef  = useRef(null)
   const sessionIdRef = useRef(null)
+  const tempIdRef    = useRef(0) // 0 = the normal timetable, else a temporary timetable (step 59)
+
+  // Undo history: each step = the cells it changed, as they were BEFORE it
+  // ({ periodId, classGroupId, sectionId, content | null }). Lessons only (not periods, times, breaks).
+  const [history, setHistory] = useState([])
+  const [undoing, setUndoing] = useState(false)
+  const periodsRef = useRef(periods)
+  useEffect(() => { periodsRef.current = periods }, [periods])
+
+  const contentAt = (periodId, classGroupId, sectionId) => {
+    const slot = periodsRef.current.find((p) => p.id === periodId)?.slots
+      ?.find((s) => s.class_group_id === classGroupId && s.section_id === sectionId)
+    if (!slot || !(slot.label || slot.subject_id_1 || slot.subject_id_2 || slot.staff_id_1 || slot.staff_id_2)) return null
+    return {
+      label: slot.label ?? null,
+      subjectId1: slot.subject_id_1 ?? null, subjectId2: slot.subject_id_2 ?? null,
+      staffId1: slot.staff_id_1 ?? null, staffId2: slot.staff_id_2 ?? null,
+    }
+  }
+  const remember = (label, cells) => {
+    if (!cells.length) return
+    setHistory((h) => [...h.slice(-49), {
+      label,
+      cells: cells.map((c) => ({ ...c, content: contentAt(c.periodId, c.classGroupId, c.sectionId) })),
+    }])
+  }
+  // Put server answers [{ periodId, classGroupId, sectionId, slot | null }] into the grid.
+  const applyCells = (list) => {
+    setPeriods((prev) => prev.map((period) => {
+      const mine = list.filter((c) => c.periodId === period.id)
+      if (!mine.length) return period
+      let slots = period.slots ?? []
+      for (const c of mine) {
+        slots = slots.filter((s) => !(s.class_group_id === c.classGroupId && s.section_id === c.sectionId))
+        if (c.slot) slots = [...slots, c.slot]
+      }
+      return { ...period, slots }
+    }))
+  }
 
   // ── Full fetch (used on initial load, createPeriod, deletePeriod) ─────────────
 
-  const fetchTimetable = useCallback(async (campusId, sessionId) => {
+  const fetchTimetable = useCallback(async (campusId, sessionId, tempId = tempIdRef.current) => {
     campusIdRef.current  = campusId
     sessionIdRef.current = sessionId
+    tempIdRef.current    = tempId ?? 0
     setLoading(true)
     setError(null)
+    setHistory([]) // a fresh load starts a fresh undo history
 
-    const result = await getCampusTimetableService(campusId, sessionId)
+    const result = await getCampusTimetableService(campusId, sessionId, tempIdRef.current)
 
     setLoading(false)
 
@@ -60,7 +103,7 @@ export const useTimetable = () => {
     setSaving(true)
     setCreatePeriodError(null)
 
-    const result = await createPeriodService(campusId, data)
+    const result = await createPeriodService(campusId, data, tempIdRef.current)
 
     setSaving(false)
 
@@ -166,7 +209,8 @@ export const useTimetable = () => {
 
   // ── upsertSlot — patch local state with returned slot ────────────────────────
 
-  const upsertSlot = useCallback(async (campusId, periodId, classGroupId, sectionId, data) => {
+  const upsertSlot = useCallback(async (campusId, periodId, classGroupId, sectionId, data, { record = true } = {}) => {
+    if (record) remember('Change a lesson', [{ periodId, classGroupId, sectionId }])
     setSaving(true)
     setUpsertSlotError(null)
     setSavingSlot({ periodId, classGroupId, sectionId })
@@ -176,6 +220,7 @@ export const useTimetable = () => {
     setSaving(false)
     setSavingSlot(null)
 
+    if (!result.success && record) setHistory((h) => h.slice(0, -1))
     if (result.success) {
       const updatedSlot = result.data.slot
       setPeriods((prev) =>
@@ -204,11 +249,12 @@ export const useTimetable = () => {
     }
 
     return { success: result.success, message: result.message, data: result.data }
-  }, [])
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── clearSlot — patch local state with returned cleared slot ─────────────────
 
   const clearSlot = useCallback(async (campusId, periodId, classGroupId, sectionId) => {
+    remember('Clear a lesson', [{ periodId, classGroupId, sectionId }])
     setSaving(true)
     setClearSlotError(null)
     setSavingSlot({ periodId, classGroupId, sectionId })
@@ -232,11 +278,12 @@ export const useTimetable = () => {
         })
       )
     } else {
+      setHistory((h) => h.slice(0, -1))
       setClearSlotError(result.message)
     }
 
     return { success: result.success, message: result.message, data: result.data }
-  }, [])
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── swapSlots — atomic swap (possibly cross-period), patches both slots in local state ─
   const swapSlots = useCallback(async (campusId, slotA, slotB) => {
@@ -245,34 +292,10 @@ export const useTimetable = () => {
     const result = await swapSlotsService(campusId, slotA, slotB)
     setSaving(false)
     if (result.success) {
-      const { slotA: updatedA, slotB: updatedB } = result.data
-      const applyUpdate = (slots, updated, classGroupId, sectionId) => {
-        if (updated === null) {
-          return slots.filter(
-            (s) => !(s.class_group_id === classGroupId && s.section_id === sectionId)
-          )
-        }
-        const idx = slots.findIndex(
-          (s) => s.class_group_id === classGroupId && s.section_id === sectionId
-        )
-        if (idx !== -1) return slots.map((s, i) => (i === idx ? updated : s))
-        return [...slots, updated]
-      }
-      setPeriods((prev) =>
-        prev.map((period) => {
-          let newSlots = period.slots ?? []
-          let changed = false
-          if (period.id === slotA.periodId) {
-            newSlots = applyUpdate(newSlots, updatedA, slotA.classGroupId, slotA.sectionId)
-            changed = true
-          }
-          if (period.id === slotB.periodId) {
-            newSlots = applyUpdate(newSlots, updatedB, slotB.classGroupId, slotB.sectionId)
-            changed = true
-          }
-          return changed ? { ...period, slots: newSlots } : period
-        })
-      )
+      // A shared lesson moves with all its classes: the answer lists every cell that changed.
+      const list = result.data.slots ?? []
+      remember('Swap', list.map(({ periodId, classGroupId, sectionId }) => ({ periodId, classGroupId, sectionId })))
+      applyCells(list)
     } else {
       const fieldErrors = result.data?.errors?.fieldErrors
       setSwapSlotsError(
@@ -281,8 +304,59 @@ export const useTimetable = () => {
           : result.message
       )
     }
-    return { success: result.success, message: result.message }
-  }, [])
+    return { success: result.success, message: result.message, moved: result.data?.moved ?? 0 }
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ── emptyPeriod — remove every lesson of a column (period, times, break sides stay) ─
+  const emptyPeriod = useCallback(async (campusId, periodId) => {
+    const period = periodsRef.current.find((p) => p.id === periodId)
+    const cells = (period?.slots ?? [])
+      .filter((s) => s.label || s.subject_id_1 || s.subject_id_2 || s.staff_id_1 || s.staff_id_2)
+      .map((s) => ({ periodId, classGroupId: s.class_group_id, sectionId: s.section_id }))
+    remember('Empty a column', cells)
+    setSaving(true)
+    const result = await emptyPeriodService(campusId, periodId)
+    setSaving(false)
+    if (result.success) {
+      setPeriods((prev) => prev.map((p) => (p.id === periodId ? result.data.period : p)))
+    } else {
+      setHistory((h) => h.slice(0, -1))
+      setDeletePeriodError(result.message)
+    }
+    return { success: result.success, message: result.message, removed: result.data?.removed ?? 0 }
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ── Undo / Reset ─────────────────────────────────────────────────────────────
+  const restore = async (campusId, cells) => {
+    setUndoing(true)
+    const result = await setSlotsService(campusId, cells)
+    setUndoing(false)
+    if (result.success) applyCells(result.data.slots ?? [])
+    else setSwapSlotsError(result.message)
+    return result
+  }
+  // One step back.
+  const undo = useCallback(async (campusId) => {
+    const last = history[history.length - 1]
+    if (!last) return { success: false }
+    const result = await restore(campusId, last.cells)
+    if (result.success) setHistory((h) => h.slice(0, -1))
+    return { success: result.success, label: last.label }
+  }, [history]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Every lesson back as it was when the page was opened (each cell's first remembered state).
+  const resetAll = useCallback(async (campusId) => {
+    if (!history.length) return { success: false }
+    const first = new Map()
+    for (const step of history) {
+      for (const c of step.cells) {
+        const key = `${c.periodId}-${c.classGroupId}-${c.sectionId}`
+        if (!first.has(key)) first.set(key, c)
+      }
+    }
+    const result = await restore(campusId, [...first.values()])
+    if (result.success) setHistory([])
+    return { success: result.success, steps: history.length }
+  }, [history]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return {
     periods,
@@ -307,5 +381,10 @@ export const useTimetable = () => {
     upsertSlot,
     clearSlot,
     swapSlots,
+    emptyPeriod,
+    history,
+    undoing,
+    undo,
+    resetAll,
   }
 }

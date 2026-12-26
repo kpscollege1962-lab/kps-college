@@ -1,6 +1,6 @@
 const { matchedData } = require('express-validator');
 const ApiResponse = require('../../../utils/ApiResponse');
-const { createPeriod, batchUpdateTimings, updateBreaks, deletePeriod } = require('../services/period.service');
+const { createPeriod, batchUpdateTimings, updateBreaks, deletePeriod, emptyPeriod } = require('../services/period.service');
 
 // ── POST /campuses/:campusId/timetable/periods ─────────────────────────────────
 
@@ -11,6 +11,7 @@ const createPeriodCtrl = async (req, res) => {
     campusId: parseInt(campusId),
     periodNumber: periodNumber !== undefined && periodNumber !== null ? parseInt(periodNumber) : undefined,
     isAssembly: isAssembly === true || isAssembly === 'true',
+    tempId: req.tempId ?? 0,
   });
   res.status(201).json(ApiResponse.success('Period created', { period }));
 };
@@ -47,8 +48,16 @@ const updateBreaksCtrl = async (req, res) => {
 
 const deletePeriodCtrl = async (req, res) => {
   const { campusId, periodId } = matchedData(req, { locations: ['params'] });
-  await deletePeriod({ campusId: parseInt(campusId), periodId: parseInt(periodId) });
-  res.json(ApiResponse.success('Period deleted successfully'));
+  const result = await deletePeriod({ campusId: parseInt(campusId), periodId: parseInt(periodId) });
+  res.json(ApiResponse.success('Period deleted successfully', result));
+};
+
+// ── POST /campuses/:campusId/timetable/periods/:periodId/empty ─────────────────
+
+const emptyPeriodCtrl = async (req, res) => {
+  const { campusId, periodId } = matchedData(req, { locations: ['params'] });
+  const result = await emptyPeriod({ campusId: parseInt(campusId), periodId: parseInt(periodId) });
+  res.json(ApiResponse.success('Period emptied', result));
 };
 
 module.exports = {
@@ -56,4 +65,5 @@ module.exports = {
   batchUpdateTimings: batchUpdateTimingsCtrl,
   updateBreaks:       updateBreaksCtrl,
   deletePeriod:       deletePeriodCtrl,
+  emptyPeriod:        emptyPeriodCtrl,
 };

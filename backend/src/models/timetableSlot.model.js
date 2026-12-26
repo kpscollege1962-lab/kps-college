@@ -36,6 +36,14 @@ module.exports = (sequelize) => {
       onDelete: 'CASCADE',
       onUpdate: 'CASCADE',
     },
+    // 0 = the normal timetable, else the temporary timetable (timetable_temps.id) of its period.
+    // Kept in step with the period's temp_id, so slot queries outside the timetable module can say
+    // "normal timetable only" (temp_id: 0) without joining the period.
+    temp_id: {
+      type: DataTypes.INTEGER.UNSIGNED,
+      allowNull: false,
+      defaultValue: 0,
+    },
     label: {
       type: DataTypes.STRING(100),
       allowNull: true,

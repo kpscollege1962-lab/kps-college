@@ -32,12 +32,13 @@ export default function ManageClassesPage() {
   const location = useLocation()
   const [searchParams, setSearchParams] = useSearchParams()
 
-  const { entries, loading, error } = useMyTimetable(campusId)
+  const { entries, postingEntries, temp, loading, error } = useMyTimetable(campusId)
   const { classes: formClasses, loaded: formLoaded } = useMyFormMasterClasses(campusId)
   const [pickerOpen, setPickerOpen] = useState(false)
 
   const cards = useMemo(() => buildCards(entries), [entries])
-  const targets = useMemo(() => buildTargets(entries), [entries])
+  // Work is posted for the NORMAL timetable's classes, also on a temporary-timetable day.
+  const targets = useMemo(() => buildTargets(postingEntries ?? entries), [entries, postingEntries])
 
   // Only a class the teacher is form master of can be opened from the URL (the server checks too).
   const reportKey = searchParams.get(REPORT_PARAM)
@@ -76,7 +77,7 @@ export default function ManageClassesPage() {
         </p>
       </div>
 
-      <TeacherTimetable cards={cards} loading={loading} error={error} />
+      <TeacherTimetable cards={cards} loading={loading} error={error} temp={temp} />
 
       {reportInvalid && (
         <p className="text-sm text-muted-foreground">

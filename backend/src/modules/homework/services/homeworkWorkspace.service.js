@@ -93,6 +93,7 @@ const createHomeworkBatch = async ({
   const classIds = [...new Set([...unique.values()].map((t) => t.classGroupId))];
   const slots = await TimetableSlot.findAll({
     where: {
+      temp_id: 0, // the normal timetable
       class_group_id: { [Op.in]: classIds },
       [Op.or]: [{ staff_id_1: staff.id }, { staff_id_2: staff.id }],
     },

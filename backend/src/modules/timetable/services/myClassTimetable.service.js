@@ -1,6 +1,8 @@
 const { ClassGroup, Section, Campus } = require('../../../models');
 const { getMyActiveEnrollment } = require('../../me/services/myFees.service');
 const { getClassTimetable } = require('./timetable.service');
+const { issuedTempOn } = require('../utils/board');
+const { localToday } = require('../../rota/utils/localDate');
 
 // A student's own timetable: their class + section only (identity = access control, the class
 // comes from the active enrollment). Each period with its times for a full day (Mon-Thu, Sat) and
@@ -35,7 +37,12 @@ const myClassTimetable = async (userId) => {
     Section.findByPk(enrollment.section_id, { attributes: ['id', 'name'] }),
     Campus.findByPk(enrollment.campus_id, { attributes: ['id', 'name'] }),
   ]);
-  const periods = await getClassTimetable({ campusId: enrollment.campus_id, classGroupId: enrollment.class_group_id, sectionId: enrollment.section_id });
+  // Today's issued temporary timetable (step 59) replaces the normal one for the day.
+  const temp = await issuedTempOn(enrollment.campus_id, localToday());
+  const periods = await getClassTimetable({
+    campusId: enrollment.campus_id, classGroupId: enrollment.class_group_id, sectionId: enrollment.section_id,
+    tempId: temp?.id ?? 0,
+  });
   const rows = periods.map((p) => {
     const slot = p.slots?.[0] ?? null;
     const timing = (config) => p.timings?.find((t) => t.config === config) ?? null;
@@ -57,6 +64,7 @@ const myClassTimetable = async (userId) => {
     campus: { id: campus?.id, name: campus?.name },
     class: { classGroupId: cls?.id, className: cls?.name, sectionId: section?.id, sectionName: section?.name },
     periods: rows,
+    temp: temp ? { id: temp.id, title: temp.title, reason: temp.reason, date: localToday() } : null,
   };
 };
 

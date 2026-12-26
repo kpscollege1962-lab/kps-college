@@ -67,7 +67,7 @@ const coversFirstPeriodOf = async ({ staffId, sectionId, date }) => {
   for (const { entry } of covers) {
     if (entry.section_id !== sectionId) continue;
     const first = await TimetablePeriod.min('period_number', {
-      where: { campus_id: entry.period.campus_id, is_assembly: false },
+      where: { campus_id: entry.period.campus_id, temp_id: 0, is_assembly: false },
     });
     if (entry.period.period_number === first) return true;
   }

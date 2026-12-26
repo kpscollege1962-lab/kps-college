@@ -90,6 +90,7 @@ const partsOf = (paper) => {
 // withAppointed false (their own timetable classes only).
 const subjectTeachers = async (campusId, sessionId, { withParts = true, withAppointed = withParts } = {}) => {
   const slots = await TimetableSlot.findAll({
+    where: { temp_id: 0 }, // the normal timetable, never a temporary one
     include: [
       { model: ClassGroup, as: 'classGroup', required: true, attributes: ['id'], where: { campus_id: campusId, session_id: sessionId } },
       { model: Subject, as: 'subject1', attributes: ['id', 'name'] },

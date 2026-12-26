@@ -69,6 +69,12 @@ const getRotaDay = async ({ campusId, date }) => toDto(await loadDay(campusId, d
 //     needs `forced` (an admin's deliberate override), which is recorded.
 const saveRotaDay = async ({ campusId, date, status, absentStaffIds, entries, userId }) => {
   if (date < localToday()) throw new ApiError(422, 'A past rota cannot be changed');
+  // A day with an issued temporary timetable uses that timetable: change the teachers there.
+  if (status === 'issued') {
+    const { issuedTempOn } = require('../../timetable/utils/board');
+    const temp = await issuedTempOn(campusId, date);
+    if (temp) throw new ApiError(409, `${date} has the temporary timetable "${temp.title}": change the teachers there instead of a rota`);
+  }
 
   return sequelize.transaction(async (transaction) => {
     const teachers = await campusTeacherIds(campusId, transaction);
@@ -77,7 +83,7 @@ const saveRotaDay = async ({ campusId, date, status, absentStaffIds, entries, us
       if (!teachers.has(id)) throw new ApiError(422, 'An absent teacher is not a teacher of this campus');
     }
 
-    const periods = await TimetablePeriod.findAll({ where: { campus_id: campusId }, transaction });
+    const periods = await TimetablePeriod.findAll({ where: { campus_id: campusId, temp_id: 0 }, transaction });
     const periodById = new Map(periods.map((p) => [p.id, p]));
     const periodIds = periods.map((p) => p.id);
     const slots = periodIds.length

@@ -56,6 +56,18 @@ module.exports = (sequelize) => {
       allowNull: true,
       comment: 'Shown at the bottom of the printed timetable, e.g. "Principal\\nKPS & COLLEGE\\nKhwaza Khela Swat"',
     },
+    // Timetable prints: { effectiveFrom, signers [], reports { class|staff|subject|rota: { title, signer } } }
+    // (step 59). NULL = the title variant + footer above.
+    timetable_print: {
+      type: DataTypes.TEXT,
+      allowNull: true,
+      get() {
+        const raw = this.getDataValue('timetable_print');
+        if (!raw) return null;
+        try { return JSON.parse(raw); } catch { return null; }
+      },
+      set(v) { this.setDataValue('timetable_print', v == null ? null : JSON.stringify(v)); },
+    },
   }, {
     tableName: 'campuses',
     timestamps: true,

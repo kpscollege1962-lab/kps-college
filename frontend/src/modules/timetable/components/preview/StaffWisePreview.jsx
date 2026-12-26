@@ -3,6 +3,8 @@ import BreakOverlays from './BreakOverlays'
 import { breakSidesOf, breakPadding } from '../../utils/breakSides'
 import PrintWatermark from './PrintWatermark.jsx'
 import PrintFooter from './PrintFooter.jsx'
+import CornerCell from './CornerCell.jsx'
+import AssemblyNote from './AssemblyNote.jsx'
 const formatTimeShort = (t) => {
   if (!t) return null
   const [h, m] = t.split(':').map(Number)
@@ -24,12 +26,6 @@ const formatDuration = (timing) => {
   return breakMin != null ? `${instrMin}|${breakMin}` : `${instrMin}`
 }
 
-const formatRange = (timing) => {
-  const start = formatTimeShort(timing?.start_time)
-  const end   = formatTimeShort(timing?.end_time)
-  if (!start || !end) return '–'
-  return `${start} – ${end}`
-}
 
 const ordinalSuffix = (n) => {
   const j = n % 10, k = n % 100
@@ -103,7 +99,7 @@ const SERIAL_COL_WIDTH = 32
 const NAME_COL_WIDTH   = 110
 const LABEL_COL_WIDTH  = 44
 
-export default function StaffWisePreview({ staff, periods, printRef, titleUrl, watermarkUrl, footerText }) {
+export default function StaffWisePreview({ staff, periods, printRef, titleUrl, watermarkUrl, footerText, signer = null, dateLine = null }) {
     if (!staff || staff.length === 0) {
     return (
       <p className="text-center text-sm text-muted-foreground py-12">
@@ -117,7 +113,6 @@ export default function StaffWisePreview({ staff, periods, printRef, titleUrl, w
   const sortedPeriods  = periods && periods.length > 0 ? [...periods].sort((a, b) => a.period_number - b.period_number) : []
   const assemblyPeriod = sortedPeriods.find((p) => p.is_assembly) ?? null
   const teachingSourcePeriods = sortedPeriods.filter((p) => !p.is_assembly)
-  console.log('Staff data:', staff)
   const columns = teachingSourcePeriods.length > 0
     ? teachingSourcePeriods.map((p) => ({ key: p.id, periodNumber: p.period_number, displayLabel: p.period_number, timings: p.timings }))
     : [...new Set(staff.flatMap((s) => s.slots.map((sl) => sl.periodNumber)))]
@@ -125,8 +120,6 @@ export default function StaffWisePreview({ staff, periods, printRef, titleUrl, w
         .sort((a, b) => a - b)
         .map((n) => ({ key: n, periodNumber: n, displayLabel: n, timings: null }))
 
-  const assemblyFd = assemblyPeriod?.timings?.find((t) => t.config === 'full_day')
-  const assemblyFr = assemblyPeriod?.timings?.find((t) => t.config === 'half_day')
 
   // Each period's break can have a "before" window and an "after" window
   // (different classes in the same period may take the break at either end).
@@ -162,9 +155,7 @@ export default function StaffWisePreview({ staff, periods, printRef, titleUrl, w
             break data configured, the bold title still needs to show. */}
         <div className="relative flex items-start justify-between gap-4 text-xs text-muted-foreground mb-2 flex-wrap min-h-[18px]">
           <p>
-            {assemblyPeriod && (
-              <>Assembly: {formatRange(assemblyFd)} (Friday: {formatRange(assemblyFr)})</>
-            )}
+            <AssemblyNote period={assemblyPeriod} />
           </p>
           <p className="absolute left-1/2 top-0 -translate-x-1/2 font-bold text-[15px]  text-foreground whitespace-nowrap">
             TEACHER WISE PERIOD DISTRIBUTION
@@ -191,13 +182,11 @@ export default function StaffWisePreview({ staff, periods, printRef, titleUrl, w
               >
                 #
               </th>
-              <th
-                rowSpan={4}
+              <CornerCell
+                rowLabel="Staff"
                 style={{ left: SERIAL_COL_WIDTH, width: NAME_COL_WIDTH, minWidth: NAME_COL_WIDTH }}
-                className="sticky z-20 bg-muted border border-border px-3 py-1.5 text-left text-xs font-semibold align-top"
-              >
-                Staff
-              </th>
+                className="sticky z-20 bg-muted"
+              />
               <th
                 style={{ left: SERIAL_COL_WIDTH + NAME_COL_WIDTH, width: LABEL_COL_WIDTH, minWidth: LABEL_COL_WIDTH }}
                 className="sticky z-20 bg-muted border border-border"
@@ -334,13 +323,15 @@ export default function StaffWisePreview({ staff, periods, printRef, titleUrl, w
                         <BreakOverlays sides={sides} />
                         {sharedLabel ? (
                           <>
-                            <div className="grid grid-cols-2 gap-x-1.5 gap-y-0.5 font-medium text-foreground leading-tight text-center">
+                            {/* Several classes in one period: separated with "/" like several subjects */}
+                            <p className="font-medium text-foreground leading-tight text-center">
                               {entries.map((entry, i) => (
                                 <span key={i} className="whitespace-nowrap">
+                                  {i > 0 && ' / '}
                                   <ClassLabel classGroupName={entry.classGroupName} sectionName={entry.sectionName} />
                                 </span>
                               ))}
-                            </div>
+                            </p>
                             <p className="text-foreground leading-tight mt-0.5">{sharedLabel}</p>
                           </>
                         ) : (
@@ -424,7 +415,7 @@ export default function StaffWisePreview({ staff, periods, printRef, titleUrl, w
           </tbody>
         </table>
       </div>
-      <PrintFooter footerText={footerText} />
+      <PrintFooter footerText={footerText} signer={signer} dateLine={dateLine} />
     </div>
   )
 }

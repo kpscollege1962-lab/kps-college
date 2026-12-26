@@ -10,6 +10,7 @@ const getCampusTimetableCtrl = async (req, res) => {
   const { periods, rows } = await getCampusTimetable({
     campusId:  parseInt(campusId),
     sessionId: parseInt(sessionId),
+    tempId:    req.tempId ?? 0,
   });
   res.json(ApiResponse.success('Timetable fetched', { periods, rows }));
 };
@@ -22,6 +23,7 @@ const getClassTimetableCtrl = async (req, res) => {
     campusId:     parseInt(campusId),
     classGroupId: parseInt(classGroupId),
     sectionId:    parseInt(sectionId),
+    tempId:       req.tempId ?? 0,
   });
   res.json(ApiResponse.success('Class timetable fetched', { periods }));
 };

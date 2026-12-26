@@ -1,5 +1,5 @@
 const { Op } = require('sequelize');
-const { TimetableSlot, Subject, Staff, ClassGroup, Section, StaffPosting } = require('../../../models');
+const { TimetableSlot, TimetablePeriod, Subject, Staff, ClassGroup, Section, StaffPosting } = require('../../../models');
 const ApiError = require('../../../utils/ApiError');
 const { findPeriodOrFail, assertTeachingPeriod } = require('./period.service');
 
@@ -97,7 +97,7 @@ const checkStaffPeriodConflict = async ({ staffId, periodId, campusId, label, ex
 // ── Upsert slot ────────────────────────────────────────────────────────────────
 
 const upsertSlot = async ({ campusId, classGroupId, sectionId, periodId, label, subjectId1, subjectId2, staffId1, staffId2, breakPosition }) => {
-  assertTeachingPeriod(await findPeriodOrFail({ periodId, campusId }));
+  const period = assertTeachingPeriod(await findPeriodOrFail({ periodId, campusId }));
   // "Exams only" subjects (Subjects page: English Grammar, General Viva…) are never taught in the timetable
   const ids = [subjectId1, subjectId2].filter((x) => x != null);
   const examOnly = ids.length ? await Subject.findOne({ where: { id: ids, used_for: 'exam' }, attributes: ['name'] }) : null;
@@ -136,6 +136,7 @@ const upsertSlot = async ({ campusId, classGroupId, sectionId, periodId, label, 
   const [slot, created] = await TimetableSlot.findOrCreate({
     where:    { period_id: periodId, class_group_id: classGroupId, section_id: sectionId },
     defaults: {
+      temp_id:        period.temp_id, // the slot belongs to the same timetable as its period
       label,
       subject_id_1:   subjectId1,
       subject_id_2:   subjectId2,
@@ -182,159 +183,233 @@ const clearSlot = async ({ campusId, classGroupId, sectionId, periodId }) => {
 };
 
 // The slot row at a position, with its subjects and staff (null if there is none).
-const findSlotAt = ({ periodId, classGroupId, sectionId }) =>
+const findSlotAt = ({ periodId, classGroupId, sectionId }, transaction) =>
   TimetableSlot.findOne({
     where: { period_id: periodId, class_group_id: classGroupId, section_id: sectionId },
     include: slotIncludes,
+    transaction,
   });
 
-// ── Swap slots ─────────────────────────────────────────────────────────────────
-// Swaps content (label, subject_id_1, subject_id_2, staff_id) between two slots,
-// which may belong to different periods. break_position is NOT swapped — it stays
-// with the slot's position (class/section), not its content, since it describes
-// when that class takes their break, independent of what subject/staff is assigned.
-// Atomic: either both slots update or neither does. Staff period-conflict checks run
-// for both new placements — each checked against its OWN destination period — before
-// any write commits.
-const swapSlots = async ({
-  campusId,
-  slotA, // { periodId, classGroupId, sectionId }
-  slotB, // { periodId, classGroupId, sectionId }
-}) => {
-  const { sequelize } = require('../../../models');
-  assertTeachingPeriod(await findPeriodOrFail({ periodId: slotA.periodId, campusId }));
-  assertTeachingPeriod(await findPeriodOrFail({ periodId: slotB.periodId, campusId }));
-  if (
-    slotA.periodId === slotB.periodId &&
-    slotA.classGroupId === slotB.classGroupId &&
-    slotA.sectionId === slotB.sectionId
-  ) {
-    throw new ApiError(422, 'Cannot swap a slot with itself');
+// ── Content helpers ─────────────────────────────────────────────────────────────
+// "Content" = what is taught in a cell (label, subjects, teachers). The break side
+// (break_position) belongs to the class at that position and never moves with it.
+const CONTENT_KEYS = ['label', 'subject_id_1', 'subject_id_2', 'staff_id_1', 'staff_id_2'];
+const contentOf = (slot) => Object.fromEntries(CONTENT_KEYS.map((k) => [k, slot?.[k] ?? null]));
+const isEmptyContent = (c) => !c || CONTENT_KEYS.every((k) => c[k] == null);
+const posKey = (classGroupId, sectionId) => `${classGroupId}-${sectionId}`;
+const staffOf = (c) => [c?.staff_id_1, c?.staff_id_2].filter((x) => x != null);
+
+// ── Write several cells at once (one transaction) ───────────────────────────────
+// cells: [{ periodId, classGroupId, sectionId, content | null }] (content in column names).
+// Every period must be a teaching period of this campus. Before anything is written, the
+// FINAL state of each period is checked for every teacher placed by these cells: a teacher
+// may be in one class per period, except PT / DRILL, teachers allowed in several classes at
+// once (Employment tab) and the two halves of a split period (primary + alternate).
+// Used by the swap (a shared lesson moves with all its classes) and by Undo / Reset.
+const applyContents = async (campusId, cells, transaction) => {
+  const periodIds = [...new Set(cells.map((c) => c.periodId))];
+  const periods = await TimetablePeriod.findAll({ where: { id: periodIds, campus_id: campusId }, transaction });
+  if (periods.length !== periodIds.length) throw new ApiError(404, 'Period not found');
+  periods.forEach(assertTeachingPeriod);
+  const periodById = new Map(periods.map((p) => [p.id, p]));
+  if (new Set(periods.map((p) => p.temp_id)).size > 1) {
+    throw new ApiError(422, 'These periods belong to different timetables');
   }
-  const contentOf = (slot) => ({
-    label:        slot?.label        ?? null,
-    subject_id_1: slot?.subject_id_1 ?? null,
-    subject_id_2: slot?.subject_id_2 ?? null,
-    staff_id_1:   slot?.staff_id_1   ?? null,
-    staff_id_2:   slot?.staff_id_2   ?? null,
+
+  // Exams-only subjects never go in the timetable.
+  const subjectIds = [...new Set(cells.flatMap((c) => [c.content?.subject_id_1, c.content?.subject_id_2]).filter((x) => x != null))];
+  if (subjectIds.length) {
+    const examOnly = await Subject.findOne({ where: { id: subjectIds, used_for: 'exam' }, attributes: ['name'], transaction });
+    if (examOnly) throw new ApiError(422, `${examOnly.name} is an exam paper only (Subjects page): it cannot go in the timetable`);
+  }
+
+  const slots = await TimetableSlot.findAll({
+    where: { period_id: periodIds },
+    include: [
+      { model: ClassGroup, as: 'classGroup', attributes: ['name'] },
+      { model: Section, as: 'section', attributes: ['name'] },
+    ],
+    transaction,
   });
-  const isEmptyContent = (content) =>
-    content.label        === null &&
-    content.subject_id_1 === null &&
-    content.subject_id_2 === null &&
-    content.staff_id_1   === null &&
-    content.staff_id_2   === null;
-  const result = await sequelize.transaction(async (t) => {
-    const [recordA, recordB] = await Promise.all([
-      TimetableSlot.findOne({
-        where: { period_id: slotA.periodId, class_group_id: slotA.classGroupId, section_id: slotA.sectionId },
-        transaction: t,
-      }),
-      TimetableSlot.findOne({
-        where: { period_id: slotB.periodId, class_group_id: slotB.classGroupId, section_id: slotB.sectionId },
-        transaction: t,
-      }),
+  // period -> position -> { content, place (class name) }
+  const finalState = new Map(periodIds.map((id) => [id, new Map()]));
+  for (const sl of slots) {
+    finalState.get(sl.period_id).set(posKey(sl.class_group_id, sl.section_id), {
+      content: contentOf(sl),
+      place: `${sl.classGroup?.name ?? ''}${sl.section?.name ? ` ${sl.section.name}` : ''}`.trim(),
+    });
+  }
+  const names = new Map();
+  const needNames = cells.filter((c) => !finalState.get(c.periodId).has(posKey(c.classGroupId, c.sectionId)));
+  if (needNames.length) {
+    const groups = await ClassGroup.findAll({ where: { id: [...new Set(needNames.map((c) => c.classGroupId))] }, attributes: ['id', 'name'], transaction });
+    const sections = await Section.findAll({ where: { id: [...new Set(needNames.map((c) => c.sectionId))] }, attributes: ['id', 'name'], transaction });
+    for (const c of needNames) {
+      const g = groups.find((x) => x.id === c.classGroupId);
+      const sec = sections.find((x) => x.id === c.sectionId);
+      names.set(posKey(c.classGroupId, c.sectionId), `${g?.name ?? ''}${sec?.name ? ` ${sec.name}` : ''}`.trim());
+    }
+  }
+  for (const c of cells) {
+    const key = posKey(c.classGroupId, c.sectionId);
+    const was = finalState.get(c.periodId).get(key);
+    finalState.get(c.periodId).set(key, { content: c.content ?? null, place: was?.place ?? names.get(key) ?? '' });
+  }
+
+  // Teacher clashes in the final state (only for the teachers these cells place).
+  const placed = new Map(); // periodId -> Set(staffId)
+  for (const c of cells) {
+    for (const id of staffOf(c.content)) {
+      if (!placed.has(c.periodId)) placed.set(c.periodId, new Set());
+      placed.get(c.periodId).add(id);
+    }
+  }
+  const allStaff = [...new Set([...placed.values()].flatMap((set) => [...set]))];
+  if (allStaff.length) {
+    const [postings, staffRows] = await Promise.all([
+      StaffPosting.findAll({ where: { staff_id: allStaff, campus_id: campusId }, attributes: ['staff_id', 'allow_concurrent_periods'], transaction }),
+      Staff.findAll({ where: { id: allStaff }, attributes: ['id', 'full_name', 'gender'], transaction }),
     ]);
-    const contentA = contentOf(recordA);
-    const contentB = contentOf(recordB);
-    // Staff conflict checks — each staff member's NEW placement is checked against
-    // its own DESTINATION period, not a shared one. B's staff moves into A's period;
-    // A's staff moves into B's period. Each check uses the LABEL that's moving along
-    // with that content, so a PT/DRILL slot swapped into a new period stays exempt —
-    // and the split/role state that's moving with it, so a split slot swapped into a
-    // new period still allows the complementary-half exemption there.
-    // Exclude BOTH slot positions from each check. This matters specifically when
-    // slotA.periodId === slotB.periodId — the staff member's own pre-swap row may still
-    // be sitting at the *other* slot's position (not yet overwritten) when this check
-    // runs, and that row must not be mistaken for a genuine conflict.
-    const contentBSplit = isSplitSlot(contentB.staff_id_1, contentB.staff_id_2);
-    const contentASplit = isSplitSlot(contentA.staff_id_1, contentA.staff_id_2);
-    if (contentB.staff_id_1 != null) {
-      await checkStaffPeriodConflict({
-        staffId: contentB.staff_id_1, periodId: slotA.periodId, campusId, label: contentB.label,
-        role: contentBSplit ? 'primary' : 'full',
-        excludePositions: [
-          { classGroupId: slotA.classGroupId, sectionId: slotA.sectionId },
-          { classGroupId: slotB.classGroupId, sectionId: slotB.sectionId },
-        ],
-      });
+    const concurrent = new Set(postings.filter((p) => p.allow_concurrent_periods).map((p) => p.staff_id));
+    for (const [periodId, staffIds] of placed) {
+      for (const staffId of staffIds) {
+        if (concurrent.has(staffId)) continue;
+        const where = [];
+        for (const { content, place } of finalState.get(periodId).values()) {
+          if (!content || isConcurrentExemptLabel(content.label)) continue;
+          const split = isSplitSlot(content.staff_id_1, content.staff_id_2);
+          if (content.staff_id_1 === staffId) where.push({ place, role: split ? 'primary' : 'full' });
+          else if (content.staff_id_2 === staffId) where.push({ place, role: split ? 'alternate' : 'full' });
+        }
+        if (where.length <= 1) continue;
+        const roles = where.map((w) => w.role).sort().join(',');
+        if (where.length === 2 && roles === 'alternate,primary') continue; // the two halves of split periods
+        const p = periodById.get(periodId);
+        const who = staffRows.find((x) => x.id === staffId)?.full_name ?? 'A teacher';
+        throw new ApiError(409, `${who} would be in ${where.length} classes in P${p.period_number} (${where.map((w) => w.place).join(', ')})`);
+      }
     }
-    if (contentB.staff_id_2 != null) {
-      await checkStaffPeriodConflict({
-        staffId: contentB.staff_id_2, periodId: slotA.periodId, campusId, label: contentB.label,
-        role: contentBSplit ? 'alternate' : 'full',
-        excludePositions: [
-          { classGroupId: slotA.classGroupId, sectionId: slotA.sectionId },
-          { classGroupId: slotB.classGroupId, sectionId: slotB.sectionId },
-        ],
-      });
-    }
-    if (contentA.staff_id_1 != null) {
-      await checkStaffPeriodConflict({
-        staffId: contentA.staff_id_1, periodId: slotB.periodId, campusId, label: contentA.label,
-        role: contentASplit ? 'primary' : 'full',
-        excludePositions: [
-          { classGroupId: slotA.classGroupId, sectionId: slotA.sectionId },
-          { classGroupId: slotB.classGroupId, sectionId: slotB.sectionId },
-        ],
-      });
-    }
-    if (contentA.staff_id_2 != null) {
-      await checkStaffPeriodConflict({
-        staffId: contentA.staff_id_2, periodId: slotB.periodId, campusId, label: contentA.label,
-        role: contentASplit ? 'alternate' : 'full',
-        excludePositions: [
-          { classGroupId: slotA.classGroupId, sectionId: slotA.sectionId },
-          { classGroupId: slotB.classGroupId, sectionId: slotB.sectionId },
-        ],
-      });
-    }
-    // Write B's old content into A's slot (A's period), A's old content into B's
-    // slot (B's period). break_position is deliberately omitted from both updates.
-    const [finalA] = await TimetableSlot.upsert(
-      { period_id: slotA.periodId, class_group_id: slotA.classGroupId, section_id: slotA.sectionId, ...contentB },
-      { transaction: t, returning: true }
-    );
-    const [finalB] = await TimetableSlot.upsert(
-      { period_id: slotB.periodId, class_group_id: slotB.classGroupId, section_id: slotB.sectionId, ...contentA },
-      { transaction: t, returning: true }
-    );
+  }
 
-    // Hard delete any slot that ended up with all-null content.
-    // This happens when an empty cell (no row) is one of the swap targets —
-    // its null content gets written into the other position, producing an empty row.
-    // A position that has a break side keeps its row (break only): the break belongs to the
-    // class at that position, not to the content that moved away.
-    const keepA = Boolean(recordA?.break_position);
-    const keepB = Boolean(recordB?.break_position);
-    if (isEmptyContent(contentB) && !keepA) {
-      await TimetableSlot.destroy({
-        where: {
-          period_id:      slotA.periodId,
-          class_group_id: slotA.classGroupId,
-          section_id:     slotA.sectionId,
-        },
-        transaction: t,
-      });
+  // Write.
+  for (const c of cells) {
+    const where = { period_id: c.periodId, class_group_id: c.classGroupId, section_id: c.sectionId };
+    const row = await TimetableSlot.findOne({ where, transaction });
+    if (isEmptyContent(c.content)) {
+      if (!row) continue;
+      if (row.break_position) await row.update(contentOf(null), { transaction });
+      else await row.destroy({ transaction });
+    } else if (row) {
+      await row.update(contentOf(c.content), { transaction });
+    } else {
+      await TimetableSlot.create({ ...where, temp_id: periodById.get(c.periodId).temp_id, ...contentOf(c.content) }, { transaction });
     }
-    if (isEmptyContent(contentA) && !keepB) {
-      await TimetableSlot.destroy({
-        where: {
-          period_id:      slotB.periodId,
-          class_group_id: slotB.classGroupId,
-          section_id:     slotB.sectionId,
-        },
-        transaction: t,
-      });
-    }
+  }
 
-    return { finalA, finalB, contentA, contentB, keepA, keepB };
-  });
-  const [reloadedA, reloadedB] = await Promise.all([
-    isEmptyContent(result.contentB) && !result.keepA ? null : findSlotAt(slotA),
-    isEmptyContent(result.contentA) && !result.keepB ? null : findSlotAt(slotB),
-  ]);
-  return { slotA: reloadedA, slotB: reloadedB };
+  const out = [];
+  for (const c of cells) {
+    out.push({ periodId: c.periodId, classGroupId: c.classGroupId, sectionId: c.sectionId, slot: await findSlotAt(c, transaction) });
+  }
+  return out;
 };
 
-module.exports = { slotIncludes, upsertSlot, clearSlot, swapSlots };
+// ── Swap slots ─────────────────────────────────────────────────────────────────
+// Swaps what is taught (label, subjects, teachers) between two cells; the break side stays
+// with each class. A SHARED lesson (one teacher with several classes in the same period, e.g.
+// DRILL for six classes, or an alternate teacher sharing a class) moves with all its classes:
+//   - same class, two periods: every class tied to these lessons (through any of their
+//     teachers, in either period, followed on and on) swaps the two periods together;
+//   - two classes, same period: the two cells swap (the lesson stays in its period, nothing splits);
+//   - two classes in two periods: only lessons that are not shared (else 422: swap inside one
+//     class row or one period).
+// Everything is checked on the final state before anything is written (one transaction).
+// Answer: { slots: [{ periodId, classGroupId, sectionId, slot | null }], moved: classes moved }.
+const swapSlots = async ({ campusId, slotA, slotB }) => {
+  const { sequelize } = require('../../../models');
+  const [periodA, periodB] = await Promise.all([
+    findPeriodOrFail({ periodId: slotA.periodId, campusId }),
+    findPeriodOrFail({ periodId: slotB.periodId, campusId }),
+  ]);
+  assertTeachingPeriod(periodA);
+  assertTeachingPeriod(periodB);
+  if (periodA.temp_id !== periodB.temp_id) throw new ApiError(422, 'These periods belong to different timetables');
+  const sameCell = slotA.periodId === slotB.periodId && slotA.classGroupId === slotB.classGroupId && slotA.sectionId === slotB.sectionId;
+  if (sameCell) throw new ApiError(422, 'Cannot swap a slot with itself');
+
+  return sequelize.transaction(async (t) => {
+    const slots = await TimetableSlot.findAll({ where: { period_id: [...new Set([slotA.periodId, slotB.periodId])] }, transaction: t });
+    const at = (periodId, key) => slots.find((s) => s.period_id === periodId && posKey(s.class_group_id, s.section_id) === key) ?? null;
+    const sharers = (periodId, key) => {
+      const own = staffOf(contentOf(at(periodId, key)));
+      if (!own.length) return [];
+      return slots
+        .filter((s) => s.period_id === periodId && staffOf(contentOf(s)).some((id) => own.includes(id)))
+        .map((s) => posKey(s.class_group_id, s.section_id));
+    };
+    const keyA = posKey(slotA.classGroupId, slotA.sectionId);
+    const keyB = posKey(slotB.classGroupId, slotB.sectionId);
+    const parse = (key) => { const [classGroupId, sectionId] = key.split('-').map(Number); return { classGroupId, sectionId }; };
+
+    let cells;
+    let moved = 1;
+    if (slotA.periodId === slotB.periodId) {
+      cells = [
+        { periodId: slotA.periodId, ...parse(keyA), content: contentOf(at(slotB.periodId, keyB)) },
+        { periodId: slotB.periodId, ...parse(keyB), content: contentOf(at(slotA.periodId, keyA)) },
+      ];
+    } else if (keyA === keyB) {
+      const group = new Set([keyA]);
+      const queue = [keyA];
+      while (queue.length) {
+        const key = queue.shift();
+        for (const pid of [slotA.periodId, slotB.periodId]) {
+          for (const other of sharers(pid, key)) {
+            if (!group.has(other)) { group.add(other); queue.push(other); }
+          }
+        }
+      }
+      moved = group.size;
+      cells = [...group].flatMap((key) => [
+        { periodId: slotA.periodId, ...parse(key), content: contentOf(at(slotB.periodId, key)) },
+        { periodId: slotB.periodId, ...parse(key), content: contentOf(at(slotA.periodId, key)) },
+      ]);
+    } else {
+      if (sharers(slotA.periodId, keyA).length > 1 || sharers(slotB.periodId, keyB).length > 1) {
+        throw new ApiError(422, 'A shared lesson (one teacher with several classes) can only be swapped inside one class row (another period) or inside one period');
+      }
+      cells = [
+        { periodId: slotA.periodId, ...parse(keyA), content: contentOf(at(slotB.periodId, keyB)) },
+        { periodId: slotB.periodId, ...parse(keyB), content: contentOf(at(slotA.periodId, keyA)) },
+      ];
+    }
+    const out = await applyContents(campusId, cells, t);
+    return { slots: out, moved };
+  });
+};
+
+// ── Set several cells (Undo / Reset of the editing page) ───────────────────────
+// cells: [{ periodId, classGroupId, sectionId, content: { label, subjectId1, subjectId2, staffId1, staffId2 } | null }]
+const setSlots = async ({ campusId, cells }) => {
+  const { sequelize } = require('../../../models');
+  const norm = cells.map((c) => ({
+    periodId: c.periodId,
+    classGroupId: c.classGroupId,
+    sectionId: c.sectionId,
+    content: c.content ? {
+      label: c.content.label ? String(c.content.label).trim().slice(0, 100) || null : null,
+      subject_id_1: c.content.subjectId1 ?? null,
+      subject_id_2: c.content.subjectId2 ?? null,
+      staff_id_1: c.content.staffId1 ?? null,
+      staff_id_2: c.content.staffId2 ?? null,
+    } : null,
+  }));
+  const seen = new Set();
+  for (const c of norm) {
+    const k = `${c.periodId}-${c.classGroupId}-${c.sectionId}`;
+    if (seen.has(k)) throw new ApiError(422, 'The same cell is listed twice');
+    seen.add(k);
+  }
+  return sequelize.transaction((t) => applyContents(campusId, norm, t));
+};
+
+module.exports = { slotIncludes, upsertSlot, clearSlot, swapSlots, setSlots };

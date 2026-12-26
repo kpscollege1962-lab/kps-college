@@ -10,16 +10,45 @@ import {
   updatePeriodBreaksApi,
   batchUpdateTimingsApi,
   swapSlotsApi,
+  emptyPeriodApi, setSlotsApi,
+  listTempsApi, tempOnApi, getTempApi, createTempApi, updateTempApi, issueTempApi, withdrawTempApi, deleteTempApi,
+  savePrintSettingsApi,
 } from '../api/timetable.api'
 
-export const getCampusTimetableService = (campusId, sessionId) =>
-  handleApiCall(() => getCampusTimetableApi(campusId, sessionId), 'Failed to fetch timetable')
+export const getCampusTimetableService = (campusId, sessionId, tempId) =>
+  handleApiCall(() => getCampusTimetableApi(campusId, sessionId, tempId), 'Failed to fetch timetable')
 
 export const getClassTimetableService = (campusId, classGroupId, sectionId) =>
   handleApiCall(() => getClassTimetableApi(campusId, classGroupId, sectionId), 'Failed to fetch class timetable')
 
-export const createPeriodService = (campusId, data) =>
-  handleApiCall(() => createPeriodApi(campusId, data), 'Failed to create period')
+export const createPeriodService = (campusId, data, tempId) =>
+  handleApiCall(() => createPeriodApi(campusId, data, tempId), 'Failed to create period')
+
+export const emptyPeriodService = (campusId, periodId) =>
+  handleApiCall(() => emptyPeriodApi(campusId, periodId), 'Failed to empty the period')
+
+export const setSlotsService = (campusId, cells) =>
+  handleApiCall(() => setSlotsApi(campusId, cells), 'Failed to change the timetable')
+
+export const listTempsService = (campusId, sessionId) =>
+  handleApiCall(() => listTempsApi(campusId, sessionId), 'Failed to load the temporary timetables')
+export const tempOnService = (campusId, date) =>
+  handleApiCall(() => tempOnApi(campusId, date), 'Failed to load the temporary timetable')
+export const getTempService = (campusId, tempId) =>
+  handleApiCall(() => getTempApi(campusId, tempId), 'Failed to load the temporary timetable')
+export const createTempService = (campusId, data) =>
+  handleApiCall(() => createTempApi(campusId, data), 'Failed to make the temporary timetable')
+export const updateTempService = (campusId, tempId, data) =>
+  handleApiCall(() => updateTempApi(campusId, tempId, data), 'Failed to save the temporary timetable')
+export const issueTempService = (campusId, tempId) =>
+  handleApiCall(() => issueTempApi(campusId, tempId), 'Failed to issue the temporary timetable')
+export const withdrawTempService = (campusId, tempId) =>
+  handleApiCall(() => withdrawTempApi(campusId, tempId), 'Failed to withdraw the temporary timetable')
+export const deleteTempService = (campusId, tempId) =>
+  handleApiCall(() => deleteTempApi(campusId, tempId), 'Failed to delete the temporary timetable')
+
+export const savePrintSettingsService = (campusId, data) =>
+  handleApiCall(() => savePrintSettingsApi(campusId, data), 'Failed to save the print settings')
 
 export const deletePeriodService = (campusId, periodId) =>
   handleApiCall(() => deletePeriodApi(campusId, periodId), 'Failed to delete period')

@@ -7,7 +7,8 @@ const longDate = (d) =>
 
 // The printed rota (notice board): campus letterhead, the date, then one line per covered
 // period in timetable order, with a column for the substitute's signature.
-export default function RotaSheet({ rota, periods, rows, staffList, titleUrl, footerText }) {
+// signer: the footer's first line for the rota print (Timetable preview → Print settings).
+export default function RotaSheet({ rota, periods, rows, staffList, titleUrl, footerText, signer = null }) {
   const name = (id) => staffList.find((s) => s.id === id)?.full_name ?? '—'
   const periodOf = (id) => periods.find((p) => p.id === id)
   const lines = [...(rota?.entries ?? [])].sort((a, b) =>
@@ -67,7 +68,9 @@ export default function RotaSheet({ rota, periods, rows, staffList, titleUrl, fo
 
       {footerText && (
         <div className="mt-10 flex justify-end">
-          <div className="text-xs font-medium" style={{ whiteSpace: 'pre-line' }}>{footerText}</div>
+          <div className="text-xs font-medium" style={{ whiteSpace: 'pre-line' }}>
+            {signer ? [signer, ...String(footerText).split('\n').slice(1)].join('\n') : footerText}
+          </div>
         </div>
       )}
     </div>

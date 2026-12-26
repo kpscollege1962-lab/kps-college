@@ -106,7 +106,7 @@ export default function MyTimetablePage() {
           onClick={() => printer.print(
             <div className="fee-page space-y-2 text-black">
               {branding.titleUrl ? <img src={branding.titleUrl} alt="" className="mb-1 w-full object-contain" style={{ maxHeight: '18mm' }} /> : null}
-              <h2 className="text-base font-bold">Timetable · Class {classText}</h2>
+              <h2 className="text-base font-bold">Timetable · Class {classText}{d?.temp ? ` · today: ${d.temp.title}` : ''}</h2>
               {table(true)}
             </div>,
             'portrait',
@@ -114,6 +114,11 @@ export default function MyTimetablePage() {
           <Printer className="mr-1.5 size-3.5" />Print
         </Button>
       </div>
+      {d?.temp && (
+        <Alert><AlertDescription>
+          Today the school follows a temporary timetable: <b>{d.temp.title}</b>{d.temp.reason ? ` (${d.temp.reason})` : ''}. The periods below are for today.
+        </AlertDescription></Alert>
+      )}
       {q.loading && <Skeleton className="h-64 w-full rounded-2xl" />}
       {q.error && <Alert variant="destructive"><AlertDescription>{q.error}</AlertDescription></Alert>}
       {d && !rows.length && <div className="rounded-2xl border border-dashed border-border py-12 text-center text-sm text-muted-foreground">The timetable is not ready yet.</div>}

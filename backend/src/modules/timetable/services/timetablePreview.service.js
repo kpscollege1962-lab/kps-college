@@ -14,13 +14,14 @@ const slotIncludes = [
 
 // ── Class-wise preview ───────────────────────────────────────────────────────────
 
-const getClassWisePreview = async ({ campusId, sessionId }) => {
+// tempId: 0 = the normal timetable, else a temporary timetable (step 59).
+const getClassWisePreview = async ({ campusId, sessionId, tempId = 0 }) => {
   if (!sessionId) {
     throw new ApiError(422, 'Session is required to view the timetable preview');
   }
 
   const periods = await TimetablePeriod.findAll({
-    where: { campus_id: campusId },
+    where: { campus_id: campusId, temp_id: tempId },
     order: [['period_number', 'ASC']],
     include: [
       { model: TimetablePeriodTiming, as: 'timings' },
@@ -72,7 +73,7 @@ const getClassWisePreview = async ({ campusId, sessionId }) => {
 // regardless of how Sequelize's two separate hasMany associations behave when
 // they both resolve to the identical staff+slot pair.
 
-const getStaffWisePreview = async ({ campusId, sessionId }) => {
+const getStaffWisePreview = async ({ campusId, sessionId, tempId = 0 }) => {
   if (!sessionId) {
     throw new ApiError(422, 'Session is required to view the timetable preview');
   }
@@ -109,7 +110,7 @@ const getStaffWisePreview = async ({ campusId, sessionId }) => {
       {
         model: TimetablePeriod, as: 'period',
         required: true,
-        where: { campus_id: campusId },
+        where: { campus_id: campusId, temp_id: tempId },
         attributes: ['id', 'period_number'],
       },
       {
@@ -223,7 +224,7 @@ const getStaffWisePreview = async ({ campusId, sessionId }) => {
       {
         model: TimetablePeriod, as: 'period',
         required: true,
-        where: { campus_id: campusId },
+        where: { campus_id: campusId, temp_id: tempId },
         attributes: ['id', 'period_number'],
       },
       {
@@ -266,7 +267,7 @@ const getStaffWisePreview = async ({ campusId, sessionId }) => {
 
 // ── Subject-wise preview ─────────────────────────────────────────────────────────
 
-const getSubjectWisePreview = async ({ campusId, sessionId }) => {
+const getSubjectWisePreview = async ({ campusId, sessionId, tempId = 0 }) => {
   if (!sessionId) {
     throw new ApiError(422, 'Session is required to view the timetable preview');
   }
@@ -275,7 +276,7 @@ const getSubjectWisePreview = async ({ campusId, sessionId }) => {
     {
       model: TimetablePeriod, as: 'period',
       required: true,
-      where: { campus_id: campusId },
+      where: { campus_id: campusId, temp_id: tempId },
       attributes: ['id', 'period_number'],
     },
     {

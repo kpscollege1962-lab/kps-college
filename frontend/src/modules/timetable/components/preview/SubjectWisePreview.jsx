@@ -3,6 +3,8 @@ import BreakOverlays from './BreakOverlays'
 import { breakSidesOf, breakPadding } from '../../utils/breakSides'
 import PrintWatermark from './PrintWatermark.jsx'
 import PrintFooter from './PrintFooter.jsx'
+import CornerCell from './CornerCell.jsx'
+import AssemblyNote from './AssemblyNote.jsx'
 
 const formatTimeShort = (t) => {
   if (!t) return null
@@ -25,12 +27,6 @@ const formatDuration = (timing) => {
   return breakMin != null ? `${instrMin}|${breakMin}` : `${instrMin}`
 }
 
-const formatRange = (timing) => {
-  const start = formatTimeShort(timing?.start_time)
-  const end   = formatTimeShort(timing?.end_time)
-  if (!start || !end) return '–'
-  return `${start} – ${end}`
-}
 
 const ordinalSuffix = (n) => {
   const j = n % 10, k = n % 100
@@ -88,7 +84,7 @@ const SERIAL_COL_WIDTH = 32
 const NAME_COL_WIDTH   = 95
 const LABEL_COL_WIDTH  = 44
 
-export default function SubjectWisePreview({ subjects, periods, printRef, titleUrl, watermarkUrl, footerText }) {
+export default function SubjectWisePreview({ subjects, periods, printRef, titleUrl, watermarkUrl, footerText, signer = null, dateLine = null }) {
     if (!subjects || subjects.length === 0) {
     return (
       <p className="text-center text-sm text-muted-foreground py-12">
@@ -135,8 +131,6 @@ export default function SubjectWisePreview({ subjects, periods, printRef, titleU
         .sort((a, b) => a - b)
         .map((n) => ({ key: n, periodNumber: n, displayLabel: n, timings: null }))
 
-  const assemblyFd = assemblyPeriod?.timings?.find((t) => t.config === 'full_day')
-  const assemblyFr = assemblyPeriod?.timings?.find((t) => t.config === 'half_day')
 
   // Each period's break can have a "before" window and an "after" window
   // (different classes in the same period may take the break at either end).
@@ -172,9 +166,7 @@ export default function SubjectWisePreview({ subjects, periods, printRef, titleU
             break data configured, the bold title still needs to show. */}
         <div className="relative flex items-start justify-between gap-4 text-xs text-muted-foreground mb-2 flex-wrap min-h-[18px]">
           <p>
-            {assemblyPeriod && (
-              <>Assembly: {formatRange(assemblyFd)} (Friday: {formatRange(assemblyFr)})</>
-            )}
+            <AssemblyNote period={assemblyPeriod} />
           </p>
           <p className="absolute left-1/2 top-0 -translate-x-1/2 font-bold text-[15px]  text-foreground whitespace-nowrap">
             SUBJECT WISE PERIOD DISTRIBUTION
@@ -201,13 +193,11 @@ export default function SubjectWisePreview({ subjects, periods, printRef, titleU
               >
                 #
               </th>
-              <th
-                rowSpan={4}
+              <CornerCell
+                rowLabel="Subject"
                 style={{ left: SERIAL_COL_WIDTH, width: NAME_COL_WIDTH, minWidth: NAME_COL_WIDTH }}
-                className="sticky z-20 bg-muted border border-border px-3 py-1.5 text-left text-xs font-semibold align-top"
-              >
-                Subject
-              </th>
+                className="sticky z-20 bg-muted"
+              />
               <th
                 style={{ left: SERIAL_COL_WIDTH + NAME_COL_WIDTH, width: LABEL_COL_WIDTH, minWidth: LABEL_COL_WIDTH }}
                 className="sticky z-20 bg-muted border border-border"
@@ -454,7 +444,7 @@ export default function SubjectWisePreview({ subjects, periods, printRef, titleU
           </div>
         )}
       </div>
-      <PrintFooter footerText={footerText} />
+      <PrintFooter footerText={footerText} signer={signer} dateLine={dateLine} />
     </div>
   )
 }

@@ -8,7 +8,7 @@ const { listMyTimetable } = require('../services/myTimetable.service');
 // "Period 1 on any weekday" is simply "has the Period 1 slot".
 
 const firstTeachingPeriodNumber = async (campusId) =>
-  TimetablePeriod.min('period_number', { where: { campus_id: campusId, is_assembly: false } });
+  TimetablePeriod.min('period_number', { where: { campus_id: campusId, temp_id: 0, is_assembly: false } });
 
 // The classes (class + section) the signed-in teacher is form master of at a campus.
 // Built from their own timetable (same staff lookup and subject rules as "My timetable") for
@@ -16,7 +16,8 @@ const firstTeachingPeriodNumber = async (campusId) =>
 // counts as its form master that day (`viaRota`).
 const listMyFormMasterClasses = async (userId, campusId, { date } = {}) => {
   const [entries, firstPeriod] = await Promise.all([
-    listMyTimetable(userId, campusId, date ? { date } : undefined),
+    // The form master follows the NORMAL timetable (a temporary timetable of a day never changes it).
+    listMyTimetable(userId, campusId, { ...(date ? { date } : {}), useTemp: false }),
     firstTeachingPeriodNumber(campusId),
   ]);
   if (firstPeriod == null) return [];
@@ -65,7 +66,7 @@ const listCampusFormMasters = async (campusId, sessionId) => {
     include: [
       {
         model: TimetablePeriod, as: 'period', required: true, attributes: [],
-        where: { campus_id: campusId, period_number: firstPeriod, is_assembly: false },
+        where: { campus_id: campusId, temp_id: 0, period_number: firstPeriod, is_assembly: false },
       },
       {
         model: ClassGroup, as: 'classGroup', required: true, attributes: [],

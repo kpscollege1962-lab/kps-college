@@ -7,14 +7,15 @@ const ApiError = require('../../../utils/ApiError');
 
 // ── GET full campus timetable ──────────────────────────────────────────────────
 
-const getCampusTimetable = async ({ campusId, sessionId }) => {
+// tempId: 0 = the normal timetable, else a temporary timetable (step 59).
+const getCampusTimetable = async ({ campusId, sessionId, tempId = 0 }) => {
   if (!sessionId) {
     throw new ApiError(422, 'Session is required to view the timetable');
   }
 
   // ── 1. Fetch periods with timings and slots for this campus ─────────────────
   const periods = await TimetablePeriod.findAll({
-    where: { campus_id: campusId },
+    where: { campus_id: campusId, temp_id: tempId },
     order: [['period_number', 'ASC']],
     include: [
       { model: TimetablePeriodTiming, as: 'timings' },
@@ -78,7 +79,7 @@ const getCampusTimetable = async ({ campusId, sessionId }) => {
 
 // ── GET class timetable ────────────────────────────────────────────────────────
 
-const getClassTimetable = async ({ campusId, classGroupId, sectionId }) => {
+const getClassTimetable = async ({ campusId, classGroupId, sectionId, tempId = 0 }) => {
   let resolvedSectionId = sectionId ? parseInt(sectionId) : null;
 
   // If no sectionId provided, find the null section for this class
@@ -94,7 +95,7 @@ const getClassTimetable = async ({ campusId, classGroupId, sectionId }) => {
   }
 
   const periods = await TimetablePeriod.findAll({
-    where: { campus_id: parseInt(campusId) },
+    where: { campus_id: parseInt(campusId), temp_id: tempId },
     order: [['period_number', 'ASC']],
     include: [
       { model: TimetablePeriodTiming, as: 'timings' },

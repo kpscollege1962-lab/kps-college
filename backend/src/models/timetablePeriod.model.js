@@ -21,6 +21,13 @@ module.exports = (sequelize) => {
       onDelete: 'RESTRICT',
       onUpdate: 'CASCADE',
     },
+    // 0 = the normal timetable; else the temporary timetable (timetable_temps.id) this period belongs to.
+    // Every query of the normal timetable must say temp_id: 0.
+    temp_id: {
+      type: DataTypes.INTEGER.UNSIGNED,
+      allowNull: false,
+      defaultValue: 0,
+    },
     period_number: {
       type: DataTypes.INTEGER.UNSIGNED,
       allowNull: false,
@@ -37,7 +44,7 @@ module.exports = (sequelize) => {
     timestamps: true,
     paranoid: false,
     indexes: [
-      { unique: true, fields: ['campus_id', 'period_number'], name: 'uq_campus_period' },
+      { unique: true, fields: ['campus_id', 'temp_id', 'period_number'], name: 'uq_campus_temp_period' },
     ],
   });
 };

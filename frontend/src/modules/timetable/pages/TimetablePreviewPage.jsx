@@ -1,7 +1,10 @@
 import { useState, useEffect } from 'react'
-import { useNavigate } from 'react-router'
-import { ArrowLeft, RefreshCw, Printer } from 'lucide-react'
+import { useNavigate, useSearchParams } from 'react-router'
+import { ArrowLeft, RefreshCw, Printer, Settings2, CalendarRange } from 'lucide-react'
 import { toast } from 'sonner'
+import { format, parseISO } from 'date-fns'
+import { useAbility } from '@casl/react'
+import { AbilityContext } from '@/casl/AbilityProvider'
 import { useCampusScope } from '@/shells/portal/hooks/useCampusScope'
 import CampusFilter from '@/shells/portal/components/CampusFilter'
 import { useSessionContext } from '@/shells/portal/hooks/useSessionContext'
@@ -11,9 +14,11 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useTimetablePreview } from '../hooks/useTimetablePreview'
 import { usePrintScale } from '../hooks/usePrintScale'
 import { useCampusPrintBranding } from '../hooks/useCampusPrintBranding'
+import { getTempService } from '../services/timetable.service'
 import ClassWisePreview   from '../components/preview/ClassWisePreview'
 import StaffWisePreview   from '../components/preview/StaffWisePreview'
 import SubjectWisePreview from '../components/preview/SubjectWisePreview'
+import PrintSettingsDialog from '../components/preview/PrintSettingsDialog'
 import '../styles/timetable-preview-print.css'
 
 const LoadingSkeleton = () => (
@@ -28,31 +33,43 @@ const ErrorState = ({ message }) => (
   <p className="text-center text-sm text-muted-foreground py-12">{message}</p>
 )
 
+const longDate = (d) => format(parseISO(d), 'd MMMM yyyy')
+const shortDay = (d) => format(parseISO(d), 'EEE d MMM yyyy')
+
 // Super Admin / School Admin pick the campus (filter in the header); everyone else: their own.
 // The page starts afresh on each campus (key), so nothing of one campus is ever saved on another.
+// ?temp=<id>: preview / print a temporary timetable instead of the normal one.
 export default function TimetablePreviewPage() {
   const scope = useCampusScope()
+  const [params] = useSearchParams()
+  const tempId = Number(params.get('temp')) || 0
   if (!scope.campusId) return <p className="py-10 text-center text-sm text-muted-foreground">Loading campuses…</p>
-  return <TimetablePreview key={scope.campusId} campusId={scope.campusId} campusFilter={<CampusFilter scope={scope} />} />
+  return (
+    <TimetablePreview
+      key={`${scope.campusId}-${tempId}`}
+      campusId={scope.campusId}
+      tempId={tempId}
+      campusFilter={tempId ? null : <CampusFilter scope={scope} />}
+    />
+  )
 }
 
-function TimetablePreview({ campusId, campusFilter }) {
+function TimetablePreview({ campusId, tempId, campusFilter }) {
   const navigate = useNavigate()
+  const ability = useAbility(AbilityContext)
+  const canManage = ability.can('manage', 'Timetable')
 
   const { activeSession } = useSessionContext()
   const sessionId = activeSession?.id ?? null
 
   const [activeTab, setActiveTab] = useState('class')
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [temp, setTemp] = useState(null)
 
-  // ── Print branding: title, watermark and footer come from the campus ────────
-  // Set on Campuses → Edit → "Printed Timetable Branding".
-  const { titleUrl, watermarkUrl, footerText } = useCampusPrintBranding(campusId)
-  console.log('Active Campus ID:', campusId)
-console.log('Branding:', {
-  titleUrl,
-  watermarkUrl,
-  footerText,
-})
+  // Print branding: title, watermark and footer come from the campus (Campuses → Edit); which
+  // title and who signs each print, and the "in force from" date, from Print settings here.
+  const branding = useCampusPrintBranding(campusId)
+  const { watermarkUrl, footerText } = branding
 
   const {
     classData, classLoading, classError, fetchClassWise,
@@ -62,13 +79,24 @@ console.log('Branding:', {
 
   const { gridRef, print } = usePrintScale()
 
+  useEffect(() => {
+    if (!tempId) return undefined
+    let alive = true
+    getTempService(campusId, tempId).then((r) => {
+      if (!alive) return
+      if (r.success) setTemp(r.data.temp)
+      else toast.error(r.message)
+    })
+    return () => { alive = false }
+  }, [campusId, tempId])
+
   // Refetch on mount and whenever the active session changes. Also refetch
   // staff/subject tabs if they were already loaded, so a session switch
   // refreshes whichever tabs the user has visited, not just the default one.
   useEffect(() => {
-    fetchClassWise(campusId, sessionId)
-    if (staffData !== null) fetchStaffWise(campusId, sessionId)
-    if (subjectData !== null) fetchSubjectWise(campusId, sessionId)
+    fetchClassWise(campusId, sessionId, tempId)
+    if (staffData !== null) fetchStaffWise(campusId, sessionId, tempId)
+    if (subjectData !== null) fetchSubjectWise(campusId, sessionId, tempId)
   }, [campusId, sessionId]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { if (classError) toast.error(classError) }, [classError])
@@ -77,40 +105,54 @@ console.log('Branding:', {
 
   const handleTabChange = (tab) => {
     setActiveTab(tab)
-    if (tab === 'staff' && staffData === null) {
-      fetchStaffWise(campusId, sessionId)
-    }
-    if (tab === 'subject' && subjectData === null) {
-      fetchSubjectWise(campusId, sessionId)
-    }
+    if (tab === 'staff' && staffData === null) fetchStaffWise(campusId, sessionId, tempId)
+    if (tab === 'subject' && subjectData === null) fetchSubjectWise(campusId, sessionId, tempId)
   }
 
   const handleRefresh = () => {
-    fetchClassWise(campusId, sessionId)
-    if (staffData !== null) fetchStaffWise(campusId, sessionId)
-    if (subjectData !== null) fetchSubjectWise(campusId, sessionId)
+    fetchClassWise(campusId, sessionId, tempId)
+    if (staffData !== null) fetchStaffWise(campusId, sessionId, tempId)
+    if (subjectData !== null) fetchSubjectWise(campusId, sessionId, tempId)
+  }
+
+  // Bottom-left line of the print: the normal timetable's "in force from" date, or the dates of
+  // the temporary timetable.
+  const effectiveFrom = branding.timetablePrint?.effectiveFrom ?? null
+  const dateLine = tempId
+    ? (temp ? `Temporary timetable${temp.title ? ` (${temp.title})` : ''} for ${temp.dates.map(shortDay).join(', ')}` : null)
+    : effectiveFrom ? `In force from ${longDate(effectiveFrom)}` : null
+  const printProps = (key) => {
+    const { titleUrl, signer } = branding.forReport(key)
+    return { titleUrl, signer, watermarkUrl, footerText, dateLine }
   }
 
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-4 flex-wrap">
         <div className="flex items-center gap-3">
-          <Button variant="ghost" size="icon-sm" onClick={() => navigate('/portal/timetable')}>
+          <Button variant="ghost" size="icon-sm" onClick={() => navigate(tempId ? `/portal/timetable?temp=${tempId}` : '/portal/timetable')}>
             <ArrowLeft className="h-4 w-4" />
           </Button>
           <div>
-            <h1 className="text-xl font-bold">Timetable Preview</h1>
+            <h1 className="text-xl font-bold">{tempId ? 'Temporary timetable preview' : 'Timetable Preview'}</h1>
             <p className="text-xs text-muted-foreground">
-              {activeSession?.name ?? 'No session selected'}
+              {tempId
+                ? (temp ? <><CalendarRange className="mr-1 inline size-3.5" />{temp.title} · {temp.dates.map(shortDay).join(', ')}{temp.status !== 'issued' ? ' · draft' : ''}</> : 'Loading…')
+                : (activeSession?.name ?? 'No session selected')}
             </p>
           </div>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
           {campusFilter}
-          <Button variant="ghost" size="icon-sm" onClick={handleRefresh}>
+          <Button variant="ghost" size="icon-sm" onClick={handleRefresh} title="Refresh">
             <RefreshCw className="h-4 w-4" />
           </Button>
-
+          {canManage && branding.loaded && (
+            <Button variant="outline" size="sm" onClick={() => setSettingsOpen(true)} className="gap-1.5" title="Header, who signs each print, in force from">
+              <Settings2 className="h-3.5 w-3.5" />
+              Print settings
+            </Button>
+          )}
           <Button variant="outline" size="sm" onClick={print} className="gap-1.5">
             <Printer className="h-3.5 w-3.5" />
             Print
@@ -136,9 +178,7 @@ console.log('Branding:', {
                     periods={classData.periods}
                     rows={classData.rows}
                     printRef={gridRef}
-                    titleUrl={titleUrl}
-                    watermarkUrl={watermarkUrl}
-                    footerText={footerText}
+                    {...printProps('class')}
                   />
                 )
                 : null}
@@ -155,9 +195,7 @@ console.log('Branding:', {
                     staff={staffData}
                     periods={classData?.periods ?? []}
                     printRef={gridRef}
-                    titleUrl={titleUrl}
-                    watermarkUrl={watermarkUrl}
-                    footerText={footerText}
+                    {...printProps('staff')}
                   />
                 )
                 : null}
@@ -174,14 +212,16 @@ console.log('Branding:', {
                     subjects={subjectData}
                     periods={classData?.periods ?? []}
                     printRef={gridRef}
-                    titleUrl={titleUrl}
-                    watermarkUrl={watermarkUrl}
-                    footerText={footerText}
+                    {...printProps('subject')}
                   />
                 )
                 : null}
         </TabsContent>
       </Tabs>
+
+      {canManage && (
+        <PrintSettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} campusId={campusId} branding={branding} />
+      )}
     </div>
   )
 }

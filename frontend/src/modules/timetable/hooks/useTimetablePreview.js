@@ -21,10 +21,10 @@ export const useTimetablePreview = () => {
   const [subjectLoading, setSubjectLoading] = useState(false)
   const [subjectError, setSubjectError] = useState(null)
 
-  const fetchClassWise = useCallback(async (campusId, sessionId) => {
+  const fetchClassWise = useCallback(async (campusId, sessionId, tempId) => {
     setClassLoading(true)
     setClassError(null)
-    const result = await getClassWisePreviewService(campusId, sessionId)
+    const result = await getClassWisePreviewService(campusId, sessionId, tempId)
     setClassLoading(false)
     if (result.success) {
       setClassData(result.data)
@@ -33,10 +33,10 @@ export const useTimetablePreview = () => {
     }
   }, [])
 
-  const fetchStaffWise = useCallback(async (campusId, sessionId) => {
+  const fetchStaffWise = useCallback(async (campusId, sessionId, tempId) => {
     setStaffLoading(true)
     setStaffError(null)
-    const result = await getStaffWisePreviewService(campusId, sessionId)
+    const result = await getStaffWisePreviewService(campusId, sessionId, tempId)
     setStaffLoading(false)
     if (result.success) {
       setStaffData(result.data.staff)
@@ -45,10 +45,10 @@ export const useTimetablePreview = () => {
     }
   }, [])
 
-  const fetchSubjectWise = useCallback(async (campusId, sessionId) => {
+  const fetchSubjectWise = useCallback(async (campusId, sessionId, tempId) => {
     setSubjectLoading(true)
     setSubjectError(null)
-    const result = await getSubjectWisePreviewService(campusId, sessionId)
+    const result = await getSubjectWisePreviewService(campusId, sessionId, tempId)
     setSubjectLoading(false)
     if (result.success) {
       setSubjectData(result.data.subjects)

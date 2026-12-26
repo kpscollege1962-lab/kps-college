@@ -22,6 +22,7 @@ const listMyTeachingClasses = async (userId, campusId) => {
 
   const slots = await TimetableSlot.findAll({
     where: {
+      temp_id: 0, // the normal timetable
       [Op.or]: [{ staff_id_1: staff.id }, { staff_id_2: staff.id }],
     },
     include: [

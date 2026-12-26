@@ -1,10 +1,13 @@
-import { useEffect } from 'react'
+import { useEffect, useMemo } from 'react'
 import { NavLink, Outlet, useParams, Link } from 'react-router'
 import { ArrowLeft } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useRoleContext } from '@/modules/auth/hooks/useRoleContext'
 import { useMyTeachingClasses } from '../hooks/useMyTeachingClasses'
 import { useMyFormMasterClasses } from '../hooks/useMyFormMasterClasses'
+import { useMyTimetable } from '../hooks/useMyTimetable'
+import { buildCards } from '../utils/timetableEntries'
+import TeacherTimetable from './TeacherTimetable'
 
 const TABS = [
   { path: 'students', label: 'Students' },
@@ -25,6 +28,9 @@ export default function MyClassLayout() {
   }, [campusId, fetchClasses])
 
   const { classes: formMasterOf } = useMyFormMasterClasses(campusId)
+  // The teacher's timetable stays on top of every class tab (Students, Attendance…), as on Manage classes.
+  const { entries, temp, loading: ttLoading, error: ttError } = useMyTimetable(campusId)
+  const cards = useMemo(() => buildCards(entries), [entries])
   const isFormMaster = formMasterOf.some(
     (c) => String(c.classGroupId) === classGroupId && String(c.sectionId) === sectionId
   )
@@ -47,6 +53,8 @@ export default function MyClassLayout() {
           {current && <p className="text-sm text-muted-foreground mt-0.5">{current.subjects.map((s) => s.name).join(', ')}</p>}
         </div>
       </div>
+
+      <TeacherTimetable cards={cards} loading={ttLoading} error={ttError} temp={temp} />
 
       <div className="flex items-center gap-1 border-b border-border">
         {tabs.map((tab) => (

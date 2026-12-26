@@ -75,6 +75,7 @@ const listDeletedHomework = async ({ campusId, sessionId }) => {
 // build the boxes on each report sheet.
 const getHomeworkStructure = async ({ campusId, sessionId }) => {
   const slots = await TimetableSlot.findAll({
+    where: { temp_id: 0 }, // the normal timetable
     include: [
       {
         model: ClassGroup,

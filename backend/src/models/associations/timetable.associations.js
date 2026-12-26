@@ -1,5 +1,10 @@
 module.exports = ({ Campus, ClassGroup, Section, Subject, Staff, SubjectLevelPaper, ExamPaperTeacher,
-                    TimetablePeriod, TimetablePeriodTiming, TimetableSlot }) => {
+                    TimetablePeriod, TimetablePeriodTiming, TimetableSlot, TimetableTemp, TimetableTempDay }) => {
+
+  // Temporary timetables (step 59): their dates. Their periods / slots carry temp_id (no association:
+  // 0 = the normal timetable).
+  TimetableTemp.hasMany(TimetableTempDay, { foreignKey: 'temp_id', as: 'days', onDelete: 'CASCADE' });
+  TimetableTempDay.belongsTo(TimetableTemp, { foreignKey: 'temp_id', as: 'temp' });
 
   // Campus -> Periods
   Campus.hasMany(TimetablePeriod,         { foreignKey: 'campus_id', as: 'timetablePeriods' });

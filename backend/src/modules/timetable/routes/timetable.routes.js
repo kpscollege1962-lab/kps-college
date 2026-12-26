@@ -12,7 +12,11 @@ const {
   getTimetableQueryRules,
 } = require('../validators/timetable.validator');
 const { createPeriodRules, batchUpdateTimingsRules, deletePeriodRules, updateBreakRules } = require('../validators/period.validator');
-const { upsertSlotRules, clearSlotRules, swapSlotsRules }                  = require('../validators/slot.validator');
+const { upsertSlotRules, clearSlotRules, swapSlotsRules, setSlotsRules }   = require('../validators/slot.validator');
+const tv = require('../validators/temp.validator');
+const tempCtrl = require('../controllers/temp.controller');
+// ?tempId= (or body tempId): work on a temporary timetable instead of the normal one (step 59)
+const board = require('../utils/boardMiddleware');
 
 const timetableCtrl = require('../controllers/timetable.controller');
 const periodCtrl    = require('../controllers/period.controller');
@@ -24,8 +28,8 @@ const router = Router({ mergeParams: true });
 // ── Read / query ───────────────────────────────────────────────────────────────
 
 router.get('/',
-  authenticate, notStudentOnly,
-  campusIdParamRules, getTimetableQueryRules, validate,
+  authenticate, notStudentOnly, loadAbility,
+  campusIdParamRules, getTimetableQueryRules, validate, board,
   timetableCtrl.getCampusTimetable);
 
 router.get('/staff',
@@ -34,16 +38,72 @@ router.get('/staff',
   timetableCtrl.getTimetableStaff);
 
 router.get('/class',
-  authenticate, notStudentOnly,
-  classTimetableQueryRules, validate,
+  authenticate, notStudentOnly, loadAbility,
+  classTimetableQueryRules, validate, board,
   timetableCtrl.getClassTimetable);
+
+// ── Temporary timetables (step 59) ─────────────────────────────────────────────
+// The list and the editing are for whoever can manage the timetable; /temps/on (the issued one of a
+// date) is for every staff reader (banner on the timetable page).
+router.get('/temps',
+  authenticate, notStudentOnly, loadAbility,
+  tv.listTempsRules, validate,
+  requirePermission('manage', 'Timetable'),
+  tempCtrl.list);
+
+router.get('/temps/on',
+  authenticate, notStudentOnly,
+  tv.tempOnRules, validate,
+  tempCtrl.onDate);
+
+router.post('/temps',
+  authenticate, loadAbility,
+  tv.createTempRules, validate,
+  requirePermission('manage', 'Timetable'),
+  tempCtrl.create);
+
+router.get('/temps/:tempId',
+  authenticate, notStudentOnly, loadAbility,
+  tv.getTempRules, validate,
+  tempCtrl.get);
+
+router.patch('/temps/:tempId',
+  authenticate, loadAbility,
+  tv.updateTempRules, validate,
+  requirePermission('manage', 'Timetable'),
+  tempCtrl.update);
+
+router.post('/temps/:tempId/issue',
+  authenticate, loadAbility,
+  tv.getTempRules, validate,
+  requirePermission('manage', 'Timetable'),
+  tempCtrl.issue);
+
+router.post('/temps/:tempId/withdraw',
+  authenticate, loadAbility,
+  tv.getTempRules, validate,
+  requirePermission('manage', 'Timetable'),
+  tempCtrl.withdraw);
+
+router.delete('/temps/:tempId',
+  authenticate, loadAbility,
+  tv.getTempRules, validate,
+  requirePermission('manage', 'Timetable'),
+  tempCtrl.remove);
+
+// ── Print settings: header + footer's first line per print, "in force from" date ─
+router.put('/print-settings',
+  authenticate, loadAbility,
+  tv.printSettingsRules, validate,
+  requirePermission('manage', 'Timetable'),
+  tempCtrl.savePrintSettings);
 
 // ── Period CRUD ────────────────────────────────────────────────────────────────
 
 router.post('/periods',
   authenticate, loadAbility,
   createPeriodRules, validate,
-  requirePermission('manage', 'Timetable'),
+  requirePermission('manage', 'Timetable'), board,
   periodCtrl.createPeriod);
 
 router.patch('/timings/batch',
@@ -64,6 +124,13 @@ router.delete('/periods/:periodId',
   requirePermission('manage', 'Timetable'),
   periodCtrl.deletePeriod);
 
+// Empty a column: lessons removed, the period, its times and the break sides stay.
+router.post('/periods/:periodId/empty',
+  authenticate, loadAbility,
+  deletePeriodRules, validate,
+  requirePermission('manage', 'Timetable'),
+  periodCtrl.emptyPeriod);
+
 // ── Slot CRUD ──────────────────────────────────────────────────────────────────
 
 router.put('/periods/:periodId/classes/:classGroupId/sections/:sectionId/slot',
@@ -83,5 +150,12 @@ router.post('/slots/swap',
   swapSlotsRules, validate,
   requirePermission('manage', 'Timetable'),
   slotCtrl.swapSlots);
+
+// Undo / Reset: several cells set back at once (one transaction, checked on the final state)
+router.put('/slots/batch',
+  authenticate, loadAbility,
+  setSlotsRules, validate,
+  requirePermission('manage', 'Timetable'),
+  slotCtrl.setSlots);
 
 module.exports = router;

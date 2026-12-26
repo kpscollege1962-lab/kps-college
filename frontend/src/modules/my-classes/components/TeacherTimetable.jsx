@@ -16,7 +16,8 @@ const saveOpen = (open) => {
   try { localStorage.setItem(OPEN_KEY, open ? '1' : '0') } catch { /* storage blocked: just don't remember */ }
 }
 
-export default function TeacherTimetable({ cards, loading, error }) {
+// temp: today's temporary timetable ({ title, reason }) when one is issued: the cards are its periods.
+export default function TeacherTimetable({ cards, loading, error, temp = null }) {
   const navigate = useNavigate()
   const [open, setOpen] = useState(readOpen)
 
@@ -28,7 +29,7 @@ export default function TeacherTimetable({ cards, loading, error }) {
   const rotaToday = cards.length - own.length
   const summary = loading
     ? 'Loading…'
-    : `${own.length} period${own.length === 1 ? '' : 's'}${firstAt ? ` · first at ${firstAt}` : ''}${rotaToday ? ` · ${rotaToday} rota today` : ''}`
+    : `${own.length} period${own.length === 1 ? '' : 's'}${firstAt ? ` · first at ${firstAt}` : ''}${rotaToday ? ` · ${rotaToday} rota today` : ''}${temp ? ` · today: temporary timetable “${temp.title}”` : ''}`
 
   return (
     <section className={cn('rounded-2xl border border-border bg-card p-4', open && 'space-y-3')}>
@@ -42,7 +43,7 @@ export default function TeacherTimetable({ cards, loading, error }) {
         <div>
           <h2 className="text-lg font-semibold">Timetable</h2>
           <p className="text-xs text-muted-foreground">
-            {open ? 'Click a class to see its students.' : summary}
+            {open ? `${temp ? `Today: temporary timetable “${temp.title}”${temp.reason ? ` (${temp.reason})` : ''}. ` : ''}Click a class to see its students.` : summary}
           </p>
         </div>
         <span className="flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground">

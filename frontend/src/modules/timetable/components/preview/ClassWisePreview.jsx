@@ -1,6 +1,8 @@
 import PrintHeader from './Printheader.jsx'
 import PrintWatermark from './PrintWatermark.jsx'
 import PrintFooter from './PrintFooter.jsx'
+import CornerCell from './CornerCell.jsx'
+import AssemblyNote from './AssemblyNote.jsx'
 
 const formatTimeShort = (t) => {
   if (!t) return null
@@ -23,14 +25,6 @@ const formatDuration = (timing) => {
   return breakMin != null ? `${instrMin}|${breakMin}` : `${instrMin}`
 }
 
-// Full range, used only for the one-off Assembly note (it has no adjacent
-// column to imply its end time the way the main grid's periods do).
-const formatRange = (timing) => {
-  const start = formatTimeShort(timing?.start_time)
-  const end   = formatTimeShort(timing?.end_time)
-  if (!start || !end) return '–'
-  return `${start} – ${end}`
-}
 
 const ordinalSuffix = (n) => {
   const j = n % 10, k = n % 100
@@ -87,7 +81,7 @@ const SERIAL_COL_WIDTH = 32
 const NAME_COL_WIDTH   = 78
 const LABEL_COL_WIDTH  = 44
 
-export default function ClassWisePreview({ periods, rows, printRef, titleUrl, watermarkUrl, footerText }) {
+export default function ClassWisePreview({ periods, rows, printRef, titleUrl, watermarkUrl, footerText, signer = null, dateLine = null }) {
   // The first period (by period_number) is Assembly — every class shows "—"
   // for it, so instead of a whole column of dashes, its timing is mentioned
   // once in a note above the table and it's excluded from the main columns.
@@ -95,8 +89,6 @@ export default function ClassWisePreview({ periods, rows, printRef, titleUrl, wa
   const assemblyPeriod   = sortedPeriods.find((p) => p.is_assembly) ?? null
   const teachingPeriods  = sortedPeriods.filter((p) => !p.is_assembly)
 
-  const assemblyFd = assemblyPeriod?.timings?.find((t) => t.config === 'full_day')
-  const assemblyFr = assemblyPeriod?.timings?.find((t) => t.config === 'half_day')
 
   // Each period's break can have a "before" window and an "after" window
   // (different classes in the same period may take the break at either end).
@@ -132,9 +124,7 @@ export default function ClassWisePreview({ periods, rows, printRef, titleUrl, wa
             break data configured, the bold title still needs to show. */}
         <div className="relative flex items-start justify-between gap-4 text-xs text-muted-foreground mb-2 flex-wrap min-h-[18px]">
           <p>
-            {assemblyPeriod && (
-              <>Assembly: {formatRange(assemblyFd)} (Friday: {formatRange(assemblyFr)})</>
-            )}
+            <AssemblyNote period={assemblyPeriod} />
           </p>
           <p className="absolute left-1/2 top-0 -translate-x-1/2 font-bold text-[15px] text-foreground whitespace-nowrap">
             CLASS WISE PERIOD DISTRIBUTION
@@ -173,13 +163,11 @@ export default function ClassWisePreview({ periods, rows, printRef, titleUrl, wa
               >
                 #
               </th>
-              <th
-                rowSpan={4}
+              <CornerCell
+                rowLabel="Class / Section"
                 style={{ left: SERIAL_COL_WIDTH, width: NAME_COL_WIDTH, minWidth: NAME_COL_WIDTH }}
-                className="sticky z-20 bg-muted border border-border px-3 py-1.5 text-left text-xs font-semibold align-top"
-              >
-                Class / Section
-              </th>
+                className="sticky z-20 bg-muted"
+              />
               <th
                 style={{ left: SERIAL_COL_WIDTH + NAME_COL_WIDTH, width: LABEL_COL_WIDTH, minWidth: LABEL_COL_WIDTH }}
                 className="sticky z-20 bg-muted border border-border"
@@ -363,7 +351,7 @@ export default function ClassWisePreview({ periods, rows, printRef, titleUrl, wa
           </tbody>
         </table>
       </div>
-      <PrintFooter footerText={footerText} />
+      <PrintFooter footerText={footerText} signer={signer} dateLine={dateLine} />
     </div>
   )
 }

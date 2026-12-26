@@ -8,16 +8,16 @@ import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip
 export default function TimetableHeader({
   loading, onRefresh,
   anchorTime, onAnchorChange, onAnchorBlur,
-  canManage, campusFilter,
+  canManage, campusFilter, previewPath = '/portal/timetable/preview', title = 'Timetable',
 }) {
   const navigate = useNavigate()
 
   return (
     <div className="flex items-start justify-between gap-4">
       <div>
-        <h1 className="text-xl font-bold text-foreground">Timetable</h1>
+        <h1 className="text-xl font-bold text-foreground">{title}</h1>
         <p className="text-xs text-muted-foreground">
-          {loading ? 'Loading…' : 'Manage campus periods and class schedules'}
+          {loading ? 'Loading…' : canManage ? 'Manage campus periods and class schedules' : 'The campus timetable (view only)'}
         </p>
       </div>
       <div className="flex flex-wrap items-center justify-end gap-3">
@@ -41,7 +41,7 @@ export default function TimetableHeader({
         )}
         <Tooltip>
           <TooltipTrigger render={
-            <Button size="icon-sm" variant="ghost" onClick={() => navigate('/portal/timetable/preview')} />
+            <Button size="icon-sm" variant="ghost" onClick={() => navigate(previewPath)} />
           }>
             <Eye />
           </TooltipTrigger>

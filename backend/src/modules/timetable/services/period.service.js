@@ -20,20 +20,22 @@ const assertTeachingPeriod = (period) => {
 
 // ── Create period ──────────────────────────────────────────────────────────────
 
-const createPeriod = async ({ campusId, periodNumber, isAssembly = false }) => {
+// tempId: 0 = the normal timetable, else the temporary timetable the period is added to.
+const createPeriod = async ({ campusId, periodNumber, isAssembly = false, tempId = 0 }) => {
   if (isAssembly) {
-    const existingAssembly = await TimetablePeriod.findOne({ where: { campus_id: campusId, is_assembly: 1 } });
+    const existingAssembly = await TimetablePeriod.findOne({ where: { campus_id: campusId, temp_id: tempId, is_assembly: 1 } });
     if (existingAssembly) throw new ApiError(409, 'This campus already has an assembly');
     periodNumber = 0;
   } else if (!Number.isInteger(periodNumber) || periodNumber < 1) {
     throw new ApiError(422, 'Period number must be 1 or more');
   }
 
-  const existing = await TimetablePeriod.findOne({ where: { campus_id: campusId, period_number: periodNumber } });
+  const existing = await TimetablePeriod.findOne({ where: { campus_id: campusId, temp_id: tempId, period_number: periodNumber } });
   if (existing) throw new ApiError(409, 'Period number already exists for this campus');
 
   const period = await TimetablePeriod.create({
     campus_id: campusId,
+    temp_id: tempId,
     period_number: periodNumber,
     is_assembly: isAssembly ? 1 : 0,
   });
@@ -90,7 +92,7 @@ const updateBreaks = async ({
 }) => {
   const { TimetableSlot } = require('../../../models');
   const { sequelize } = require('../../../models');
-  assertTeachingPeriod(await findPeriodOrFail({ periodId, campusId }));
+  const period = assertTeachingPeriod(await findPeriodOrFail({ periodId, campusId }));
   await sequelize.transaction(async (t) => {
     // 1. Update full_day timing break duration
     const fdTiming = await TimetablePeriodTiming.findOne({
@@ -121,14 +123,14 @@ const updateBreaks = async ({
     // 3. Set break_position = 'before' for beforeSlots
     for (const { classGroupId, sectionId } of (beforeSlots ?? [])) {
       await TimetableSlot.upsert(
-        { period_id: periodId, class_group_id: classGroupId, section_id: sectionId, break_position: 'before' },
+        { period_id: periodId, temp_id: period.temp_id, class_group_id: classGroupId, section_id: sectionId, break_position: 'before' },
         { transaction: t }
       );
     }
     // 4. Set break_position = 'after' for afterSlots
     for (const { classGroupId, sectionId } of (afterSlots ?? [])) {
       await TimetableSlot.upsert(
-        { period_id: periodId, class_group_id: classGroupId, section_id: sectionId, break_position: 'after' },
+        { period_id: periodId, temp_id: period.temp_id, class_group_id: classGroupId, section_id: sectionId, break_position: 'after' },
         { transaction: t }
       );
     }
@@ -157,9 +159,54 @@ const updateBreaks = async ({
 
 // ── Delete period ──────────────────────────────────────────────────────────────
 
+// Removes the period with its timings and lessons; the later teaching periods of the same
+// timetable move up one (P4 becomes P3...), so the numbers stay 1..N without a gap.
+// Answer: { renumbered } = how many periods got a new number.
 const deletePeriod = async ({ campusId, periodId }) => {
+  const { sequelize } = require('../../../models');
+  const { Op } = require('sequelize');
   const period = await findPeriodOrFail({ periodId, campusId });
-  await period.destroy();
+  return sequelize.transaction(async (t) => {
+    const number = period.period_number;
+    const wasAssembly = Boolean(period.is_assembly);
+    await period.destroy({ transaction: t });
+    if (wasAssembly) return { renumbered: 0 };
+    const later = await TimetablePeriod.findAll({
+      where: { campus_id: campusId, temp_id: period.temp_id, is_assembly: false, period_number: { [Op.gt]: number } },
+      order: [['period_number', 'ASC']],
+      transaction: t,
+    });
+    for (const p of later) await p.update({ period_number: p.period_number - 1 }, { transaction: t });
+    return { renumbered: later.length };
+  });
 };
 
-module.exports = { findPeriodOrFail, assertTeachingPeriod, createPeriod, batchUpdateTimings, updateBreaks, deletePeriod };
+// Empties a column: every lesson of the period is removed, the period, its times and each
+// class's break side stay. Answer: the period with what is left (break-only rows).
+const emptyPeriod = async ({ campusId, periodId }) => {
+  const { sequelize, TimetableSlot } = require('../../../models');
+  const { slotIncludes } = require('./slot.service');
+  assertTeachingPeriod(await findPeriodOrFail({ periodId, campusId }));
+  let removed = 0;
+  await sequelize.transaction(async (t) => {
+    const slots = await TimetableSlot.findAll({ where: { period_id: periodId }, transaction: t });
+    for (const slot of slots) {
+      const had = slot.label || slot.subject_id_1 || slot.subject_id_2 || slot.staff_id_1 || slot.staff_id_2;
+      if (had) removed += 1;
+      if (slot.break_position) {
+        await slot.update({ label: null, subject_id_1: null, subject_id_2: null, staff_id_1: null, staff_id_2: null }, { transaction: t });
+      } else {
+        await slot.destroy({ transaction: t });
+      }
+    }
+  });
+  const period = await TimetablePeriod.findByPk(periodId, {
+    include: [
+      { model: TimetablePeriodTiming, as: 'timings' },
+      { model: TimetableSlot, as: 'slots', include: slotIncludes },
+    ],
+  });
+  return { period, removed };
+};
+
+module.exports = { findPeriodOrFail, assertTeachingPeriod, createPeriod, batchUpdateTimings, updateBreaks, deletePeriod, emptyPeriod };

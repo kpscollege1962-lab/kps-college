@@ -10,6 +10,7 @@ const getClassWisePreviewCtrl = async (req, res) => {
   const { periods, rows } = await getClassWisePreview({
     campusId:  parseInt(campusId),
     sessionId: parseInt(sessionId),
+    tempId:    req.tempId ?? 0,
   });
   res.json(ApiResponse.success('Class-wise timetable preview fetched', { periods, rows }));
 };
@@ -22,6 +23,7 @@ const getStaffWisePreviewCtrl = async (req, res) => {
   const staff = await getStaffWisePreview({
     campusId:  parseInt(campusId),
     sessionId: parseInt(sessionId),
+    tempId:    req.tempId ?? 0,
   });
   res.json(ApiResponse.success('Staff-wise timetable preview fetched', { staff }));
 };
@@ -34,6 +36,7 @@ const getSubjectWisePreviewCtrl = async (req, res) => {
   const subjects = await getSubjectWisePreview({
     campusId:  parseInt(campusId),
     sessionId: parseInt(sessionId),
+    tempId:    req.tempId ?? 0,
   });
   res.json(ApiResponse.success('Subject-wise timetable preview fetched', { subjects }));
 };

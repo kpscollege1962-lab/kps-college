@@ -8,15 +8,22 @@ const { getMyStaffRecord } = require('../utils/myStaff');
 const { subjectsForTeacher } = require('../utils/slotSubjects');
 const { issuedCoverFor, issuedCoveredFrom } = require('../../rota/services/rotaEffects.service');
 const { localToday } = require('../../rota/utils/localDate');
+const { issuedTempOn } = require('../../timetable/utils/board');
 
 // The teacher's timetable for `date` (default: today): their regular periods, plus the ISSUED
 // rota for that day: periods they take for an absent teacher (rotaFor) and their own periods
 // someone else takes because they are absent (coveredBy). The regular timetable never changes.
-const listMyTimetable = async (userId, campusId, { date = localToday() } = {}) => {
+// A date with an ISSUED temporary timetable (step 59) gives that timetable's periods instead (each
+// entry carries `temp` {id, title}); a rota is never issued on such a day. useTemp: false = always
+// the normal timetable (the form master rule).
+const listMyTimetable = async (userId, campusId, { date = localToday(), useTemp = true } = {}) => {
   const staff = await getMyStaffRecord(userId);
 
   const activeSession = await AcademicSession.findOne({ where: { status: 'active' } });
   if (!activeSession) throw new ApiError(404, 'No active academic session is configured');
+
+  const temp = useTemp ? await issuedTempOn(campusId, date) : null;
+  const tempId = temp?.id ?? 0;
 
   const slots = await TimetableSlot.findAll({
     where: { [Op.or]: [{ staff_id_1: staff.id }, { staff_id_2: staff.id }] },
@@ -24,7 +31,7 @@ const listMyTimetable = async (userId, campusId, { date = localToday() } = {}) =
       {
         model: TimetablePeriod, as: 'period',
         required: true,
-        where: { campus_id: campusId },
+        where: { campus_id: campusId, temp_id: tempId },
         include: [{ model: TimetablePeriodTiming, as: 'timings' }],
       },
       {
@@ -39,7 +46,7 @@ const listMyTimetable = async (userId, campusId, { date = localToday() } = {}) =
     ],
   });
 
-  const [cover, covered] = await Promise.all([
+  const [cover, covered] = temp ? [[], []] : await Promise.all([
     issuedCoverFor({ staffId: staff.id, date, campusId }),
     issuedCoveredFrom({ staffId: staff.id, date, campusId }),
   ]);
@@ -85,6 +92,7 @@ const listMyTimetable = async (userId, campusId, { date = localToday() } = {}) =
       timings:      (slot.period.timings ?? []).map((t) => t.toJSON()),
       rotaFor:      null,
       coveredBy:    coveredBy(slot),
+      temp:         temp ? { id: temp.id, title: temp.title } : null,
     })), ...rotaEntries]
     .sort((a, b) =>
       a.periodNumber - b.periodNumber ||

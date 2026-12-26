@@ -1009,3 +1009,21 @@ Applied on the development database `edusphere` on 26 Dec 2026 (backup `eduspher
 
 Dry run by default, `--apply` backs up first. Safe to re-run (no code depends on it running first).
 Applied on the development database `edusphere` on 26 Dec 2026 (templates 7 (Female) and 20 (Male)).
+
+## 59. Timetable print settings and temporary timetables (schema)
+
+**Script:** `backend/src/scripts/addStep59.js` (in `npm run db:migrate`)
+
+- `campuses.timetable_print` (TEXT NULL, JSON): the date the timetable is in force from, the list of designations
+  (Principal, Controller of Examinations, Section In-charge, Director, Librarian, Chief Proctor, Accountant…) and per
+  print (class-wise, teacher-wise, subject-wise, rota sheet) the header picture and who signs (the first line of the
+  footer). NULL = the campus's old header choice and the footer as typed.
+- `timetable_periods.temp_id` and `timetable_slots.temp_id` (INT UNSIGNED NOT NULL DEFAULT 0): 0 = the normal
+  timetable, else the temporary timetable the row belongs to. The unique key `uq_campus_period` (campus, period
+  number) becomes `uq_campus_temp_period` (campus, temp_id, period number); index `idx_slot_temp`.
+- New tables `timetable_temps` (campus, session, title, reason, status draft | issued, created / issued by + at) and
+  `timetable_temp_days` (temp, campus, date; unique temp + date).
+
+Must run before the new code is deployed (every timetable query reads `temp_id`). Dry run by default, `--apply`
+backs up first. Safe to re-run. Existing periods and slots get temp_id 0 = the normal timetable, nothing else changes.
+Applied on the development database `edusphere` on 26 Dec 2026 (backup `edusphere-full-before-step59-2026-12-26T09-48-05-914Z.sql`).
