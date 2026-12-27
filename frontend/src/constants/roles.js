@@ -8,6 +8,7 @@ const ROLES = Object.freeze({
   ACCOUNTANT:      'ACCOUNTANT',
   RECEPTIONIST:    'RECEPTIONIST',
   LIBRARIAN:       'LIBRARIAN',
+  PRO:             'PRO',
   GUARDIAN:        'GUARDIAN',
   STUDENT:         'STUDENT',
 })

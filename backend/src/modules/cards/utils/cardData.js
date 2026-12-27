@@ -34,7 +34,7 @@ const ordinal = (n) => {
 // class "3" -> "3rd", named classes ("Nursery") stay as they are
 const classText = (name) => (/^\d+$/.test(String(name ?? '').trim()) ? ordinal(Number(name)) : String(name ?? ''));
 
-const ROLE_ORDER = ['PRINCIPAL', 'CAMPUS_ADMIN', 'EXAM_CONTROLLER', 'ACCOUNTANT', 'RECEPTIONIST', 'LIBRARIAN', 'TEACHER'];
+const ROLE_ORDER = ['PRINCIPAL', 'CAMPUS_ADMIN', 'EXAM_CONTROLLER', 'ACCOUNTANT', 'RECEPTIONIST', 'LIBRARIAN', 'PRO', 'TEACHER'];
 const roleLabel = (name) => ROLE_ENTRIES.find((r) => r.name === name)?.label ?? '';
 
 const activeSession = async (campusId) => {

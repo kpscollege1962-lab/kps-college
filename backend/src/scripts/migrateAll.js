@@ -73,6 +73,7 @@ const STEPS = [
   ['58', 'Leaving certificates print the real date of leaving', 'addStep58.js'],
   ['59', 'Timetable prints (header / signer per print, in force from) and temporary timetables', 'addStep59.js'],
   ['60', 'Promotion after the final exam (promotions table, Passed out status)', 'addStep60.js'],
+  ['61', 'PRO role (Public Relations Officer: reads every student record)', 'addStep61.js'],
 ];
 
 const backendDir = path.resolve(__dirname, '..', '..');

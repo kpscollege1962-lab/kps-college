@@ -6,13 +6,16 @@ import { roleLabel } from '@/shells/portal/utils/roleLabels'
 
 const {
   SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN, PRINCIPAL, TEACHER,
-  ACCOUNTANT, RECEPTIONIST, STUDENT, EXAM_CONTROLLER, LIBRARIAN,
+  ACCOUNTANT, RECEPTIONIST, STUDENT, EXAM_CONTROLLER, LIBRARIAN, PRO,
 } = ROLES
 
 // Examination pages per role: the exam office (Exam Controller, Campus Admin, Super Admin), the
 // viewers (Principal, School Admin), teachers (their award lists / papers / form master results).
 const EXAM_OFFICE = [SUPER_ADMIN, CAMPUS_ADMIN, EXAM_CONTROLLER]
 const EXAM_VIEW = [...EXAM_OFFICE, SCHOOL_ADMIN, PRINCIPAL]
+// the PRO reads every STUDENT record (dates, roll numbers, marks, results...), not the papers,
+// question bank, paper making or hall duties
+const EXAM_READ = [...EXAM_VIEW, PRO]
 // Lecture (course content, whiteboard, lecture record): teachers + office manage, viewers read.
 const LECTURE_ROLES = [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN, PRINCIPAL, TEACHER, EXAM_CONTROLLER]
 const examPages = (path, roles, extra = {}) => ({ ...Object.fromEntries(roles.map((r) => [r, path])), ...extra })
@@ -62,8 +65,8 @@ export const MASTER_NAV = [
     type: 'group', id: 'notices-requests', title: 'Announcements & requests', icon: Bell, hideFor: [ROLES.GUARDIAN, SUPER_ADMIN, STUDENT], showFor: [SCHOOL_ADMIN],
     collapseWhenSingle: true,
     items: [
-      { id: 'notices', title: 'Announcements', page: '/portal/announcements', hideFor: [TEACHER, EXAM_CONTROLLER, ACCOUNTANT, LIBRARIAN, RECEPTIONIST] },
-      { id: 'student-requests', title: "Students' requests", page: '/portal/student-requests', roles: [SUPER_ADMIN, CAMPUS_ADMIN, PRINCIPAL, RECEPTIONIST] },
+      { id: 'notices', title: 'Announcements', page: '/portal/announcements', hideFor: [TEACHER, EXAM_CONTROLLER, ACCOUNTANT, LIBRARIAN, RECEPTIONIST, PRO] },
+      { id: 'student-requests', title: "Students' requests", page: '/portal/student-requests', roles: [SUPER_ADMIN, CAMPUS_ADMIN, PRINCIPAL, RECEPTIONIST, PRO] },
     ],
   },
 
@@ -83,7 +86,7 @@ export const MASTER_NAV = [
           // also keep their own timetable on top of Manage classes and every class tab.
           { id: 'timetable', title: 'Timetable',
             pages: {
-              ...Object.fromEntries([SUPER_ADMIN, CAMPUS_ADMIN, PRINCIPAL, TEACHER, EXAM_CONTROLLER, ACCOUNTANT, LIBRARIAN, RECEPTIONIST]
+              ...Object.fromEntries([SUPER_ADMIN, CAMPUS_ADMIN, PRINCIPAL, TEACHER, EXAM_CONTROLLER, ACCOUNTANT, LIBRARIAN, RECEPTIONIST, PRO]
                 .map((r) => [r, '/portal/timetable'])),
               [STUDENT]: '/portal/my-timetable',
             } },
@@ -93,7 +96,7 @@ export const MASTER_NAV = [
           { id: 'homework', title: 'Homework',
             pages: {
               [SUPER_ADMIN]: '/portal/assignments', [SCHOOL_ADMIN]: '/portal/assignments',
-              [CAMPUS_ADMIN]: '/portal/assignments', [PRINCIPAL]: '/portal/assignments',
+              [CAMPUS_ADMIN]: '/portal/assignments', [PRINCIPAL]: '/portal/assignments', [PRO]: '/portal/assignments',
               // Students: their own classwork and homework, hand-ins.
               [STUDENT]: '/portal/my-homework',
             },
@@ -101,10 +104,10 @@ export const MASTER_NAV = [
           // Office (Super Admin, School Admin, Campus Admin, Principal): daily overview; a teacher
           // goes to the Attendance tab of the class they are form master of.
           { id: 'attendance', title: 'Attendance', page: '/portal/attendance',
-            live: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN, PRINCIPAL, TEACHER, STUDENT] },
+            live: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN, PRINCIPAL, PRO, TEACHER, STUDENT] },
           // After the final exam result: promote to the next session (Super Admin / School Admin
           // promote and change a class; Campus Admin and Principal see it).
-          { id: 'promotion', title: 'Promotion', page: '/portal/promotion', roles: [SUPER_ADMIN, CAMPUS_ADMIN, PRINCIPAL] },
+          { id: 'promotion', title: 'Promotion', page: '/portal/promotion', roles: [SUPER_ADMIN, CAMPUS_ADMIN, PRINCIPAL, PRO] },
           { id: 'notebook-checking', title: 'Notebooks checking' },
           { id: 'class-reports', title: 'Reports' },
         ],
@@ -139,19 +142,19 @@ export const MASTER_NAV = [
           { id: 'last-payment', title: 'Detail of the last payment made',
             pages: {
               [SUPER_ADMIN]: '/portal/fees/collection', [SCHOOL_ADMIN]: '/portal/fees/collection',
-              [CAMPUS_ADMIN]: '/portal/fees/collection', [ACCOUNTANT]: '/portal/fees/collection', [PRINCIPAL]: '/portal/fees/collection',
+              [CAMPUS_ADMIN]: '/portal/fees/collection', [ACCOUNTANT]: '/portal/fees/collection', [PRINCIPAL]: '/portal/fees/collection', [PRO]: '/portal/fees/collection',
             } },
           { id: 'pending-payments', title: 'Pending payments with due date',
             pages: {
               [SUPER_ADMIN]: '/portal/fees/defaulters', [SCHOOL_ADMIN]: '/portal/fees/defaulters',
-              [CAMPUS_ADMIN]: '/portal/fees/defaulters', [ACCOUNTANT]: '/portal/fees/defaulters', [PRINCIPAL]: '/portal/fees/defaulters',
+              [CAMPUS_ADMIN]: '/portal/fees/defaulters', [ACCOUNTANT]: '/portal/fees/defaulters', [PRINCIPAL]: '/portal/fees/defaulters', [PRO]: '/portal/fees/defaulters',
             } },
         ],
       },
       // Fees office: collect, challans, defaulters, concessions, collection report, setup.
-      { id: 'fees', title: 'Fees', page: '/portal/fees', roles: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN, ACCOUNTANT, PRINCIPAL] },
+      { id: 'fees', title: 'Fees', page: '/portal/fees', roles: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN, ACCOUNTANT, PRINCIPAL, PRO] },
       // a student who leaves: the accounts office closes the fee account (needed for the SLC)
-      { id: 'fee-clearance', title: 'Fee clearance (SLC)', page: '/portal/fees/clearance', roles: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN, ACCOUNTANT, PRINCIPAL] },
+      { id: 'fee-clearance', title: 'Fee clearance (SLC)', page: '/portal/fees/clearance', roles: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN, ACCOUNTANT, PRINCIPAL, PRO] },
       // Finance office (/portal/finance tabs). Accountant enters, admins approve / pay, Principal views.
       { id: 'cash-bank', title: 'Cash & bank', page: '/portal/finance/accounts', roles: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN, ACCOUNTANT, PRINCIPAL] },
       { id: 'expenses', title: 'Expenses', page: '/portal/finance/expenses', roles: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN, ACCOUNTANT, PRINCIPAL] },
@@ -159,7 +162,7 @@ export const MASTER_NAV = [
       { id: 'payroll', title: 'Payroll & salaries', page: '/portal/finance/payroll', roles: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN, PRINCIPAL] },
       { id: 'profit-loss', title: 'Profit & loss', page: '/portal/finance/reports', roles: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN, ACCOUNTANT, PRINCIPAL] },
       // Staff: their own payslips.
-      { id: 'my-payslips', title: 'My payslips', page: '/portal/my-payslips', roles: [TEACHER, PRINCIPAL, ACCOUNTANT, RECEPTIONIST, LIBRARIAN] },
+      { id: 'my-payslips', title: 'My payslips', page: '/portal/my-payslips', roles: [TEACHER, PRINCIPAL, ACCOUNTANT, RECEPTIONIST, LIBRARIAN, PRO] },
     ],
   },
 
@@ -170,7 +173,7 @@ export const MASTER_NAV = [
     items: [
       // Date sheet (students: My exams with their date sheet and admit card).
       { id: 'exam-schedule', title: 'Schedule',
-        pages: examPages('/portal/exams/date-sheet', [...EXAM_VIEW, TEACHER], { [STUDENT]: '/portal/my-exams' }) },
+        pages: examPages('/portal/exams/date-sheet', [...EXAM_READ, TEACHER], { [STUDENT]: '/portal/my-exams' }) },
       // How many papers each subject has per class (English: Textbook, Grammar, Oral) and who
       // enters their marks (step 39): the exam office and the admins; viewers read.
       // What each exam paper covers (teachers write, the exam office approves; students see it).
@@ -178,7 +181,7 @@ export const MASTER_NAV = [
         pages: examPages('/portal/exams/syllabus', [...EXAM_VIEW, TEACHER], ) },
       // Class tests and quizzes: a temporary schedule every teacher makes for their own classes
       // (students see them in My exams).
-      { id: 'class-tests', title: 'Class tests & quizzes', pages: examPages('/portal/exams/class-tests', [...EXAM_VIEW, TEACHER]) },
+      { id: 'class-tests', title: 'Class tests & quizzes', pages: examPages('/portal/exams/class-tests', [...EXAM_READ, TEACHER]) },
       {
         type: 'group', id: 'papers-group', title: 'Papers',
         items: [
@@ -194,12 +197,12 @@ export const MASTER_NAV = [
         items: [
           // Student enrollments (moved here from Academics at the client's request)
           { id: 'enrollments', title: 'Enrollments', page: '/portal/enrollments', roles: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN] },
-          { id: 'roll-numbers', title: 'Roll numbers & admit cards', pages: examPages('/portal/exams/roll-numbers', EXAM_VIEW) },
-          { id: 'exam-exclusions', title: 'Left out of the exam', pages: examPages('/portal/exams/exclusions', EXAM_VIEW) },
-          { id: 'sitting-plan', title: 'Sitting plan', pages: examPages('/portal/exams/sitting-plan', EXAM_VIEW) },
+          { id: 'roll-numbers', title: 'Roll numbers & admit cards', pages: examPages('/portal/exams/roll-numbers', EXAM_READ) },
+          { id: 'exam-exclusions', title: 'Left out of the exam', pages: examPages('/portal/exams/exclusions', EXAM_READ) },
+          { id: 'sitting-plan', title: 'Sitting plan', pages: examPages('/portal/exams/sitting-plan', EXAM_READ) },
           // the supervisor on duty in a hall writes its answer sheet numbers (step 42)
           { id: 'exam-hall', title: 'Exam hall duty', pages: examPages('/portal/exams/hall', [...EXAM_VIEW, TEACHER]) },
-          { id: 'award-list', title: 'Award list and result entry', pages: examPages('/portal/exams/award-lists', [...EXAM_VIEW, TEACHER]) },
+          { id: 'award-list', title: 'Award list and result entry', pages: examPages('/portal/exams/award-lists', [...EXAM_READ, TEACHER]) },
         ],
       },
       // Build question papers from the question bank: the exam office and the admins; a teacher
@@ -207,19 +210,19 @@ export const MASTER_NAV = [
       { id: 'paper-making', title: 'Paper making', pages: examPages('/portal/exams/paper-making', [...EXAM_OFFICE, SCHOOL_ADMIN, TEACHER]),
         needs: { [TEACHER]: 'paperMaking' } },
       // Admission tests: applicants and test fee (reception / exam office), marks, merit list, admission.
-      { id: 'entry-tests', title: 'Entry Tests Record', pages: examPages('/portal/entry-tests', [...EXAM_VIEW, RECEPTIONIST]) },
+      { id: 'entry-tests', title: 'Entry Tests Record', pages: examPages('/portal/entry-tests', [...EXAM_READ, RECEPTIONIST]) },
       {
         type: 'group', id: 'exam-reports-group', title: 'Reports',
         items: [
           // Results and DMCs: office + viewers; a teacher sees the class they are form master of.
           { id: 'dmcs', title: 'DMCs and roll Nos.',
-            pages: examPages('/portal/exams/results', [...EXAM_VIEW, TEACHER], ) },
-          { id: 'gazette', title: 'Gazette', pages: examPages('/portal/exams/gazette', EXAM_VIEW) },
+            pages: examPages('/portal/exams/results', [...EXAM_READ, TEACHER], ) },
+          { id: 'gazette', title: 'Gazette', pages: examPages('/portal/exams/gazette', EXAM_READ) },
           // a teacher: the evaluation of their own papers + sections, the progress of their form class
-          { id: 'evaluation-reports', title: 'Evaluation reports', pages: examPages('/portal/exams/reports', [...EXAM_VIEW, TEACHER]) },
-          { id: 'progress-reports', title: 'Progress reports', pages: examPages('/portal/exams/progress', [...EXAM_VIEW, TEACHER]) },
-          { id: 'exam-fines', title: 'Exam fines', pages: examPages('/portal/exams/fines', EXAM_VIEW) },
-          { id: 'exam-attendance', title: 'Attendance', pages: examPages('/portal/exams/attendance', EXAM_VIEW) },
+          { id: 'evaluation-reports', title: 'Evaluation reports', pages: examPages('/portal/exams/reports', [...EXAM_READ, TEACHER]) },
+          { id: 'progress-reports', title: 'Progress reports', pages: examPages('/portal/exams/progress', [...EXAM_READ, TEACHER]) },
+          { id: 'exam-fines', title: 'Exam fines', pages: examPages('/portal/exams/fines', EXAM_READ) },
+          { id: 'exam-attendance', title: 'Attendance', pages: examPages('/portal/exams/attendance', EXAM_READ) },
         ],
       },
     ],
@@ -237,7 +240,7 @@ export const MASTER_NAV = [
       { id: 'library-summary', title: 'Library record', page: '/portal/library/summary', roles: [LIBRARIAN, CAMPUS_ADMIN, SUPER_ADMIN] },
       // the Principal oversees: one entry, the record (its tabs: books, loans, fines, view only)
       { id: 'library-overview', title: 'Library', page: '/portal/library/summary', roles: [PRINCIPAL] },
-      { id: 'my-library', title: 'My library', page: '/portal/my-library', roles: [STUDENT, TEACHER, EXAM_CONTROLLER, ACCOUNTANT, RECEPTIONIST, LIBRARIAN] },
+      { id: 'my-library', title: 'My library', page: '/portal/my-library', roles: [STUDENT, TEACHER, EXAM_CONTROLLER, ACCOUNTANT, RECEPTIONIST, LIBRARIAN, PRO] },
     ],
   },
 
@@ -247,8 +250,8 @@ export const MASTER_NAV = [
     type: 'group', id: 'profile', title: 'Profile', icon: User, collapseWhenSingle: true,
     items: [
       { id: 'students-profile', title: "Students' profile", page: '/portal/students',
-        live: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN, PRINCIPAL, ACCOUNTANT, RECEPTIONIST, LIBRARIAN],
-        roles: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN, PRINCIPAL, ACCOUNTANT, RECEPTIONIST, LIBRARIAN] },
+        live: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN, PRINCIPAL, ACCOUNTANT, RECEPTIONIST, LIBRARIAN, PRO],
+        roles: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN, PRINCIPAL, ACCOUNTANT, RECEPTIONIST, LIBRARIAN, PRO] },
       { id: 'staff-profile', title: "Staff's profile", page: '/portal/staff',
         live: [SUPER_ADMIN, CAMPUS_ADMIN, PRINCIPAL],
         roles: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN, PRINCIPAL] },
@@ -290,7 +293,7 @@ export const MASTER_NAV = [
       { id: 'card-issued', title: 'Issued', page: '/portal/cards/issued', roles: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN, PRINCIPAL] },
       { id: 'card-printouts', title: 'Printouts', page: '/portal/cards/printouts', roles: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN, PRINCIPAL] },
       { id: 'my-cards', title: 'My cards & certificates', page: '/portal/my-cards',
-        roles: [STUDENT, TEACHER, PRINCIPAL, EXAM_CONTROLLER, ACCOUNTANT, RECEPTIONIST, LIBRARIAN, CAMPUS_ADMIN] },
+        roles: [STUDENT, TEACHER, PRINCIPAL, EXAM_CONTROLLER, ACCOUNTANT, RECEPTIONIST, LIBRARIAN, PRO, CAMPUS_ADMIN] },
     ],
   },
 
@@ -324,7 +327,7 @@ const asRole = (entry, roleName) => {
 
 // Roles whose menu shows only real pages: an entry that would open "yet to be implemented" is left
 // out (students see only what they can use).
-const NO_PLACEHOLDERS = [STUDENT, LIBRARIAN, ACCOUNTANT]
+const NO_PLACEHOLDERS = [STUDENT, LIBRARIAN, ACCOUNTANT, PRO]
 
 // Workspace flags an entry may need for a role (`needs: { [ROLE]: 'flag' }`), e.g. paper making
 // for a teacher the exam office allowed (activeRole.paperMaking). Set by resolveNavTree.

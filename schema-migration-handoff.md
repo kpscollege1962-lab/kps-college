@@ -1043,3 +1043,14 @@ Applied on the development database `edusphere` on 26 Dec 2026 (backup `eduspher
 Dry run by default, `--apply` backs up first. Safe to re-run. Nothing else changes.
 Applied on the development database `edusphere` on 27 Dec 2026 (backups `edusphere-full-before-step60-2026-12-27T06-48-40-827Z.sql`,
 then `edusphere-full-before-step60-2026-12-27T07-38-31-957Z.sql` for `completed`).
+
+## 61. PRO role (Public Relations Officer)
+
+**Script:** `backend/src/scripts/addStep61.js` (in `npm run db:migrate`)
+
+- `roles`: a new campus role `PRO` (label "PRO"). Rights in `casl/roles/pro.abilities.js`: reads every record of the campus's
+  students (profile, attendance, homework, fees, exams, entry tests, promotion, students' requests), changes nothing,
+  nothing about staff. Given per campus or at both campuses in the account popup.
+
+Dry run by default, `--apply` backs up first. Safe to re-run. Nothing else changes.
+Applied on the development database `edusphere` on 27 Dec 2026 (backup `edusphere-full-before-step61-2026-12-27T11-49-58-332Z.sql`).

@@ -8,6 +8,7 @@ const ROLES = Object.freeze({
   ACCOUNTANT:      'ACCOUNTANT',
   RECEPTIONIST:    'RECEPTIONIST',
   LIBRARIAN:       'LIBRARIAN',
+  PRO:             'PRO',
   GUARDIAN:        'GUARDIAN',
   STUDENT:         'STUDENT',
 });
@@ -22,6 +23,7 @@ const ROLE_ENTRIES = [
   { name: ROLES.ACCOUNTANT,      label: 'Accountant',      layer: 'campus' },
   { name: ROLES.RECEPTIONIST,    label: 'Receptionist',    layer: 'campus' },
   { name: ROLES.LIBRARIAN,       label: 'Librarian',       layer: 'campus' },
+  { name: ROLES.PRO,             label: 'PRO',             layer: 'campus' },
   { name: ROLES.GUARDIAN,        label: 'Guardian',        layer: 'campus' },
   { name: ROLES.STUDENT,         label: 'Student',         layer: 'campus' },
 ];
