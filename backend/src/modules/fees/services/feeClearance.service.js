@@ -279,6 +279,8 @@ const leaversReport = async ({ campusId, status = 'all', q, from, to, limit = 50
   ]);
   const stillHere = new Set(active.map((a) => a.student_id));
   const closedOn = new Map(clearances.map((c) => [c.student_id, c.closed_at]));
+  // the discipline account closed by the Chief Proctor (null = before step 62: not required)
+  const disciplineClosed = await require('../../discipline/services/discipline.service').closedStudentIds(ids);
   const slcOf = new Map();
   for (const it of slcItems) {
     if (!SLC_RE.test(`${it.issue.title} ${it.issue.template?.name ?? ''}`)) continue;
@@ -308,6 +310,7 @@ const leaversReport = async ({ campusId, status = 'all', q, from, to, limit = 50
     else if (!closed) reasons.push('Fee account not closed');
     if (library.books) reasons.push(`${library.books} library book(s) not returned`);
     if (library.fines > 0) reasons.push(`Library fine Rs ${library.fines}`);
+    if (disciplineClosed && !disciplineClosed.has(e.student_id)) reasons.push('Discipline account not closed');
     const state = slc ? 'issued' : reasons.length ? 'blocked' : 'ready';
     rows.push({
       ...studentDto(e),
@@ -315,6 +318,7 @@ const leaversReport = async ({ campusId, status = 'all', q, from, to, limit = 50
       owed: owed.owed, openChallans: owed.challans.length, oldDues: owed.oldDues,
       library,
       feeAccount: closed ? { closed: true, closedAt: closedOn.get(e.student_id) } : { closed: false },
+      disciplineAccount: disciplineClosed ? { closed: disciplineClosed.has(e.student_id) } : null,
       slc,
       state,
       reasons,

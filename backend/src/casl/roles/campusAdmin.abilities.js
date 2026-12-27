@@ -43,4 +43,8 @@ module.exports = (can, _cannot) => {
   can('manage', 'User');
   // Library of the campus: everything, incl. waiving a fine.
   can('manage', 'Library');
+  // Discipline: the campus's rules (add / edit), the records (view; the Chief Proctor adds them),
+  // the discipline clearance (view; the Chief Proctor closes it).
+  can(['create', 'update'], 'DisciplineRule');
+  can('read', ['DisciplineRecord', 'DisciplineClearance']);
 };

@@ -26,6 +26,7 @@ export default function StudentLayout() {
   const navItems = [
     { label: 'Profile',   to: `/portal/students/${studentId}`           },
     { label: 'Registers', to: `/portal/students/${studentId}/registers` },
+    ...(ability.can('read', 'DisciplineRecord') ? [{ label: 'Discipline', to: `/portal/students/${studentId}/discipline` }] : []),
   ]
 
   // ── Loading ────────────────────────────────────────────────────────────────

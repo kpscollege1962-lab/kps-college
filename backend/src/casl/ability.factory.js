@@ -40,6 +40,7 @@ const accountantAbilities     = require('./roles/accountant.abilities');
 const receptionistAbilities   = require('./roles/receptionist.abilities');
 const librarianAbilities      = require('./roles/librarian.abilities');
 const proAbilities            = require('./roles/pro.abilities');
+const chiefProctorAbilities   = require('./roles/chiefProctor.abilities');
 const guardianAbilities       = require('./roles/guardian.abilities');
 const studentAbilities        = require('./roles/student.abilities');
 
@@ -116,6 +117,7 @@ const defineAbilityFor = async (user, campusId, roleId = null) => {
   if (activeRoleNames.includes(ROLES.RECEPTIONIST))     receptionistAbilities(can, cannot);
   if (activeRoleNames.includes(ROLES.LIBRARIAN))        librarianAbilities(can, cannot);
   if (activeRoleNames.includes(ROLES.PRO))              proAbilities(can, cannot);
+  if (activeRoleNames.includes(ROLES.CHIEF_PROCTOR))    chiefProctorAbilities(can, cannot);
   if (activeRoleNames.includes(ROLES.GUARDIAN))         guardianAbilities(can, cannot);
   if (activeRoleNames.includes(ROLES.STUDENT))          studentAbilities(can, cannot);
 

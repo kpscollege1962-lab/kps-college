@@ -15,4 +15,6 @@ module.exports = (can, cannot) => {
   cannot(WRITE, 'CampusSettings');
   // Super Admin only, viewing included (client, 25 Dec 2026)
   cannot('manage', ['SchoolSettings', 'WebsiteContent', 'WebsiteGallery', 'WebsiteAnnouncement']);
+  // a disciplinary record / rule is deleted only by the Super Admin (client, Dec 2026)
+  cannot('delete', ['DisciplineRecord', 'DisciplineRule']);
 };

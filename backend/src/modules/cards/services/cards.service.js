@@ -406,11 +406,14 @@ const createIssue = async (campusId, userId, { templateId, title, audience, issu
     });
   }
   // school leaving certificate = the student's accounts are closed: the fee account closed by the
-  // accounts office (Fees → Clearance) and library clearance (no book out, no unpaid library fine)
+  // accounts office (Fees → Clearance), library clearance (no book out, no unpaid library fine) and
+  // the discipline account closed by the Chief Proctor (Discipline → Clearance)
   if (slc) {
     const { clearanceOf } = require('../../library/services/library.service');
     const { closedStudentIds, owedOf } = require('../../fees/services/feeClearance.service');
+    const discipline = require('../../discipline/services/discipline.service');
     const feeClosed = await closedStudentIds(order);
+    const disciplineClosed = await discipline.closedStudentIds(order); // null = before step 62
     const blocked = [];
     for (const pid of order) {
       const c = await clearanceOf(pid);
@@ -421,6 +424,7 @@ const createIssue = async (campusId, userId, { templateId, title, audience, issu
         owed > 0 ? `Rs ${owed} fee owed` : null,
         c.books ? `${c.books} library book(s) not returned` : null,
         c.fines ? `library fine Rs ${c.fines} unpaid` : null,
+        disciplineClosed && !disciplineClosed.has(pid) ? 'discipline account not closed by the Chief Proctor' : null,
       ].filter(Boolean);
       if (why.length) blocked.push(`${map.get(pid).name}: ${why.join(', ')}`);
     }

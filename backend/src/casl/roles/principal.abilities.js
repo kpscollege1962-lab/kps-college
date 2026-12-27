@@ -25,4 +25,6 @@ module.exports = (can, _cannot) => {
   can('read', ['Student', 'Staff']);
   // Library of the campus: view (stock, loans, fines, summary).
   can('read', 'Library');
+  // Discipline: the records on students' / staff profiles and the discipline clearance: view only.
+  can('read', ['DisciplineRecord', 'DisciplineClearance']);
 };

@@ -38,6 +38,9 @@ const defineTimetableSlot         = require('./timetableSlot.model');
 const defineTimetableTemp         = require('./timetableTemp.model');
 const defineTimetableTempDay      = require('./timetableTempDay.model');
 const definePromotion             = require('./promotion.model');
+const defineDisciplineRule = require('./disciplineRule.model');
+const defineDisciplineRecord = require('./disciplineRecord.model');
+const defineDisciplineClearance = require('./disciplineClearance.model');
 const defineAttendanceSession      = require('./attendanceSession.model');
 const defineAttendanceRecord       = require('./attendanceRecord.model');
 const defineFeeHead        = require('./feeHead.model');
@@ -147,6 +150,9 @@ const TimetableSlot         = defineTimetableSlot(sequelize);
 const TimetableTemp         = defineTimetableTemp(sequelize);
 const TimetableTempDay      = defineTimetableTempDay(sequelize);
 const Promotion             = definePromotion(sequelize);
+const DisciplineRule = defineDisciplineRule(sequelize);
+const DisciplineRecord = defineDisciplineRecord(sequelize);
+const DisciplineClearance = defineDisciplineClearance(sequelize);
 const AttendanceSession      = defineAttendanceSession(sequelize);
 const AttendanceRecord       = defineAttendanceRecord(sequelize);
 const FeeHead        = defineFeeHead(sequelize);
@@ -258,6 +264,9 @@ const db = {
   TimetableTemp,
   TimetableTempDay,
   Promotion,
+  DisciplineRule,
+  DisciplineRecord,
+  DisciplineClearance,
   AttendanceSession,
   AttendanceRecord,
   FeeHead,

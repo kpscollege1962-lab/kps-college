@@ -20,7 +20,7 @@ const OFFICE = [['read', 'AttendanceReports'], ['read', 'FinanceReports'], ['man
 // Office: their campus; Super Admin / School Admin: both campuses together (default) or one (filter).
 // An account with an office role AND the teacher role (roles work together) sees the office
 // dashboard, then its own classes under "My classes".
-const NOT_OFFICE = [ROLES.TEACHER, ROLES.STUDENT, ROLES.GUARDIAN, ROLES.LIBRARIAN]
+const NOT_OFFICE = [ROLES.TEACHER, ROLES.STUDENT, ROLES.GUARDIAN, ROLES.LIBRARIAN, ROLES.CHIEF_PROCTOR]
 // an account whose office roles are only Accountant gets the Accountant's Home (fees, cash book)
 const onlyAccountant = (names) => names.includes(ROLES.ACCOUNTANT) && names.every((r) => r === ROLES.ACCOUNTANT || NOT_OFFICE.includes(r))
 

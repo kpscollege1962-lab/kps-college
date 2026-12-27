@@ -44,7 +44,7 @@ const APPROVER_ROLES = [ROLES.CAMPUS_ADMIN, ROLES.PRINCIPAL];
 const ROLE_LABEL = {
   SUPER_ADMIN: 'Super Admin', SCHOOL_ADMIN: 'School Admin', CAMPUS_ADMIN: 'Campus Admin', PRINCIPAL: 'Principal',
   TEACHER: 'Teacher', EXAM_CONTROLLER: 'Controller of Examinations', ACCOUNTANT: 'Accountant', RECEPTIONIST: 'Receptionist',
-  LIBRARIAN: 'Librarian', PRO: 'PRO',
+  LIBRARIAN: 'Librarian', PRO: 'PRO', CHIEF_PROCTOR: 'Chief Proctor',
 };
 
 const userName = (u) => (u ? [u.first_name, u.last_name].filter(Boolean).join(' ') : '');

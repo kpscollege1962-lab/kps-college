@@ -1,12 +1,12 @@
 import {
-  LayoutDashboard, GraduationCap, Landmark, ClipboardCheck, User, Settings, Globe, IdCard, Bell, Library,
+  LayoutDashboard, GraduationCap, Landmark, ClipboardCheck, User, Settings, Globe, IdCard, Bell, Library, ShieldAlert,
 } from 'lucide-react'
 import ROLES from '@/constants/roles'
 import { roleLabel } from '@/shells/portal/utils/roleLabels'
 
 const {
   SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN, PRINCIPAL, TEACHER,
-  ACCOUNTANT, RECEPTIONIST, STUDENT, EXAM_CONTROLLER, LIBRARIAN, PRO,
+  ACCOUNTANT, RECEPTIONIST, STUDENT, EXAM_CONTROLLER, LIBRARIAN, PRO, CHIEF_PROCTOR,
 } = ROLES
 
 // Examination pages per role: the exam office (Exam Controller, Campus Admin, Super Admin), the
@@ -65,7 +65,7 @@ export const MASTER_NAV = [
     type: 'group', id: 'notices-requests', title: 'Announcements & requests', icon: Bell, hideFor: [ROLES.GUARDIAN, SUPER_ADMIN, STUDENT], showFor: [SCHOOL_ADMIN],
     collapseWhenSingle: true,
     items: [
-      { id: 'notices', title: 'Announcements', page: '/portal/announcements', hideFor: [TEACHER, EXAM_CONTROLLER, ACCOUNTANT, LIBRARIAN, RECEPTIONIST, PRO] },
+      { id: 'notices', title: 'Announcements', page: '/portal/announcements', hideFor: [TEACHER, EXAM_CONTROLLER, ACCOUNTANT, LIBRARIAN, RECEPTIONIST, PRO, CHIEF_PROCTOR] },
       { id: 'student-requests', title: "Students' requests", page: '/portal/student-requests', roles: [SUPER_ADMIN, CAMPUS_ADMIN, PRINCIPAL, RECEPTIONIST, PRO] },
     ],
   },
@@ -86,7 +86,7 @@ export const MASTER_NAV = [
           // also keep their own timetable on top of Manage classes and every class tab.
           { id: 'timetable', title: 'Timetable',
             pages: {
-              ...Object.fromEntries([SUPER_ADMIN, CAMPUS_ADMIN, PRINCIPAL, TEACHER, EXAM_CONTROLLER, ACCOUNTANT, LIBRARIAN, RECEPTIONIST, PRO]
+              ...Object.fromEntries([SUPER_ADMIN, CAMPUS_ADMIN, PRINCIPAL, TEACHER, EXAM_CONTROLLER, ACCOUNTANT, LIBRARIAN, RECEPTIONIST, PRO, CHIEF_PROCTOR]
                 .map((r) => [r, '/portal/timetable'])),
               [STUDENT]: '/portal/my-timetable',
             } },
@@ -162,7 +162,7 @@ export const MASTER_NAV = [
       { id: 'payroll', title: 'Payroll & salaries', page: '/portal/finance/payroll', roles: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN, PRINCIPAL] },
       { id: 'profit-loss', title: 'Profit & loss', page: '/portal/finance/reports', roles: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN, ACCOUNTANT, PRINCIPAL] },
       // Staff: their own payslips.
-      { id: 'my-payslips', title: 'My payslips', page: '/portal/my-payslips', roles: [TEACHER, PRINCIPAL, ACCOUNTANT, RECEPTIONIST, LIBRARIAN, PRO] },
+      { id: 'my-payslips', title: 'My payslips', page: '/portal/my-payslips', roles: [TEACHER, PRINCIPAL, ACCOUNTANT, RECEPTIONIST, LIBRARIAN, PRO, CHIEF_PROCTOR] },
     ],
   },
 
@@ -240,7 +240,20 @@ export const MASTER_NAV = [
       { id: 'library-summary', title: 'Library record', page: '/portal/library/summary', roles: [LIBRARIAN, CAMPUS_ADMIN, SUPER_ADMIN] },
       // the Principal oversees: one entry, the record (its tabs: books, loans, fines, view only)
       { id: 'library-overview', title: 'Library', page: '/portal/library/summary', roles: [PRINCIPAL] },
-      { id: 'my-library', title: 'My library', page: '/portal/my-library', roles: [STUDENT, TEACHER, EXAM_CONTROLLER, ACCOUNTANT, RECEPTIONIST, LIBRARIAN, PRO] },
+      { id: 'my-library', title: 'My library', page: '/portal/my-library', roles: [STUDENT, TEACHER, EXAM_CONTROLLER, ACCOUNTANT, RECEPTIONIST, LIBRARIAN, PRO, CHIEF_PROCTOR] },
+    ],
+  },
+
+  {
+    // Discipline (Chief Proctor, client Dec 2026): the school's rules and regulations (EVERYONE reads
+    // them: one entry "Rules & regulations" for students / teachers), the disciplinary records on
+    // students' / staff profiles and the discipline clearance before the SLC (Chief Proctor adds /
+    // closes; office and PRO read).
+    type: 'group', id: 'discipline', title: 'Discipline', icon: ShieldAlert, collapseWhenSingle: true,
+    items: [
+      { id: 'discipline-rules', title: 'Rules & regulations', page: '/portal/discipline/rules' },
+      { id: 'discipline-records', title: 'Disciplinary records', page: '/portal/discipline/records', roles: [SUPER_ADMIN, CAMPUS_ADMIN, PRINCIPAL, CHIEF_PROCTOR, PRO] },
+      { id: 'discipline-clearance', title: 'Discipline clearance (SLC)', page: '/portal/discipline/clearance', roles: [SUPER_ADMIN, CAMPUS_ADMIN, PRINCIPAL, CHIEF_PROCTOR, PRO] },
     ],
   },
 
@@ -250,11 +263,11 @@ export const MASTER_NAV = [
     type: 'group', id: 'profile', title: 'Profile', icon: User, collapseWhenSingle: true,
     items: [
       { id: 'students-profile', title: "Students' profile", page: '/portal/students',
-        live: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN, PRINCIPAL, ACCOUNTANT, RECEPTIONIST, LIBRARIAN, PRO],
-        roles: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN, PRINCIPAL, ACCOUNTANT, RECEPTIONIST, LIBRARIAN, PRO] },
+        live: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN, PRINCIPAL, ACCOUNTANT, RECEPTIONIST, LIBRARIAN, PRO, CHIEF_PROCTOR],
+        roles: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN, PRINCIPAL, ACCOUNTANT, RECEPTIONIST, LIBRARIAN, PRO, CHIEF_PROCTOR] },
       { id: 'staff-profile', title: "Staff's profile", page: '/portal/staff',
-        live: [SUPER_ADMIN, CAMPUS_ADMIN, PRINCIPAL],
-        roles: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN, PRINCIPAL] },
+        live: [SUPER_ADMIN, CAMPUS_ADMIN, PRINCIPAL, CHIEF_PROCTOR],
+        roles: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN, PRINCIPAL, CHIEF_PROCTOR] },
       { id: 'users-profile', title: "Users' profile", page: '/portal/users', roles: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN] },
       // Students: their own details (read only), photo, password (the Settings page).
       { id: 'my-profile', title: 'My profile', page: '/portal/account', roles: [STUDENT] },
@@ -293,7 +306,7 @@ export const MASTER_NAV = [
       { id: 'card-issued', title: 'Issued', page: '/portal/cards/issued', roles: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN, PRINCIPAL] },
       { id: 'card-printouts', title: 'Printouts', page: '/portal/cards/printouts', roles: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN, PRINCIPAL] },
       { id: 'my-cards', title: 'My cards & certificates', page: '/portal/my-cards',
-        roles: [STUDENT, TEACHER, PRINCIPAL, EXAM_CONTROLLER, ACCOUNTANT, RECEPTIONIST, LIBRARIAN, PRO, CAMPUS_ADMIN] },
+        roles: [STUDENT, TEACHER, PRINCIPAL, EXAM_CONTROLLER, ACCOUNTANT, RECEPTIONIST, LIBRARIAN, PRO, CHIEF_PROCTOR, CAMPUS_ADMIN] },
     ],
   },
 
@@ -327,7 +340,7 @@ const asRole = (entry, roleName) => {
 
 // Roles whose menu shows only real pages: an entry that would open "yet to be implemented" is left
 // out (students see only what they can use).
-const NO_PLACEHOLDERS = [STUDENT, LIBRARIAN, ACCOUNTANT, PRO]
+const NO_PLACEHOLDERS = [STUDENT, LIBRARIAN, ACCOUNTANT, PRO, CHIEF_PROCTOR]
 
 // Workspace flags an entry may need for a role (`needs: { [ROLE]: 'flag' }`), e.g. paper making
 // for a teacher the exam office allowed (activeRole.paperMaking). Set by resolveNavTree.

@@ -20,4 +20,7 @@ module.exports = (can, _cannot) => {
   can('read', 'Promotion');
   // students' requests (leave, documents, complaints): read only
   can('read', 'StudentRequest');
+  // disciplinary records of STUDENTS (staff records need read Staff: discipline.service) and the
+  // discipline clearance (SLC)
+  can('read', ['DisciplineRecord', 'DisciplineClearance']);
 };

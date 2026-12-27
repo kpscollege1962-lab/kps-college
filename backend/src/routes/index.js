@@ -11,6 +11,7 @@ router.use('/roles',    require('../modules/roles/routes'));
 router.use('/campuses',        require('../modules/campuses/routes'));
 router.use('/school-settings', require('../modules/school-settings/routes'));
 router.use('/academic-sessions', require('../modules/academic-sessions/routes'));
+router.use('/discipline/students', require('../modules/discipline/routes/discipline.routes').studentRouter);
 router.use('/students',    require('../modules/students/routes/students.routes'));
 router.use('/enrollments', require('../modules/enrollments/routes/enrollments.routes'));
 router.use('/staff',       require('../modules/staff/routes/staff.routes'));

@@ -74,6 +74,7 @@ const STEPS = [
   ['59', 'Timetable prints (header / signer per print, in force from) and temporary timetables', 'addStep59.js'],
   ['60', 'Promotion after the final exam (promotions table, Passed out status)', 'addStep60.js'],
   ['61', 'PRO role (Public Relations Officer: reads every student record)', 'addStep61.js'],
+  ['62', 'Discipline: Chief Proctor role, rules, disciplinary records, discipline clearance (SLC)', 'addStep62.js'],
 ];
 
 const backendDir = path.resolve(__dirname, '..', '..');

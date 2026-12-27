@@ -13,7 +13,7 @@ const SALT_ROUNDS = parseInt(process.env.BCRYPT_SALT_ROUNDS) || 12;
 
 const ROLE_LABEL = {
   SUPER_ADMIN: 'Super Admin', SCHOOL_ADMIN: 'School Admin', CAMPUS_ADMIN: 'Campus Admin', PRINCIPAL: 'Principal',
-  TEACHER: 'Teacher', EXAM_CONTROLLER: 'Exam Controller', ACCOUNTANT: 'Accountant', RECEPTIONIST: 'Receptionist', LIBRARIAN: 'Librarian', PRO: 'PRO',
+  TEACHER: 'Teacher', EXAM_CONTROLLER: 'Exam Controller', ACCOUNTANT: 'Accountant', RECEPTIONIST: 'Receptionist', LIBRARIAN: 'Librarian', PRO: 'PRO', CHIEF_PROCTOR: 'Chief Proctor',
   GUARDIAN: 'Guardian', STUDENT: 'Student',
 };
 
@@ -172,7 +172,7 @@ const resetPassword = async ({ userId, mode, password, actor }) => {
 };
 
 // Campus roles Super Admin can give (students / guardians get theirs from admission).
-const ASSIGNABLE = ['CAMPUS_ADMIN', 'PRINCIPAL', 'TEACHER', 'EXAM_CONTROLLER', 'ACCOUNTANT', 'RECEPTIONIST', 'LIBRARIAN', 'PRO'];
+const ASSIGNABLE = ['CAMPUS_ADMIN', 'PRINCIPAL', 'TEACHER', 'EXAM_CONTROLLER', 'ACCOUNTANT', 'RECEPTIONIST', 'LIBRARIAN', 'PRO', 'CHIEF_PROCTOR'];
 
 // roles: campus roles (given at a campus); globalRoles: School Admin, only for the Super Admin.
 const roleOptions = async ({ actor } = {}) => {

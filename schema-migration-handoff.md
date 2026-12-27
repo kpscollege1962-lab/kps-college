@@ -1054,3 +1054,19 @@ then `edusphere-full-before-step60-2026-12-27T07-38-31-957Z.sql` for `completed`
 
 Dry run by default, `--apply` backs up first. Safe to re-run. Nothing else changes.
 Applied on the development database `edusphere` on 27 Dec 2026 (backup `edusphere-full-before-step61-2026-12-27T11-49-58-332Z.sql`).
+
+## 62. Discipline and the Chief Proctor role
+
+**Script:** `backend/src/scripts/addStep62.js` (in `npm run db:migrate`)
+
+- `roles`: a new campus role `CHIEF_PROCTOR` ("Chief Proctor"): a teacher (keeps the Teacher role) who also keeps the rules,
+  adds disciplinary records and closes the discipline account of a leaving student.
+- New table `discipline_rules` (campus, title, body, sort order, shown, created / updated by).
+- New table `discipline_records` (campus, kind student | staff, student / enrollment / staff, incident date, category, title,
+  details, action taken, rule, optional file `uploads/discipline`, created by). Only the Super Admin deletes one.
+- New table `discipline_clearances` (campus, student, enrollment, status closed | reopened, note, records count, closed / reopened
+  by + at, reopen reason). The SLC needs a closed discipline account (cards `createIssue`, "Students who left" report).
+
+Dry run by default, `--apply` backs up first. Safe to re-run. Nothing existing changes, but from now on every leaving
+certificate also needs the Chief Proctor's discipline clearance (the check is skipped while the tables do not exist).
+Applied on the development database `edusphere` on 27 Dec 2026 (backup `edusphere-full-before-step62-2026-12-27T12-24-45-959Z.sql`).

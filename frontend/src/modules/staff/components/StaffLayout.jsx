@@ -113,6 +113,7 @@ export default function StaffLayout() {
         {[
           { label: 'Profile',    to: `/portal/staff/${staffId}`            },
           { label: 'Employment', to: `/portal/staff/${staffId}/employment` },
+          ...(ability.can('read', 'DisciplineRecord') ? [{ label: 'Discipline', to: `/portal/staff/${staffId}/discipline` }] : []),
         ].map(({ label, to }) => (
           <NavLink
             key={to}
