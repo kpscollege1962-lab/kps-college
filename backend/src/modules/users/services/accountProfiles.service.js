@@ -1,6 +1,6 @@
 const { Op } = require('sequelize');
 const {
-  sequelize, User, Role, Campus, UserGlobalRole, UserRoleCampus, Staff, Student, Enrollment, ClassGroup, Section, AcademicSession,
+  sequelize, User, Role, Campus, UserGlobalRole, UserRoleCampus, Staff, Student, Enrollment, ClassGroup, Section,
 } = require('../../../models');
 const bcrypt = require('bcryptjs');
 const ApiError = require('../../../utils/ApiError');
@@ -35,15 +35,15 @@ const listAccounts = async ({ search, role, campusId, status, campusOnly = false
     limit: 1000,
   });
   const ids = users.map((u) => u.id);
-  const [globals, campusRoles, staff, students, session] = await Promise.all([
+  const [globals, campusRoles, staff, students] = await Promise.all([
     UserGlobalRole.findAll({ where: { user_id: ids, is_active: 1 }, include: [{ model: Role, as: 'role', attributes: ['name'] }] }),
     UserRoleCampus.findAll({ where: { user_id: ids, is_active: 1 }, include: [{ model: Role, as: 'role', attributes: ['name'] }, { model: Campus, as: 'campus', attributes: ['id', 'name'] }] }),
     Staff.findAll({ where: { user_id: ids }, attributes: ['id', 'user_id', 'full_name', 'gender', 'date_of_birth'] }),
     Student.findAll({ where: { user_id: ids }, attributes: ['id', 'user_id', 'full_name', 'gr_no', 'gender', 'date_of_birth'] }),
-    AcademicSession.findOne({ where: { status: 'active' } }),
   ]);
-  const enrollments = students.length && session ? await Enrollment.findAll({
-    where: { student_id: students.map((s) => s.id), session_id: session.id, status: 'active' },
+  // each student's ONE active enrollment (any live session: two sessions may be active at once)
+  const enrollments = students.length ? await Enrollment.findAll({
+    where: { student_id: students.map((s) => s.id), status: 'active' },
     include: [{ model: ClassGroup, as: 'classGroup', attributes: ['name'] }, { model: Section, as: 'section', attributes: ['name'] }],
   }) : [];
 

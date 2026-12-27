@@ -191,11 +191,26 @@ const cloneClassesFromSession = async ({ campusId, sourceSessionId, targetSessio
       // Straight copy — source sections are already valid by the service invariant.
       // Each class has either one null section (unsectioned) or one-or-more named
       // sections. Copy them as-is; no create-then-rename dance needed.
+      const sectionMap = new Map();
       for (const section of srcClass.sections) {
-        await Section.create(
+        const created = await Section.create(
           { class_group_id: newClass.id, name: section.name },
           { transaction }
         );
+        sectionMap.set(section.id, created.id);
+      }
+
+      // the class's fee amounts (Fee setup) come along, so the new session's challans have them;
+      // the office changes them there when the fees go up
+      const { FeeStructure } = require('../../../models');
+      const fees = await FeeStructure.findAll({ where: { campus_id: campusId, session_id: sourceSessionId, class_group_id: srcClass.id }, transaction });
+      for (const f of fees) {
+        if (f.section_id !== null && !sectionMap.has(f.section_id)) continue;
+        await FeeStructure.create({
+          campus_id: campusId, session_id: targetSessionId, class_group_id: newClass.id,
+          section_id: f.section_id === null ? null : sectionMap.get(f.section_id),
+          fee_head_id: f.fee_head_id, amount: f.amount, due_day: f.due_day,
+        }, { transaction });
       }
     }
 

@@ -1027,3 +1027,19 @@ Applied on the development database `edusphere` on 26 Dec 2026 (templates 7 (Fem
 Must run before the new code is deployed (every timetable query reads `temp_id`). Dry run by default, `--apply`
 backs up first. Safe to re-run. Existing periods and slots get temp_id 0 = the normal timetable, nothing else changes.
 Applied on the development database `edusphere` on 26 Dec 2026 (backup `edusphere-full-before-step59-2026-12-26T09-48-05-914Z.sql`).
+
+## 60. Promotion after the final exam (schema)
+
+**Script:** `backend/src/scripts/addStep60.js` (in `npm run db:migrate`)
+
+- `enrollments.status` ENUM gains `passed_out` (a student of the school's last class who passed the final exam; counted as a
+  leaver like Left school / Transferred: fee clearance, SLC, the "Students who left" report) and `completed` (moved on to the
+  next session by Promotion: the record of the old session; its marks, DMCs and fees keep working. A student has ONE active
+  enrollment at a time).
+- New table `promotions` (campus, from / to session, exam, student, `from_enrollment_id` UNIQUE, `to_enrollment_id`, percent,
+  policy percent, outcome promoted | stayed | passed_out, changed reason re_exam | affidavit | other + note, changed by / at,
+  created by). One row per student per promotion; the new session's enrollment is `to_enrollment_id`.
+
+Dry run by default, `--apply` backs up first. Safe to re-run. Nothing else changes.
+Applied on the development database `edusphere` on 27 Dec 2026 (backups `edusphere-full-before-step60-2026-12-27T06-48-40-827Z.sql`,
+then `edusphere-full-before-step60-2026-12-27T07-38-31-957Z.sql` for `completed`).

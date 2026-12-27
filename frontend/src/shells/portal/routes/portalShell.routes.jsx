@@ -25,6 +25,7 @@ import MyRequestsPage from '@/modules/requests/pages/MyRequestsPage'
 import MyTimetablePage from '@/modules/my-timetable/pages/MyTimetablePage'
 import MyLibraryPage from '@/modules/library/pages/MyLibraryPage'
 import { libraryRoutes } from '@/modules/library/routes/library.routes'
+import PromotionPage from '@/modules/promotion/pages/PromotionPage'
 import StudentRequestsPage from '@/modules/requests/pages/StudentRequestsPage'
 import NoticesPage from '@/modules/requests/pages/NoticesPage'
 import { examRoutes } from '@/modules/exams/routes/index'
@@ -70,6 +71,7 @@ export const portalShellRoutes = {
             { path: 'staff',               children: staffRoutes },
             { path: 'students',            children: studentRoutes },
             { path: 'enrollments',         children: enrollmentRoutes },
+            { path: 'promotion',           element: <PromotionPage /> },   // promotion after the final exam
             { path: 'subjects',            children: subjectRoutes },
             { path: 'timetable',           children: timetableRoutes },
             { path: 'class-teacher-assignments', children: classTeacherAssignmentRoutes },

@@ -131,7 +131,7 @@ export default function FeeClearancePage() {
                     </td>
                     {view === 'waiting' ? (
                       <>
-                        <td className="px-3 py-2 text-xs">{r.enrollmentStatus === 'transferred' ? 'Transferred' : 'Left school'}{r.leftOn ? ` · ${day(r.leftOn)}` : ''}</td>
+                        <td className="px-3 py-2 text-xs">{r.enrollmentStatus === 'transferred' ? 'Transferred' : r.enrollmentStatus === 'passed_out' ? 'Passed out' : 'Left school'}{r.leftOn ? ` · ${day(r.leftOn)}` : ''}</td>
                         <td className={cn('px-3 py-2 text-right font-medium', r.owed > 0 ? 'text-red-600 dark:text-red-400' : 'text-emerald-600')}>{r.owed > 0 ? rupees(r.owed) : 'Nothing'}</td>
                       </>
                     ) : (

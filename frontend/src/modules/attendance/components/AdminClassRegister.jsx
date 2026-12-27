@@ -18,6 +18,8 @@ import ParentContacts from './ParentContacts'
 import '../styles/attendance-report-print.css'
 import { useTableSort } from '@/hooks/useTableSort'
 import { SortHead } from '@/components/ui/sort-head'
+import ReportTitle from '@/components/print/ReportTitle'
+import { useSheetBranding } from '@/modules/homework/hooks/useSheetBranding'
 
 const longDate = (d) =>
   parseLocalDate(d).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
@@ -26,6 +28,7 @@ const longDate = (d) =>
 // highlighted, the reason, and the parent / guardian numbers. Admins can reopen a submitted one.
 export default function AdminClassRegister({ campusId, sectionId, date, onBack, onChanged }) {
   const { register, error, loading, saving, reopen } = useClassRegister(campusId, sectionId, date)
+  const branding = useSheetBranding(campusId)
   const [confirmReopen, setConfirmReopen] = useState(false)
 
   const marks = Object.fromEntries((register?.records ?? []).map((r) => [r.studentId, r]))
@@ -74,6 +77,7 @@ export default function AdminClassRegister({ campusId, sectionId, date, onBack, 
 
       {!loading && register && (
         <div className="attendance-report-print-target space-y-3">
+          <ReportTitle titleUrl={branding.titleUrl} className="hidden print:block" />
           <div>
             <h2 className="text-xl font-bold"><RichText text={title} ordinal /></h2>
             <p className="text-sm text-muted-foreground">

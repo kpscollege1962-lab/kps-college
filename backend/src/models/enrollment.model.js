@@ -52,10 +52,10 @@ module.exports = (sequelize) => {
       comment: 'Auto-assigned by service as MAX(class_no)+1 within class at enrollment time',
     },
     status: {
-      type: DataTypes.ENUM('active', 'transferred', 'withdrawn'),
+      type: DataTypes.ENUM('active', 'transferred', 'withdrawn', 'passed_out', 'completed'),
       allowNull: false,
       defaultValue: 'active',
-      comment: 'active = attending; transferred = moved to another campus mid-session; withdrawn = left school',
+      comment: 'active = attending; transferred = moved to another campus mid-session; withdrawn = left school; passed_out = finished the last class (promotion, step 60); completed = moved on to the next session by promotion (record of this session)',
     },
     // step 31: a student who leaves is marked (never deleted): when, why and who
     left_on: { type: DataTypes.DATEONLY, allowNull: true },

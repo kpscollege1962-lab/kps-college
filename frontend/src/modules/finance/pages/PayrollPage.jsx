@@ -25,6 +25,7 @@ import { MONTH_NAMES, RUN_STATUS, rupees, longDate, sumLines } from '../utils/fi
 import { Field, Pill, Stat, Empty } from '../components/Bits'
 import { payslipsNode } from '../components/payslipPrint'
 import { usePrintDesign } from '@/modules/cards/hooks/usePrintDesign'
+import ReportTitle from '@/components/print/ReportTitle'
 
 // Finance → Payroll: one payroll per month. Make it (a payslip for every staff member with a
 // salary, advance instalments filled in), adjust unpaid days / bonus / advance recovery while it is a
@@ -152,6 +153,7 @@ function RunView({ campusId, runId, onBack }) {
 
   const printSheet = () => print(
     <div className="fee-page report-print space-y-2 text-[10.5px] text-black">
+      <ReportTitle titleUrl={branding.titleUrl} />
       <h2 className="text-base font-bold">Salary sheet · {run.period} · {RUN_STATUS[run.status].label}</h2>
       <table className="w-full border-collapse">
         <thead><tr>{['Staff', 'Basic', 'Allowances', 'Bonus', 'Gross', 'Deductions', 'Unpaid leave', 'Advance', 'Net', 'Signature'].map((h) => <th key={h} className="border border-black px-1 text-left">{h}</th>)}</tr></thead>

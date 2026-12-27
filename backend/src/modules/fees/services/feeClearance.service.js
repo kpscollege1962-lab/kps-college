@@ -13,7 +13,7 @@ const { money, OPEN, periodLabel, periodIndex, getFeeSettings, fineDueOn, localT
 // account is closed (cards.service). Reopening keeps the record (who / when / why).
 
 const userName = (u) => (u ? [u.first_name, u.last_name].filter(Boolean).join(' ') || u.username : null);
-const LEFT = ['withdrawn', 'transferred'];
+const LEFT = ['withdrawn', 'transferred', 'passed_out'];
 
 // What the student owes now, at every campus, and what they paid.
 const owedOf = async (studentId, { transaction } = {}) => {

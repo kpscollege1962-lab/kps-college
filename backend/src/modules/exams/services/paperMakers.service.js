@@ -1,5 +1,6 @@
 const { Op } = require('sequelize');
-const { ExamPaperMaker, Exam, Staff, AcademicSession } = require('../../../models');
+const { ExamPaperMaker, Exam, Staff } = require('../../../models');
+const { currentSession } = require('../../../utils/currentSession');
 const ApiError = require('../../../utils/ApiError');
 const { subjectTeachers } = require('../utils/examRules');
 
@@ -7,7 +8,7 @@ const { subjectTeachers } = require('../utils/examRules');
 // making to chosen teachers, for every exam of the campus (exam_id NULL) or one exam. The teacher
 // still works only on the subjects + class levels they teach.
 const listMakers = async (campusId) => {
-  const session = await AcademicSession.findOne({ where: { status: 'active' } });
+  const session = await currentSession(campusId);
   const teachers = new Map();
   if (session) {
     for (const staff of (await subjectTeachers(campusId, session.id)).values()) for (const s of staff) teachers.set(s.id, s.name);

@@ -72,7 +72,7 @@ export default function FeeCollectPage() {
   const feeSettings = settings.data?.settings
   // variant: 'bank' (3 copies) | 'cash' (school copy + fee card), from the print menu
   const printChallan = async (challan, variant) => {
-    const node = await printouts.challansReady([{ ...challan, student: acc.student, class: acc.class }], feeSettings, branding.titleUrl, variant)
+    const node = await printouts.challanOrFamily({ ...challan, student: acc.student, class: acc.class }, feeSettings, branding.titleUrl, variant, sessionId)
     if (node) print(node, 'landscape')
   }
   const printReceipt = (challan, payment) => print(

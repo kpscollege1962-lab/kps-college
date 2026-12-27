@@ -2,6 +2,7 @@ const { Op } = require('sequelize');
 const {
   sequelize, ExamExclusion, ExamPaper, ClassGroup, Section, Enrollment, Student, User,
 } = require('../../../models');
+const { STUDIED_SESSION } = require('../../../utils/enrollmentStatus');
 const ApiError = require('../../../utils/ApiError');
 const { findExam } = require('../utils/examRules');
 
@@ -38,7 +39,7 @@ const listExclusions = async (campusId, examId) => {
   });
   // how many active students each class / section rule leaves out
   const counts = await Enrollment.findAll({
-    where: { campus_id: campusId, session_id: exam.session_id, status: 'active', class_group_id: [...new Set(rows.map((r) => r.class_group_id).filter(Boolean))] },
+    where: { campus_id: campusId, session_id: exam.session_id, status: STUDIED_SESSION, class_group_id: [...new Set(rows.map((r) => r.class_group_id).filter(Boolean))] },
     attributes: ['class_group_id', 'section_id', [sequelize.fn('COUNT', sequelize.col('id')), 'n']],
     group: ['class_group_id', 'section_id'],
     raw: true,
@@ -78,7 +79,7 @@ const addExclusions = async (campusId, examId, userId, { classGroupId, sectionId
   if (enrollmentIds?.length) {
     const ids = [...new Set(enrollmentIds.map(Number))];
     const found = await Enrollment.findAll({
-      where: { id: ids, campus_id: campusId, session_id: exam.session_id, status: 'active', class_group_id: classIds },
+      where: { id: ids, campus_id: campusId, session_id: exam.session_id, status: STUDIED_SESSION, class_group_id: classIds },
       attributes: ['id'],
     });
     if (found.length !== ids.length) throw new ApiError(422, 'A chosen student is not in a class of this exam');

@@ -12,6 +12,8 @@ import { usePrintJob } from '@/modules/fees/components/FeePrint'
 import { profitLossService } from '../services/finance.service'
 import { rupees, longDate, monthBounds, isDay } from '../utils/financeFormat'
 import { Field } from '../components/Bits'
+import ReportTitle from '@/components/print/ReportTitle'
+import { useSheetBranding } from '@/modules/homework/hooks/useSheetBranding'
 
 // Finance → Profit & loss for a period (cash basis): fees + other income, minus the campus's own
 // expenses and salaries = profit before shared costs; minus shared school costs = profit.
@@ -19,7 +21,7 @@ import { Field } from '../components/Bits'
 // Every figure is read from the cash book (the accounts of Cash & bank); under the statement:
 // each account's opening / in / out / closing for the period and the cash book check.
 export default function ProfitLossPage() {
-  const { campusId } = useOutletContext()
+  const { campusId, brandCampusId } = useOutletContext()
   const [params, setParams] = useSearchParams()
   const month = monthBounds(0)
   const from = isDay(params.get('from')) ? params.get('from') : month.from
@@ -37,6 +39,7 @@ export default function ProfitLossPage() {
   ]
   const { data, error, loading } = useFeeQuery(`${scope}|pl|${from}|${to}`, () => profitLossService(scope, { from, to }))
   const { print, portal } = usePrintJob()
+  const branding = useSheetBranding(brandCampusId)
 
   const statement = (pl, forPrint) => (
     <table className={cn('w-full', forPrint ? 'text-[11px] text-black' : 'text-sm')}>
@@ -73,6 +76,7 @@ export default function ProfitLossPage() {
         <Button type="button" size="sm" variant="outline" className="ml-auto" disabled={!data}
           onClick={() => print(
             <div className="fee-page report-print space-y-3 text-black">
+              <ReportTitle titleUrl={branding.titleUrl} />
               <h2 className="text-base font-bold">Profit &amp; loss · {scope === 'all' ? 'All campuses' : 'Campus'} · {longDate(from)} to {longDate(to)}</h2>
               {statement(data, true)}
               <CashCheck check={data.check} forPrint />

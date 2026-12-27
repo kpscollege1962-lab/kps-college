@@ -1,8 +1,10 @@
 const { Op } = require('sequelize');
 const {
   sequelize, Exam, ExamPaper, ExamAwardList, ExamMark, ExamCandidate,
-  ClassGroup, Section, Subject, Enrollment, Student, User, AcademicSession,
+  ClassGroup, Section, Subject, Enrollment, Student, User,
 } = require('../../../models');
+const { STUDIED_SESSION } = require('../../../utils/enrollmentStatus');
+const { currentSession } = require('../../../utils/currentSession');
 const ApiError = require('../../../utils/ApiError');
 const { uploadBufferToCloudinary, deleteFromCloudinary } = require('../../../utils/cloudinaryUpload');
 const { num, round2, passMarksOf, partsOf, subjectTeachers, teaches, findExam, paperEndsAt, marksClosedReason, sheetPagesOf, sheetPagesText } = require('../utils/examRules');
@@ -59,7 +61,7 @@ const assertMayOpen = async (exam, paper, sectionId, actor, { write = false } = 
 // paper is over): an absent student's remarks say why ("Absent in the daily register: …").
 const rowsFor = async (exam, paper, sectionId, { register = null, live = false, notes = false } = {}) => {
   const enrollments = keepIn(await Enrollment.findAll({
-    where: { campus_id: exam.campus_id, session_id: exam.session_id, class_group_id: paper.class_group_id, section_id: sectionId, status: 'active' },
+    where: { campus_id: exam.campus_id, session_id: exam.session_id, class_group_id: paper.class_group_id, section_id: sectionId, status: STUDIED_SESSION },
     include: [{ model: Student, as: 'student', attributes: ['id', 'full_name', 'father_name', 'gr_no', 'gender', 'photo_url'] }],
     order: [['class_no', 'ASC']],
   }), await exclusionsOf(exam.id)); // left out of the exam (step 38): not on the award list
@@ -176,7 +178,7 @@ const saveAwardList = async (campusId, examId, paperId, sectionId, actor, { reco
   const total = num(paper.total_marks);
 
   const enrollments = keepIn(await Enrollment.findAll({
-    where: { campus_id: campusId, session_id: exam.session_id, class_group_id: paper.class_group_id, section_id: sectionId, status: 'active' },
+    where: { campus_id: campusId, session_id: exam.session_id, class_group_id: paper.class_group_id, section_id: sectionId, status: STUDIED_SESSION },
     attributes: ['id', 'class_group_id', 'section_id', 'student_id'],
   }), await exclusionsOf(exam.id));
   const valid = new Set(enrollments.map((e) => e.id));
@@ -319,7 +321,7 @@ const awardListProgress = async (campusId, examId, actor) => {
       { replacements: { ids: paperIds }, type: sequelize.QueryTypes.SELECT },
     ) : [],
     Enrollment.findAll({
-      where: { campus_id: campusId, session_id: exam.session_id, status: 'active' },
+      where: { campus_id: campusId, session_id: exam.session_id, status: STUDIED_SESSION },
       attributes: ['id', 'class_group_id', 'section_id'],
       raw: true,
     }),
@@ -366,7 +368,7 @@ const awardListProgress = async (campusId, examId, actor) => {
 
 // A teacher's exams at the campus (active session) with the award lists they must fill.
 const myAwardLists = async (campusId, actor) => {
-  const session = await AcademicSession.findOne({ where: { status: 'active' } });
+  const session = await currentSession(campusId);
   if (!session) return { exams: [] };
   const exams = await Exam.findAll({ where: { campus_id: campusId, session_id: session.id }, order: [['start_date', 'DESC'], ['id', 'DESC']] });
   const out = [];

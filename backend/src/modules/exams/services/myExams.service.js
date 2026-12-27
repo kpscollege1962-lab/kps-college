@@ -1,4 +1,5 @@
-const { Exam, ExamPaper, ExamPaperFile, ExamCandidate, ExamSeat, ExamRoom, Subject, Campus, ClassGroup, Section } = require('../../../models');
+const { Exam, ExamPaper, ExamPaperFile, ExamCandidate, ExamSeat, ExamRoom, Subject, Campus, ClassGroup, Section, Student, Enrollment, AcademicSession } = require('../../../models');
+const { STUDIED_SESSION } = require('../../../utils/enrollmentStatus');
 const ApiError = require('../../../utils/ApiError');
 const { getMyActiveEnrollment } = require('../../me/services/myFees.service');
 const { num, passMarksOf } = require('../utils/examRules');
@@ -12,18 +13,53 @@ const day = (d) => (d ? String(d).slice(0, 10) : null);
 const time = (t) => (t ? String(t).slice(0, 5) : null);
 const VISIBLE = ['scheduled', 'marking', 'published'];
 
-// Student → My exams: the exams of their class (once the date sheet is out) with the date sheet,
-// roll number, model papers shared with them and, when published, their result.
-const listMyExams = async (userId) => {
-  const { student, enrollment, activeSession } = await getMyActiveEnrollment(userId);
-  const exams = await Exam.findAll({
-    where: { campus_id: enrollment.campus_id, session_id: activeSession.id, status: VISIBLE },
-    order: [['start_date', 'DESC'], ['id', 'DESC']],
+// Exams belong to the ENROLLMENT (user, 27 Dec 2026): after promotion the student's old enrollment
+// (completed / passed out) still has its exams and DMCs. The student's enrollments that sat a
+// session, newest first (the active one, else the latest); `limit` = how many sessions are shown.
+const myEnrollments = async (userId, limit = 2) => {
+  const student = await Student.findOne({ where: { user_id: userId } });
+  if (!student) throw new ApiError(403, 'No student record is linked to this account');
+  const rows = await Enrollment.findAll({
+    where: { student_id: student.id, status: STUDIED_SESSION },
+    include: [{ model: AcademicSession, as: 'session', required: true, attributes: ['id', 'name', 'start_date'] }],
+    order: [[{ model: AcademicSession, as: 'session' }, 'start_date', 'DESC'], ['id', 'DESC']],
   });
+  if (!rows.length) throw new ApiError(404, 'You are not enrolled in any session');
+  const active = rows.find((e) => e.status === 'active');
+  const list = active ? [active, ...rows.filter((e) => e !== active)] : rows;
+  return { student, enrollments: list.slice(0, limit) };
+};
+
+// Student → My exams: the exams of their class (once the date sheet is out) with the date sheet,
+// roll number, model papers shared with them and, when published, their result. Exams of the
+// current enrollment first, then of the previous session's (before / after promotion).
+const listMyExams = async (userId) => {
+  const { student, enrollments } = await myEnrollments(userId);
+  const out = [];
+  for (const enrollment of enrollments) out.push(...await examsOfEnrollment(enrollment));
+  const enrollment = enrollments[0];
   const [cls, section, campus] = await Promise.all([
     ClassGroup.findByPk(enrollment.class_group_id, { attributes: ['id', 'name'] }),
     Section.findByPk(enrollment.section_id, { attributes: ['id', 'name'] }),
     Campus.findByPk(enrollment.campus_id, { attributes: ['id', 'name'] }),
+  ]);
+  return {
+    student: { fullName: student.full_name, fatherName: student.father_name, grNo: student.gr_no, dateOfBirth: day(student.date_of_birth), photoUrl: student.photo_url ?? null },
+    classInfo: { classGroupId: cls?.id, className: cls?.name, sectionId: section?.id, sectionName: section?.name, classNo: enrollment.class_no },
+    campus: { id: campus?.id, name: campus?.name },
+    exams: out,
+  };
+};
+
+const examsOfEnrollment = async (enrollment) => {
+  const exams = await Exam.findAll({
+    where: { campus_id: enrollment.campus_id, session_id: enrollment.session_id, status: VISIBLE },
+    order: [['start_date', 'DESC'], ['id', 'DESC']],
+  });
+  if (!exams.length) return [];
+  const [cls, section] = await Promise.all([
+    ClassGroup.findByPk(enrollment.class_group_id, { attributes: ['id', 'name'] }),
+    Section.findByPk(enrollment.section_id, { attributes: ['id', 'name'] }),
   ]);
   // students see a result only once their class's DMCs are signed, approved and issued (step 54)
   const { issuedExamIds } = require('../../signatures/services/signatures.service');
@@ -78,20 +114,24 @@ const listMyExams = async (userId) => {
         syllabus: syllabi.get(p.id) ?? null,
       })),
       resultPublished: exam.status === 'published' && issued.has(exam.id) && !leftOut,
+      // the enrollment the exam belongs to (an older session's after promotion)
+      sessionName: enrollment.session?.name ?? null,
+      classInfo: { className: cls?.name ?? null, sectionName: section?.name ?? null, current: enrollment.status === 'active' },
     });
   }
-  return {
-    student: { fullName: student.full_name, fatherName: student.father_name, grNo: student.gr_no, dateOfBirth: day(student.date_of_birth), photoUrl: student.photo_url ?? null },
-    classInfo: { classGroupId: cls?.id, className: cls?.name, sectionId: section?.id, sectionName: section?.name, classNo: enrollment.class_no },
-    campus: { id: campus?.id, name: campus?.name },
-    exams: out,
-  };
+  return out;
 };
 
 // The student's own DMC (only once the result is published).
 const myResult = async (userId, examId) => {
-  const { enrollment, activeSession } = await getMyActiveEnrollment(userId);
-  const exam = await Exam.findOne({ where: { id: examId, campus_id: enrollment.campus_id, session_id: activeSession.id } });
+  // the enrollment the exam belongs to (the current one, or an older session's after promotion)
+  const { enrollments } = await myEnrollments(userId, 50);
+  let exam = null;
+  let enrollment = null;
+  for (const e of enrollments) {
+    exam = await Exam.findOne({ where: { id: examId, campus_id: e.campus_id, session_id: e.session_id } });
+    if (exam) { enrollment = e; break; }
+  }
   if (!exam) throw new ApiError(404, 'Exam not found');
   if (exam.status !== 'published') throw new ApiError(409, 'The result of this exam is not published yet');
   const sig = require('../../signatures/services/signatures.service');

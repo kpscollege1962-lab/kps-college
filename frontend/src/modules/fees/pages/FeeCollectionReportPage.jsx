@@ -15,6 +15,8 @@ import { longDate, methodLabel, rupees } from '../utils/feeFormat'
 import { usePrintJob } from '../components/FeePrint'
 import { useTableSort } from '@/hooks/useTableSort'
 import { SortHead } from '@/components/ui/sort-head'
+import ReportTitle from '@/components/print/ReportTitle'
+import { useSheetBranding } from '@/modules/homework/hooks/useSheetBranding'
 
 const isDay = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v ?? '')
 
@@ -51,6 +53,7 @@ function FeeCollectionReportPageCampus({ campusId }) {
 
   const { data, error, loading } = useFeeQuery(`${campusId}|${from}|${to}`, () => feeCollectionService(campusId, { from, to }))
   const { print, portal } = usePrintJob()
+  const branding = useSheetBranding(campusId)
   const sort = useTableSort(data?.receipts, {
     receipt: (r) => r.receiptNo, date: (r) => r.date, name: (r) => r.student.fullName, cls: (r) => `${r.class.className} ${r.class.sectionName ?? ''}`,
     challan: (r) => r.challanNo, method: (r) => methodLabel(r.method), by: (r) => r.receivedByName, amount: (r) => r.amount,
@@ -58,6 +61,7 @@ function FeeCollectionReportPageCampus({ campusId }) {
 
   const report = (forPrint) => data && (
     <div className={cn('space-y-3', forPrint && 'fee-page report-print text-[11px] text-black')}>
+      {forPrint && <ReportTitle titleUrl={branding.titleUrl} />}
       {forPrint && <h2 className="text-base font-bold">Fee collection · {longDate(from)}{from !== to ? ` to ${longDate(to)}` : ''}</h2>}
       <div className={cn('grid gap-2', forPrint ? 'grid-cols-3' : 'grid-cols-1 sm:grid-cols-3')}>
         <Box title="Total received">

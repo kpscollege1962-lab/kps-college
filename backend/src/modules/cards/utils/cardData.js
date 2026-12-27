@@ -1,9 +1,10 @@
 // Cards & certificates: the details that fill a design's {fields} for students and staff.
 // One query per kind for a whole class / campus (never one query per person).
 const {
-  AcademicSession, Campus, ClassGroup, Section, Enrollment, Student, StudentContact, Staff, StaffPhone,
+  Campus, ClassGroup, Section, Enrollment, Student, StudentContact, Staff, StaffPhone,
   StaffPosting, UserRoleCampus, Role, WebsiteContent,
 } = require('../../../models');
+const { currentSession } = require('../../../utils/currentSession');
 const ApiError = require('../../../utils/ApiError');
 const { ROLE_ENTRIES } = require('../../../constants/roles');
 const { getPrintBranding } = require('../../campus-branding/services/campusBranding.service');
@@ -36,8 +37,8 @@ const classText = (name) => (/^\d+$/.test(String(name ?? '').trim()) ? ordinal(N
 const ROLE_ORDER = ['PRINCIPAL', 'CAMPUS_ADMIN', 'EXAM_CONTROLLER', 'ACCOUNTANT', 'RECEPTIONIST', 'LIBRARIAN', 'TEACHER'];
 const roleLabel = (name) => ROLE_ENTRIES.find((r) => r.name === name)?.label ?? '';
 
-const activeSession = async () => {
-  const s = await AcademicSession.findOne({ where: { status: 'active' } });
+const activeSession = async (campusId) => {
+  const s = await currentSession(campusId);
   if (!s) throw new ApiError(422, 'There is no active session');
   return s;
 };
@@ -81,7 +82,7 @@ const studentIncludes = () => [
   { model: ClassGroup, as: 'classGroup', attributes: ['id', 'name'] },
   { model: Section, as: 'section', attributes: ['id', 'name'] },
 ];
-const LEFT = ['withdrawn', 'transferred'];
+const LEFT = ['withdrawn', 'transferred', 'passed_out'];
 
 // The card details of one enrollment's student. Leaving fields (leaving certificates) are filled
 // for a student who left (`leaving_date` empty for a current student: the issue fills it in).
@@ -211,7 +212,7 @@ const staffData = async (campusId, ids = null) => {
 // A person not at the campus is simply missing from the map.
 // `leavers`: students who left the campus count too (leaving certificates).
 const peopleData = async (campusId, type, ids = null, { leavers = false } = {}) => {
-  const session = await activeSession();
+  const session = await activeSession(campusId);
   const [common, people] = await Promise.all([
     commonData(campusId, session),
     type === 'staff' ? staffData(campusId, ids) : studentsData(campusId, session, ids, { leavers }),

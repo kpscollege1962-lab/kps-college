@@ -13,6 +13,8 @@ import { Can } from '@/casl/AbilityProvider'
 import { useSessionContext } from '@/shells/portal/hooks/useSessionContext'
 import { useCampusScope } from '@/shells/portal/hooks/useCampusScope'
 import { useStatusListReport } from '../hooks/useStatusListReport'
+import ReportTitle from '@/components/print/ReportTitle'
+import { useSheetBranding } from '@/modules/homework/hooks/useSheetBranding'
 import '../styles/attendance-report-print.css'
 
 const STATUS_OPTIONS = ['present', 'absent', 'late', 'leave']
@@ -123,6 +125,7 @@ const RemarksCell = ({ record, onSave }) => {
 export default function StatusListReportPage() {
   const { activeSession } = useSessionContext()
   const { campusId } = useCampusScope() // Super Admin / School Admin: the filter in ReportsLayout
+  const branding = useSheetBranding(campusId)
 
   const {
     records, loading, error, generated, generateReport, updateRecordRemarks,
@@ -201,6 +204,10 @@ export default function StatusListReportPage() {
 
       {generated && records.length > 0 && (
         <div className="bg-card border border-border rounded-2xl overflow-hidden attendance-report-print-target">
+          <ReportTitle titleUrl={branding.titleUrl} className="hidden print:block" />
+          <h2 className="mb-2 hidden text-base font-bold print:block">
+            Attendance list ({statuses.join(', ')}) · {format(new Date(`${dateFrom}T00:00`), 'd MMM yyyy')}{dateTo !== dateFrom ? ` to ${format(new Date(`${dateTo}T00:00`), 'd MMM yyyy')}` : ''}
+          </h2>
           <Table>
             <TableHeader>
               <TableRow>

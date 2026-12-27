@@ -2,6 +2,7 @@ const {
   sequelize, Exam, AcademicSession, ExamPaper, ExamAwardList, ExamMark, ExamCandidate, ClassGroup, Section, Subject, Enrollment, Student,
   StudentContact,
 } = require('../../../models');
+const { STUDIED_SESSION } = require('../../../utils/enrollmentStatus');
 const ApiError = require('../../../utils/ApiError');
 const {
   num, round2, scaleOf, gradeFor, passMarksOf, partsOf, subjectTeachers, findExam,
@@ -59,7 +60,7 @@ const classResults = async (exam, classGroupId) => {
   });
   // students left out of the exam (step 38) have no result, position or class strength
   const enrollments = keepIn(await Enrollment.findAll({
-    where: { campus_id: exam.campus_id, session_id: exam.session_id, class_group_id: classGroupId, status: 'active' },
+    where: { campus_id: exam.campus_id, session_id: exam.session_id, class_group_id: classGroupId, status: STUDIED_SESSION },
     include: [
       { model: Student, as: 'student', attributes: ['id', 'full_name', 'father_name', 'gr_no', 'gender', 'date_of_birth', 'photo_url', 'address'] },
       { model: Section, as: 'section', attributes: ['id', 'name'] },
@@ -391,7 +392,7 @@ const absentees = async (campusId, examId, { date } = {}) => {
   if (!papers.length) return { exam: examDto(exam), date: onDay, rows: [], registers: [] };
   const classIds = [...new Set(papers.map((p) => p.class_group_id))];
   const enrollments = keepIn(await Enrollment.findAll({
-    where: { campus_id: campusId, session_id: exam.session_id, class_group_id: classIds, status: 'active' },
+    where: { campus_id: campusId, session_id: exam.session_id, class_group_id: classIds, status: STUDIED_SESSION },
     include: [
       { model: Student, as: 'student', attributes: ['id', 'full_name', 'father_name', 'gr_no', 'gender'] },
       { model: Section, as: 'section', attributes: ['id', 'name'] },

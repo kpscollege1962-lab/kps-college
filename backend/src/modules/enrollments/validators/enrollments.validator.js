@@ -21,8 +21,8 @@ const listRules = [
 
   query('status')
     .optional()
-    .isIn(['active', 'transferred', 'withdrawn'])
-    .withMessage('status must be one of: active, transferred, withdrawn'),
+    .isIn(['active', 'transferred', 'withdrawn', 'passed_out', 'completed'])
+    .withMessage('status must be one of: active, transferred, withdrawn, passed_out, completed'),
 
   query('search')
     .optional()

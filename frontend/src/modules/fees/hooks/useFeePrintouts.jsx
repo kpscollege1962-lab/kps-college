@@ -4,9 +4,10 @@ import CardPrint from '@/modules/cards/components/CardPrint'
 import { usePrintDesign } from '@/modules/cards/hooks/usePrintDesign'
 import { challanData, challanWithFeeCard, clearanceData, receiptData } from '@/modules/cards/utils/printoutData'
 import { presetByKey } from '@/modules/cards/utils/presets'
-import { feeCardsService } from '../services/feeOffice.service'
+import { feeCardsService, getFamilyService } from '../services/feeOffice.service'
 import { myFeeCardService } from '../services/myFees.service'
 import ChallanSheet from '../components/ChallanSheet'
+import FamilyChallanSheet from '../components/FamilyChallanSheet'
 import ClearanceSlip from '../components/ClearanceSlip'
 import ReceiptSheet from '../components/ReceiptSheet'
 
@@ -87,6 +88,23 @@ export function useFeePrintouts(campusId, { mine = false } = {}) {
     }
   }
 
+  // Printing ONE challan: on a family challan the brothers / sisters of that month (both campuses)
+  // print together on the family sheet, like "Print" of the whole list; otherwise the challan alone.
+  // null = could not load (told).
+  const challanOrFamily = async (c, settings, titleUrl, variant, sessionId) => {
+    if (c.familyNo && sessionId) {
+      const r = await getFamilyService(campusId, c.familyNo, { sessionId })
+      if (!r.success) { toast.error(r.message || 'Could not load the family challan'); return null }
+      const kids = (r.data?.challans ?? []).filter((x) => x.month === c.month && x.year === c.year && x.status !== 'carried')
+      if (kids.length > 1) {
+        const sheet = <FamilyChallanSheet challans={kids} settings={settings} titleUrl={titleUrl} />
+        // a chosen challan design prints without page margins: keep the family sheet's own margin
+        return designFor(variant) ? <div style={{ padding: '8mm' }}>{sheet}</div> : sheet
+      }
+    }
+    return challansReady([c], settings, titleUrl, variant)
+  }
+
   // pairs = [{ challan (with student, class, payments), payment }]
   const receipts = (pairs, settings, titleUrl) => {
     if (!receipt.design) {
@@ -111,7 +129,7 @@ export function useFeePrintouts(campusId, { mine = false } = {}) {
   }
 
   return {
-    challans, challansReady, loadFeeCards, receipts, clearanceSlip,
+    challans, challansReady, challanOrFamily, loadFeeCards, receipts, clearanceSlip,
     challanDesigned: Boolean(challan.design),
     designedFor: (variant) => Boolean(designFor(variant)),
     // the kind the Printouts choice prints (the print menu marks it "usual")

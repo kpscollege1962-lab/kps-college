@@ -3,6 +3,7 @@ module.exports = (can, _cannot) => {
   can('read', 'HomeworkOverview');
   // The daily rota (arrangement for absent teachers): view only.
   can('read', 'Rota');
+  can('read', 'Promotion');   // who was promoted / stayed (step 60)
   // Cards & certificates: view designs and what was issued.
   can('read', ['CardTemplate', 'CardIssue']);
   // Attendance: every class's register and the reports (absentees, reasons, parent phones): view only.

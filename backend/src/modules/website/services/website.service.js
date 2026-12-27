@@ -309,9 +309,10 @@ const liveWhere = (today) => ({
 });
 
 const publicNumbers = async () => {
-  const session = await AcademicSession.findOne({ where: { status: 'active' }, attributes: ['id'] });
+  // a student has one active enrollment (two sessions may be active at once): count those
+  const live = (await AcademicSession.findAll({ where: { status: 'active' }, attributes: ['id'] })).map((s) => s.id);
   const [students, staffRows, campuses] = await Promise.all([
-    session ? Enrollment.count({ where: { session_id: session.id, status: 'active' } }) : 0,
+    live.length ? Enrollment.count({ where: { session_id: live, status: 'active' } }) : 0,
     StaffPosting.findAll({ where: { is_active: 1 }, attributes: [[fn('COUNT', literal('DISTINCT staff_id')), 'n']], raw: true }),
     Campus.count({ where: { is_active: 1 } }),
   ]);

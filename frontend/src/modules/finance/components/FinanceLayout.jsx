@@ -14,7 +14,8 @@ const TABS = [
 ]
 
 // Accounts / finance (besides Fees): tabs over one campus, or (Super Admin / School Admin) all
-// campuses together. Children get { campusId (a number or 'all'), allCampuses, campusQuery, canPick }:
+// campuses together. Children get { campusId (a number or 'all'), allCampuses, campusQuery, canPick,
+// brandCampusId (whose title prints on reports: the campus, the first campus for 'all') }:
 // with 'all' they show every campus's rows (with the campus) and hide adding / approving.
 export default function FinanceLayout() {
   const ability = useAbility(AbilityContext)
@@ -64,7 +65,7 @@ export default function FinanceLayout() {
                 All campuses together (each row shows its campus). Choose one campus to add or change anything.
               </p>
             )}
-            <Outlet context={{ campusId, allCampuses: campusId === 'all', campusQuery, canPick }} />
+            <Outlet context={{ campusId, allCampuses: campusId === 'all', campusQuery, canPick, brandCampusId: campusId === 'all' ? campuses[0]?.id : campusId }} />
           </>
         )}
     </div>

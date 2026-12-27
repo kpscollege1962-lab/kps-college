@@ -37,6 +37,7 @@ const defineTimetablePeriodTiming = require('./timetablePeriodTiming.model');
 const defineTimetableSlot         = require('./timetableSlot.model');
 const defineTimetableTemp         = require('./timetableTemp.model');
 const defineTimetableTempDay      = require('./timetableTempDay.model');
+const definePromotion             = require('./promotion.model');
 const defineAttendanceSession      = require('./attendanceSession.model');
 const defineAttendanceRecord       = require('./attendanceRecord.model');
 const defineFeeHead        = require('./feeHead.model');
@@ -145,6 +146,7 @@ const TimetablePeriodTiming = defineTimetablePeriodTiming(sequelize);
 const TimetableSlot         = defineTimetableSlot(sequelize);
 const TimetableTemp         = defineTimetableTemp(sequelize);
 const TimetableTempDay      = defineTimetableTempDay(sequelize);
+const Promotion             = definePromotion(sequelize);
 const AttendanceSession      = defineAttendanceSession(sequelize);
 const AttendanceRecord       = defineAttendanceRecord(sequelize);
 const FeeHead        = defineFeeHead(sequelize);
@@ -255,6 +257,7 @@ const db = {
   TimetableSlot,
   TimetableTemp,
   TimetableTempDay,
+  Promotion,
   AttendanceSession,
   AttendanceRecord,
   FeeHead,

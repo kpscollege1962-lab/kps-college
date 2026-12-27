@@ -73,7 +73,7 @@ export default function LeaversReport({ campusId, campusName, q, state, from, to
               <td className="border border-black px-1.5 py-1">{r.fullName}<br /><span className="text-[10px]">{r.fatherName}</span></td>
               <td className="border border-black px-1.5 py-1">{r.grNo}</td>
               <td className="border border-black px-1.5 py-1"><RichText text={classLabelText(r.className, r.sectionName)} ordinal /></td>
-              <td className="border border-black px-1.5 py-1">{r.enrollmentStatus === 'transferred' ? 'Transferred' : 'Left'} {day(r.leftOn)}</td>
+              <td className="border border-black px-1.5 py-1">{r.enrollmentStatus === 'transferred' ? 'Transferred' : r.enrollmentStatus === 'passed_out' ? 'Passed out' : 'Left'} {day(r.leftOn)}</td>
               <td className="border border-black px-1.5 py-1">{r.reason ?? ''}</td>
               <td className="border border-black px-1.5 py-1">{r.owed > 0 ? rupees(r.owed) : '—'}</td>
               <td className="border border-black px-1.5 py-1">{libraryText(r.library)}</td>
@@ -143,7 +143,7 @@ export default function LeaversReport({ campusId, campusName, q, state, from, to
                     {r.sessionName ? <span className="text-muted-foreground"> · {r.sessionName}</span> : null}
                   </td>
                   <td className="px-3 py-2 text-xs">
-                    {r.enrollmentStatus === 'transferred' ? 'Transferred' : 'Left school'}{r.leftOn ? ` · ${day(r.leftOn)}` : ''}
+                    {r.enrollmentStatus === 'transferred' ? 'Transferred' : r.enrollmentStatus === 'passed_out' ? 'Passed out' : 'Left school'}{r.leftOn ? ` · ${day(r.leftOn)}` : ''}
                     {r.reason && <p className="text-muted-foreground">{r.reason}</p>}
                   </td>
                   <td className={cn('px-3 py-2 text-right font-medium', r.owed > 0 ? 'text-red-600 dark:text-red-400' : 'text-emerald-600')}>

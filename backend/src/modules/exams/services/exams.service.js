@@ -3,6 +3,7 @@ const {
   sequelize, Exam, SchoolExam, ExamPaper, ExamAwardList, ExamMark, ExamCandidate, ExamPaperFile,
   ClassGroup, Section, Subject, Enrollment, Student, ExamSeat, ExamRoom, ExamPaperTeacher, Staff, StaffPosting,
 } = require('../../../models');
+const { STUDIED_SESSION } = require('../../../utils/enrollmentStatus');
 const ApiError = require('../../../utils/ApiError');
 const {
   DEFAULT_GRADE_SCALE, STATUSES, isExamSubject, num, scaleOf, passMarksOf, passPercentOf, partsOf, subjectTeachers, levelPaperMap, findExam,
@@ -339,7 +340,7 @@ const awardListCompletion = async (exam) => {
   const papers = await ExamPaper.findAll({ where: { exam_id: exam.id }, attributes: ['id', 'class_group_id'] });
   if (!papers.length) return { expected: 0, submitted: 0, missing: 0 };
   const sections = await Enrollment.findAll({
-    where: { session_id: exam.session_id, campus_id: exam.campus_id, class_group_id: [...new Set(papers.map((p) => p.class_group_id))], status: 'active' },
+    where: { session_id: exam.session_id, campus_id: exam.campus_id, class_group_id: [...new Set(papers.map((p) => p.class_group_id))], status: STUDIED_SESSION },
     attributes: ['class_group_id', 'section_id'],
     group: ['class_group_id', 'section_id'],
     raw: true,
@@ -524,7 +525,7 @@ const listCandidates = async (campusId, examId, { classGroupId, sectionId } = {}
   const exam = await findExam(campusId, examId);
   const classIds = (await ExamPaper.findAll({ where: { exam_id: exam.id }, attributes: ['class_group_id'], group: ['class_group_id'], raw: true }))
     .map((r) => r.class_group_id);
-  const where = { campus_id: campusId, session_id: exam.session_id, status: 'active', class_group_id: classIds };
+  const where = { campus_id: campusId, session_id: exam.session_id, status: STUDIED_SESSION, class_group_id: classIds };
   if (classGroupId) where.class_group_id = classIds.includes(classGroupId) ? classGroupId : -1;
   if (sectionId) where.section_id = sectionId;
   const ex = await exclusionsOf(exam.id);

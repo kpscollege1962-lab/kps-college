@@ -16,6 +16,8 @@ import { longDate, rupees } from '../utils/feeFormat'
 import { usePrintJob } from '../components/FeePrint'
 import { useTableSort } from '@/hooks/useTableSort'
 import { SortHead } from '@/components/ui/sort-head'
+import ReportTitle from '@/components/print/ReportTitle'
+import { useSheetBranding } from '@/modules/homework/hooks/useSheetBranding'
 
 // Fees → Defaulters: students whose challan is past its due date and not fully paid, biggest
 // amount first, with how many months, the late fine waiting and the parents' numbers.
@@ -56,6 +58,7 @@ function FeeDefaultersPageCampus({ campusId, sessionId, campusQuery }) {
   }
   const anyRange = Object.keys(rangeParams).length > 0
   const { print, portal } = usePrintJob()
+  const branding = useSheetBranding(campusId)
 
   const all = data?.rows ?? []
   const classes = [...new Map(all.map((r) => [`${r.class.classGroupId}-${r.class.sectionId}`, r.class])).entries()]
@@ -142,6 +145,7 @@ function FeeDefaultersPageCampus({ campusId, sessionId, campusQuery }) {
         <Button type="button" size="sm" variant="outline" className="ml-auto" disabled={!rows.length}
           onClick={() => print(
             <div className="fee-page report-print space-y-2 text-black">
+              <ReportTitle titleUrl={branding.titleUrl} />
               <h2 className="text-base font-bold">Fee defaulters · {new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}</h2>
               <p className="text-xs">{rows.length} student(s) · total owed {rupees(total)}</p>
               {table(true)}

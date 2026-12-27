@@ -1,5 +1,5 @@
 const bcrypt = require('bcryptjs');
-const { Student, Staff, StaffPosting, Enrollment, AcademicSession, Role, UserRoleCampus } = require('../../../models');
+const { Student, Staff, StaffPosting, Role, UserRoleCampus } = require('../../../models');
 const { ROLES } = require('../../../constants/roles');
 const {
   getUserByIdentifier,
@@ -36,12 +36,9 @@ const issueSession = async (user) => {
 
 // ── First-login provisioning: Student ─────────────────────────────────────────
 const provisionStudent = async (student, dob) => {
-  const activeSession = await AcademicSession.findOne({ where: { status: 'active' } });
-  if (!activeSession) throw new ApiError(500, 'No active academic session is configured');
-
-  const enrollment = await Enrollment.findOne({
-    where: { student_id: student.id, session_id: activeSession.id, status: 'active' },
-  });
+  // the student's one active enrollment (two sessions may be active at once)
+  const { activeEnrollmentOf } = require('../../../utils/currentSession');
+  const enrollment = await activeEnrollmentOf(student.id);
   if (!enrollment) throw new ApiError(403, 'You are not actively enrolled in the current session');
 
   // The plain stored name (full_name reads as "Mr. NAME" / "Miss NAME").

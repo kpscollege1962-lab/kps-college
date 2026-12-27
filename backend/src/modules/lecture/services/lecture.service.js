@@ -1,8 +1,9 @@
 const { Op } = require('sequelize');
 const {
   sequelize, CourseMaterial, CourseMaterialChapter, CourseChapter, LectureBoard, LectureBoardPage, LectureLog,
-  ClassGroup, Section, Subject, Staff, User, AcademicSession,
+  ClassGroup, Section, Subject, Staff, User,
 } = require('../../../models');
+const { currentSession } = require('../../../utils/currentSession');
 const ApiError = require('../../../utils/ApiError');
 const { saveUpload, headOfFile, removeFile } = require('../../../utils/localFiles');
 const { subjectTeachers } = require('../../exams/utils/examRules');
@@ -25,8 +26,8 @@ const MAX_STROKES_BYTES = 8 * 1024 * 1024;
 const day = (v) => (v ? String(v instanceof Date ? v.toISOString() : v).slice(0, 10) : null);
 const userName = (u) => (u ? [u.first_name, u.last_name].filter(Boolean).join(' ') : null);
 
-const activeSession = async () => {
-  const s = await AcademicSession.findOne({ where: { status: 'active' } });
+const activeSession = async (campusId) => {
+  const s = await currentSession(campusId);
   if (!s) throw new ApiError(404, 'No active academic session is configured');
   return s;
 };
@@ -38,7 +39,7 @@ const activeSession = async () => {
 //   mine:     Set of `${cg}-${subj}` the actor teaches (teachers)
 //   mineSect: Set of `${cg}-${sec}-${subj}` the actor teaches
 const scopeOf = async (campusId, actor) => {
-  const session = await activeSession();
+  const session = await activeSession(campusId);
   const [teachers, classes] = await Promise.all([
     subjectTeachers(campusId, session.id, { withParts: false }),
     ClassGroup.findAll({ where: { campus_id: campusId, session_id: session.id }, attributes: ['id', 'name', 'level', 'academic_level'], order: [['level', 'ASC'], ['name', 'ASC']] }),
@@ -374,7 +375,7 @@ const deleteMaterial = async (campusId, actor, id) => {
 };
 
 const listDeleted = async (campusId, actor) => {
-  const session = await activeSession();
+  const session = await activeSession(campusId);
   const rows = await CourseMaterial.findAll({
     where: { campus_id: campusId, session_id: session.id, deletedAt: { [Op.ne]: null } },
     include: MATERIAL_INCLUDE,

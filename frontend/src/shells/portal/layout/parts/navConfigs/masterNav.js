@@ -102,6 +102,9 @@ export const MASTER_NAV = [
           // goes to the Attendance tab of the class they are form master of.
           { id: 'attendance', title: 'Attendance', page: '/portal/attendance',
             live: [SUPER_ADMIN, SCHOOL_ADMIN, CAMPUS_ADMIN, PRINCIPAL, TEACHER, STUDENT] },
+          // After the final exam result: promote to the next session (Super Admin / School Admin
+          // promote and change a class; Campus Admin and Principal see it).
+          { id: 'promotion', title: 'Promotion', page: '/portal/promotion', roles: [SUPER_ADMIN, CAMPUS_ADMIN, PRINCIPAL] },
           { id: 'notebook-checking', title: 'Notebooks checking' },
           { id: 'class-reports', title: 'Reports' },
         ],

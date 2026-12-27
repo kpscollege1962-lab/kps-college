@@ -97,7 +97,7 @@ export default function ClearanceCard({ campusId, studentId, stamp = '', campusN
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <p className="font-semibold">
-            Fee clearance{left ? ` · ${s.student.enrollmentStatus === 'transferred' ? 'transferred' : 'left school'}${s.student.leftOn ? ` on ${longDate(s.student.leftOn)}` : ''}` : ''}
+            Fee clearance{left ? ` · ${s.student.enrollmentStatus === 'transferred' ? 'transferred' : s.student.enrollmentStatus === 'passed_out' ? 'passed out' : 'left school'}${s.student.leftOn ? ` on ${longDate(s.student.leftOn)}` : ''}` : ''}
           </p>
           <p className="text-xs text-muted-foreground">
             {owes ? `${rupees(s.owed)} still owed: the account can be closed once it is paid.` : 'Nothing is owed: the account can be closed now.'}

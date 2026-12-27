@@ -9,6 +9,8 @@ import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@
 import { useSessionContext } from '@/shells/portal/hooks/useSessionContext'
 import { useCampusScope } from '@/shells/portal/hooks/useCampusScope'
 import { useClassRegisterReport } from '../hooks/useClassRegisterReport'
+import ReportTitle from '@/components/print/ReportTitle'
+import { useSheetBranding } from '@/modules/homework/hooks/useSheetBranding'
 import '../styles/attendance-report-print.css'
 
 const STATUS_CODE = {
@@ -21,6 +23,7 @@ const STATUS_CODE = {
 export default function ClassRegisterReportPage() {
   const { activeSession } = useSessionContext()
   const { campusId } = useCampusScope() // Super Admin / School Admin: the filter in ReportsLayout
+  const branding = useSheetBranding(campusId)
 
   const {
     sections, sectionsLoading, report, generated, loading, error, fetchSections, generateReport, monthGroups,
@@ -107,6 +110,7 @@ export default function ClassRegisterReportPage() {
 
       {generated && report && report.dates.length > 0 && (
         <div className="space-y-6 bg-card border border-border rounded-2xl overflow-hidden attendance-report-print-target p-4">
+          <ReportTitle titleUrl={branding.titleUrl} className="hidden print:block" />
           <div>
             <h3 className="text-sm font-semibold mb-2">
               Overall Summary ({format(parseISO(dateFrom), 'd MMM yyyy')} – {format(parseISO(dateTo), 'd MMM yyyy')})

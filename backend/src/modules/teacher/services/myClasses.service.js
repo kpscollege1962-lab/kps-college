@@ -1,5 +1,6 @@
 const { Op } = require('sequelize');
-const { Staff, TimetableSlot, ClassGroup, Section, Subject, AcademicSession } = require('../../../models');
+const { Staff, TimetableSlot, ClassGroup, Section, Subject } = require('../../../models');
+const { currentSession } = require('../../../utils/currentSession');
 const ApiError = require('../../../utils/ApiError');
 const { issuedCoverFor } = require('../../rota/services/rotaEffects.service');
 const { localToday } = require('../../rota/utils/localDate');
@@ -17,7 +18,7 @@ const getMyStaffRecord = async (userId) => {
 const listMyTeachingClasses = async (userId, campusId) => {
   const staff = await getMyStaffRecord(userId);
 
-  const activeSession = await AcademicSession.findOne({ where: { status: 'active' } });
+  const activeSession = await currentSession(campusId);
   if (!activeSession) throw new ApiError(404, 'No active academic session is configured');
 
   const slots = await TimetableSlot.findAll({

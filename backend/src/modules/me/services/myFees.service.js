@@ -1,4 +1,4 @@
-const { Student, Enrollment, AcademicSession } = require('../../../models');
+const { Student } = require('../../../models');
 const { listChallans } = require('../../fees/services/feeChallans.service');
 const ApiError = require('../../../utils/ApiError');
 
@@ -8,15 +8,13 @@ const getMyActiveEnrollment = async (userId) => {
   const student = await Student.findOne({ where: { user_id: userId } });
   if (!student) throw new ApiError(403, 'No student record is linked to this account');
 
-  const activeSession = await AcademicSession.findOne({ where: { status: 'active' } });
-  if (!activeSession) throw new ApiError(404, 'No active academic session is configured');
-
-  const enrollment = await Enrollment.findOne({
-    where: { student_id: student.id, session_id: activeSession.id, status: 'active' },
-  });
+  // the student's ONE active enrollment, in whichever session it is (two sessions may be active at
+  // once: before promotion the old one, after it the new one); its session is "theirs"
+  const { activeEnrollmentOf } = require('../../../utils/currentSession');
+  const enrollment = await activeEnrollmentOf(student.id);
   if (!enrollment) throw new ApiError(404, 'You are not actively enrolled in the current session');
 
-  return { student, enrollment, activeSession };
+  return { student, enrollment, activeSession: enrollment.session };
 };
 
 // ── List my own fee challans (current active session, no cross-student leak) ──

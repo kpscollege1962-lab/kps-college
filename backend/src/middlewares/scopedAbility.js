@@ -1,5 +1,6 @@
 const { defineAbilityFor } = require('../casl/ability.factory');
-const { Enrollment, AcademicSession } = require('../models');
+const { Enrollment } = require('../models');
+const { activeEnrollmentOf } = require('../utils/currentSession');
 
 // Abilities for routes with no campus in the URL (students, enrollments). Campus roles (Campus
 // Admin, Principal …) get their rights only for the campus the record belongs to:
@@ -22,8 +23,8 @@ const build = (resolve) => async (req, res, next) => {
 
 const studentCampus = async (studentId) => {
   if (!studentId) return null;
-  const session = await AcademicSession.findOne({ where: { status: 'active' }, attributes: ['id'] });
-  const current = session && await Enrollment.findOne({ where: { student_id: studentId, session_id: session.id, status: 'active' }, attributes: ['campus_id'] });
+  // the student's ONE active enrollment (any session: two sessions may be active), else the latest
+  const current = await activeEnrollmentOf(studentId);
   if (current) return current.campus_id;
   const latest = await Enrollment.findOne({ where: { student_id: studentId }, attributes: ['campus_id'], order: [['id', 'DESC']] });
   return latest?.campus_id ?? null;

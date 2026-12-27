@@ -79,8 +79,9 @@ function ExamCard({ view, exam, data, printer, branding, designs }) {
       rollNo: exam.rollNo,
       seat: exam.seat,
       classGroupId: data.classInfo.classGroupId,
-      className: data.classInfo.className,
-      sectionName: data.classInfo.sectionName,
+      // an exam of an older session (before promotion) prints the class of that session
+      className: exam.classInfo?.className ?? data.classInfo.className,
+      sectionName: exam.classInfo?.className ? exam.classInfo.sectionName : data.classInfo.sectionName,
       student: data.student,
     }
     if (designs.admit.design) {
@@ -97,7 +98,10 @@ function ExamCard({ view, exam, data, printer, branding, designs }) {
     <section className="space-y-3 rounded-2xl border border-border bg-card p-4">
       <div className="flex flex-wrap items-start gap-2">
         <div className="min-w-0">
-          <p className="flex flex-wrap items-center gap-2 text-lg font-semibold">{exam.name} <StatusPill status={exam.status} /></p>
+          <p className="flex flex-wrap items-center gap-2 text-lg font-semibold">{exam.name} <StatusPill status={exam.status} />
+            {exam.classInfo && !exam.classInfo.current && (
+              <span className="text-xs font-normal text-muted-foreground">Session {exam.sessionName} · <RichText text={classLabelText(exam.classInfo.className, exam.classInfo.sectionName)} ordinal /></span>
+            )}</p>
           <p className="text-xs text-muted-foreground">{kindLabel(exam.kind)} · {dateRange(exam.startDate, exam.endDate)}</p>
         </div>
         {exam.excluded ? (

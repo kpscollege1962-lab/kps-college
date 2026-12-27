@@ -35,6 +35,8 @@ import { PaperModeToggle } from '../components/PaperMode'
 import { guessPaperMode } from '../utils/paperMode'
 import { AddExamSubjectDialog, MarkerLinesDialog } from '../components/PaperMarkers'
 import { defaultTeachers, effectiveMarker, markerKey, markerLine, openSections } from '../utils/paperMarkers'
+import ReportTitle from '@/components/print/ReportTitle'
+import { useSheetBranding } from '@/modules/homework/hooks/useSheetBranding'
 
 const STATUSES = [
   { value: 'draft', label: 'Draft' }, { value: 'scheduled', label: 'Scheduled' },
@@ -459,6 +461,7 @@ function ResultsTab({ id, se, levels, level, update }) {
   const lv = level ?? (withPapers[0] ? String(withPapers[0].level) : null)
   const q = useFeeQuery(lv !== null ? `school-results|${id}|${lv}` : null, () => svc.schoolResultsService(id, lv))
   const { print, portal } = usePrintJob()
+  const branding = useSheetBranding(useCampusScope().campusId) // the title of the campus last worked on
   const d = q.data
   const sort = useTableSort(d?.rows, {
     spos: (r) => r.schoolPosition, roll: (r) => r.rollNo, name: (r) => r.student?.fullName, cls: (r) => `${r.className} ${r.sectionName ?? ''}`,
@@ -498,7 +501,7 @@ function ResultsTab({ id, se, levels, level, update }) {
         </Select>
         {d && <span className="text-sm text-muted-foreground">{d.summary.students} students · {d.summary.passed} passed · {d.summary.failed} failed{d.summary.pending ? ` · ${d.summary.pending} pending` : ''}</span>}
         <Button type="button" size="sm" variant="outline" className="ml-auto" disabled={!d?.rows.length}
-          onClick={() => print(<div className="fee-page report-print space-y-2"><h2 className="text-base font-bold">{se.name} · Result of {current ? levelText(current) : ''} (both campuses)</h2>{table(true)}</div>)}>
+          onClick={() => print(<div className="fee-page report-print space-y-2"><ReportTitle titleUrl={branding.titleUrl} /><h2 className="text-base font-bold">{se.name} · Result of {current ? levelText(current) : ''} (both campuses)</h2>{table(true)}</div>)}>
           <Printer className="mr-1.5 size-3.5" />Print
         </Button>
       </div>
@@ -515,9 +518,11 @@ function ResultsTab({ id, se, levels, level, update }) {
 function GazetteTab({ id, se }) {
   const q = useFeeQuery(`school-gazette|${id}`, () => svc.schoolGazetteService(id))
   const { print, portal } = usePrintJob()
+  const branding = useSheetBranding(useCampusScope().campusId) // the title of the campus last worked on
   const d = q.data
   const body = (forPrint) => d && (
     <div className={cn('space-y-3', forPrint && 'fee-page report-print text-[10px] text-black')}>
+      {forPrint && <ReportTitle titleUrl={branding.titleUrl} />}
       {forPrint && <h2 className="text-base font-bold">{se.name} · School gazette (both campuses)</h2>}
       <p className={forPrint ? '' : 'text-sm'}>
         <b>{d.totals.students}</b> students · <b>{d.totals.passed}</b> passed · <b>{d.totals.failed}</b> failed{d.totals.pending ? ` · ${d.totals.pending} pending` : ''}

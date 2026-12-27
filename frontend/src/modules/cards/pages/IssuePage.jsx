@@ -275,7 +275,7 @@ function IssueForm({ tpl, campusId, sample, startStudent = null, onDone }) {
                     </span>
                     {r.left && (
                       <span className="mt-0.5 block truncate text-[11px] font-medium text-amber-700 dark:text-amber-300">
-                        {r.left.status === 'transferred' ? 'Transferred' : 'Left school'}{r.left.on ? ` on ${dmy(r.left.on)}` : ''}{r.left.reason ? ` · ${r.left.reason}` : ''}
+                        {r.left.status === 'transferred' ? 'Transferred' : r.left.status === 'passed_out' ? 'Passed out' : 'Left school'}{r.left.on ? ` on ${dmy(r.left.on)}` : ''}{r.left.reason ? ` · ${r.left.reason}` : ''}
                       </span>
                     )}
                     {live && (

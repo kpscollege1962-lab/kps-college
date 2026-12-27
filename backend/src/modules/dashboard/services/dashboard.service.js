@@ -7,9 +7,10 @@
 // Counts only; every block is computed from the signed-in person / campus scope.
 const { Op, fn, col, literal } = require('sequelize');
 const {
-  AcademicSession, Campus, ClassGroup, Section, Enrollment, StaffPosting,
+  Campus, ClassGroup, Section, Enrollment, StaffPosting,
   AttendanceSession, AttendanceRecord, Homework, HomeworkSubmission, Subject, FeeChallan, Exam, ExamCandidate,
 } = require('../../../models');
+const { currentSession } = require('../../../utils/currentSession');
 const ApiError = require('../../../utils/ApiError');
 const { localToday } = require('../../rota/utils/localDate');
 const { listMyTimetable } = require('../../teacher/services/myTimetable.service');
@@ -27,8 +28,8 @@ const addDays = (iso, n) => {
 };
 const pct = (part, whole) => (whole > 0 ? Math.round((part / whole) * 1000) / 10 : null);
 
-const activeSession = async () => {
-  const s = await AcademicSession.findOne({ where: { status: 'active' } });
+const activeSession = async (campusId = null) => {
+  const s = await currentSession(campusId);
   if (!s) throw new ApiError(404, 'No active academic session is configured');
   return s;
 };
@@ -59,7 +60,7 @@ const withRate = (d) => {
 
 // ── Office ──────────────────────────────────────────────────────────────────────────────────
 const officeDashboard = async ({ campusIds }) => {
-  const session = await activeSession();
+  const session = await activeSession(campusIds?.length === 1 ? campusIds[0] : null);
   const today = localToday();
   const ids = campusIds ?? (await Campus.findAll({ attributes: ['id'], raw: true })).map((c) => c.id);
   const [enrolled, staffRows, sections, todaySessions, recent] = await Promise.all([
@@ -94,7 +95,7 @@ const officeDashboard = async ({ campusIds }) => {
 
 // ── Teacher ─────────────────────────────────────────────────────────────────────────────────
 const teacherDashboard = async (userId, campusId) => {
-  const session = await activeSession();
+  const session = await activeSession(campusId);
   const today = localToday();
   const staff = await getMyStaffRecord(userId);
   const [timetable, formClasses] = await Promise.all([

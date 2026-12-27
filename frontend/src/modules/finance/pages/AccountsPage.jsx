@@ -22,11 +22,13 @@ import { rupees, longDate, monthBounds, isDay } from '../utils/financeFormat'
 import { Field, Empty } from '../components/Bits'
 import ReasonDialog from '../components/ReasonDialog'
 import { entryDateLimits } from '@/modules/fees/utils/payAccounts'
+import ReportTitle from '@/components/print/ReportTitle'
+import { useSheetBranding } from '@/modules/homework/hooks/useSheetBranding'
 
 // Finance → Cash & bank: every account with its balance, other income, transfers between accounts,
 // and the day book (opening balance, every entry with a running balance, closing balance).
 export default function AccountsPage() {
-  const { campusId, canPick } = useOutletContext() // canPick = Super Admin / School Admin
+  const { campusId, canPick, brandCampusId } = useOutletContext() // canPick = Super Admin / School Admin
   const ability = useFinanceAbility()
   const [params, setParams] = useSearchParams()
   const month = monthBounds(0)
@@ -45,6 +47,7 @@ export default function AccountsPage() {
   const [dialog, setDialog] = useState(null) // { kind: 'account' | 'income' | 'transfer', account? }
   const [voiding, setVoiding] = useState(null)
   const { print, portal } = usePrintJob()
+  const branding = useSheetBranding(brandCampusId)
   const list = accounts.data?.accounts ?? []
   const active = list.filter((a) => a.isActive)
   const refresh = () => { accounts.reload(); book.reload() }
@@ -163,6 +166,7 @@ export default function AccountsPage() {
         <Button type="button" size="sm" variant="outline" className="ml-auto" disabled={!book.data}
           onClick={() => print(
             <div className="fee-page report-print space-y-2 text-black">
+              <ReportTitle titleUrl={branding.titleUrl} />
               <h2 className="text-base font-bold">Day book · {accountFilter === 'all' ? 'all accounts' : list.find((a) => String(a.id) === accountFilter)?.name} · {longDate(from)} to {longDate(to)}</h2>
               {bookTable(true)}
             </div>,

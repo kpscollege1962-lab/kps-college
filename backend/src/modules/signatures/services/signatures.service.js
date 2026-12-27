@@ -22,6 +22,7 @@ const {
   sequelize, UserSignature, DocSignature, DmcCode, DmcIssue, UserRoleCampus, UserGlobalRole, Role, User, Exam, ExamPaper,
   CardIssue, CardIssueItem, Campus, Student, Staff, CampusStamp, Enrollment, Section, ClassGroup,
 } = require('../../../models');
+const { STUDIED_SESSION } = require('../../../utils/enrollmentStatus');
 const ApiError = require('../../../utils/ApiError');
 const { ROLES } = require('../../../constants/roles');
 
@@ -95,7 +96,7 @@ const formMastersOf = async (campusId, sessionId) => {
 // the sections of a class that have students this session (each gets a form master line)
 const classSections = async (classGroupId, sessionId) => {
   const rows = await Enrollment.findAll({
-    where: { class_group_id: classGroupId, session_id: sessionId, status: 'active' },
+    where: { class_group_id: classGroupId, session_id: sessionId, status: STUDIED_SESSION },
     attributes: ['section_id'], group: ['section_id'], raw: true,
   });
   const ids = rows.map((r) => r.section_id).filter(Boolean);

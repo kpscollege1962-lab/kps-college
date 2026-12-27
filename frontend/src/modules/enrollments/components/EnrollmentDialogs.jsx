@@ -14,7 +14,7 @@ import {
 } from '../services/enrollments.service'
 
 // Status words shown to people (withdrawn = left the school)
-const STATUS_LABEL = { active: 'Active', withdrawn: 'Left school', transferred: 'Transferred' }
+const STATUS_LABEL = { active: 'Active', withdrawn: 'Left school', transferred: 'Transferred', passed_out: 'Passed out', completed: 'Session completed' }
 
 const today = () => {
   const d = new Date()

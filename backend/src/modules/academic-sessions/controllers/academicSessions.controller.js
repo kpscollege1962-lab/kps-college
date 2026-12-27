@@ -5,13 +5,16 @@ const { listSessions, getSessionById, createSession, updateSession, transitionSe
 // ── GET /academic-sessions ─────────────────────────────────────────────────────
 
 const listCtrl = async (req, res) => {
-  const { search, status, page, limit } = matchedData(req, { locations: ['query'] });
+  const { search, status, page, limit, campusId } = matchedData(req, { locations: ['query'] });
   const result = await listSessions({
     search,
     status,
     page:  page  ? parseInt(page)  : 1,
     limit: limit ? parseInt(limit) : 20,
   });
+  // two sessions may be active at once: the one the campus works in now (see utils/currentSession)
+  const { currentSession } = require('../../../utils/currentSession');
+  result.currentId = (await currentSession(campusId ?? null))?.id ?? null;
   res.json(ApiResponse.success('Academic sessions fetched', result));
 };
 

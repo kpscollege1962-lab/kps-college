@@ -111,7 +111,7 @@ export default function EnrollmentsHeader({
             onValueChange={onSectionFilterChange}
             disabled={sections.length === 0}
           >
-            <SelectTrigger className="h-7 text-sm w-32">
+            <SelectTrigger className="h-7 text-sm w-40">
               <span>
                 {sections.length === 0
                   ? 'No Sections'
@@ -131,11 +131,13 @@ export default function EnrollmentsHeader({
 
         {/* Status filter */}
         <Select value={statusFilter} onValueChange={onStatusFilterChange}>
-          <SelectTrigger className="h-7 text-sm w-32">
+          <SelectTrigger className="h-7 text-sm w-40">
             <span>
               {statusFilter === 'active'        ? 'Active'
                : statusFilter === 'transferred' ? 'Transferred'
                : statusFilter === 'withdrawn'   ? 'Left school'
+               : statusFilter === 'passed_out'  ? 'Passed out'
+               : statusFilter === 'completed'   ? 'Session completed'
                : 'All Status'}
             </span>
           </SelectTrigger>
@@ -144,6 +146,8 @@ export default function EnrollmentsHeader({
             <SelectItem value="active">Active</SelectItem>
             <SelectItem value="transferred">Transferred</SelectItem>
             <SelectItem value="withdrawn">Left school</SelectItem>
+            <SelectItem value="passed_out">Passed out</SelectItem>
+            <SelectItem value="completed">Session completed</SelectItem>
           </SelectContent>
         </Select>
 

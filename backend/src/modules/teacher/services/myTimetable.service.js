@@ -1,8 +1,9 @@
 const { Op } = require('sequelize');
 const {
   TimetableSlot, TimetablePeriod, TimetablePeriodTiming,
-  ClassGroup, Section, Subject, AcademicSession,
+  ClassGroup, Section, Subject,
 } = require('../../../models');
+const { currentSession } = require('../../../utils/currentSession');
 const ApiError = require('../../../utils/ApiError');
 const { getMyStaffRecord } = require('../utils/myStaff');
 const { subjectsForTeacher } = require('../utils/slotSubjects');
@@ -19,7 +20,7 @@ const { issuedTempOn } = require('../../timetable/utils/board');
 const listMyTimetable = async (userId, campusId, { date = localToday(), useTemp = true } = {}) => {
   const staff = await getMyStaffRecord(userId);
 
-  const activeSession = await AcademicSession.findOne({ where: { status: 'active' } });
+  const activeSession = await currentSession(campusId);
   if (!activeSession) throw new ApiError(404, 'No active academic session is configured');
 
   const temp = useTemp ? await issuedTempOn(campusId, date) : null;

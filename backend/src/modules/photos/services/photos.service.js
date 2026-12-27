@@ -2,13 +2,14 @@
 // class, for roll number slips, admit cards, DMCs) and staff. Photos only: no other edits.
 // The browser has already made the background white (PhotoUploadDialog).
 const {
-  AcademicSession, ClassGroup, Section, Enrollment, Student, Staff, StaffPosting,
+  ClassGroup, Section, Enrollment, Student, Staff, StaffPosting,
 } = require('../../../models');
+const { currentSession } = require('../../../utils/currentSession');
 const ApiError = require('../../../utils/ApiError');
 const { savePersonPhoto, removePersonPhoto } = require('../../../utils/personPhoto');
 
-const activeSession = async () => {
-  const s = await AcademicSession.findOne({ where: { status: 'active' } });
+const activeSession = async (campusId) => {
+  const s = await currentSession(campusId);
   if (!s) throw new ApiError(422, 'There is no active session');
   return s;
 };
@@ -30,7 +31,7 @@ const summary = (rows) => ({ total: rows.length, withPhoto: rows.filter((r) => r
 // kind 'students' (active session, filters classGroupId → sectionId) or 'staff' (active postings).
 // missing = only the people without a photo; the counts are of the whole list before that filter.
 const listPhotos = async ({ campusId, kind = 'students', classGroupId, sectionId, missing, search }) => {
-  const session = await activeSession();
+  const session = await activeSession(campusId);
   const classes = await classesOf(campusId, session.id);
   let rows;
   if (kind === 'staff') {

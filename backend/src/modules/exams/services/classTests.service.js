@@ -1,7 +1,8 @@
 const { Op } = require('sequelize');
 const {
-  sequelize, ClassTest, ClassTestMark, ExamPaper, Exam, AcademicSession, ClassGroup, Section, Subject, Staff, Enrollment, Student, PortalNotice,
+  sequelize, ClassTest, ClassTestMark, ExamPaper, Exam, ClassGroup, Section, Subject, Staff, Enrollment, Student, PortalNotice,
 } = require('../../../models');
+const { currentSession } = require('../../../utils/currentSession');
 const ApiError = require('../../../utils/ApiError');
 const { num, round2, subjectTeachers, teaches } = require('../utils/examRules');
 const { localToday } = require('../../rota/utils/localDate');
@@ -32,8 +33,8 @@ const INCLUDE = [
   { model: Staff, as: 'staff', attributes: ['id', 'full_name', 'gender'] },
 ];
 
-const activeSession = async () => {
-  const s = await AcademicSession.findOne({ where: { status: 'active' } });
+const activeSession = async (campusId) => {
+  const s = await currentSession(campusId);
   if (!s) throw new ApiError(409, 'There is no active session');
   return s;
 };
@@ -65,7 +66,7 @@ const testDto = (t, actor, extra = {}) => ({
 
 // The class + section + subject pairs the teacher teaches (office: every pair of the timetable).
 const options = async (campusId, actor) => {
-  const session = await activeSession();
+  const session = await activeSession(campusId);
   const map = await subjectTeachers(campusId, session.id, { withAppointed: false });
   const [classes, subjects] = await Promise.all([
     ClassGroup.findAll({ where: { campus_id: campusId, session_id: session.id }, attributes: ['id', 'name', 'level'], include: [{ model: Section, as: 'sections', attributes: ['id', 'name'] }] }),
@@ -91,7 +92,7 @@ const options = async (campusId, actor) => {
 // Teacher: tests of the sections they teach (every subject, to see clashes) and their own;
 // office / readers: every test of the campus.
 const listTests = async (campusId, actor, { from, to, classGroupId, sectionId, mine } = {}) => {
-  const session = await activeSession();
+  const session = await activeSession(campusId);
   const where = { campus_id: campusId, session_id: session.id };
   if (from || to) where.test_date = { ...(from ? { [Op.gte]: from } : {}), ...(to ? { [Op.lte]: to } : {}) };
   if (classGroupId) where.class_group_id = classGroupId;
@@ -206,7 +207,7 @@ const values = (d) => ({
 });
 
 const createTest = async (campusId, actor, d) => {
-  const session = await activeSession();
+  const session = await activeSession(campusId);
   return sequelize.transaction(async (transaction) => {
     const names = await check(campusId, session, actor, d, null, transaction);
     const t = await ClassTest.create({
@@ -219,7 +220,7 @@ const createTest = async (campusId, actor, d) => {
 };
 
 const updateTest = async (campusId, actor, id, d) => {
-  const session = await activeSession();
+  const session = await activeSession(campusId);
   return sequelize.transaction(async (transaction) => {
     const t = await findTest(campusId, id, transaction);
     assertOwner(t, actor);

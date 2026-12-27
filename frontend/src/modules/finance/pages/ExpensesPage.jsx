@@ -22,6 +22,8 @@ import {
 import { EXPENSE_STATUS, rupees, longDate, monthBounds, isDay } from '../utils/financeFormat'
 import { Field, Pill, Stat, Empty } from '../components/Bits'
 import ReasonDialog from '../components/ReasonDialog'
+import ReportTitle from '@/components/print/ReportTitle'
+import { useSheetBranding } from '@/modules/homework/hooks/useSheetBranding'
 
 const STATUS_FILTERS = [
   { value: 'all', label: 'All' }, { value: 'pending', label: 'Waiting approval' }, { value: 'approved', label: 'Approved' },
@@ -31,7 +33,7 @@ const STATUS_FILTERS = [
 // Finance → Expenses: entered (waiting approval) → approved (the money leaves the account).
 // An approver may approve while entering. Rejected / cancelled ones stay on record.
 export default function ExpensesPage() {
-  const { campusId } = useOutletContext()
+  const { campusId, brandCampusId } = useOutletContext()
   const ability = useFinanceAbility()
   const [params, setParams] = useSearchParams()
   const month = monthBounds(0)
@@ -54,6 +56,7 @@ export default function ExpensesPage() {
   const [managing, setManaging] = useState(false)
   const [closing, setClosing] = useState(null) // { expense, action }
   const { print, portal } = usePrintJob()
+  const branding = useSheetBranding(brandCampusId)
 
   const rows = list.data?.expenses ?? []
   const totals = list.data?.totals
@@ -136,7 +139,7 @@ export default function ExpensesPage() {
         <div className="ml-auto flex gap-2">
           {ability.can('manage', 'ExpenseCategory') && <Button type="button" size="sm" variant="outline" onClick={() => setManaging(true)}><Tags className="mr-1.5 size-3.5" />Categories</Button>}
           <Button type="button" size="sm" variant="outline" disabled={!rows.length}
-            onClick={() => print(<div className="fee-page report-print space-y-2 text-black"><h2 className="text-base font-bold">Expenses · {longDate(from)} to {longDate(to)}</h2><p className="text-xs">Approved total {rupees(totals?.approved)}</p>{table(true)}</div>)}>
+            onClick={() => print(<div className="fee-page report-print space-y-2 text-black"><ReportTitle titleUrl={branding.titleUrl} /><h2 className="text-base font-bold">Expenses · {longDate(from)} to {longDate(to)}</h2><p className="text-xs">Approved total {rupees(totals?.approved)}</p>{table(true)}</div>)}>
             <Printer className="mr-1.5 size-3.5" />Print
           </Button>
           {ability.can('create', 'Expense') && <Button type="button" size="sm" onClick={() => setAdding(true)}><Plus className="mr-1.5 size-3.5" />Add expense</Button>}

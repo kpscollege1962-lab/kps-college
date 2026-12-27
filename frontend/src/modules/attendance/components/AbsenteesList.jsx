@@ -13,6 +13,8 @@ import ParentContacts from './ParentContacts'
 import '../styles/attendance-report-print.css'
 import { useTableSort } from '@/hooks/useTableSort'
 import { SortHead } from '@/components/ui/sort-head'
+import ReportTitle from '@/components/print/ReportTitle'
+import { useSheetBranding } from '@/modules/homework/hooks/useSheetBranding'
 
 const ORDER = { absent: 0, leave: 1, late: 2 }
 
@@ -26,6 +28,7 @@ const EARLIER_SHOWN = 5
 // registers up to `date`): days absent in a row, this month, this session, the earlier days not
 // present. Printable.
 export default function AbsenteesList({ campusId, sessionId, date, reloadKey }) {
+  const branding = useSheetBranding(campusId)
   const key = campusId && sessionId && date ? `${campusId}|${sessionId}|${date}|${reloadKey ?? ''}` : null
   const [state, setState] = useState({ key: null, rows: [], error: null })
 
@@ -74,6 +77,7 @@ export default function AbsenteesList({ campusId, sessionId, date, reloadKey }) 
         </Button>
       </div>
       <div className="attendance-report-print-target absentees-print space-y-2">
+        <ReportTitle titleUrl={branding.titleUrl} className="hidden print:block" />
         <h2 className="hidden text-lg font-bold print:block">
           Absent students · {parseLocalDate(date).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
         </h2>

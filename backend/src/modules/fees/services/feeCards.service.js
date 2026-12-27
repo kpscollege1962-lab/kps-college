@@ -1,5 +1,9 @@
 // Fees → fee cards: a student's fee record for a session on one card, a row per month of the
 // session (fee, concession, arrears, fine, challan total, paid, payment date, receipt, balance).
+// Accounts come from the ENROLLMENT, never from the session (user, 27 Dec 2026): the card shows
+// that enrollment's own challans (amount from its class), 12 months ending at its newest billed
+// month (a January 2027 challan billed before promotion = Feb 2026 … Jan 2027). After promotion the
+// new enrollment has its own records and card; the old one keeps everything.
 // The design comes from Cards & certificates → Printouts (fee_card); this gives the details.
 // Rows and totals are ready to print (formatted text), so every design shows the same figures.
 const { Op } = require('sequelize');
@@ -79,7 +83,7 @@ const feeCards = async ({ campusId, sessionId, classGroupId, sectionId, enrollme
   const [people, challans, fines] = await Promise.all([
     studentsData(campusId, session, enrollments.map((e) => e.student_id)),
     FeeChallan.findAll({
-      where: { enrollment_id: enrollments.map((e) => e.id), session_id: sessionId, status: { [Op.ne]: 'cancelled' } },
+      where: { enrollment_id: enrollments.map((e) => e.id), status: { [Op.ne]: 'cancelled' } },
       attributes: ['id', 'enrollment_id', 'month', 'year', 'due_date', 'total_amount', 'paid_amount', 'status'],
       include: [
         { model: FeeChallanItem, as: 'items', attributes: ['kind', 'amount'] },
@@ -99,10 +103,19 @@ const feeCards = async ({ campusId, sessionId, classGroupId, sectionId, enrollme
     const person = people.get(e.student_id);
     if (!person) continue;
     const mine = challans.filter((c) => c.enrollment_id === e.id);
-    // the session's months, plus any month billed outside them (kept in order)
-    const keys = [...months];
+    // 12 months ending at the enrollment's newest billed month; nothing billed yet (or the newest
+    // still in the first 12 months of the enrollment) = from the first month of its year on.
+    // A billed month is never left out.
+    const idx = (k) => k.year * 12 + (k.month - 1);
+    const at = (i) => ({ month: (i % 12) + 1, year: Math.floor(i / 12) });
+    const first = months.length ? idx(months[0]) : null;
+    const newest = mine.length ? Math.max(...mine.map(idx)) : null;
+    let start = newest === null ? first : newest - 11;
+    if (first !== null && (start === null || start < first)) start = first;
+    if (start === null) start = idx({ month: 1, year: new Date().getFullYear() });
+    const keys = Array.from({ length: 12 }, (_, i) => at(start + i));
     for (const c of mine) if (!keys.some((k) => k.month === c.month && k.year === c.year)) keys.push({ month: c.month, year: c.year });
-    keys.sort((a, b) => a.year - b.year || a.month - b.month);
+    keys.sort((a, b) => idx(a) - idx(b));
 
     const sum = { fee: 0, concession: 0, fine: 0, paid: 0, balance: 0 };
     const myFines = fines.filter((f) => f.enrollment_id === e.id);

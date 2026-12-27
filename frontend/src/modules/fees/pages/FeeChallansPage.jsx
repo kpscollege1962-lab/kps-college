@@ -362,7 +362,7 @@ function CampusChallans({ campusId, sessionId, campusQuery, school = null }) {
                     <div className="flex justify-end gap-1">
                       <ChallanPrintMenu size="xs" variant="ghost" usual={printouts.defaultVariant} disabled={!settings.data}
                         onPrint={async (v) => {
-                          const node = await printouts.challansReady([c], settings.data?.settings, branding.titleUrl, v)
+                          const node = await printouts.challanOrFamily(c, settings.data?.settings, branding.titleUrl, v, sessionId)
                           if (node) print(node, 'landscape')
                         }} />
                       <Button type="button" size="xs" variant="outline" onClick={() => navigate(`/portal/fees/collect${campusQuery || '?'}${campusQuery ? '&' : ''}student=${c.enrollmentId}`)}>Open</Button>

@@ -1,8 +1,9 @@
 const { Op } = require('sequelize');
 const {
   sequelize, CourseChapter, ExamSyllabus, QuestionBankItem, ExamQuestionPaper, ExamPaper,
-  ClassGroup, Subject, AcademicSession, User, ExamPaperMaker,
+  ClassGroup, Subject, User, ExamPaperMaker,
 } = require('../../../models');
+const { currentSession } = require('../../../utils/currentSession');
 const ApiError = require('../../../utils/ApiError');
 const { uploadBufferToCloudinary, deleteFromCloudinary } = require('../../../utils/cloudinaryUpload');
 const { num, round2, subjectTeachers, findExam } = require('../utils/examRules');
@@ -24,7 +25,7 @@ const userName = (u) => (u ? [u.first_name, u.last_name].filter(Boolean).join(' 
 // { all: bool, keys: Set(`${subjectId}-${level}`) } for the actor at the campus (active session).
 const scopeOf = async (campusId, actor, sessionId = null) => {
   if (actor.readContent) return { all: true, keys: null };
-  const sid = sessionId ?? (await AcademicSession.findOne({ where: { status: 'active' } }))?.id;
+  const sid = sessionId ?? (await currentSession(campusId))?.id;
   if (!sid || !actor.staffId) return { all: false, keys: new Set() };
   const [teachers, classes] = await Promise.all([
     subjectTeachers(campusId, sid),
@@ -50,7 +51,7 @@ const assertScope = (scope, subjectId, level, write, actor) => {
 
 // Subjects + class levels the actor can work on, with the class names (for the pickers).
 const mySubjects = async (campusId, actor) => {
-  const session = await AcademicSession.findOne({ where: { status: 'active' } });
+  const session = await currentSession(campusId);
   if (!session) return { subjects: [] };
   const [teachers, classes, scope] = await Promise.all([
     subjectTeachers(campusId, session.id),

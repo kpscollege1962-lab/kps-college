@@ -1,5 +1,5 @@
 const { Op } = require('sequelize');
-const { sequelize, AcademicSession } = require('../../../models');
+const { AcademicSession } = require('../../../models');
 const ApiError = require('../../../utils/ApiError');
 
 // ── List ───────────────────────────────────────────────────────────────────────
@@ -81,17 +81,9 @@ const transitionSession = async (id) => {
     throw new ApiError(409, 'Completed sessions cannot be transitioned further');
   }
 
-  if (nextStatus === 'active') {
-    return sequelize.transaction(async (t) => {
-      await AcademicSession.update(
-        { status: 'closing' },
-        { where: { status: 'active', id: { [Op.ne]: id } }, transaction: t }
-      );
-      await session.update({ status: 'active' }, { transaction: t });
-      return getSessionById(id);
-    });
-  }
-
+  // Two sessions may be active at the same time (user, 27 Dec 2026): the old one keeps its students
+  // until they are promoted, the new one takes them after. Making a session active no longer closes
+  // the other one; the office closes the old session itself once everyone has moved on.
   await session.update({ status: nextStatus });
   return getSessionById(id);
 };

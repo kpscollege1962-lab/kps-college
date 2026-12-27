@@ -8,6 +8,9 @@ const STATUS_CONFIG = {
   active:      { label: 'Active',      className: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400 border-0' },
   transferred: { label: 'Transferred', className: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400 border-0' },
   withdrawn:   { label: 'Left school',   className: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400 border-0' },
+  passed_out:  { label: 'Passed out',  className: 'bg-sky-100 text-sky-700 dark:bg-sky-900/30 dark:text-sky-400 border-0' },
+  // moved on to the next session by Promotion: the record of this session (marks, DMCs, fees stay)
+  completed:   { label: 'Session completed', className: 'bg-muted text-muted-foreground border-0' },
 }
 
 export function getEnrollmentColumns({ page, limit, onAction }) {
@@ -114,9 +117,9 @@ export function getEnrollmentColumns({ page, limit, onAction }) {
                     <DropdownMenuItem onClick={() => onAction('withdrawn', e)}><LogOut className="mr-2 size-3.5" />Left school</DropdownMenuItem>
                     <DropdownMenuItem onClick={() => onAction('transferred', e)}><LogOut className="mr-2 size-3.5" />Transferred</DropdownMenuItem>
                   </>
-                ) : (
+                ) : e.status !== 'completed' ? (
                   <DropdownMenuItem onClick={() => onAction('active', e)}><RotateCcw className="mr-2 size-3.5" />Set back to Active</DropdownMenuItem>
-                )}
+                ) : null}
                 <Can I="delete" a="Enrollment">
                   <DropdownMenuSeparator />
                   <DropdownMenuItem variant="destructive" onClick={() => onAction('delete', e)}><Trash2 className="mr-2 size-3.5" />Delete (wrong entry)</DropdownMenuItem>

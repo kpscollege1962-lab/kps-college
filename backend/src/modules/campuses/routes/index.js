@@ -90,6 +90,7 @@ router.use('/:campusId/entry-tests',     require('../../entry-tests/routes/entry
 
 router.use('/:campusId/homework', require('../../homework/routes/homework.routes'));
 router.use('/:campusId/rota',     require('../../rota/routes/rota.routes'));
+router.use('/:campusId/promotion', require('../../promotion/routes/promotion.routes'));
 router.use('/:campusId/print-branding', require('../../campus-branding/routes/campusBranding.routes'))
 
 module.exports = router;

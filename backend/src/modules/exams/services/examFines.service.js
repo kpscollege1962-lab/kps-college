@@ -2,6 +2,7 @@ const { Op } = require('sequelize');
 const {
   sequelize, ExamFine, ExamPaper, ExamMark, ExamCandidate, ClassGroup, Section, Subject, Enrollment, Student, User,
 } = require('../../../models');
+const { STUDIED_SESSION } = require('../../../utils/enrollmentStatus');
 const ApiError = require('../../../utils/ApiError');
 const { findExam } = require('../utils/examRules');
 const { exclusionsOf, keepIn } = require('../utils/exclusions');
@@ -126,7 +127,7 @@ const fineAbsentees = async (campusId, examId, userId, { amount, paperIds, onFee
   const absent = await ExamMark.findAll({ where: { exam_paper_id: papers.map((p) => p.id), attendance: 'absent' }, attributes: ['exam_paper_id', 'enrollment_id'], raw: true });
   if (!absent.length) return { added: 0, skipped: 0 };
   const enrollments = keepIn(await Enrollment.findAll({
-    where: { id: [...new Set(absent.map((a) => a.enrollment_id))], campus_id: campusId, session_id: exam.session_id, status: 'active' },
+    where: { id: [...new Set(absent.map((a) => a.enrollment_id))], campus_id: campusId, session_id: exam.session_id, status: STUDIED_SESSION },
     attributes: ['id', 'class_group_id', 'section_id'],
   }), await exclusionsOf(exam.id));
   const live = new Set(enrollments.map((e) => e.id));

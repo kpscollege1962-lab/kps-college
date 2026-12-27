@@ -1,4 +1,5 @@
-const { AcademicSession, Enrollment, Student, StudentContact } = require('../../../models');
+const { Enrollment, Student, StudentContact } = require('../../../models');
+const { currentSession } = require('../../../utils/currentSession');
 const ApiError = require('../../../utils/ApiError');
 const { listMyFormMasterClasses } = require('../utils/formMaster');
 const { savePersonPhoto, removePersonPhoto } = require('../../../utils/personPhoto');
@@ -13,8 +14,8 @@ const EDITABLE = [
 ];
 const LOCKED = ['full_name', 'father_name', 'date_of_birth', 'gr_no', 'gender', 'admission_date'];
 
-const activeSessionId = async () => {
-  const s = await AcademicSession.findOne({ where: { status: 'active' }, attributes: ['id'] });
+const activeSessionId = async (campusId) => {
+  const s = await currentSession(campusId);
   if (!s) throw new ApiError(422, 'No active session');
   return s.id;
 };
@@ -36,7 +37,7 @@ const studentDto = (s) => {
 // The class's students (active enrollments, class no order) with their full details + contacts.
 const listFormClassStudents = async (userId, { campusId, classGroupId, sectionId }) => {
   await assertInCharge(userId, campusId, classGroupId, sectionId);
-  const sessionId = await activeSessionId();
+  const sessionId = await activeSessionId(campusId);
   const rows = await Enrollment.findAll({
     where: { campus_id: campusId, session_id: sessionId, class_group_id: classGroupId, section_id: sectionId, status: 'active' },
     attributes: ['id', 'class_no', 'student_id'],
@@ -53,7 +54,7 @@ const listFormClassStudents = async (userId, { campusId, classGroupId, sectionId
 // The student must be actively enrolled at that campus in the active session, in a class + section
 // the user is the in-charge of (404 / 403 otherwise).
 const assertStudentOfMyClass = async (userId, studentId, campusId) => {
-  const sessionId = await activeSessionId();
+  const sessionId = await activeSessionId(campusId);
   const enrollment = await Enrollment.findOne({
     where: { student_id: studentId, campus_id: campusId, session_id: sessionId, status: 'active' },
     attributes: ['class_group_id', 'section_id'],

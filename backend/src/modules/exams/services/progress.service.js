@@ -1,4 +1,6 @@
-const { Exam, ExamPaper, Enrollment, Student, ClassGroup, Section, AcademicSession, ExamCandidate } = require('../../../models');
+const { Exam, ExamPaper, Enrollment, Student, ClassGroup, Section, ExamCandidate } = require('../../../models');
+const { STUDIED_SESSION } = require('../../../utils/enrollmentStatus');
+const { currentSession } = require('../../../utils/currentSession');
 const ApiError = require('../../../utils/ApiError');
 const { round2 } = require('../utils/examRules');
 const { classResults } = require('./results.service');
@@ -93,18 +95,18 @@ const assertMayRead = async (campusId, actor, classGroupId, sectionId) => {
   }
 };
 
-const activeSessionId = async (sessionId) => sessionId ?? (await AcademicSession.findOne({ where: { status: 'active' } }))?.id;
+const activeSessionId = async (sessionId, campusId = null) => sessionId ?? (await currentSession(campusId))?.id;
 
 // A class + section: each student's % in every exam, their average and trend.
 const sectionProgress = async (campusId, actor, { classGroupId, sectionId, sessionId }) => {
   await assertMayRead(campusId, actor, classGroupId, sectionId);
-  const sid = await activeSessionId(sessionId);
+  const sid = await activeSessionId(sessionId, campusId);
   const cls = await ClassGroup.findOne({ where: { id: classGroupId, campus_id: campusId, session_id: sid }, attributes: ['id', 'name', 'level'] });
   if (!cls) throw new ApiError(404, 'Class not found in the session');
   const publishedOnly = !actor.readResults;
   const exams = await examsOfClass(campusId, sid, classGroupId, { publishedOnly });
   const enrollments = await Enrollment.findAll({
-    where: { campus_id: campusId, session_id: sid, class_group_id: classGroupId, ...(sectionId ? { section_id: sectionId } : {}), status: 'active' },
+    where: { campus_id: campusId, session_id: sid, class_group_id: classGroupId, ...(sectionId ? { section_id: sectionId } : {}), status: STUDIED_SESSION },
     include: [
       { model: Student, as: 'student', attributes: ['id', 'full_name', 'father_name', 'gr_no', 'gender'] },
       { model: Section, as: 'section', attributes: ['id', 'name'] },

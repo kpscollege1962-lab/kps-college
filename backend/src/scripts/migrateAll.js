@@ -72,6 +72,7 @@ const STEPS = [
   ['57', 'Continuation sheets: Double (4 pages) or Single (2 pages)', 'addStep57.js'],
   ['58', 'Leaving certificates print the real date of leaving', 'addStep58.js'],
   ['59', 'Timetable prints (header / signer per print, in force from) and temporary timetables', 'addStep59.js'],
+  ['60', 'Promotion after the final exam (promotions table, Passed out status)', 'addStep60.js'],
 ];
 
 const backendDir = path.resolve(__dirname, '..', '..');

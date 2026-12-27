@@ -4,7 +4,7 @@ const ApiError = require('../../../utils/ApiError');
 const { localToday } = require('../../rota/utils/localDate');
 
 // status words shown to people (withdrawn = left the school)
-const STATUS_LABEL = { active: 'Active', withdrawn: 'Left school', transferred: 'Transferred' };
+const STATUS_LABEL = { active: 'Active', withdrawn: 'Left school', transferred: 'Transferred', passed_out: 'Passed out', completed: 'Session completed' };
 
 // ── Get one ────────────────────────────────────────────────────────────────────
 
@@ -107,13 +107,17 @@ const createEnrollment = async ({ campusId, sessionId, studentId, classGroupId, 
   const student = await Student.findByPk(studentIdInt, { transaction });
   if (!student) throw new ApiError(404, 'Student not found');
 
-  // ── Check one active enrollment per student per session ────────────────────
+  // ── ONE active enrollment per student, in any session (user, 27 Dec 2026) ──
+  // Old enrollments stay as records; a student moves to the next session through Promotion.
   const existingEnrollment = await Enrollment.findOne({
-    where: { student_id: studentIdInt, session_id: sessionIdInt, status: 'active' },
+    where: { student_id: studentIdInt, status: 'active' },
+    include: [{ model: AcademicSession, as: 'session', attributes: ['id', 'name'] }],
     transaction,
   });
   if (existingEnrollment) {
-    throw new ApiError(409, 'This student already has an active enrollment in this session');
+    throw new ApiError(409, existingEnrollment.session_id === sessionIdInt
+      ? 'This student already has an active enrollment in this session'
+      : `This student is still active in session ${existingEnrollment.session?.name ?? ''}: promote them (Promotion) or mark that enrollment first`);
   }
   const markedHere = await Enrollment.findOne({
     where: { student_id: studentIdInt, session_id: sessionIdInt, campus_id: campusIdInt },
@@ -234,11 +238,16 @@ const setEnrollmentStatus = async (enrollmentId, { status, date, reason }, userI
   const e = await getEnrollmentById(enrollmentId);
   if (e.status === status) throw new ApiError(422, `This enrollment is already "${STATUS_LABEL[status]}"`);
   if (status === 'active') {
+    // one active enrollment per student, in any session
     const other = await Enrollment.findOne({
-      where: { student_id: e.student_id, session_id: e.session_id, status: 'active', id: { [Op.ne]: e.id } },
-      include: [{ model: Campus, as: 'campus', attributes: ['name'] }],
+      where: { student_id: e.student_id, status: 'active', id: { [Op.ne]: e.id } },
+      include: [{ model: Campus, as: 'campus', attributes: ['name'] }, { model: AcademicSession, as: 'session', attributes: ['name'] }],
     });
-    if (other) throw new ApiError(409, `This student is already active at ${other.campus?.name ?? 'another campus'} in this session. Mark that enrollment first.`);
+    if (other) {
+      throw new ApiError(409, other.session_id === e.session_id
+        ? `This student is already active at ${other.campus?.name ?? 'another campus'} in this session. Mark that enrollment first.`
+        : `This student is active in session ${other.session?.name ?? ''} (${other.campus?.name ?? ''}). Only one enrollment can be active.`);
+    }
     await e.update({ status, left_on: null, status_reason: null, status_changed_by: userId, status_changed_at: new Date() });
     // the student is staying after all: a closed fee account (fee clearance) is reopened, so the
     // student is billed again (the closing stays on record)

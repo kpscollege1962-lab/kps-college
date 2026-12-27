@@ -15,6 +15,11 @@ const listRules = [
     .optional()
     .trim(),
 
+  // the campus the person works at: which session is "current" there (two may be active)
+  query('campusId')
+    .optional({ values: 'falsy' })
+    .isInt({ min: 1 }).toInt(),
+
   query('status')
     .optional()
     .isIn(['upcoming', 'active', 'closing', 'completed']).withMessage('Status must be one of: upcoming, active, closing, completed'),
