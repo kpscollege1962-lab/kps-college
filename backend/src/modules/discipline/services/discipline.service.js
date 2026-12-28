@@ -1,6 +1,6 @@
 const { Op } = require('sequelize');
 const {
-  sequelize, DisciplineRule, DisciplineRecord, DisciplineClearance, Student, Staff, StaffPosting, Enrollment,
+  sequelize, DisciplineRule, DisciplineRecord, DisciplineClearance, Student, Enrollment,
   ClassGroup, Section, AcademicSession, Campus, User,
 } = require('../../../models');
 const ApiError = require('../../../utils/ApiError');
@@ -10,9 +10,9 @@ const { CATEGORIES } = require('../utils/categories');
 
 // ── Discipline (Chief Proctor; client, Dec 2026) ─────────────────────────────────
 // Rules and regulations per campus (everyone reads), disciplinary records with an optional upload
-// on students' and staff profiles (the Chief Proctor adds, only the Super Admin deletes; staff
-// records need `read Staff` too, so the PRO sees students' records only), and the discipline
-// clearance: a leaving student's discipline account closed by the Chief Proctor, needed for the SLC.
+// on STUDENTS' profiles (the Chief Proctor adds, only the Super Admin deletes; the student sees
+// their own: myRecords), and the discipline clearance: a leaving student's discipline account
+// closed by the Chief Proctor, needed for the SLC. No staff records (27 Dec 2026, client: removed).
 
 const FOLDER = 'discipline';
 const OK_FILES = ['jpg', 'png', 'webp', 'pdf'];
@@ -93,20 +93,9 @@ const enrollmentInclude = [
   { model: AcademicSession, as: 'session', attributes: ['id', 'name', 'start_date'] },
 ];
 
-// students enrolled at the campus (active ones first) / staff posted there, by name, GR No, CNIC
-const searchPeople = async ({ ability, campusId, kind, q }) => {
+// students enrolled at the campus (active ones first), by name, GR No, father name
+const searchPeople = async ({ campusId, q }) => {
   const text = String(q ?? '').trim();
-  if (kind === 'staff') {
-    if (!ability.can('read', 'Staff')) throw new ApiError(403, 'You may not see staff records');
-    const rows = await Staff.findAll({
-      where: text ? { [Op.or]: [{ full_name: like(text) }, { cnic: like(text) }] } : undefined,
-      attributes: ['id', 'full_name', 'gender', 'cnic', 'photo_url'],
-      include: [{ model: StaffPosting, as: 'postings', required: true, where: { campus_id: campusId, is_active: 1 }, attributes: ['id', 'employee_no'] }],
-      order: [['full_name', 'ASC']],
-      limit: 30,
-    });
-    return rows.map((s) => ({ kind: 'staff', id: s.id, fullName: s.full_name, cnic: s.cnic, employeeNo: s.postings?.[0]?.employee_no ?? null, photoUrl: s.photo_url ?? null }));
-  }
   const rows = await Enrollment.findAll({
     where: { campus_id: campusId, status: { [Op.in]: ['active', ...LEFT] } },
     include: [
@@ -137,7 +126,6 @@ const RECORD_INCLUDE = [
   { model: Campus, as: 'campus', attributes: ['id', 'name'] },
   { model: Student, as: 'student', attributes: ['id', 'full_name', 'gender', 'gr_no', 'father_name', 'photo_url'] },
   { model: Enrollment, as: 'enrollment', attributes: ['id'], include: enrollmentInclude.slice(0, 2) },
-  { model: Staff, as: 'staff', attributes: ['id', 'full_name', 'gender', 'cnic', 'photo_url'] },
   { model: DisciplineRule, as: 'rule', attributes: ['id', 'title'] },
   { model: User, as: 'createdByUser', attributes: USER },
 ];
@@ -157,33 +145,24 @@ const recordDto = (r) => ({
   file: r.file_url ? { url: r.file_url, name: r.file_name } : null,
   createdAt: r.createdAt,
   createdByName: userName(r.createdByUser),
-  person: r.kind === 'student'
-    ? {
-      id: r.student?.id, fullName: r.student?.full_name, grNo: r.student?.gr_no, fatherName: r.student?.father_name,
-      photoUrl: r.student?.photo_url ?? null,
-      className: r.enrollment?.classGroup?.name ?? null, sectionName: r.enrollment?.section?.name ?? null,
-    }
-    : { id: r.staff?.id, fullName: r.staff?.full_name, cnic: r.staff?.cnic, photoUrl: r.staff?.photo_url ?? null },
+  person: {
+    id: r.student?.id, fullName: r.student?.full_name, grNo: r.student?.gr_no, fatherName: r.student?.father_name,
+    photoUrl: r.student?.photo_url ?? null,
+    className: r.enrollment?.classGroup?.name ?? null, sectionName: r.enrollment?.section?.name ?? null,
+  },
 });
 
-const assertKind = (ability, kind) => {
-  if (kind === 'staff' && !ability.can('read', 'Staff')) throw new ApiError(403, 'You may not see staff records');
-};
-
-// one campus's records (newest first); a person's records with studentId / staffId
-const listRecords = async ({ ability, campusId, kind = 'student', q, from, to, category, studentId, staffId, limit = 500 }) => {
-  assertKind(ability, kind);
+// one campus's students' records (newest first); one student's with studentId
+const listRecords = async ({ campusId, q, from, to, category, studentId, limit = 500 }) => {
   const text = String(q ?? '').trim();
-  const where = { campus_id: campusId, kind };
+  const where = { campus_id: campusId, kind: 'student' };
   if (category) where.category = category;
   if (studentId) where.student_id = studentId;
-  if (staffId) where.staff_id = staffId;
   if (from || to) where.incident_date = { ...(from ? { [Op.gte]: from } : {}), ...(to ? { [Op.lte]: to } : {}) };
   if (text) {
     where[Op.or] = [
       { title: like(text) }, { details: like(text) }, { action_taken: like(text) },
-      kind === 'student' ? { '$student.full_name$': like(text) } : { '$staff.full_name$': like(text) },
-      ...(kind === 'student' ? [{ '$student.gr_no$': like(text) }] : []),
+      { '$student.full_name$': like(text) }, { '$student.gr_no$': like(text) },
     ];
   }
   try {
@@ -210,6 +189,14 @@ const studentRecords = async ({ studentId }) => {
   }
 };
 
+// the signed-in student's own records (student portal → Discipline → My disciplinary record);
+// identity = access control: the Student linked to the account, nobody else's
+const myRecords = async ({ userId }) => {
+  const st = await Student.findOne({ where: { user_id: userId }, attributes: ['id'] });
+  if (!st) throw new ApiError(404, 'This account is not a student');
+  return studentRecords({ studentId: st.id });
+};
+
 // the student's enrollment at this campus: the active one, else the latest (404 when never here)
 const enrollmentAt = async (campusId, studentId, transaction) => {
   const rows = await Enrollment.findAll({
@@ -225,8 +212,7 @@ const enrollmentAt = async (campusId, studentId, transaction) => {
   return rows.find((e) => e.status === 'active') ?? rows[0];
 };
 
-const createRecord = async ({ ability, campusId, kind, studentId, staffId, incidentDate, category, title, details, actionTaken, ruleId, file, userId }) => {
-  assertKind(ability, kind);
+const createRecord = async ({ campusId, studentId, incidentDate, category, title, details, actionTaken, ruleId, file, userId }) => {
   if (!CATEGORIES[category]) throw new ApiError(422, 'Choose what kind of record it is');
   const t = String(title ?? '').trim();
   if (!t) throw new ApiError(422, 'Write what happened (a short title)');
@@ -234,22 +220,15 @@ const createRecord = async ({ ability, campusId, kind, studentId, staffId, incid
   if (!day) throw new ApiError(422, 'Choose the date');
   if (day > localToday()) throw new ApiError(422, 'The date cannot be in the future');
   const row = {
-    campus_id: campusId, kind, incident_date: day, category, title: t.slice(0, 200),
+    campus_id: campusId, kind: 'student', incident_date: day, category, title: t.slice(0, 200),
     details: String(details ?? '').trim().slice(0, 5000) || null,
     action_taken: String(actionTaken ?? '').trim().slice(0, 300) || null,
     created_by: userId,
   };
-  if (kind === 'student') {
-    if (!studentId) throw new ApiError(422, 'Choose the student');
-    const e = await enrollmentAt(campusId, studentId);
-    row.student_id = studentId;
-    row.enrollment_id = e.id;
-  } else {
-    if (!staffId) throw new ApiError(422, 'Choose the staff member');
-    const p = await StaffPosting.findOne({ where: { staff_id: staffId, campus_id: campusId, is_active: 1 }, attributes: ['id'] });
-    if (!p) throw new ApiError(404, 'This staff member does not work at this campus');
-    row.staff_id = staffId;
-  }
+  if (!studentId) throw new ApiError(422, 'Choose the student');
+  const e = await enrollmentAt(campusId, studentId);
+  row.student_id = studentId;
+  row.enrollment_id = e.id;
   if (ruleId) {
     const rule = await DisciplineRule.findOne({ where: { id: ruleId, campus_id: campusId }, attributes: ['id'] });
     if (!rule) throw new ApiError(422, 'That rule is not one of this campus');
@@ -416,6 +395,6 @@ const reopenAccount = async ({ campusId, clearanceId, reason, userId }) => {
 module.exports = {
   CATEGORIES,
   listRules, createRule, updateRule, deleteRule,
-  searchPeople, listRecords, studentRecords, createRecord, deleteRecord,
+  searchPeople, listRecords, studentRecords, myRecords, createRecord, deleteRecord,
   closedStudentIds, clearanceStatus, listClearances, closeAccount, reopenAccount,
 };

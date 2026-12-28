@@ -12,7 +12,7 @@ export default function EmploymentTab({ form, setForm, fieldErrors, saving, isCr
         <Input
           value={form.employee_no}
           onChange={(e) => setForm(prev => ({ ...prev, employee_no: e.target.value }))}
-          placeholder="e.g. EMP-001"
+          placeholder={isCreate ? 'Left empty: given by itself (KPS-M-0001…)' : 'e.g. KPS-M-0001'}
           disabled={saving}
         />
         {fieldErrors.employee_no && (

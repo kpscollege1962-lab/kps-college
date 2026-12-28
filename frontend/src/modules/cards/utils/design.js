@@ -5,7 +5,18 @@ import '@fontsource/great-vibes/400.css'
 import '@fontsource/playfair-display/400.css'
 import '@fontsource/playfair-display/700.css'
 import '@fontsource/playfair-display/400-italic.css'
-import '@fontsource/noto-nastaliq-urdu/arabic-400.css'
+import '@fontsource/lora/400.css'
+import '@fontsource/lora/700.css'
+import '@fontsource/lora/400-italic.css'
+import '@fontsource/merriweather/400.css'
+import '@fontsource/merriweather/700.css'
+import '@fontsource/montserrat/400.css'
+import '@fontsource/montserrat/700.css'
+import '@fontsource/oswald/400.css'
+import '@fontsource/oswald/700.css'
+import '@fontsource/dancing-script/400.css'
+import '@fontsource/dancing-script/700.css'
+import { SCRIPT_FONTS } from '@/lib/scriptFonts'
 
 export const KPS = { ink: '#1c1f52', deep: '#24275f', indigo: '#3b3f98', sky: '#0ea5e9', gold: '#b8860b', paper: '#fffdf6' }
 
@@ -14,7 +25,15 @@ export const FONTS = [
   { key: 'serif', label: 'Classic (Playfair)', css: "'Playfair Display', Georgia, 'Times New Roman', serif" },
   { key: 'display', label: 'Title (Cinzel)', css: "'Cinzel', 'Times New Roman', serif" },
   { key: 'script', label: 'Handwriting (Great Vibes)', css: "'Great Vibes', 'Brush Script MT', cursive" },
-  { key: 'urdu', label: 'Urdu (Nastaliq)', css: "'Noto Nastaliq Urdu', serif" },
+  { key: 'lora', label: 'Book (Lora)', css: "'Lora', Georgia, serif" },
+  { key: 'merriweather', label: 'Newspaper (Merriweather)', css: "'Merriweather', Georgia, serif" },
+  { key: 'times', label: 'Times New Roman', css: "'Times New Roman', Times, serif" },
+  { key: 'montserrat', label: 'Modern (Montserrat)', css: "'Montserrat', 'Segoe UI', Arial, sans-serif" },
+  { key: 'oswald', label: 'Tall titles (Oswald)', css: "'Oswald', 'Arial Narrow', sans-serif" },
+  { key: 'dancing', label: 'Signature (Dancing Script)', css: "'Dancing Script', 'Brush Script MT', cursive" },
+  { key: 'urdu', label: 'Urdu (Nastaliq)', css: SCRIPT_FONTS.ur.css },
+  { key: 'pashto', label: 'Pashto (Naskh)', css: SCRIPT_FONTS.ps.css },
+  { key: 'arabic', label: 'Arabic (Amiri)', css: SCRIPT_FONTS.ar.css },
   { key: 'mono', label: 'Numbers (mono)', css: "ui-monospace, 'Courier New', monospace" },
 ]
 export const fontCss = (key) => (FONTS.find((f) => f.key === key) ?? FONTS[0]).css

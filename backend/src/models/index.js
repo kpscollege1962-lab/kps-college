@@ -41,6 +41,8 @@ const definePromotion             = require('./promotion.model');
 const defineDisciplineRule = require('./disciplineRule.model');
 const defineDisciplineRecord = require('./disciplineRecord.model');
 const defineDisciplineClearance = require('./disciplineClearance.model');
+const defineActivityLog = require('./activityLog.model');
+const defineReportLook = require('./reportLook.model');
 const defineAttendanceSession      = require('./attendanceSession.model');
 const defineAttendanceRecord       = require('./attendanceRecord.model');
 const defineFeeHead        = require('./feeHead.model');
@@ -153,6 +155,8 @@ const Promotion             = definePromotion(sequelize);
 const DisciplineRule = defineDisciplineRule(sequelize);
 const DisciplineRecord = defineDisciplineRecord(sequelize);
 const DisciplineClearance = defineDisciplineClearance(sequelize);
+const ActivityLog = defineActivityLog(sequelize);
+const ReportLook = defineReportLook(sequelize);
 const AttendanceSession      = defineAttendanceSession(sequelize);
 const AttendanceRecord       = defineAttendanceRecord(sequelize);
 const FeeHead        = defineFeeHead(sequelize);
@@ -267,6 +271,8 @@ const db = {
   DisciplineRule,
   DisciplineRecord,
   DisciplineClearance,
+  ActivityLog,
+  ReportLook,
   AttendanceSession,
   AttendanceRecord,
   FeeHead,
@@ -348,5 +354,8 @@ const db = {
 
 // ── Wire up associations (runs after all models are loaded) ───────────────────
 require('./associations/index')(db);
+
+// Activity log: every change made through a request (who, old → new). See utils/activityLog.js.
+require('../utils/activityLog').installActivityHooks(sequelize);
 
 module.exports = db;

@@ -54,7 +54,7 @@ export default function RulesPage() {
   }
   const print = () => printer.print(
     <div className="fee-page report-print text-black">
-      <ReportTitle titleUrl={branding.titleUrl} campusName={campusName} />
+      <ReportTitle titleUrl={branding.titleUrl} branding={branding} campusName={campusName} />
       <h2 className="mb-3 text-center text-base font-bold uppercase">Disciplinary rules and regulations</h2>
       <ol className="list-decimal space-y-2 pl-6 text-[11px]">
         {shown.map((r) => <li key={r.id}><p className="font-semibold">{r.title}</p>{r.body && <p className="whitespace-pre-line">{r.body}</p>}</li>)}

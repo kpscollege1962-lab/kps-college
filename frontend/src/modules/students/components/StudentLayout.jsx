@@ -11,6 +11,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
+import DeletePersonButton from '@/components/erase/DeletePersonButton'
 
 export default function StudentLayout() {
   const { studentId } = useParams()
@@ -107,6 +108,7 @@ export default function StudentLayout() {
           </h1>
           <p className="text-xs text-muted-foreground">GR No: {student.gr_no}</p>
         </div>
+        <DeletePersonButton kind="students" id={student.id} name={student.full_name} backTo="/portal/students" />
       </div>
 
       {/* Sub-navigation */}

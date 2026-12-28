@@ -277,6 +277,7 @@ export const FIELD_GROUPS = [
       { key: 'campus_name', label: 'Campus', sample: 'Male Campus' },
       { key: 'campus_address', label: 'Campus address', sample: 'Matta Road, Khwaza Khela, Swat' },
       { key: 'campus_phone', label: 'Campus phone', sample: '0348-9021577' },
+      { key: 'campus_footer', label: 'Footer text (campus settings)', sample: 'Principal, KPS & College, Khwaza Khela Swat' },
       { key: 'session', label: 'Session', sample: '2026' },
     ],
   },

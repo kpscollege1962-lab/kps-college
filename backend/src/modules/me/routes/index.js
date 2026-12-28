@@ -29,6 +29,8 @@ router.get('/payslips', require('../../../middlewares/authenticate'), require('.
 router.get('/cards', require('../../../middlewares/authenticate'), require('../../cards/controllers/cards.controller').myCards);
 // Own library books and fines (students, staff)
 router.get('/library', require('../../../middlewares/authenticate'), require('../../library/controllers/library.controller').mine);
+// Own disciplinary record (students): the records on their profile, at every campus
+router.get('/discipline', require('../../../middlewares/authenticate'), require('../../discipline/controllers/discipline.controller').myRecords);
 // Own class timetable (students): their class + section only
 router.get('/timetable', require('../../../middlewares/authenticate'), async (req, res, next) => {
   try {

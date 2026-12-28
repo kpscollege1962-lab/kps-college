@@ -37,6 +37,8 @@ app.use((req, res, next) => (SIGNATURE.test(req.path) ? signatureJson(req, res, 
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(morgan('dev'));
+// Activity log: who changed what (every add / edit / delete / sign-in); see utils/activityLog.js
+app.use(require('./utils/activityLog').activityMiddleware);
 
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000,

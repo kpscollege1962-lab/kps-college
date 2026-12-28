@@ -28,6 +28,8 @@ export const studentRecordsService = (studentId) => handleApiCall(() => a.studen
 export const createStudentRecordService = (studentId, data, file) => withFields(() => a.createStudentRecordApi(studentId, formOf(data, file)), 'Could not add the record')
 export const deleteStudentRecordService = (studentId, id) => handleApiCall(() => a.deleteStudentRecordApi(studentId, id), 'Could not delete the record')
 
+export const myRecordsService = () => handleApiCall(() => a.myRecordsApi(), 'Could not load your record')
+
 export const clearancesService = (campusId, params) => handleApiCall(() => a.clearancesApi(campusId, params), 'Could not load the list')
 export const clearanceStatusService = (campusId, studentId) => handleApiCall(() => a.clearanceStatusApi(campusId, studentId), 'Could not load the student')
 export const closeClearanceService = (campusId, studentId, data) => withFields(() => a.closeClearanceApi(campusId, studentId, data), 'Could not close the account')

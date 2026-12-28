@@ -17,19 +17,22 @@ module.exports = {
   updateRule: async (req, res) => ok(res, 'Rule saved', await svc.updateRule({ campusId: campusOf(req), ...matchedData(req), userId: req.user.id })),
   deleteRule: async (req, res) => ok(res, 'Rule deleted', await svc.deleteRule({ campusId: campusOf(req), ...matchedData(req) })),
 
-  people: async (req, res) => ok(res, 'People', await svc.searchPeople({ ability: req.ability, campusId: campusOf(req), ...q(req) })),
-  records: async (req, res) => ok(res, 'Disciplinary records', await svc.listRecords({ ability: req.ability, campusId: campusOf(req), ...q(req) })),
+  people: async (req, res) => ok(res, 'People', await svc.searchPeople({ campusId: campusOf(req), ...q(req) })),
+  records: async (req, res) => ok(res, 'Disciplinary records', await svc.listRecords({ campusId: campusOf(req), ...q(req) })),
   createRecord: async (req, res) => ok(res, 'Record added', await svc.createRecord({
-    ability: req.ability, campusId: campusOf(req), ...matchedData(req, { locations: ['body'] }), file: req.file ?? null, userId: req.user.id,
+    campusId: campusOf(req), ...matchedData(req, { locations: ['body'] }), file: req.file ?? null, userId: req.user.id,
   })),
   deleteRecord: async (req, res) => ok(res, 'Record deleted', await svc.deleteRecord({ campusId: campusOf(req), ...matchedData(req) })),
+
+  // /me/discipline: the signed-in student's own records
+  myRecords: async (req, res) => ok(res, 'My disciplinary record', await svc.myRecords({ userId: req.user.id })),
 
   // /discipline/students/:studentId (the student's profile; campus = the student's own)
   studentRecords: async (req, res) => ok(res, 'Disciplinary records', await svc.studentRecords(matchedData(req))),
   createStudentRecord: async (req, res) => {
     const { studentId, ...fields } = matchedData(req);
     ok(res, 'Record added', await svc.createRecord({
-      ability: req.ability, campusId: req.campusId, kind: 'student', studentId, ...fields, file: req.file ?? null, userId: req.user.id,
+      campusId: req.campusId, studentId, ...fields, file: req.file ?? null, userId: req.user.id,
     }));
   },
   deleteStudentRecord: async (req, res) => ok(res, 'Record deleted', await svc.deleteRecord(matchedData(req))),

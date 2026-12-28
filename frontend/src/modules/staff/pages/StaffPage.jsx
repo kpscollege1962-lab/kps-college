@@ -9,6 +9,13 @@ import { DataTable } from '@/components/ui/data-table'
 import { getStaffColumns } from '../components/staff.columns'
 import { Pagination } from '@/components/ui/pagination'
 import { Alert, AlertDescription } from '@/components/ui/alert'
+import { toast } from 'sonner'
+import { useAbility } from '@casl/react'
+import { BadgeCheck } from 'lucide-react'
+import api from '@/lib/api'
+import { handleApiCall } from '@/lib/apiUtils'
+import { AbilityContext } from '@/casl/AbilityProvider'
+import { Button } from '@/components/ui/button'
 import {
   Dialog,
   DialogContent,
@@ -184,6 +191,9 @@ function StaffList({ scope }) {
         campusFilter={<CampusFilter scope={scope} className="h-7 w-44" />}
         addNote={scope.isAll ? 'Pick a campus to add staff' : null}
       />
+      {!scope.isAll && scope.campusId && (
+        <EmployeeIdsButton campusId={scope.campusId} onDone={() => fetchStaff({ search: search || undefined, isActive: isActiveParam(statusFilter), page: 1 })} />
+      )}
 
       <StaffDialog
         open={staffDialog.open}
@@ -239,6 +249,28 @@ function StaffList({ scope }) {
         loading={loading}
       />
 
+    </div>
+  )
+}
+
+// Employee IDs (KPS-M-0001 / KPS-F-0001): every staff member of the campus without one gets the next
+function EmployeeIdsButton({ campusId, onDone }) {
+  const ability = useAbility(AbilityContext)
+  const [busy, setBusy] = useState(false)
+  if (!ability.can('update', 'Staff')) return null
+  const go = async () => {
+    setBusy(true)
+    const r = await handleApiCall(() => api.post('/staff/employee-nos/fill', null, { params: { campusId } }), 'Could not give the Employee IDs')
+    setBusy(false)
+    if (!r.success) { toast.error(r.message); return }
+    toast.success(r.data?.count ? `${r.data.count} staff member(s) got an Employee ID (${r.data.given[0].employeeNo}…)` : 'Everyone already has an Employee ID')
+    onDone()
+  }
+  return (
+    <div className="-mt-3 flex justify-end">
+      <Button type="button" size="sm" variant="outline" disabled={busy} onClick={go}>
+        <BadgeCheck className="mr-1 size-4" />{busy ? 'Giving…' : 'Give Employee IDs to staff without one'}
+      </Button>
     </div>
   )
 }

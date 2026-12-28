@@ -1,6 +1,48 @@
 const { Op } = require('sequelize');
-const { StaffPosting, Staff } = require('../../../models');
+const { StaffPosting, Staff, Campus } = require('../../../models');
 const ApiError = require('../../../utils/ApiError');
+
+// ── Employee ID (27 Dec 2026, client: "special design for GR No automation and Emp ID") ─────────
+// KPS-M-0001 (Male Campus), KPS-F-0001 (Female Campus): the campus letter from its name (another
+// campus: the first letter of its name), then a running number per campus. Given by itself to a
+// new posting without one; the office may still type its own (unique per campus).
+const campusLetter = (name) => {
+  const n = String(name ?? '');
+  if (/female|girls/i.test(n)) return 'F';
+  if (/male|boys/i.test(n)) return 'M';
+  return (n.trim()[0] ?? 'C').toUpperCase();
+};
+const employeePrefix = async (campusId, transaction) => {
+  const campus = await Campus.findByPk(campusId, { attributes: ['id', 'name'], transaction });
+  return `KPS-${campusLetter(campus?.name)}-`;
+};
+const nextEmployeeNo = async (campusId, transaction = null) => {
+  const prefix = await employeePrefix(campusId, transaction);
+  const rows = await StaffPosting.findAll({
+    where: { campus_id: campusId, employee_no: { [Op.like]: `${prefix}%` } }, attributes: ['employee_no'], raw: true, transaction,
+  });
+  const max = rows.reduce((m, r) => Math.max(m, Number(String(r.employee_no).slice(prefix.length)) || 0), 0);
+  return `${prefix}${String(max + 1).padStart(4, '0')}`;
+};
+
+// every posting of the campus without an Employee ID gets the next ones (joining date, then
+// oldest first); { given: [{ staffId, employeeNo }] }
+const fillEmployeeNos = async (campusId) => {
+  const { sequelize } = require('../../../models');
+  return sequelize.transaction(async (transaction) => {
+    const missing = await StaffPosting.findAll({
+      where: { campus_id: campusId, [Op.or]: [{ employee_no: null }, { employee_no: '' }] },
+      order: [['joining_date', 'ASC'], ['id', 'ASC']], transaction, lock: transaction.LOCK.UPDATE,
+    });
+    const given = [];
+    for (const p of missing) {
+      const no = await nextEmployeeNo(campusId, transaction);
+      await p.update({ employee_no: no }, { transaction });
+      given.push({ staffId: p.staff_id, employeeNo: no });
+    }
+    return { given, count: given.length };
+  });
+};
 
 
 // ── Create posting ─────────────────────────────────────────────────────────────
@@ -36,7 +78,7 @@ const createStaffPosting = async (staffId, campusId, data, transaction = null) =
   await StaffPosting.create({
     staff_id:              staffId,
     campus_id:             campusId,
-    employee_no:           employee_no || null,
+    employee_no:           employee_no || await nextEmployeeNo(campusId, transaction),
     joining_date:          joining_date || null,
     is_active:                1,
     is_timetable_eligible:    isTimetableEligible ? 1 : 0,
@@ -80,4 +122,4 @@ const updateStaffPosting = async (campusId, staffId, data) => {
   return posting.reload();
 };
 
-module.exports = { createStaffPosting, updateStaffPosting };
+module.exports = { createStaffPosting, updateStaffPosting, nextEmployeeNo, fillEmployeeNos };

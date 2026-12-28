@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useRef } from 'react'
 import { toast } from 'sonner'
 import { ArrowLeft, Printer, RotateCcw } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -19,6 +19,8 @@ import '../styles/attendance-report-print.css'
 import { useTableSort } from '@/hooks/useTableSort'
 import { SortHead } from '@/components/ui/sort-head'
 import ReportTitle from '@/components/print/ReportTitle'
+import { usePrintJob } from '@/modules/fees/components/FeePrint'
+import { domReportNode } from '@/components/print/domReport'
 import { useSheetBranding } from '@/modules/homework/hooks/useSheetBranding'
 
 const longDate = (d) =>
@@ -29,6 +31,11 @@ const longDate = (d) =>
 export default function AdminClassRegister({ campusId, sectionId, date, onBack, onChanged }) {
   const { register, error, loading, saving, reopen } = useClassRegister(campusId, sectionId, date)
   const branding = useSheetBranding(campusId)
+  const printer = usePrintJob()
+  const printRef = useRef(null)
+  const printReport = () => {
+    if (printRef.current) printer.print(domReportNode(printRef.current, { titleUrl: branding.titleUrl, branding, campusName: branding.campusName }), 'portrait')
+  }
   const [confirmReopen, setConfirmReopen] = useState(false)
 
   const marks = Object.fromEntries((register?.records ?? []).map((r) => [r.studentId, r]))
@@ -54,6 +61,7 @@ export default function AdminClassRegister({ campusId, sectionId, date, onBack, 
 
   return (
     <div className="space-y-3">
+      {printer.portal}
       <div className="flex flex-wrap items-center gap-2">
         <Button type="button" variant="ghost" size="sm" onClick={onBack}>
           <ArrowLeft className="mr-1.5 size-4" />All classes
@@ -65,7 +73,7 @@ export default function AdminClassRegister({ campusId, sectionId, date, onBack, 
             </Button>
           )}
           {register && session && (
-            <Button type="button" variant="outline" size="sm" onClick={() => window.print()}>
+            <Button type="button" variant="outline" size="sm" onClick={printReport}>
               <Printer className="mr-1.5 size-3.5" />Print
             </Button>
           )}
@@ -76,8 +84,8 @@ export default function AdminClassRegister({ campusId, sectionId, date, onBack, 
       {!loading && error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
 
       {!loading && register && (
-        <div className="attendance-report-print-target space-y-3">
-          <ReportTitle titleUrl={branding.titleUrl} className="hidden print:block" />
+        <div className="attendance-report-print-target space-y-3" ref={printRef}>
+          <ReportTitle titleUrl={branding.titleUrl} branding={branding} className="hidden print:block" />
           <div>
             <h2 className="text-xl font-bold"><RichText text={title} ordinal /></h2>
             <p className="text-sm text-muted-foreground">

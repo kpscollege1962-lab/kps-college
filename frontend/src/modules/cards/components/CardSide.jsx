@@ -3,6 +3,7 @@ import QRCode from 'qrcode'
 import { UserRound } from 'lucide-react'
 import { assetUrl } from '@/lib/assetUrl'
 import { PT_TO_MM, fontCss } from '../utils/design'
+import ScriptText from '@/components/text/ScriptText'
 import { fillText, verifyUrl } from '../utils/fields'
 import { applyCase, caseOfText } from '../utils/textCase'
 
@@ -10,10 +11,10 @@ import { applyCase, caseOfText } from '../utils/textCase'
 // (PX_PER_MM for printing at real size). Every element carries data-el-id so the designer can
 // tell which one was clicked. Used by the designer, previews, printing and downloads alike.
 
-// picture links: {letterhead} / {watermark} / {photo} come from the card's details
+// picture links: {letterhead} / {title_english|urdu|combined} / {watermark} / {photo} come from the card's details
 // {sign_form_master} / {sign_principal} / {sign_exam_controller} = the signature picture once that person has signed
 const resolveSrc = (src, data) => {
-  const m = /^\{(letterhead|watermark|photo|sign_form_master|sign_principal|sign_exam_controller|stamp)\}$/.exec(src ?? '')
+  const m = /^\{(letterhead|title_english|title_urdu|title_combined|watermark|photo|sign_form_master|sign_principal|sign_exam_controller|stamp)\}$/.exec(src ?? '')
   return assetUrl(m ? data?.[m[1]] || '' : src) || ''
 }
 
@@ -75,7 +76,8 @@ function TextBox({ el, data, scale }) {
           overflowWrap: 'break-word',
         }}
       >
-        {content}
+        {/* a Latin font: Urdu / Pashto / Arabic words inside it still get their own font */}
+        {['urdu', 'pashto', 'arabic'].includes(t.font) ? content : <ScriptText text={content} />}
       </span>
     </div>
   )

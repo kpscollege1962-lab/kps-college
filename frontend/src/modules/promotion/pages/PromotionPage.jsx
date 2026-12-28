@@ -149,7 +149,7 @@ function PromotionBody({ campusId, sessionId }) {
 
   const printList = () => print(
     <div className="fee-page report-print space-y-2 text-black">
-      <ReportTitle titleUrl={branding.titleUrl} campusName={data.campus.name} />
+      <ReportTitle titleUrl={branding.titleUrl} branding={branding} campusName={data.campus.name} />
       <h2 className="text-base font-bold">
         Promotion list · {data.session.name}{next ? ` → ${next.name}` : ''} · {data.exam.name} · promotion at {data.percent}%
       </h2>

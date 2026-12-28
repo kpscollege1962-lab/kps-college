@@ -25,6 +25,9 @@ router.use('/homework-quotes', require('../modules/homework/routes/sheetQuote.ro
 router.use('/teacher', require('../modules/teacher/routes'));
 router.use('/dashboard',   require('../modules/dashboard/routes/dashboard.routes'));
 router.use('/users',       require('../modules/users/routes/accountProfiles.routes'));
+router.use('/activity',    require('../modules/activity/routes/activity.routes'));
+router.use('/erase',       require('../modules/erase/routes/erase.routes'));
+router.use('/report-looks', require('../modules/report-looks/report-looks.routes'));
 router.use('/website',     require('../modules/website/routes/website.routes'));
 // the school's public website (no sign-in)
 router.use('/public/website', require('../modules/website/routes/public.routes'));

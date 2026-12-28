@@ -35,9 +35,7 @@ export default function RecordsList({ records, showPerson, onDelete, empty = 'No
                 <p className="mt-1 text-sm font-semibold">
                   {r.person?.fullName}
                   <span className="ml-1 text-xs font-normal text-muted-foreground">
-                    {r.kind === 'student'
-                      ? <>GR {r.person?.grNo} · <RichText text={classLabelText(r.person?.className, r.person?.sectionName)} ordinal /></>
-                      : r.person?.cnic}
+                    GR {r.person?.grNo} · <RichText text={classLabelText(r.person?.className, r.person?.sectionName)} ordinal />
                   </span>
                 </p>
               )}

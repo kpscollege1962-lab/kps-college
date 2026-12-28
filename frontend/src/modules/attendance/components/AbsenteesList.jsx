@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import { Printer } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -14,6 +14,8 @@ import '../styles/attendance-report-print.css'
 import { useTableSort } from '@/hooks/useTableSort'
 import { SortHead } from '@/components/ui/sort-head'
 import ReportTitle from '@/components/print/ReportTitle'
+import { usePrintJob } from '@/modules/fees/components/FeePrint'
+import { domReportNode } from '@/components/print/domReport'
 import { useSheetBranding } from '@/modules/homework/hooks/useSheetBranding'
 
 const ORDER = { absent: 0, leave: 1, late: 2 }
@@ -29,6 +31,11 @@ const EARLIER_SHOWN = 5
 // present. Printable.
 export default function AbsenteesList({ campusId, sessionId, date, reloadKey }) {
   const branding = useSheetBranding(campusId)
+  const printer = usePrintJob()
+  const printRef = useRef(null)
+  const printReport = () => {
+    if (printRef.current) printer.print(domReportNode(printRef.current, { titleUrl: branding.titleUrl, branding, campusName: branding.campusName }), 'landscape')
+  }
   const key = campusId && sessionId && date ? `${campusId}|${sessionId}|${date}|${reloadKey ?? ''}` : null
   const [state, setState] = useState({ key: null, rows: [], error: null })
 
@@ -66,18 +73,19 @@ export default function AbsenteesList({ campusId, sessionId, date, reloadKey }) 
 
   return (
     <div className="space-y-2">
+      {printer.portal}
       <div className="flex flex-wrap items-center gap-2">
         <p className="text-xs text-muted-foreground">
           {rows.length} student(s) not present
           {longRun > 0 && <span className="font-semibold text-red-700 dark:text-red-400"> · {longRun} absent 3 or more days in a row</span>}
           {' '}· counts from the submitted registers of this session
         </p>
-        <Button className="ml-auto" type="button" variant="outline" size="sm" onClick={() => window.print()}>
+        <Button className="ml-auto" type="button" variant="outline" size="sm" onClick={printReport}>
           <Printer className="mr-1.5 size-3.5" />Print
         </Button>
       </div>
-      <div className="attendance-report-print-target absentees-print space-y-2">
-        <ReportTitle titleUrl={branding.titleUrl} className="hidden print:block" />
+      <div className="attendance-report-print-target absentees-print space-y-2" ref={printRef}>
+        <ReportTitle titleUrl={branding.titleUrl} branding={branding} className="hidden print:block" />
         <h2 className="hidden text-lg font-bold print:block">
           Absent students · {parseLocalDate(date).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
         </h2>

@@ -23,6 +23,24 @@ router.post('/',
   requirePermission('create', 'Staff'),
   ctrl.create);
 
+// Employee ID (KPS-M-0001 …): the next one of a campus, and IDs for every posting without one
+{
+  const { query, matchedData } = require('express-validator');
+  const ApiResponse = require('../../../utils/ApiResponse');
+  const postings = require('../services/staffPosting.service');
+  router.get('/next-employee-no',
+    authenticate, query('campusId').isInt({ min: 1 }).toInt(), validate, loadAbility,
+    requirePermission('create', 'Staff'),
+    async (req, res) => res.json(ApiResponse.success('Next Employee ID', { employeeNo: await postings.nextEmployeeNo(matchedData(req).campusId) })));
+  router.post('/employee-nos/fill',
+    authenticate, query('campusId').isInt({ min: 1 }).toInt(), validate, loadAbility,
+    requirePermission('update', 'Staff'),
+    async (req, res) => {
+      const r = await postings.fillEmployeeNos(matchedData(req, { locations: ['query'] }).campusId);
+      res.json(ApiResponse.success(`${r.count} Employee ID(s) given`, r));
+    });
+}
+
 // ── Must be before /:staffId to prevent 'eligible' being captured as a param ──
 router.get('/eligible',
   authenticate,

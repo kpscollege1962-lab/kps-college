@@ -172,7 +172,8 @@ const resetPassword = async ({ userId, mode, password, actor }) => {
 };
 
 // Campus roles Super Admin can give (students / guardians get theirs from admission).
-const ASSIGNABLE = ['CAMPUS_ADMIN', 'PRINCIPAL', 'TEACHER', 'EXAM_CONTROLLER', 'ACCOUNTANT', 'RECEPTIONIST', 'LIBRARIAN', 'PRO', 'CHIEF_PROCTOR'];
+// RECEPTIONIST is no longer given (27 Dec 2026, client): PRO does the front desk too.
+const ASSIGNABLE = ['CAMPUS_ADMIN', 'PRINCIPAL', 'TEACHER', 'EXAM_CONTROLLER', 'ACCOUNTANT', 'LIBRARIAN', 'PRO', 'CHIEF_PROCTOR'];
 
 // roles: campus roles (given at a campus); globalRoles: School Admin, only for the Super Admin.
 const roleOptions = async ({ actor } = {}) => {

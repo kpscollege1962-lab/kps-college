@@ -33,7 +33,11 @@ export default function AddPanel({ onAdd, onUpload, fieldGroups, onField, elemen
         </div>
         <div className="grid grid-cols-3 gap-1.5">
           <Tile icon={Image} label="Crest" onClick={() => onAdd('image', '/kps-logo.png')} title="School crest" />
-          <Tile icon={Image} label="Letterhead" onClick={() => onAdd('image', '{letterhead}')} title="The campus letterhead (title picture)" />
+          <Tile icon={Image} label="Letterhead" onClick={() => onAdd('image', '{letterhead}')} title="The campus letterhead (the title chosen for the timetable)" />
+          {/* header / title of the campus to choose (Campus settings → titles); changeable later in the picture's settings */}
+          <Tile icon={Image} label="English title" onClick={() => onAdd('image', '{title_english}')} title="Header: the campus's English title picture" />
+          <Tile icon={Image} label="Urdu title" onClick={() => onAdd('image', '{title_urdu}')} title="Header: the campus's Urdu title picture" />
+          <Tile icon={Image} label="Both titles" onClick={() => onAdd('image', '{title_combined}')} title="Header: the campus's English + Urdu title picture" />
           <Tile icon={Upload} label="Picture" onClick={() => file.current?.click()} title="Upload a picture (signature, stamp, logo …)" />
           {tableSource && <Tile icon={Table2} label="Table" onClick={() => onAdd('table')} title="The list of this printout (papers, marks, fee months …)" />}
           {extraSources.map((x) => <Tile key={x.source} icon={Table2} label={x.label} onClick={() => onAdd('table', x.source)} title={x.title} />)}

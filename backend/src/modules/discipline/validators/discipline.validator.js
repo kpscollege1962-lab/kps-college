@@ -18,17 +18,15 @@ const updateRule = [
   body('isActive').optional().isBoolean().toBoolean(),
   body('sortOrder').optional().isInt({ min: 0, max: 100000 }).toInt(),
 ];
+// students only (staff records removed, 27 Dec 2026)
 const people = [
-  query('kind').isIn(['student', 'staff']).withMessage('Students or staff'),
   query('q').optional().isString().isLength({ max: 80 }),
 ];
 const recordsList = [
-  query('kind').optional().isIn(['student', 'staff']).withMessage('Students or staff'),
   query('q').optional().isString().isLength({ max: 80 }),
   optDate('from'), optDate('to'),
   query('category').optional({ values: 'falsy' }).isIn(Object.keys(CATEGORIES)).withMessage('Unknown kind of record'),
   query('studentId').optional({ values: 'falsy' }).isInt({ min: 1 }).toInt(),
-  query('staffId').optional({ values: 'falsy' }).isInt({ min: 1 }).toInt(),
 ];
 // multipart: every value arrives as text
 const recordFields = [
@@ -40,9 +38,7 @@ const recordFields = [
   body('ruleId').optional({ values: 'falsy' }).isInt({ min: 1 }).toInt(),
 ];
 const createRecord = [
-  body('kind').isIn(['student', 'staff']).withMessage('Students or staff'),
-  body('studentId').optional({ values: 'falsy' }).isInt({ min: 1 }).toInt(),
-  body('staffId').optional({ values: 'falsy' }).isInt({ min: 1 }).toInt(),
+  body('studentId').isInt({ min: 1 }).withMessage('Choose the student').toInt(),
   ...recordFields,
 ];
 const createStudentRecord = [...studentId, ...recordFields];

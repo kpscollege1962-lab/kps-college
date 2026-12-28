@@ -76,7 +76,7 @@ export default function ProfitLossPage() {
         <Button type="button" size="sm" variant="outline" className="ml-auto" disabled={!data}
           onClick={() => print(
             <div className="fee-page report-print space-y-3 text-black">
-              <ReportTitle titleUrl={branding.titleUrl} />
+              <ReportTitle titleUrl={branding.titleUrl} branding={branding} />
               <h2 className="text-base font-bold">Profit &amp; loss · {scope === 'all' ? 'All campuses' : 'Campus'} · {longDate(from)} to {longDate(to)}</h2>
               {statement(data, true)}
               <CashCheck check={data.check} forPrint />

@@ -21,16 +21,13 @@ import { recordsService, deleteRecordService } from '../services/discipline.serv
 
 const ALL = 'all'
 
-// The campus's disciplinary records, students or staff (staff only for whoever may see staff
-// records: not the PRO). URL: kind, q, from, to, category.
+// The campus's students' disciplinary records. URL: q, from, to, category.
 export default function RecordsPage() {
   const { campusId, campusName } = useOutletContext()
   const ability = useAbility(AbilityContext)
-  const canStaff = ability.can('read', 'Staff')
   const canAdd = ability.can('create', 'DisciplineRecord')
   const canDelete = ability.can('delete', 'DisciplineRecord')
   const [params, setParams] = useSearchParams()
-  const kind = canStaff && params.get('kind') === 'staff' ? 'staff' : 'student'
   const search = params.get('q') || ''
   const from = params.get('from') || ''
   const to = params.get('to') || ''
@@ -42,7 +39,7 @@ export default function RecordsPage() {
     for (const [k, v] of Object.entries(patch)) { if (v) next.set(k, v); else next.delete(k) }
     setParams(next, { replace: true })
   }
-  const query = { kind, ...(search ? { q: search } : {}), ...(from ? { from } : {}), ...(to ? { to } : {}), ...(category ? { category } : {}) }
+  const query = { ...(search ? { q: search } : {}), ...(from ? { from } : {}), ...(to ? { to } : {}), ...(category ? { category } : {}) }
   const q = useFeeQuery(`${campusId}|discipline-records|${JSON.stringify(query)}`, () => recordsService(campusId, query))
   const rows = q.data ?? []
   const printer = usePrintJob()
@@ -50,16 +47,16 @@ export default function RecordsPage() {
 
   const print = () => printer.print(
     <div className="fee-page report-print text-black">
-      <ReportTitle titleUrl={branding.titleUrl} campusName={campusName} />
-      <h2 className="mb-2 text-base font-bold">Disciplinary records · {kind === 'staff' ? 'Staff' : 'Students'}{from || to ? ` · ${from ? fmtDay(from) : '…'} to ${to ? fmtDay(to) : '…'}` : ''}{category ? ` · ${CATEGORIES[category]}` : ''}</h2>
+      <ReportTitle titleUrl={branding.titleUrl} branding={branding} campusName={campusName} />
+      <h2 className="mb-2 text-base font-bold">Disciplinary records · Students{from || to ? ` · ${from ? fmtDay(from) : '…'} to ${to ? fmtDay(to) : '…'}` : ''}{category ? ` · ${CATEGORIES[category]}` : ''}</h2>
       <table className="w-full border-collapse text-[11px]">
-        <thead><tr>{['Date', kind === 'staff' ? 'Staff member' : 'Student', kind === 'staff' ? 'CNIC' : 'Class', 'Kind', 'What happened', 'Action taken'].map((h) => <th key={h} className="border border-black px-1 text-left">{h}</th>)}</tr></thead>
+        <thead><tr>{['Date', 'Student', 'Class', 'Kind', 'What happened', 'Action taken'].map((h) => <th key={h} className="border border-black px-1 text-left">{h}</th>)}</tr></thead>
         <tbody>
           {rows.map((r) => (
             <tr key={r.id}>
               <td className="border border-black px-1 whitespace-nowrap">{fmtDay(r.incidentDate)}</td>
-              <td className="border border-black px-1">{r.person?.fullName}{r.kind === 'student' ? ` (GR ${r.person?.grNo})` : ''}</td>
-              <td className="border border-black px-1">{r.kind === 'student' ? <RichText text={classLabelText(r.person?.className, r.person?.sectionName)} ordinal /> : r.person?.cnic}</td>
+              <td className="border border-black px-1">{r.person?.fullName} (GR {r.person?.grNo})</td>
+              <td className="border border-black px-1"><RichText text={classLabelText(r.person?.className, r.person?.sectionName)} ordinal /></td>
               <td className="border border-black px-1">{r.categoryLabel}</td>
               <td className="border border-black px-1">{r.title}{r.details ? ` – ${r.details}` : ''}</td>
               <td className="border border-black px-1">{r.actionTaken}</td>
@@ -74,13 +71,6 @@ export default function RecordsPage() {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        {canStaff && (
-          <div className="flex gap-1">
-            {[['student', 'Students'], ['staff', 'Staff']].map(([v, l]) => (
-              <Button key={v} type="button" size="xs" variant={kind === v ? 'default' : 'outline'} onClick={() => set({ kind: v === 'student' ? null : v })}>{l}</Button>
-            ))}
-          </div>
-        )}
         <Select value={category || ALL} onValueChange={(v) => v && set({ category: v === ALL ? null : v })}>
           <SelectTrigger className="h-8 w-48"><SelectValue>{(v) => (v === ALL ? 'Every kind' : CATEGORIES[v])}</SelectValue></SelectTrigger>
           <SelectContent>
@@ -91,7 +81,7 @@ export default function RecordsPage() {
         <label className="flex items-center gap-1 text-xs text-muted-foreground">From<Input type="date" className="h-8 w-36" value={from} max={to || undefined} onChange={(e) => set({ from: e.target.value })} /></label>
         <label className="flex items-center gap-1 text-xs text-muted-foreground">To<Input type="date" className="h-8 w-36" value={to} min={from || undefined} onChange={(e) => set({ to: e.target.value })} /></label>
         <form className="flex items-center gap-1" onSubmit={(e) => { e.preventDefault(); set({ q: text.trim() }) }}>
-          <Input className="h-8 w-52" value={text} onChange={(e) => setText(e.target.value)} placeholder={kind === 'staff' ? 'Name or text' : 'Name, GR No. or text'} />
+          <Input className="h-8 w-52" value={text} onChange={(e) => setText(e.target.value)} placeholder="Name, GR No. or text" />
           <Button type="submit" size="icon-sm" variant="ghost" aria-label="Search"><Search className="size-3.5" /></Button>
         </form>
         <div className="ml-auto flex gap-2">
@@ -109,7 +99,7 @@ export default function RecordsPage() {
         </>
       )}
       {adding && (
-        <RecordDialog open campusId={campusId} kind={kind} allowStaff={canStaff}
+        <RecordDialog open campusId={campusId}
           onClose={() => setAdding(false)} onSaved={() => { setAdding(false); q.reload() }} />
       )}
       {printer.portal}

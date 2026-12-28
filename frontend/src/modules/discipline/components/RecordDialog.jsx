@@ -14,12 +14,11 @@ import { createRecordService, createStudentRecordService, rulesService } from '.
 
 const NO_RULE = 'none'
 
-// Add a disciplinary record (+ an optional photo / PDF). Either on a campus (person picked here, or
-// `person` given: the staff profile), or on a student's profile (`studentId`: the student's campus).
-// Nobody edits a record afterwards; only the Super Admin deletes a wrong one.
-export default function RecordDialog({ open, onClose, onSaved, campusId, kind: fixedKind, person: fixedPerson, studentId, allowStaff }) {
-  const [kind, setKind] = useState(fixedKind ?? 'student')
-  const [person, setPerson] = useState(fixedPerson ?? null)
+// Add a disciplinary record about a STUDENT (+ an optional photo / PDF). Either on a campus (the
+// student picked here) or on the student's profile (`studentId`: the student's campus). Nobody edits
+// a record afterwards; only the Super Admin deletes a wrong one. The student sees it in the portal.
+export default function RecordDialog({ open, onClose, onSaved, campusId, studentId }) {
+  const [person, setPerson] = useState(null)
   const [form, setForm] = useState({ incidentDate: localToday(), category: '', title: '', details: '', actionTaken: '', ruleId: NO_RULE })
   const [file, setFile] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -37,7 +36,7 @@ export default function RecordDialog({ open, onClose, onSaved, campusId, kind: f
     }
     const res = onProfile
       ? await createStudentRecordService(studentId, data, file)
-      : await createRecordService(campusId, { ...data, kind, ...(kind === 'staff' ? { staffId: person.id } : { studentId: person.id }) }, file)
+      : await createRecordService(campusId, { ...data, studentId: person.id }, file)
     setBusy(false)
     if (!res.success) { toast.error(res.message); return }
     toast.success('Record added to the profile')
@@ -49,20 +48,13 @@ export default function RecordDialog({ open, onClose, onSaved, campusId, kind: f
       <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Add a disciplinary record</DialogTitle>
-          <DialogDescription>It goes on the profile and cannot be changed afterwards. Only the Super Admin can delete a wrong entry.</DialogDescription>
+          <DialogDescription>It goes on the student’s profile (the student sees it too) and cannot be changed afterwards. Only the Super Admin can delete a wrong entry.</DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
-          {!onProfile && !fixedPerson && (
+          {!onProfile && (
             <div className="space-y-1.5">
-              {allowStaff && (
-                <div className="flex gap-1">
-                  {[['student', 'Student'], ['staff', 'Staff member']].map(([v, l]) => (
-                    <Button key={v} type="button" size="xs" variant={kind === v ? 'default' : 'outline'} onClick={() => { setKind(v); setPerson(null) }}>{l}</Button>
-                  ))}
-                </div>
-              )}
-              <Label>{kind === 'staff' ? 'Staff member' : 'Student'}</Label>
-              <PersonPicker campusId={campusId} kind={kind} value={person} onChange={setPerson} />
+              <Label>Student</Label>
+              <PersonPicker campusId={campusId} value={person} onChange={setPerson} />
             </div>
           )}
           <div className="grid gap-3 sm:grid-cols-2">

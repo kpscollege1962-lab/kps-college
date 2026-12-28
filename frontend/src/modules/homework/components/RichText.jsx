@@ -1,5 +1,5 @@
 import { Fragment } from 'react'
-import { URDU_FONT } from '../constants/fonts'
+import { scriptLang, SCRIPT_FONTS } from '@/lib/scriptFonts'
 import { plainOrdinal } from '@/lib/classOrdinal'
 
 const ARABIC = '\\u0600-\\u06FF\\u0750-\\u077F\\u08A0-\\u08FF\\uFB50-\\uFDFF\\uFE70-\\uFEFF'
@@ -36,9 +36,13 @@ export default function RichText({ text, ordinal = false }) {
       {match && <span className="whitespace-nowrap">{match[1]}<sup className="normal-case">{match[2]}</sup></span>}
       {parts.map((part, i) => {
         if (!part) return null
-        return i % 2 === 1
-          ? <span key={i} style={{ fontFamily: URDU_FONT, lineHeight: 2.1 }}>{part}</span>
-          : <Fragment key={i}>{withNameTitles(part)}</Fragment>
+        if (i % 2 === 1) {
+          // Urdu / Pashto / Arabic: each in its own font (lib/scriptFonts.js)
+          const lang = scriptLang(part)
+          const f = SCRIPT_FONTS[lang]
+          return <span key={i} lang={lang} style={{ fontFamily: f.css, lineHeight: f.lineHeight }}>{part}</span>
+        }
+        return <Fragment key={i}>{withNameTitles(part)}</Fragment>
       })}
     </>
   )

@@ -20,6 +20,9 @@ export const studentRecordsApi = (studentId) => api.get(`/discipline/students/${
 export const createStudentRecordApi = (studentId, formData) => api.post(`/discipline/students/${studentId}/records`, formData, multipart)
 export const deleteStudentRecordApi = (studentId, id) => api.delete(`/discipline/students/${studentId}/records/${id}`)
 
+// the signed-in student's own records
+export const myRecordsApi = () => api.get('/me/discipline')
+
 // discipline clearance (SLC)
 export const clearancesApi = (campusId, params) => api.get(`${base(campusId)}/clearance`, { params })
 export const clearanceStatusApi = (campusId, studentId) => api.get(`${base(campusId)}/clearance/students/${studentId}`)

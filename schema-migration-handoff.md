@@ -1070,3 +1070,19 @@ Applied on the development database `edusphere` on 27 Dec 2026 (backup `eduspher
 Dry run by default, `--apply` backs up first. Safe to re-run. Nothing existing changes, but from now on every leaving
 certificate also needs the Chief Proctor's discipline clearance (the check is skipped while the tables do not exist).
 Applied on the development database `edusphere` on 27 Dec 2026 (backup `edusphere-full-before-step62-2026-12-27T12-24-45-959Z.sql`).
+
+## 63. Activity log and saved report looks
+
+**Script:** `backend/src/scripts/addStep63.js` (in `npm run db:migrate`)
+
+- New table `activity_logs`: one row per sign-in (failed ones too, the password never stored) and per request that changed
+  something (add / change / delete): who (user, username, name, roles with campus), campus, method, path, route, module,
+  answer status, message, IP, browser, time taken, and the changes (`changes` JSON: table, row, field old → new; passwords /
+  tokens written as •••). Read on Settings → Activity log (Super Admin, School Admin). Logging is skipped while the table
+  does not exist.
+- New table `report_looks` (report key unique, settings JSON: header, footer, printed-on, page numbers, paper, page,
+  size, margins; updated by): the default look of a report in the print / export window, saved by Super Admin / School
+  Admin.
+
+Dry run by default, `--apply` backs up first. Safe to re-run. Nothing existing changes.
+Applied on the development database `edusphere` on 27 Dec 2026 (two runs, a backup before each).

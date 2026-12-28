@@ -26,6 +26,7 @@ import MyTimetablePage from '@/modules/my-timetable/pages/MyTimetablePage'
 import MyLibraryPage from '@/modules/library/pages/MyLibraryPage'
 import { libraryRoutes } from '@/modules/library/routes/library.routes'
 import PromotionPage from '@/modules/promotion/pages/PromotionPage'
+import ActivityLogPage from '@/modules/activity/pages/ActivityLogPage'
 import { disciplineRoutes } from '@/modules/discipline/routes/discipline.routes'
 import StudentRequestsPage from '@/modules/requests/pages/StudentRequestsPage'
 import NoticesPage from '@/modules/requests/pages/NoticesPage'
@@ -73,6 +74,7 @@ export const portalShellRoutes = {
             { path: 'students',            children: studentRoutes },
             { path: 'enrollments',         children: enrollmentRoutes },
             { path: 'promotion',           element: <PromotionPage /> },   // promotion after the final exam
+            { path: 'activity',            element: <ActivityLogPage /> }, // activity log (Super Admin, School Admin)
             { path: 'discipline',          children: disciplineRoutes },  // rules, disciplinary records, discipline clearance (Chief Proctor)
             { path: 'subjects',            children: subjectRoutes },
             { path: 'timetable',           children: timetableRoutes },

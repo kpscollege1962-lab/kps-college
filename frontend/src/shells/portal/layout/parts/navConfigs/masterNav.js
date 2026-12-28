@@ -247,11 +247,12 @@ export const MASTER_NAV = [
   {
     // Discipline (Chief Proctor, client Dec 2026): the school's rules and regulations (EVERYONE reads
     // them: one entry "Rules & regulations" for students / teachers), the disciplinary records on
-    // students' / staff profiles and the discipline clearance before the SLC (Chief Proctor adds /
-    // closes; office and PRO read).
+    // students' profiles and the discipline clearance before the SLC (Chief Proctor adds / closes;
+    // office and PRO read); a student also sees their own record. No staff records (27 Dec 2026).
     type: 'group', id: 'discipline', title: 'Discipline', icon: ShieldAlert, collapseWhenSingle: true,
     items: [
       { id: 'discipline-rules', title: 'Rules & regulations', page: '/portal/discipline/rules' },
+      { id: 'discipline-mine', title: 'My disciplinary record', page: '/portal/discipline/mine', roles: [STUDENT] },
       { id: 'discipline-records', title: 'Disciplinary records', page: '/portal/discipline/records', roles: [SUPER_ADMIN, CAMPUS_ADMIN, PRINCIPAL, CHIEF_PROCTOR, PRO] },
       { id: 'discipline-clearance', title: 'Discipline clearance (SLC)', page: '/portal/discipline/clearance', roles: [SUPER_ADMIN, CAMPUS_ADMIN, PRINCIPAL, CHIEF_PROCTOR, PRO] },
     ],
@@ -327,6 +328,8 @@ export const MASTER_NAV = [
         pages: { [SUPER_ADMIN]: '/portal/campus-settings', [CAMPUS_ADMIN]: '/portal/campus-settings' },
         roles: [SUPER_ADMIN, CAMPUS_ADMIN], superOnly: true },
       { id: 'sessions', title: 'Sessions', page: '/portal/academic-sessions', roles: [SUPER_ADMIN, SCHOOL_ADMIN] },
+      // every change and sign-in: who, role, campus, when, old → new (read ActivityLog)
+      { id: 'activity-log', title: 'Activity log', page: '/portal/activity', roles: [SUPER_ADMIN, SCHOOL_ADMIN] },
     ],
   },
 ]

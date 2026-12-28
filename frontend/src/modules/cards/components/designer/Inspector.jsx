@@ -15,7 +15,10 @@ import { TEXT_CASES, caseOfText } from '../../utils/textCase'
 
 const PICTURES = [
   { value: '/kps-logo.png', label: 'School crest' },
-  { value: '{letterhead}', label: 'Campus letterhead (title)' },
+  { value: '{letterhead}', label: 'Campus letterhead (as on the timetable)' },
+  { value: '{title_english}', label: 'Header: English title' },
+  { value: '{title_urdu}', label: 'Header: Urdu title' },
+  { value: '{title_combined}', label: 'Header: English + Urdu title' },
   { value: '{watermark}', label: 'Campus watermark' },
 ]
 const pictureLabel = (src) => PICTURES.find((p) => p.value === src)?.label ?? (src ? 'Your picture' : 'None')

@@ -1,0 +1,198 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { toast } from 'sonner'
+import { FileDown, FileImage, FileSpreadsheet, FileText, Maximize2, Minus, Plus, Printer, RotateCcw, Save, X } from 'lucide-react'
+import api from '@/lib/api'
+import { handleApiCall } from '@/lib/apiUtils'
+import { useRoleContext } from '@/modules/auth/hooks/useRoleContext'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { exportExcel, exportJpg, exportPdf, exportWord, reportFileName } from '@/lib/reportExport'
+import { DEFAULT_LOOK, FOOTER_CHOICES, HEADER_CHOICES, PAPERS, PAPER_MM, ReportLookContext } from './reportLook'
+
+// The report print / export window (27 Dec 2026, client): every report printed with usePrintJob
+// opens here first. The report is shown on its paper; the person chooses the header (English /
+// Urdu / both titles, campus name, none), the footer (campus footer, own text, printed-on date,
+// page numbers), paper, standing / lying, margins and SIZE (smaller / bigger, fit to the page),
+// then prints or downloads it as PDF, Word, Excel or JPG. Choices are remembered per report in
+// this browser; the Super Admin / School Admin may save them as the report's default for everyone.
+
+const keyOfPage = () => window.location.pathname.replace(/\/\d+(?=\/|$)/g, '/:id').replace(/^\/+/, '') || 'portal'
+let serverLooks = null // GET /report-looks once per app load
+const loadServerLooks = async () => {
+  if (serverLooks) return serverLooks
+  const r = await handleApiCall(() => api.get('/report-looks'), 'Could not load')
+  serverLooks = r.success ? r.data ?? {} : {}
+  return serverLooks
+}
+const localKey = (key) => `report.look.${key}`
+const readLocal = (key) => {
+  try { return JSON.parse(localStorage.getItem(localKey(key)) || 'null') } catch { return null }
+}
+
+const lookOrientation = (look, fallback) => (look.orientation === 'auto' ? fallback : look.orientation)
+
+export default function ReportStudio({ node, orientation: own = 'portrait', onPrint, onClose }) {
+  const key = useMemo(keyOfPage, [])
+  const { activeRole } = useRoleContext()
+  const isGlobal = activeRole?.layer === 'global'
+  const [look, setLook] = useState(() => ({ ...DEFAULT_LOOK, ...(readLocal(key) ?? {}) }))
+  const [serverDefault, setServerDefault] = useState(null)
+  const [branding, setBranding] = useState(null)
+  const [busy, setBusy] = useState(null)
+  const paperRef = useRef(null)
+  const contentRef = useRef(null)
+  const set = (patch) => setLook((l) => {
+    const next = { ...l, ...patch }
+    try { localStorage.setItem(localKey(key), JSON.stringify(next)) } catch { /* private window */ }
+    return next
+  })
+
+  // the report's default for everyone (when this browser has no own choice yet)
+  useEffect(() => {
+    let alive = true
+    loadServerLooks().then((all) => {
+      if (!alive) return
+      const d = all[key] ?? null
+      setServerDefault(d)
+      if (d && !readLocal(key)) setLook({ ...DEFAULT_LOOK, ...d })
+    })
+    return () => { alive = false }
+  }, [key])
+
+  // Escape closes
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape' && !busy) onClose() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [busy, onClose])
+
+  const register = useCallback((b) => setBranding((old) => old ?? b), [])
+  const orientation = lookOrientation(look, own)
+  const [pw, ph] = (() => { const [w, h] = PAPER_MM[look.paper] ?? PAPER_MM.A4; return orientation === 'landscape' ? [h, w] : [w, h] })()
+  const footerLine = look.footer === 'campus' ? branding?.footerText || '' : look.footer === 'custom' ? look.footerText : ''
+  const full = { ...look, footerLine }
+  const context = useMemo(() => ({ header: look.header, register }), [look.header, register])
+
+  const fitWidth = () => {
+    const el = contentRef.current
+    if (!el) return
+    const natural = el.scrollWidth / (look.scale / 100)
+    const room = (pw - 2 * look.margin) * (96 / 25.4)
+    set({ scale: Math.max(30, Math.min(200, Math.floor((room / natural) * 100))) })
+  }
+
+  const run = async (kind) => {
+    const el = contentRef.current
+    if (!el) return
+    setBusy(kind)
+    try {
+      const args = { look: full, orientation, name: reportFileName(el) }
+      if (kind === 'pdf') await exportPdf(el, args)
+      if (kind === 'word') await exportWord(el, args)
+      if (kind === 'excel') await exportExcel(el, args)
+      if (kind === 'jpg') await exportJpg(el, args)
+    } catch (err) {
+      toast.error(`Could not make the file: ${err?.message ?? 'try again'}`)
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const saveDefault = async () => {
+    const r = await handleApiCall(() => api.put(`/report-looks/${key}`, { settings: look }), 'Could not save')
+    if (!r.success) { toast.error(r.message); return }
+    serverLooks = { ...(serverLooks ?? {}), [key]: r.data }
+    setServerDefault(r.data)
+    toast.success('Saved: this report opens with these choices for everyone')
+  }
+  const reset = () => {
+    try { localStorage.removeItem(localKey(key)) } catch { /* ignore */ }
+    setLook({ ...DEFAULT_LOOK, ...(serverDefault ?? {}) })
+  }
+
+  const pageContentMm = ph - 2 * look.margin
+  const printedOn = look.printedOn ? `Printed on ${new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}` : ''
+
+  return (
+    <div className="fixed inset-0 z-50 flex flex-col bg-muted/95 text-foreground backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Print or download the report">
+      {/* options */}
+      <div className="flex flex-wrap items-end gap-x-3 gap-y-2 border-b border-border bg-background px-3 py-2 text-xs">
+        <Opt label="Header">
+          <Pick value={look.header} options={HEADER_CHOICES} onChange={(v) => set({ header: v })} width="w-44"
+            disabled={(v) => ['english', 'urdu', 'combined'].includes(v) && branding && !branding.titles?.[v]} />
+        </Opt>
+        <Opt label="Footer">
+          <Pick value={look.footer} options={FOOTER_CHOICES} onChange={(v) => set({ footer: v })} width="w-48"
+            disabled={(v) => v === 'campus' && branding && !branding.footerText} />
+        </Opt>
+        {look.footer === 'custom' && (
+          <Opt label="Footer text"><Input className="h-8 w-56" value={look.footerText} maxLength={300} onChange={(e) => set({ footerText: e.target.value })} /></Opt>
+        )}
+        <label className="flex items-center gap-1 pb-2"><input type="checkbox" checked={look.printedOn} onChange={(e) => set({ printedOn: e.target.checked })} />Printed-on date</label>
+        <label className="flex items-center gap-1 pb-2"><input type="checkbox" checked={look.pageNumbers} onChange={(e) => set({ pageNumbers: e.target.checked })} />Page numbers</label>
+        <Opt label="Paper"><Pick value={look.paper} options={PAPERS} onChange={(v) => set({ paper: v })} width="w-24" /></Opt>
+        <Opt label="Page">
+          <Pick value={look.orientation} onChange={(v) => set({ orientation: v })} width="w-36"
+            options={[['auto', `As the report (${own === 'landscape' ? 'lying' : 'standing'})`], ['portrait', 'Standing'], ['landscape', 'Lying']]} />
+        </Opt>
+        <Opt label="Margins"><Pick value={String(look.margin)} onChange={(v) => set({ margin: Number(v) })} width="w-24" options={[['0', 'None'], ['5', 'Narrow'], ['8', 'Normal'], ['12', 'Wide'], ['18', 'Extra wide']]} /></Opt>
+        <Opt label={`Size ${look.scale}%`}>
+          <div className="flex items-center gap-1">
+            <Button type="button" size="icon-sm" variant="outline" aria-label="Smaller" onClick={() => set({ scale: Math.max(30, look.scale - 5) })}><Minus className="size-3.5" /></Button>
+            <input type="range" min={30} max={200} step={1} value={look.scale} onChange={(e) => set({ scale: Number(e.target.value) })} className="w-28" aria-label="Size" />
+            <Button type="button" size="icon-sm" variant="outline" aria-label="Bigger" onClick={() => set({ scale: Math.min(200, look.scale + 5) })}><Plus className="size-3.5" /></Button>
+            <Button type="button" size="sm" variant="outline" onClick={fitWidth} title="Make it as wide as the page"><Maximize2 className="mr-1 size-3.5" />Fit</Button>
+          </div>
+        </Opt>
+        <div className="ml-auto flex flex-wrap items-center gap-1.5 pb-0.5">
+          <Button type="button" size="sm" variant="ghost" onClick={reset} title="Back to the report's default"><RotateCcw className="mr-1 size-3.5" />Reset</Button>
+          {isGlobal && <Button type="button" size="sm" variant="ghost" onClick={saveDefault} title="Every account opens this report with these choices"><Save className="mr-1 size-3.5" />Save as default</Button>}
+          <Button type="button" size="sm" variant="outline" disabled={Boolean(busy)} onClick={() => run('pdf')}><FileDown className="mr-1 size-3.5" />{busy === 'pdf' ? 'Making…' : 'PDF'}</Button>
+          <Button type="button" size="sm" variant="outline" disabled={Boolean(busy)} onClick={() => run('word')}><FileText className="mr-1 size-3.5" />{busy === 'word' ? 'Making…' : 'Word'}</Button>
+          <Button type="button" size="sm" variant="outline" disabled={Boolean(busy)} onClick={() => run('excel')}><FileSpreadsheet className="mr-1 size-3.5" />{busy === 'excel' ? 'Making…' : 'Excel'}</Button>
+          <Button type="button" size="sm" variant="outline" disabled={Boolean(busy)} onClick={() => run('jpg')}><FileImage className="mr-1 size-3.5" />{busy === 'jpg' ? 'Making…' : 'JPG'}</Button>
+          <Button type="button" size="sm" disabled={Boolean(busy)} onClick={() => onPrint(full)}><Printer className="mr-1 size-3.5" />Print</Button>
+          <Button type="button" size="icon-sm" variant="ghost" aria-label="Close" onClick={onClose} disabled={Boolean(busy)}><X className="size-4" /></Button>
+        </div>
+      </div>
+
+      {/* the report on its paper; dashed lines = where a page ends (about) */}
+      <div className="flex-1 overflow-auto p-6">
+        <div ref={paperRef} className="mx-auto bg-white text-black shadow-lg"
+          style={{
+            width: `${pw}mm`, minHeight: `${ph}mm`, padding: `${look.margin}mm`, boxSizing: 'border-box',
+            backgroundImage: `repeating-linear-gradient(to bottom, transparent 0, transparent calc(${pageContentMm}mm - 1px), #93c5fd calc(${pageContentMm}mm - 1px), #93c5fd ${pageContentMm}mm)`,
+            backgroundOrigin: 'content-box', backgroundClip: 'content-box',
+          }}>
+          <ReportLookContext.Provider value={context}>
+            <div ref={contentRef} className="report-studio-content bg-white" style={{ zoom: look.scale / 100 }}>
+              {node}
+              {(footerLine || printedOn) && (
+                <div className="report-studio-footer mt-3 flex justify-between gap-3 border-t border-gray-300 pt-1 text-[10px] text-gray-600">
+                  <span>{printedOn}</span><span className="text-center">{footerLine}</span><span />
+                </div>
+              )}
+            </div>
+          </ReportLookContext.Provider>
+        </div>
+        <p className="mt-2 text-center text-[11px] text-muted-foreground">Blue lines show about where each page ends. The size, header and footer apply to printing and to every download.</p>
+      </div>
+    </div>
+  )
+}
+
+function Opt({ label, children }) {
+  return <label className="flex flex-col gap-0.5"><span className="text-[10px] font-medium text-muted-foreground">{label}</span>{children}</label>
+}
+
+function Pick({ value, options, onChange, width, disabled }) {
+  return (
+    <Select value={value} onValueChange={(v) => v && onChange(v)}>
+      <SelectTrigger className={`h-8 ${width}`}><SelectValue>{(v) => options.find((o) => o[0] === v)?.[1]}</SelectValue></SelectTrigger>
+      <SelectContent>
+        {options.map(([v, l]) => <SelectItem key={v} value={v} disabled={disabled?.(v)}>{l}</SelectItem>)}
+      </SelectContent>
+    </Select>
+  )
+}

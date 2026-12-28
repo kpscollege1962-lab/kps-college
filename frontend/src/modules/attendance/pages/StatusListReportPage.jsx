@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useRef } from 'react'
 import { format } from 'date-fns'
 import { Printer, Pencil, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -14,6 +14,8 @@ import { useSessionContext } from '@/shells/portal/hooks/useSessionContext'
 import { useCampusScope } from '@/shells/portal/hooks/useCampusScope'
 import { useStatusListReport } from '../hooks/useStatusListReport'
 import ReportTitle from '@/components/print/ReportTitle'
+import { usePrintJob } from '@/modules/fees/components/FeePrint'
+import { domReportNode } from '@/components/print/domReport'
 import { useSheetBranding } from '@/modules/homework/hooks/useSheetBranding'
 import '../styles/attendance-report-print.css'
 
@@ -126,6 +128,11 @@ export default function StatusListReportPage() {
   const { activeSession } = useSessionContext()
   const { campusId } = useCampusScope() // Super Admin / School Admin: the filter in ReportsLayout
   const branding = useSheetBranding(campusId)
+  const printer = usePrintJob()
+  const printRef = useRef(null)
+  const printReport = () => {
+    if (printRef.current) printer.print(domReportNode(printRef.current, { titleUrl: branding.titleUrl, branding, campusName: branding.campusName }), 'portrait')
+  }
 
   const {
     records, loading, error, generated, generateReport, updateRecordRemarks,
@@ -149,6 +156,7 @@ export default function StatusListReportPage() {
 
   return (
     <div className="space-y-6">
+      {printer.portal}
       <div className="flex flex-wrap items-end gap-4 print:hidden">
         <div className="space-y-1.5">
           <p className="text-xs font-medium text-muted-foreground">From</p>
@@ -176,7 +184,7 @@ export default function StatusListReportPage() {
           {loading ? 'Generating…' : 'Generate Report'}
         </Button>
         {generated && records.length > 0 && (
-          <Button variant="outline" onClick={() => window.print()} className="gap-1.5">
+          <Button variant="outline" onClick={printReport} className="gap-1.5">
             <Printer className="h-3.5 w-3.5" />
             Print
           </Button>
@@ -203,8 +211,8 @@ export default function StatusListReportPage() {
       )}
 
       {generated && records.length > 0 && (
-        <div className="bg-card border border-border rounded-2xl overflow-hidden attendance-report-print-target">
-          <ReportTitle titleUrl={branding.titleUrl} className="hidden print:block" />
+        <div className="bg-card border border-border rounded-2xl overflow-hidden attendance-report-print-target" ref={printRef}>
+          <ReportTitle titleUrl={branding.titleUrl} branding={branding} className="hidden print:block" />
           <h2 className="mb-2 hidden text-base font-bold print:block">
             Attendance list ({statuses.join(', ')}) · {format(new Date(`${dateFrom}T00:00`), 'd MMM yyyy')}{dateTo !== dateFrom ? ` to ${format(new Date(`${dateTo}T00:00`), 'd MMM yyyy')}` : ''}
           </h2>

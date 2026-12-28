@@ -7,22 +7,22 @@ import { classLabelText } from '@/modules/homework/utils/labels'
 import PersonPhoto from '@/components/photo/PersonPhoto'
 import { peopleService } from '../services/discipline.service'
 
-// Pick the student / staff member a record is about (people of this campus: students enrolled here,
-// staff posted here), by name, GR No, father name or CNIC.
-export default function PersonPicker({ campusId, kind, value, onChange }) {
+// Pick the student a record is about (students enrolled at this campus, leavers too), by name,
+// GR No or father name.
+export default function PersonPicker({ campusId, value, onChange }) {
   const [text, setText] = useState('')
   const [state, setState] = useState({ key: null, rows: [], error: null })
-  const key = `${campusId}|${kind}|${text.trim()}`
+  const key = `${campusId}|${text.trim()}`
 
   useEffect(() => {
     if (value || !campusId) return undefined
     let alive = true
     const id = setTimeout(async () => {
-      const r = await peopleService(campusId, { kind, q: text.trim() || undefined })
+      const r = await peopleService(campusId, { q: text.trim() || undefined })
       if (alive) setState({ key, rows: r.success ? r.data : [], error: r.success ? null : r.message })
     }, 300)
     return () => { alive = false; clearTimeout(id) }
-  }, [campusId, kind, text, value, key])
+  }, [campusId, text, value, key])
 
   if (value) {
     return (
@@ -39,13 +39,13 @@ export default function PersonPicker({ campusId, kind, value, onChange }) {
   const loading = state.key !== key
   return (
     <div className="space-y-1.5">
-      <Input autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder={kind === 'staff' ? 'Name or CNIC' : 'Name, GR No. or father name'} />
+      <Input autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder="Name, GR No. or father name" />
       <div className="max-h-56 overflow-y-auto rounded-lg border border-border">
         {state.error && <p className="p-2 text-xs text-destructive">{state.error}</p>}
         {!state.error && !loading && !state.rows.length && <p className="p-2 text-xs text-muted-foreground">Nobody found.</p>}
         {loading && !state.rows.length && <p className="p-2 text-xs text-muted-foreground">Searching…</p>}
         {state.rows.map((p) => (
-          <button key={`${p.kind}-${p.id}`} type="button" onClick={() => onChange(p)} className="flex w-full items-center gap-2 px-2 py-1.5 text-left text-sm hover:bg-accent/40">
+          <button key={p.id} type="button" onClick={() => onChange(p)} className="flex w-full items-center gap-2 px-2 py-1.5 text-left text-sm hover:bg-accent/40">
             <PersonPhoto url={p.photoUrl} name={p.fullName} className="size-7" />
             <span className="min-w-0 flex-1">
               <span className="block truncate font-medium">{p.fullName}</span>
@@ -59,7 +59,6 @@ export default function PersonPicker({ campusId, kind, value, onChange }) {
 }
 
 function describe(p) {
-  if (p.kind === 'staff') return [p.employeeNo && `Emp. ${p.employeeNo}`, p.cnic].filter(Boolean).join(' · ')
   return (
     <>
       GR {p.grNo}{p.fatherName ? ` · s/o ${p.fatherName}` : ''} · <RichText text={classLabelText(p.className, p.sectionName)} ordinal />

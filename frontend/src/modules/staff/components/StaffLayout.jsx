@@ -12,6 +12,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
+import DeletePersonButton from '@/components/erase/DeletePersonButton'
 
 export default function StaffLayout() {
   const { staffId } = useParams()
@@ -106,6 +107,7 @@ export default function StaffLayout() {
               : `CNIC: ${staff.cnic}`}
           </p>
         </div>
+        <DeletePersonButton kind="staff" id={staff.id} name={staff.full_name} backTo="/portal/staff" />
       </div>
 
       {/* Sub-navigation */}
@@ -113,7 +115,6 @@ export default function StaffLayout() {
         {[
           { label: 'Profile',    to: `/portal/staff/${staffId}`            },
           { label: 'Employment', to: `/portal/staff/${staffId}/employment` },
-          ...(ability.can('read', 'DisciplineRecord') ? [{ label: 'Discipline', to: `/portal/staff/${staffId}/discipline` }] : []),
         ].map(({ label, to }) => (
           <NavLink
             key={to}

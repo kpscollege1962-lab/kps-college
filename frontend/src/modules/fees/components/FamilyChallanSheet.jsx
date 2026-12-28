@@ -8,7 +8,8 @@ const COPIES = ['Bank copy', 'School copy', 'Parent copy']
 // One family challan (brothers / sisters together) on one A4 landscape page, three copies: each
 // child with their fee lines, and the family total. Paying it pays every child's challan. A child
 // of the other campus (challan with campusName / campusId) is named with the campus; the first
-// challan is the printing campus's.
+// challan is the printing campus's. Each child's passport photo (35:45) sits beside their lines;
+// no photo = an empty "Photo" box of the same size, so every child's block lines up.
 export default function FamilyChallanSheet({ challans, settings, titleUrl }) {
   return (
     <div className="fee-page grid grid-cols-3 gap-[6mm] text-[10px] leading-snug text-black">
@@ -44,10 +45,15 @@ function Copy({ copy, challans, settings, titleUrl }) {
             {c.campusName && c.campusId !== first.campusId && <> · <b>{c.campusName}</b></>}
             <span className="float-right font-normal">{c.challanNo}</span>
           </p>
-          {c.items.map((i) => (
-            <p key={i.id} className="flex justify-between px-1"><span>{i.label}</span><span>{rupees(i.amount)}</span></p>
-          ))}
-          {c.paid > 0 && <p className="flex justify-between px-1"><span>Already paid</span><span>{rupees(-c.paid)}</span></p>}
+          <div className="flex items-stretch">
+            <ChildPhoto url={c.student?.photoUrl} />
+            <div className="min-w-0 flex-1">
+              {c.items.map((i) => (
+                <p key={i.id} className="flex justify-between px-1"><span>{i.label}</span><span>{rupees(i.amount)}</span></p>
+              ))}
+              {c.paid > 0 && <p className="flex justify-between px-1"><span>Already paid</span><span>{rupees(-c.paid)}</span></p>}
+            </div>
+          </div>
           <p className="flex justify-between border-t border-black px-1 font-semibold"><span>Balance</span><span>{rupees(c.balance)}</span></p>
         </div>
       ))}
@@ -61,6 +67,16 @@ function Copy({ copy, challans, settings, titleUrl }) {
         <span className="border-t border-black px-2">Depositor</span>
         <span className="border-t border-black px-2">Received by / stamp</span>
       </div>
+    </div>
+  )
+}
+
+// passport shape 35:45, small enough for several children on one copy
+function ChildPhoto({ url }) {
+  return (
+    <div className="m-[1mm] mr-0 flex shrink-0 items-center justify-center overflow-hidden border border-black text-[7px] text-gray-500"
+      style={{ width: '14mm', height: '18mm' }}>
+      {url ? <img src={url} alt="" className="h-full w-full object-cover" /> : 'Photo'}
     </div>
   )
 }

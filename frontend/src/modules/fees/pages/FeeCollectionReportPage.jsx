@@ -61,7 +61,7 @@ function FeeCollectionReportPageCampus({ campusId }) {
 
   const report = (forPrint) => data && (
     <div className={cn('space-y-3', forPrint && 'fee-page report-print text-[11px] text-black')}>
-      {forPrint && <ReportTitle titleUrl={branding.titleUrl} />}
+      {forPrint && <ReportTitle titleUrl={branding.titleUrl} branding={branding} />}
       {forPrint && <h2 className="text-base font-bold">Fee collection · {longDate(from)}{from !== to ? ` to ${longDate(to)}` : ''}</h2>}
       <div className={cn('grid gap-2', forPrint ? 'grid-cols-3' : 'grid-cols-1 sm:grid-cols-3')}>
         <Box title="Total received">

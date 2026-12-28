@@ -63,6 +63,11 @@ const commonData = async (campusId, session) => {
     campus_email: campus.email || contact.email || '',
     session: session?.name ?? '',
     letterhead: branding.timetableTitleUrl || branding.assignmentTitleUrl || '',
+    // every header / title picture of the campus, so a design picks the one it wants (27 Dec 2026)
+    title_english: branding.titles?.english || '',
+    title_urdu: branding.titles?.urdu || '',
+    title_combined: branding.titles?.combined || '',
+    campus_footer: branding.footerText || '',
     watermark: branding.watermarkUrl || '',
   };
 };
