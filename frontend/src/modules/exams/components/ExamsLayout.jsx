@@ -19,7 +19,7 @@ import { listExamsService, getExamService, setExamStatusService } from '../servi
 import { schoolExamStatusService } from '../services/schoolExams.service'
 import { paperMakingAccessService } from '../services/examExtras.service'
 import { useRoleContext } from '@/modules/auth/hooks/useRoleContext'
-import { STATUS, STATUS_ORDER, dateRange, kindLabel } from '../utils/examFormat'
+import { STATUS, STATUS_ORDER, dateRange, kindLabel, longDate } from '../utils/examFormat'
 import { StatusPill } from './Bits'
 import ExamDialog from './ExamDialog'
 
@@ -186,7 +186,7 @@ export default function ExamsLayout() {
               )}
             </p>
             <p className="text-xs text-muted-foreground">
-              {kindLabel(current.kind)} · {dateRange(current.startDate, current.endDate)} · pass {current.passPercent}% · {STATUS[current.status]?.hint}
+              {kindLabel(current.kind)} · {dateRange(current.startDate, current.endDate)} · pass {current.passPercent}% ({current.passPolicy === 'aggregate' ? 'aggregate marks' : 'single paper'} policy){current.resultDeclareOn ? ` · result on ${longDate(current.resultDeclareOn)}` : ''} · {STATUS[current.status]?.hint}
             </p>
           </div>
           {canManage && (

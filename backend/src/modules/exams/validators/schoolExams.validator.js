@@ -8,6 +8,8 @@ const examFields = [
   body('startDate').optional({ values: 'null' }).matches(/^(\d{4}-\d{2}-\d{2})?$/),
   body('endDate').optional({ values: 'null' }).matches(/^(\d{4}-\d{2}-\d{2})?$/),
   body('passPercent').optional().isFloat({ min: 1, max: 100 }).toFloat(),
+  body('passPolicy').optional().isIn(['paper', 'aggregate']).withMessage('Pass policy: single paper or aggregate marks'),
+  body('resultDeclareOn').optional({ values: 'null' }).matches(/^(\d{4}-\d{2}-\d{2})?$/),
   body('gradeScale').optional().isArray({ min: 1, max: 15 }),
   body('gradeScale.*.grade').optional().isString().trim().isLength({ min: 1, max: 5 }),
   body('gradeScale.*.min').optional().isFloat({ min: 0, max: 100 }).toFloat(),

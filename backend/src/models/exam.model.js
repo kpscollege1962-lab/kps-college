@@ -16,6 +16,9 @@ module.exports = (sequelize) => sequelize.define('Exam', {
   end_date: { type: DataTypes.DATEONLY, allowNull: true },
   status: { type: DataTypes.ENUM('draft', 'scheduled', 'marking', 'published'), allowNull: false, defaultValue: 'draft' },
   pass_percent: { type: DataTypes.DECIMAL(5, 2), allowNull: false, defaultValue: 33 },
+  // step 64: 'paper' = pass every paper (single paper policy), 'aggregate' = the total % reaches pass_percent
+  pass_policy: { type: DataTypes.ENUM('paper', 'aggregate'), allowNull: false, defaultValue: 'paper' },
+  result_declare_on: { type: DataTypes.DATEONLY, allowNull: true, comment: 'Result declaration date, printed on the DMC (step 64)' },
   // [{ grade: 'A1', min: 80, remark: 'Outstanding' }, ...] highest first; the last has min 0.
   grade_scale: { type: DataTypes.JSON, allowNull: true },
   overall_policy: { type: DataTypes.JSON, allowNull: true }, // overall result of the session on the result card (step 32)

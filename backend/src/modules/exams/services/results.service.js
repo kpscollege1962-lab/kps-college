@@ -15,11 +15,18 @@ const { registersOn, examAttendanceOf } = require('../utils/registerAttendance')
 const { exclusionsOf, keepIn } = require('../utils/exclusions');
 
 const day = (d) => (d ? String(d).slice(0, 10) : null);
+// a timestamp as the local calendar day (toISOString would give yesterday before 5 AM here)
+const localDay = (t) => {
+  const d = new Date(t);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
 
 // The DMC remark (Dec 2026, user: "one remark like Outstanding, Good… based on the DMC result";
-// always automatic, never typed): the remark of the student's grade in the exam's grade scale
-// (A1 Outstanding … F Fail, editable with the scale). One exam = this exam's grade; several exams
-// counted (overall policy added / weighted) = the overall grade. No grade yet (marks missing) = none.
+// always automatic, never typed). 28 Dec 2026 (client): the remark follows the OVERALL MARKS %,
+// not the grade: the remark of the band the % falls in on the exam's grade scale (A1 Outstanding …
+// F Fail, editable with the scale), so a student who failed one paper with 78% still reads "Very
+// good". One exam = this exam's %; several exams counted (added / weighted) = the overall %.
+// No % yet (marks missing) = none.
 const DEFAULT_REMARKS = ['Outstanding', 'Excellent', 'Very good', 'Good', 'Fair', 'Satisfactory'];
 const remarkOf = (grade, scale) => {
   if (!grade) return null;
@@ -28,11 +35,17 @@ const remarkOf = (grade, scale) => {
   if (scale[i].remark) return scale[i].remark;
   return i === scale.length - 1 ? 'Fail' : DEFAULT_REMARKS[Math.min(i, DEFAULT_REMARKS.length - 1)];
 };
+const remarkForPercent = (percent, scale) => (percent === null || percent === undefined ? null : remarkOf(gradeFor(percent, scale)?.grade, scale));
 // rows of classResults: the remark from the OVERALL result when several exams count
 const overallRemarks = (rows, sheet) => {
   if (sheet.policy.mode === 'this') return rows;
   return rows.map((r) => ({ ...r, remarks: sheet.cards[r.enrollmentId]?.overall?.remark ?? null }));
 };
+
+// Pass policy of an exam (step 64): 'paper' = single paper policy (every counted paper passed, the
+// default), 'aggregate' = aggregate marks policy (the total % reaches the exam's pass %; a failed
+// paper is still shown failed, but alone does not fail the student).
+const passPolicyOf = (exam) => (exam.pass_policy === 'aggregate' ? 'aggregate' : 'paper');
 
 // Competition ranking (1, 1, 3) of the PASSED students by percentage, then marks obtained.
 const rank = (rows, field) => {
@@ -51,6 +64,8 @@ const rank = (rows, field) => {
 //   Pass = every counted paper passed. Positions: passed students only, in section and class.
 const classResults = async (exam, classGroupId) => {
   const scale = scaleOf(exam);
+  const aggregate = passPolicyOf(exam) === 'aggregate';
+  const passPercent = num(exam.pass_percent);
   const cls = await ClassGroup.findOne({ where: { id: classGroupId, campus_id: exam.campus_id, session_id: exam.session_id }, attributes: ['id', 'name', 'level'] });
   if (!cls) throw new ApiError(404, 'Class not found in this exam\'s session');
   const papers = await ExamPaper.findAll({
@@ -120,17 +135,19 @@ const classResults = async (exam, classGroupId) => {
       return out;
     });
     const percent = max > 0 ? round2((obtained / max) * 100) : 0;
-    const result = pending ? 'pending' : failed > 0 ? 'fail' : 'pass';
+    const result = pending ? 'pending'
+      : aggregate ? (percent >= passPercent ? 'pass' : 'fail')
+        : failed > 0 ? 'fail' : 'pass';
     const counted = subjects.filter((x) => x.attendance !== 'exempt');
     const add = (f) => round2(counted.reduce((a, x) => a + (x[f] ?? 0), 0));
-    const grade = pending ? null : result === 'fail' && failed > 0 ? scale[scale.length - 1] : gradeFor(percent, scale);
+    const grade = pending ? null : result === 'fail' ? scale[scale.length - 1] : gradeFor(percent, scale);
     return {
       enrollmentId: e.id,
       classNo: e.class_no,
       sectionId: e.section_id,
       sectionName: e.section?.name,
       rollNo: candOf.get(e.id)?.roll_no ?? null,
-      remarks: remarkOf(grade?.grade, scale),
+      remarks: pending ? null : remarkForPercent(percent, scale),
       student: {
         id: e.student?.id, fullName: e.student?.full_name, fatherName: e.student?.father_name,
         grNo: e.student?.gr_no, dateOfBirth: day(e.student?.date_of_birth), photoUrl: e.student?.photo_url ?? null, address: e.student?.address ?? null,
@@ -237,7 +254,7 @@ const sessionCards = async (exam, classGroupId, data) => {
     return {
       enrollmentId: row.enrollmentId, sectionId: row.sectionId, exams,
       overall: {
-        total, obtained, percent, grade, remark: remarkOf(grade, scale), result, attendance, classStrength: data.rows.length,
+        total, obtained, percent, grade, remark: result === 'pending' ? null : remarkForPercent(percent, scale), result, attendance, classStrength: data.rows.length,
         classPosition: policy.mode === 'this' ? (self?.classPosition ?? null) : null,
         sectionPosition: policy.mode === 'this' ? (self?.sectionPosition ?? null) : null,
       },
@@ -251,7 +268,8 @@ const sessionCards = async (exam, classGroupId, data) => {
   }
   return {
     policy: { ...policy, exams: policy.exams.map((x) => ({ ...x, name: all.find((e) => e.id === x.examId)?.name ?? null })) },
-    declaredOn: exam.results_published_at ? day(new Date(exam.results_published_at).toISOString()) : null,
+    // the declaration date set with the exam (step 64), else the day the results were published
+    declaredOn: day(exam.result_declare_on) ?? (exam.results_published_at ? localDay(exam.results_published_at) : null),
     sessionStart: day(session?.start_date),
     cards: Object.fromEntries(overallRows.map((c) => [c.enrollmentId, { exams: c.exams, overall: c.overall }])),
   };
@@ -503,5 +521,5 @@ const gazette = async (campusId, examId, { classGroupId } = {}) => {
 };
 
 module.exports = {
-  sessionCards, classResults, getResults, saveRemarks, analysis, absentees, summarise, gazette, overallRemarks, remarkOf,
+  sessionCards, classResults, getResults, saveRemarks, analysis, absentees, summarise, gazette, overallRemarks, remarkOf, remarkForPercent, passPolicyOf,
 };

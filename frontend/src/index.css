@@ -227,4 +227,7 @@ input[type="time"]::-webkit-calendar-picker-indicator:hover {
 @media print {
   :is(.report-print, .attendance-report-print-target) { font-size: 11px !important; }
   :is(.report-print, .attendance-report-print-target) :not(h1, h2, h1 *, h2 *, sup, sub) { font-size: 11px !important; }
+  /* the class result sheet: smaller still (client, 28 Dec 2026), many subjects on one line */
+  .report-print.result-sheet-print, .report-print.result-sheet-print :not(h1, h2, h1 *, h2 *, sup, sub) { font-size: 8px !important; }
+  .report-print.result-sheet-print .rs-head, .report-print.result-sheet-print .rs-head * { font-size: 10px !important; }
 }

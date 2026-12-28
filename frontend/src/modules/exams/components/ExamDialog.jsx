@@ -41,6 +41,8 @@ export default function ExamDialog({ target, campusId, campusName, sessionId, ca
       startDate: target.startDate ?? '',
       endDate: target.endDate ?? '',
       passPercent: String(target.passPercent ?? 33),
+      passPolicy: target.passPolicy === 'aggregate' ? 'aggregate' : 'paper',
+      resultDeclareOn: target.resultDeclareOn ?? '',
       rollPrefix: target.rollPrefix ?? '',
       instructions: target.instructions ?? 'Bring your admit card to every paper.\nReach the examination hall 15 minutes before the paper starts.\nMobile phones are not allowed.',
       gradeScale: (target.gradeScale ?? DEFAULT_SCALE).map((g) => ({ ...g, min: String(g.min), remark: g.remark ?? '' })),
@@ -61,6 +63,7 @@ export default function ExamDialog({ target, campusId, campusName, sessionId, ca
       : !mins.includes(0) ? 'The lowest grade must start at 0%' : null
   const invalid = !form.name.trim() || !(pass >= 1 && pass <= 100) || Boolean(scaleError)
     || (form.startDate && form.endDate && form.endDate < form.startDate)
+    || (form.resultDeclareOn && form.endDate && form.resultDeclareOn < form.endDate)
 
   const submit = async (e) => {
     e.preventDefault()
@@ -68,7 +71,7 @@ export default function ExamDialog({ target, campusId, campusName, sessionId, ca
     setSaving(true)
     const body = {
       name: form.name.trim(), kind: form.kind, startDate: form.startDate || null, endDate: form.endDate || null,
-      passPercent: pass, rollPrefix: form.rollPrefix.trim() || null, instructions: form.instructions.trim() || null,
+      passPercent: pass, passPolicy: form.passPolicy, resultDeclareOn: form.resultDeclareOn || null, rollPrefix: form.rollPrefix.trim() || null, instructions: form.instructions.trim() || null,
       gradeScale: form.gradeScale.map((g) => ({ grade: g.grade.trim(), min: Number(g.min), remark: g.remark.trim() || null })),
     }
     const both = form.scope === 'both'
@@ -171,6 +174,28 @@ export default function ExamDialog({ target, campusId, campusName, sessionId, ca
               <Label>Ends</Label>
               <DatePicker value={form.endDate} onChange={(v) => set({ endDate: v ?? '' })} />
               {form.startDate && form.endDate && form.endDate < form.startDate && <p className="text-xs text-destructive">Ends before it starts.</p>}
+            </div>
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label>Pass policy</Label>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {[
+                  { value: 'paper', title: 'Single paper policy', hint: `Pass only when every paper is passed (each paper's pass %).` },
+                  { value: 'aggregate', title: 'Aggregate marks policy', hint: `Pass when the total reaches ${form.passPercent || '…'}%; a failed paper is still shown, but alone does not fail the student.` },
+                ].map((o) => (
+                  <button key={o.value} type="button" aria-pressed={form.passPolicy === o.value} onClick={() => set({ passPolicy: o.value })}
+                    className={`rounded-lg border p-2 text-left text-sm ${form.passPolicy === o.value ? 'border-primary bg-primary/5' : 'border-border bg-card hover:bg-muted/50'}`}>
+                    <span className="block font-medium">{o.title}</span>
+                    <span className="block text-[11px] text-muted-foreground">{o.hint}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label>Result declaration date</Label>
+              <DatePicker value={form.resultDeclareOn} onChange={(v) => set({ resultDeclareOn: v ?? '' })} />
+              {form.resultDeclareOn && form.endDate && form.resultDeclareOn < form.endDate
+                ? <p className="text-xs text-destructive">Before the exam ends.</p>
+                : <p className="text-[11px] text-muted-foreground">Announced with the exam; printed on the DMC as “Result declared on”.</p>}
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="exam-prefix">Roll number prefix (optional)</Label>

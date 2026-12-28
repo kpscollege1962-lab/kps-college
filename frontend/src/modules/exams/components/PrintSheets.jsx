@@ -1,6 +1,6 @@
 import RichText from '@/modules/homework/components/RichText'
 import { classLabelText, classNameText } from '@/modules/homework/utils/labels'
-import { cellText, dateRange, longDate, marksText, ordinal, orderGazetteRows, shortDate, timeRange } from '../utils/examFormat'
+import { cellText, dateRange, longDate, marksText, ordinal, orderGazetteRows, shortDate, shortSubjects, timeRange } from '../utils/examFormat'
 import { attendanceText, examsOfCard } from '@/modules/cards/utils/printoutData'
 import { QrSvg } from '@/modules/cards/components/CardSide'
 import { verifyUrl } from '@/modules/cards/utils/fields'
@@ -292,42 +292,59 @@ export function AwardListPrint({ list, titleUrl }) {
 }
 
 // ── Result sheet (gazette) of a class / section ──────────────────────────────
-export function ResultSheetPrint({ exam, data, titleUrl, title }) {
+// The class result sheet (client, 28 Dec 2026): small print, short subject names (key under the
+// table), the rows in the order shown on screen (`rows`, sorted there), no class position, the
+// class total in the Total heading (each student: marks obtained), columns as wide as they need
+// (name / father name take the space, marks stay narrow).
+export function ResultSheetPrint({ exam, data, rows = data.rows, titleUrl, title }) {
+  const short = shortSubjects(data.papers)
+  const classTotal = data.papers.reduce((a, p) => a + (Number(p.totalMarks) || 0), 0)
+  const c = 'border border-black px-1 py-0.5'
+  const narrow = `${c} w-[1%] whitespace-nowrap text-center`
   return (
-    <div className="fee-page report-print bg-white text-black" style={LANDSCAPE}>
+    <div className="fee-page report-print result-sheet-print bg-white text-black" style={LANDSCAPE}>
       <Letterhead titleUrl={titleUrl} />
       <h1 className="text-center text-lg font-bold uppercase">Result Sheet · {exam.name}</h1>
-      <p className="mb-2 text-center text-sm"><RichText text={title} ordinal /></p>
-      <table className="w-full border-collapse text-[11px]">
+      <p className="rs-head mb-1.5 text-center text-sm"><RichText text={title} ordinal /></p>
+      <table className="w-full table-auto border-collapse text-[8px] leading-tight">
         <thead>
           <tr>
-            {['#', 'Roll', 'Name', "Father's name"].map((h) => <th key={h} className={`${cellB} text-left`}>{h}</th>)}
-            {data.papers.map((p) => <th key={p.id} className={cellB}>{p.subject}<br /><span className="font-normal">({p.totalMarks})</span></th>)}
-            {['Total', '%', 'Grade', 'Pos.', 'Result'].map((h) => <th key={h} className={cellB}>{h}</th>)}
+            <th className={narrow}>#</th>
+            <th className={narrow}>Roll</th>
+            <th className={`${c} text-left`}>Name</th>
+            <th className={`${c} text-left`}>Father&apos;s name</th>
+            {data.papers.map((p) => <th key={p.id} className={narrow} title={p.subject}>{short[p.id]}<br /><span className="font-normal">{p.totalMarks}</span></th>)}
+            <th className={narrow}>Total<br /><span className="font-normal">{marksText(classTotal)}</span></th>
+            {['%', 'Grade', 'Sec. pos.', 'Result'].map((h) => <th key={h} className={narrow}>{h}</th>)}
           </tr>
         </thead>
         <tbody>
-          {data.rows.map((r) => (
+          {rows.map((r, i) => (
             <tr key={r.enrollmentId}>
-              <td className={cellB}>{r.classNo}</td>
-              <td className={cellB}>{r.rollNo ?? ''}</td>
-              <td className={cellB}>{r.student.fullName}</td>
-              <td className={cellB}>{r.student.fatherName ?? ''}</td>
-              {r.subjects.map((s) => (
-                <td key={s.paperId} className={`${cellB} text-center ${s.passed === false ? 'font-bold underline' : ''}`}>{cellText(s)}</td>
+              <td className={narrow}>{i + 1}</td>
+              <td className={narrow}>{r.rollNo ?? r.classNo ?? ''}</td>
+              <td className={`${c} whitespace-nowrap`}>{r.student.fullName}</td>
+              <td className={`${c} whitespace-nowrap`}>{r.student.fatherName ?? ''}</td>
+              {r.subjects.map((x) => (
+                <td key={x.paperId} className={`${narrow} ${x.passed === false ? 'font-bold underline' : ''}`}>{cellText(x)}</td>
               ))}
-              <td className={`${cellB} text-center`}>{marksText(r.obtained)}/{r.max}</td>
-              <td className={`${cellB} text-center`}>{r.result === 'pending' ? '' : r.percent}</td>
-              <td className={`${cellB} text-center`}>{r.grade ?? ''}</td>
-              <td className={`${cellB} text-center`}>{r.sectionPosition ? ordinal(r.sectionPosition) : ''}</td>
-              <td className={`${cellB} text-center font-semibold`}>{r.result === 'pass' ? 'Pass' : r.result === 'fail' ? 'Fail' : 'Pending'}</td>
+              <td className={`${narrow} font-semibold`}>{marksText(r.obtained)}{r.max !== classTotal ? <span className="font-normal">/{r.max}</span> : null}</td>
+              <td className={narrow}>{r.result === 'pending' ? '' : r.percent}</td>
+              <td className={narrow}>{r.grade ?? ''}</td>
+              <td className={narrow}>{r.sectionPosition ? ordinal(r.sectionPosition) : ''}</td>
+              <td className={`${narrow} font-semibold`}>{r.result === 'pass' ? 'Pass' : r.result === 'fail' ? 'Fail' : 'Pending'}</td>
             </tr>
           ))}
         </tbody>
       </table>
-      <p className="mt-2 text-xs">
+      <p className="mt-1.5 text-[8px]">
+        {data.papers.map((p) => `${short[p.id]} = ${p.subject}`).join(' · ')}
+      </p>
+      <p className="mt-0.5 text-[8px]">
         Students: {data.summary.students} · Passed: {data.summary.passed} · Failed: {data.summary.failed}
-        {data.summary.pending ? ` · Pending: ${data.summary.pending}` : ''} · Pass %: {data.summary.passPercent ?? '—'} · Underlined marks = failed paper · Abs = absent · Ex = exempt
+        {data.summary.pending ? ` · Pending: ${data.summary.pending}` : ''} · Pass %: {data.summary.passPercent ?? '—'}
+        {' · '}{exam.passPolicy === 'aggregate' ? `Pass = total ${exam.passPercent}% or more (aggregate marks policy)` : 'Pass = every paper passed (single paper policy)'}
+        {' · '}Underlined marks = failed paper · Abs = absent · Ex = exempt (total out of fewer marks)
       </p>
       <Signatures labels={['Form master', 'Controller of Examinations', 'Principal']} />
     </div>
@@ -480,7 +497,7 @@ export function DmcPrint({ exam, rows, classInfo, titleUrl, watermarkUrl, sizesO
           </div>
           <p className="mt-2 text-[10px]">Grades: {exam.gradeScale.map((g) => `${g.grade} ${g.min}%+`).join(' · ')}</p>
           <p className="text-[10px] text-gray-600">This result card is issued provisionally; errors, misprinting and omissions will be considered on application.</p>
-          <Signatures labels={['Form master', 'Controller of Examinations']} images={signatureByTitle(signingOf(r))} stamps={stampByTitle(signingOf(r))}
+          <Signatures labels={['Form master', 'Controller of Examinations', 'Principal']} images={signatureByTitle(signingOf(r))} stamps={stampByTitle(signingOf(r))}
             lead={dmcCode(signingOf(r), r.enrollmentId) && (
               <div className="flex w-[30mm] shrink-0 flex-col items-center text-center text-[8px] leading-tight text-gray-600">
                 <div className="size-[18mm]"><QrSvg text={verifyUrl(dmcCode(signingOf(r), r.enrollmentId))} /></div>

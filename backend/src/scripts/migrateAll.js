@@ -76,6 +76,7 @@ const STEPS = [
   ['61', 'PRO role (Public Relations Officer: reads every student record)', 'addStep61.js'],
   ['62', 'Discipline: Chief Proctor role, rules, disciplinary records, discipline clearance (SLC)', 'addStep62.js'],
   ['63', 'Activity log (who changed what, every sign-in)', 'addStep63.js'],
+  ['64', 'Exam pass policy (single paper / aggregate marks) and result declaration date', 'addStep64.js'],
 ];
 
 const backendDir = path.resolve(__dirname, '..', '..');

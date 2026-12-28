@@ -33,6 +33,8 @@ const dto = (school) => {
     startDate: first?.start_date ?? null,
     endDate: first?.end_date ?? null,
     passPercent: first ? Number(first.pass_percent) : null,
+    passPolicy: first?.pass_policy ?? 'paper',
+    resultDeclareOn: first?.result_declare_on ?? null,
     instructions: first?.instructions ?? null,
     datesheetRules: first?.datesheet_rules ?? null,
     rollPrefix: first?.roll_prefix ?? null,
@@ -61,7 +63,7 @@ const listSchoolExams = async ({ sessionId }) => {
   };
 };
 
-const FIELDS = ['name', 'kind', 'startDate', 'endDate', 'passPercent', 'gradeScale', 'instructions', 'datesheetRules', 'rollPrefix'];
+const FIELDS = ['name', 'kind', 'startDate', 'endDate', 'passPercent', 'passPolicy', 'resultDeclareOn', 'gradeScale', 'instructions', 'datesheetRules', 'rollPrefix'];
 const pick = (data) => Object.fromEntries(FIELDS.filter((k) => data[k] !== undefined).map((k) => [k, data[k]]));
 
 // A new school exam: an exam on every chosen campus (default: all), or start from an existing campus
@@ -80,7 +82,7 @@ const createSchoolExam = async (userId, data) => {
   if (campusIds.length < 2) throw new ApiError(422, 'Choose at least two campuses');
   const fields = from ? {
     name: data.name?.trim() || from.name, kind: from.kind, startDate: from.start_date, endDate: from.end_date,
-    passPercent: Number(from.pass_percent), instructions: from.instructions, datesheetRules: from.datesheet_rules, rollPrefix: from.roll_prefix,
+    passPercent: Number(from.pass_percent), passPolicy: from.pass_policy, resultDeclareOn: from.result_declare_on, instructions: from.instructions, datesheetRules: from.datesheet_rules, rollPrefix: from.roll_prefix,
   } : pick(data);
   if (!fields.name?.trim()) throw new ApiError(422, 'Enter the exam name');
 

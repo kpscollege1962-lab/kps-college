@@ -62,6 +62,30 @@ export const ordinal = (n) => {
 
 export const marksText = (v) => (v === null || v === undefined ? '' : Number.isInteger(v) ? String(v) : v.toFixed(2).replace(/0$/, ''))
 
+// Short subject names on the result sheet (client, 28 Dec 2026): the first three letters of the
+// first word + the first letter of the second word ("English Grammar" -> "EngG", "Mathematics" ->
+// "Mat", "Geo/His" -> "GeoH"). Two subjects with the same short name get more of the second word.
+const cap = (w) => (w ? w[0].toUpperCase() + w.slice(1).toLowerCase() : '')
+const wordsOf = (name) => String(name ?? '').split(/[\s/&.,()+-]+/).filter(Boolean)
+export const shortSubject = (name, extra = 0) => {
+  const [a = '', b = ''] = wordsOf(name)
+  return cap(a.slice(0, 3)) + cap(b.slice(0, 1 + extra))
+}
+// { paperId: short name } for a list of papers, every name different
+export const shortSubjects = (papers) => {
+  const out = {}
+  const used = new Map()
+  for (const p of papers) {
+    let extra = 0
+    let s = shortSubject(p.subject)
+    while (used.has(s) && used.get(s) !== p.subject && extra < 6) { extra += 1; s = shortSubject(p.subject, extra) }
+    if (used.has(s) && used.get(s) !== p.subject) s = `${s}${[...used.keys()].filter((k) => k.startsWith(s)).length + 1}`
+    used.set(s, p.subject)
+    out[p.id] = s || p.subject
+  }
+  return out
+}
+
 // One subject cell of a result: marks / "Abs" / "Ex" / "…" (not entered).
 export const cellText = (s) => {
   if (s.attendance === 'exempt') return 'Ex'

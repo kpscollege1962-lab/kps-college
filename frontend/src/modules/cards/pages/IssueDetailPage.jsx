@@ -114,7 +114,7 @@ export default function IssueDetailPage() {
       {isCert && sig.data && (
         <SigningBar
           signing={sig.data}
-          lines={sig.data.slots.map((l) => ({ ...l, id: l.slot, label: l.title }))}
+          lines={sig.data.slots.map((l) => ({ ...l, id: l.slot, label: l.slot === 'principal' ? 'Principal (Campus Admin)' : l.title }))}
           what={() => `these certificates (${issue.title}, ${issue.people} ${issue.people === 1 ? 'person' : 'people'})`}
           campusId={campusId}
           autoOpen={autoSign}

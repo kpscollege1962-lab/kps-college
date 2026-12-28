@@ -11,7 +11,7 @@ import { classLabelText, classNameText } from '@/modules/homework/utils/labels'
 import { useFeeQuery } from '@/modules/fees/hooks/useFeeQuery'
 import { useMyFormMasterClasses } from '@/modules/my-classes/hooks/useMyFormMasterClasses'
 import { resultsService } from '../services/exams.service'
-import { RESULT, cellText, marksText, ordinal } from '../utils/examFormat'
+import { RESULT, cellText, marksText, ordinal, shortSubjects } from '../utils/examFormat'
 import { Empty, Stat } from '../components/Bits'
 import { DmcPrint, ResultSheetPrint } from '../components/PrintSheets'
 import OverallPolicy from '../components/OverallPolicy'
@@ -69,6 +69,14 @@ export default function ResultsPage() {
   const sigKey = exam && classId ? `${campusId}|sig|${exam.id}|${classId}|${exam.status}` : null
   const sig = useFeeQuery(sigKey, () => dmcSigningService(campusId, exam.id, classId))
   const signing = sig.data
+  // the table's sort (column headings) lives here: the result sheet prints in the same order
+  const getters = useMemo(() => ({
+    roll: (r) => r.rollNo ?? r.classNo, name: (r) => r.student.fullName, sec: (r) => r.sectionName,
+    ...Object.fromEntries((data?.papers ?? []).map((p) => [`p${p.id}`, (r) => r.subjects.find((x) => x.paperId === p.id)?.marks])),
+    total: (r) => r.obtained, pct: (r) => (r.result === 'pending' ? null : Number(r.percent)), grade: (r) => (r.grade ? Number(r.percent) : null),
+    spos: (r) => r.sectionPosition, result: (r) => RESULT[r.result]?.label,
+  }), [data])
+  const sort = useTableSort(data?.rows ?? [], getters)
 
   if (!exam) return null
   if (!office && fm.loaded && !options.length) {
@@ -105,7 +113,7 @@ export default function ResultsPage() {
         {data && (
           <div className="ml-auto flex flex-wrap gap-1">
             <Button type="button" size="sm" variant="outline" disabled={!data.rows.length}
-              onClick={() => printer.print(<ResultSheetPrint exam={exam} data={data} title={title} titleUrl={branding.titleUrl} />, 'landscape')}>
+              onClick={() => printer.print(<ResultSheetPrint exam={exam} data={data} rows={sort.rows} title={title} titleUrl={branding.titleUrl} />, 'landscape')}>
               <Printer className="mr-1 size-3.5" />Result sheet
             </Button>
             <Button type="button" size="sm" disabled={!data.rows.length} onClick={() => printDmcs(data.rows)}>
@@ -123,7 +131,7 @@ export default function ResultsPage() {
         const sections = office || signing.isSuper ? signing.sections : signing.sections.filter((l) => signing.mySections?.includes(l.sectionId))
         const lines = [
           ...sections.map((l) => ({ ...l, id: `fm-${l.sectionId}`, label: `Form master · ${l.sectionName}` })),
-          ...signing.slots.map((l) => ({ ...l, id: l.slot, label: l.title })),
+          ...signing.slots.map((l) => ({ ...l, id: l.slot, label: l.slot === 'principal' ? 'Principal (Campus Admin)' : l.title })),
         ]
         const body = { examId: exam.id, classGroupId: classId }
         return (
@@ -189,7 +197,7 @@ export default function ResultsPage() {
               {data.summary.top.map((t) => <span key={t.enrollmentId} className="mr-3"><b>{ordinal(t.position)}</b> <RichText text={t.name} /> ({t.percent}%)</span>)}
             </p>
           )}
-          <ResultTable key={key} data={data} sectionId={sectionId}
+          <ResultTable data={data} sort={sort} sectionId={sectionId} passPolicy={exam.passPolicy} passPercent={exam.passPercent}
             onPrintOne={(r) => printDmcs([r])} />
         </>
       )}
@@ -197,14 +205,9 @@ export default function ResultsPage() {
   )
 }
 
-function ResultTable({ data, sectionId, onPrintOne }) {
-  const sort = useTableSort(data.rows, {
-    roll: (r) => r.rollNo ?? r.classNo, name: (r) => r.student.fullName, sec: (r) => r.sectionName,
-    ...Object.fromEntries(data.papers.map((p) => [`p${p.id}`, (r) => r.subjects.find((x) => x.paperId === p.id)?.marks])),
-    total: (r) => r.obtained, pct: (r) => (r.result === 'pending' ? null : Number(r.percent)), grade: (r) => (r.grade ? Number(r.percent) : null),
-    spos: (r) => r.sectionPosition, cpos: (r) => r.classPosition, result: (r) => RESULT[r.result]?.label,
-  })
-
+function ResultTable({ data, sort, sectionId, passPolicy, passPercent, onPrintOne }) {
+  const short = shortSubjects(data.papers)
+  const classTotal = data.papers.reduce((a, p) => a + (Number(p.totalMarks) || 0), 0)
   if (!data.rows.length) return <Empty>No students in this class.</Empty>
   return (
     <div className="space-y-2">
@@ -215,9 +218,10 @@ function ResultTable({ data, sectionId, onPrintOne }) {
               <SortHead sort={sort} k="roll" className="px-2 py-2 font-medium">Roll</SortHead>
               <SortHead sort={sort} k="name" className="px-2 py-2 font-medium">Student</SortHead>
               {!sectionId && <SortHead sort={sort} k="sec" className="px-2 py-2 font-medium">Sec.</SortHead>}
-              {data.papers.map((p) => <SortHead key={p.id} sort={sort} k={`p${p.id}`} className="px-2 py-2 text-center font-medium">{p.subject}<br /><span className="font-normal">/{p.totalMarks}</span></SortHead>)}
-              {[['total', 'Total'], ['pct', '%'], ['grade', 'Grade'], ['spos', 'Sec. pos.'], ['cpos', 'Class pos.'], ['result', 'Result']].map(([k, h]) => <SortHead key={k} sort={sort} k={k} className="px-2 py-2 text-center font-medium">{h}</SortHead>)}
-              <th className="px-2 py-2 font-medium">Remarks (from the grade)</th>
+              {data.papers.map((p) => <SortHead key={p.id} sort={sort} k={`p${p.id}`} className="px-1.5 py-2 text-center font-medium"><span title={p.subject}>{short[p.id]}</span><br /><span className="font-normal">{p.totalMarks}</span></SortHead>)}
+              <SortHead sort={sort} k="total" className="px-1.5 py-2 text-center font-medium">Total<br /><span className="font-normal">{marksText(classTotal)}</span></SortHead>
+              {[['pct', '%'], ['grade', 'Grade'], ['spos', 'Sec. pos.'], ['result', 'Result']].map(([k, h]) => <SortHead key={k} sort={sort} k={k} className="px-2 py-2 text-center font-medium">{h}</SortHead>)}
+              <th className="px-2 py-2 font-medium">Remarks (from the %)</th>
               <th className="px-2 py-2" />
             </tr>
           </thead>
@@ -237,13 +241,14 @@ function ResultTable({ data, sectionId, onPrintOne }) {
                     {cellText(s)}
                   </td>
                 ))}
-                <td className="whitespace-nowrap px-2 py-1.5 text-center">{marksText(r.obtained)}/{r.max}</td>
+                <td className="whitespace-nowrap px-2 py-1.5 text-center font-semibold" title={r.max !== classTotal ? `Out of ${r.max} (exempt from a paper)` : undefined}>
+                  {marksText(r.obtained)}{r.max !== classTotal && <span className="font-normal text-muted-foreground">/{r.max}</span>}
+                </td>
                 <td className="px-2 py-1.5 text-center">{r.result === 'pending' ? '—' : r.percent}</td>
                 <td className="px-2 py-1.5 text-center font-semibold">{r.grade ?? '—'}</td>
                 <td className="px-2 py-1.5 text-center">{r.sectionPosition ? ordinal(r.sectionPosition) : '—'}</td>
-                <td className="px-2 py-1.5 text-center">{r.classPosition ? ordinal(r.classPosition) : '—'}</td>
                 <td className={cn('px-2 py-1.5 text-center font-semibold', RESULT[r.result].className)}>
-                  {RESULT[r.result].label}{r.result === 'fail' && <span className="block text-[10px] font-normal">{r.failedSubjects} subject(s)</span>}
+                  {RESULT[r.result].label}{r.result === 'fail' && r.failedSubjects > 0 && <span className="block text-[10px] font-normal">{r.failedSubjects} subject(s)</span>}
                 </td>
                 <td className="px-2 py-1.5">
                   <span className="whitespace-nowrap text-xs">{r.remarks ?? '—'}</span>
@@ -257,8 +262,9 @@ function ResultTable({ data, sectionId, onPrintOne }) {
         </table>
       </div>
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-        <span>Abs = absent (fails the paper) · Ex = exempt (not counted) · … = marks not entered · positions only for students who passed.</span>
-        <span>Remarks come from the grade scale of the exam (the overall result when the DMC counts several exams).</span>
+        <span>{data.papers.map((p) => `${short[p.id]} = ${p.subject}`).join(' · ')}</span>
+        <span>{passPolicy === 'aggregate' ? `Aggregate marks policy: pass = total ${passPercent}% or more (a failed paper is shown red).` : 'Single paper policy: pass = every paper passed.'} Abs = absent (0 marks) · Ex = exempt (not counted) · … = marks not entered · positions only for students who passed · sort by any heading (e.g. Total): the result sheet prints in that order.</span>
+        <span>Remarks come from the overall marks % on the exam&apos;s grade scale.</span>
       </div>
     </div>
   )

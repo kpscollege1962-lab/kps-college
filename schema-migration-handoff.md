@@ -1086,3 +1086,17 @@ Applied on the development database `edusphere` on 27 Dec 2026 (backup `eduspher
 
 Dry run by default, `--apply` backs up first. Safe to re-run. Nothing existing changes.
 Applied on the development database `edusphere` on 27 Dec 2026 (two runs, a backup before each).
+
+## 64. Exam pass policy and result declaration date
+
+```
+node backend/src/scripts/addStep64.js            # dry run
+node backend/src/scripts/addStep64.js --apply    # backup, then the changes
+```
+
+- `exams.pass_policy` ENUM('paper','aggregate') NOT NULL DEFAULT 'paper': single paper policy (pass
+  every paper, the rule so far) or aggregate marks policy (the total % reaches the exam's pass %).
+- `exams.result_declare_on` DATE NULL: the result declaration date set with the exam, printed on the
+  DMC as "Result declared on" (empty = the day the results were published).
+- Existing exams keep the single paper rule. Safe to re-run. In `npm run db:migrate`.
+- Applied on dev `edusphere` on 28 Dec 2026 (backup `edusphere-full-before-step64-2026-12-28T17-05-15-056Z.sql`).

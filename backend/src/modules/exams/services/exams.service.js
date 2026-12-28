@@ -59,6 +59,9 @@ const examDto = (exam, extra = {}) => ({
   endDate: day(exam.end_date),
   status: exam.status,
   passPercent: num(exam.pass_percent),
+  // step 64: 'paper' = pass every paper (single paper policy), 'aggregate' = the total % decides
+  passPolicy: exam.pass_policy === 'aggregate' ? 'aggregate' : 'paper',
+  resultDeclareOn: day(exam.result_declare_on),
   gradeScale: scaleOf(exam),
   instructions: exam.instructions,
   datesheetRules: exam.datesheet_rules ?? null,
@@ -267,6 +270,8 @@ const fields = (data) => {
   if (data.startDate !== undefined) out.start_date = data.startDate || null;
   if (data.endDate !== undefined) out.end_date = data.endDate || null;
   if (data.passPercent !== undefined) out.pass_percent = data.passPercent;
+  if (data.passPolicy !== undefined) out.pass_policy = data.passPolicy === 'aggregate' ? 'aggregate' : 'paper';
+  if (data.resultDeclareOn !== undefined) out.result_declare_on = data.resultDeclareOn || null;
   if (data.gradeScale !== undefined) out.grade_scale = cleanScale(data.gradeScale);
   if (data.instructions !== undefined) out.instructions = data.instructions?.trim() || null;
   if (data.datesheetRules !== undefined) out.datesheet_rules = data.datesheetRules?.trim() || null;
@@ -291,8 +296,10 @@ const createExam = async (campusId, userId, data) => {
 const updateExam = async (campusId, examId, userId, data) => {
   const exam = await findExam(campusId, examId);
   const patch = fields(data);
-  if (exam.status === 'published' && (patch.pass_percent !== undefined || patch.grade_scale !== undefined)) {
-    throw new ApiError(409, 'Results are published: take them back (Unpublish) before changing the pass mark or grades');
+  const changes = (k, cur) => patch[k] !== undefined && String(patch[k] ?? '') !== String(cur ?? '');
+  if (exam.status === 'published' && (patch.pass_percent !== undefined || patch.grade_scale !== undefined
+    || changes('pass_policy', exam.pass_policy) || changes('result_declare_on', day(exam.result_declare_on)))) {
+    throw new ApiError(409, 'Results are published: take them back (Unpublish) before changing the pass mark, pass policy, declaration date or grades');
   }
   if (patch.start_date !== undefined || patch.end_date !== undefined) {
     const s = patch.start_date !== undefined ? patch.start_date : day(exam.start_date);

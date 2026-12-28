@@ -52,7 +52,7 @@ export default function CampusStampCard({ campusId }) {
       <div>
         <p className="flex items-center gap-2 font-semibold"><Stamp className="size-4" />School stamp</p>
         <p className="text-xs text-muted-foreground">
-          Printed next to the Principal&apos;s signature on the DMCs and certificates the Principal signs digitally. Stamp on plain white paper and choose a clear photo: the paper is removed, the stamp keeps its colour. Changing it later never changes documents already signed.
+          Printed next to the Principal&apos;s signature (the Campus Admin signs as Principal) on the DMCs and certificates signed digitally. Stamp on plain white paper and choose a clear photo: the paper is removed, the stamp keeps its colour. Changing it later never changes documents already signed.
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-3">

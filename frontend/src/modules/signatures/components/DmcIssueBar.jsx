@@ -32,7 +32,7 @@ export default function DmcIssueBar({ state, what, act }) {
         {status === 'issued' ? (
           <><BadgeCheck className="size-3.5 text-emerald-600" /><b>Issued</b> · approved by {issue.decidedBy} · {when(issue.decidedAt)}: students see their result and DMC, each DMC has its QR check.</>
         ) : status === 'pending' ? (
-          <><Clock className="size-3.5 text-amber-600" /><b>Waiting for approval</b> (Campus Admin, Principal or Super Admin) · issued by {issue.requestedBy} · {when(issue.requestedAt)}</>
+          <><Clock className="size-3.5 text-amber-600" /><b>Waiting for approval</b> (Campus Admin or Super Admin) · issued by {issue.requestedBy} · {when(issue.requestedAt)}</>
         ) : status === 'returned' ? (
           <><XCircle className="size-3.5 text-red-600" /><b>Sent back</b> by {issue.decidedBy}: {issue.note}</>
         ) : status === 'withdrawn' ? (

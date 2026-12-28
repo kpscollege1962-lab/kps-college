@@ -3,7 +3,7 @@
 // sign_<slot> = that signer's picture once signed (empty before), the fields of a design's signature elements
 export const signFields = (signing) => ({
   ...Object.fromEntries((signing?.slots ?? []).map((s) => [`sign_${s.slot}`, s.signed?.image ?? ''])),
-  // the school stamp: beside the Controller's signature on DMCs, the Principal's on certificates
+  // the school stamp: beside the Principal's (Campus Admin's) signature (DMCs signed before 28 Dec 2026: the Controller's)
   stamp: (signing?.slots ?? []).find((s) => s.signed?.stamp)?.signed?.stamp ?? '',
 })
 
@@ -15,7 +15,7 @@ export const stampByTitle = (signing) => Object.fromEntries((signing?.slots ?? [
 export const dmcCode = (signing, enrollmentId) => (signing?.complete ? signing.codes?.[enrollmentId] ?? null : null)
 
 // The DMC signing of a whole class (Results & DMCs) -> what one student's DMC prints: the form master
-// line of their section + the Controller, the check numbers only once issued.
+// line of their section + the Controller + the Principal, the check numbers only once issued.
 export const dmcPrintSigning = (state, sectionId) => {
   if (!state) return null
   const fm = (state.sections ?? []).find((l) => l.sectionId === sectionId)

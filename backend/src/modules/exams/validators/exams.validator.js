@@ -14,6 +14,8 @@ const examFields = (create) => [
   body('kind').optional().isIn(['test', 'mid_term', 'final', 'other']),
   date('startDate'), date('endDate'),
   body('passPercent').optional().isFloat({ min: 1, max: 100 }).withMessage('Pass percentage: 1 to 100').toFloat(),
+  body('passPolicy').optional().isIn(['paper', 'aggregate']).withMessage('Pass policy: single paper or aggregate marks'),
+  date('resultDeclareOn'),
   body('gradeScale').optional().isArray({ min: 1, max: 15 }),
   body('gradeScale.*.grade').optional().isString().trim().isLength({ min: 1, max: 5 }),
   body('gradeScale.*.min').optional().isFloat({ min: 0, max: 100 }).toFloat(),
