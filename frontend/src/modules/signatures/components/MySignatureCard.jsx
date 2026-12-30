@@ -9,8 +9,9 @@ import SignaturePad from './SignaturePad'
 import { drawnSignature, photoSignature } from '../utils/signatureImage'
 import { mySignatureService, removeMySignatureService, saveMySignatureService } from '../services/signatures.service'
 
-// Settings → My signature (step 52): only for the Principal / Controller of Examinations. The
-// signature is printed on the DMCs / certificates they sign, never on anything else.
+// Settings → My signature (step 52): for the form masters, the Controller of Examinations, the
+// Accountant and the Campus Admin (Principal). Printed by itself on the documents their campus signs
+// Digitally (Campus settings → Signatures, step 66), on nothing else.
 export default function MySignatureCard() {
   const [state, setState] = useState(null) // { image, isSigner }
   const [mode, setMode] = useState(null) // null | 'draw' | 'photo'
@@ -47,7 +48,7 @@ export default function MySignatureCard() {
     setBusy(false)
     if (!r.success) { toast.error(r.message); return }
     setState(r.data)
-    toast.success('Signature removed (documents you signed keep it)')
+    toast.success('Signature removed: your line prints empty from now on')
   }
   const onPhoto = async (f) => {
     setError(null)
@@ -65,7 +66,7 @@ export default function MySignatureCard() {
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base"><PenLine className="size-4" />My signature</CardTitle>
         <CardDescription>
-          Printed on the DMCs and certificates you sign digitally, and on nothing else. Changing it later never changes what you have already signed.
+          Printed by itself on your line of the documents your campus signs digitally (DMCs, certificates, exam office or fee papers: Campus settings → Signatures), and on nothing else. Every print uses the signature saved here, so a change shows on the next print.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">

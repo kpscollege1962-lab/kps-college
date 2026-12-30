@@ -22,6 +22,7 @@ import {
 } from '../services/examExtras.service'
 import { Empty, FieldLabel } from '../components/Bits'
 import { clock, marksText, shortDate } from '../utils/examFormat'
+import ReportTitle from '@/components/print/ReportTitle'
 
 const addDays = (iso, n) => { const d = new Date(`${iso}T00:00:00`); d.setDate(d.getDate() + n); return toLocalDateString(d) }
 const pairKey = (p) => `${p.classGroupId}-${p.sectionId}-${p.subjectId}`
@@ -56,7 +57,7 @@ export default function ClassTestsPage() {
 
   const printList = () => printer.print(
     <div className="fee-page report-print bg-white text-black" style={{ width: '194mm' }}>
-      {branding.titleUrl && <img src={branding.titleUrl} alt="" className="mb-2 w-full object-contain" style={{ maxHeight: '26mm' }} />}
+      <ReportTitle titleUrl={branding.titleUrl} maxHeight="26mm" className="mb-2" />
       <h1 className="mb-2 text-center text-lg font-bold uppercase">Class tests &amp; quizzes · {shortDate(from)} to {shortDate(to)}</h1>
       <table className="w-full border-collapse text-xs">
         <thead><tr>{['Date', 'Time', 'Class', 'Subject', 'Test', 'Teacher', 'Marks'].map((h) => <th key={h} className="border border-black px-1.5 py-1 text-left">{h}</th>)}</tr></thead>
@@ -277,7 +278,7 @@ function MarksEditor({ campusId, testId, printer, branding, onBack }) {
 
   const print = () => printer.print(
     <div className="fee-page report-print bg-white text-black" style={{ width: '194mm' }}>
-      {branding.titleUrl && <img src={branding.titleUrl} alt="" className="mb-2 w-full object-contain" style={{ maxHeight: '26mm' }} />}
+      <ReportTitle titleUrl={branding.titleUrl} maxHeight="26mm" className="mb-2" />
       <h1 className="text-center text-lg font-bold uppercase">{t.kindLabel}: {t.title}</h1>
       <p className="mb-2 text-center text-sm"><RichText text={classLabelText(t.className, t.sectionName)} ordinal /> · {t.subject} · {shortDate(t.date)} · {t.teacher}{total ? ` · Total ${total}` : ''}</p>
       <table className="w-full border-collapse text-xs">

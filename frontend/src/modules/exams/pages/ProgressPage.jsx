@@ -15,6 +15,7 @@ import { useSessionContext } from '@/shells/portal/hooks/useSessionContext'
 import { sectionProgressService, studentProgressService } from '../services/examExtras.service'
 import { Empty } from '../components/Bits'
 import ProgressView, { Pct, Trend } from '../components/ProgressView'
+import ReportTitle from '@/components/print/ReportTitle'
 
 // Examination → Progress reports (step 38): how each student did over the session's exams.
 // The exam office / viewers: any class + section (also results not published yet); a form master
@@ -52,7 +53,7 @@ export default function ProgressPage() {
 
   const printStudent = () => printer.print(
     <div className="fee-page report-print bg-white text-black" style={{ width: '194mm' }}>
-      {branding.titleUrl && <img src={branding.titleUrl} alt="" className="mb-2 w-full object-contain" style={{ maxHeight: '26mm' }} />}
+      <ReportTitle titleUrl={branding.titleUrl} maxHeight="26mm" className="mb-2" />
       <h1 className="text-center text-lg font-bold uppercase">Progress report</h1>
       <p className="mb-3 text-center text-sm">
         <b>{one.data.student.fullName}</b> · {one.data.student.fatherName} · GR {one.data.student.grNo} · <RichText text={classLabelText(one.data.className, one.data.sectionName)} ordinal />
@@ -63,7 +64,7 @@ export default function ProgressPage() {
   )
   const printSection = () => printer.print(
     <div className="fee-page report-print bg-white text-black" style={{ width: '281mm' }}>
-      {branding.titleUrl && <img src={branding.titleUrl} alt="" className="mb-2 w-full object-contain" style={{ maxHeight: '24mm' }} />}
+      <ReportTitle titleUrl={branding.titleUrl} maxHeight="24mm" className="mb-2" />
       <h1 className="mb-2 text-center text-lg font-bold uppercase">Progress · <RichText text={classLabelText(sec.className, sec.sectionName)} ordinal /></h1>
       <SectionTable data={q.data} rows={sort.rows} printing />
     </div>,

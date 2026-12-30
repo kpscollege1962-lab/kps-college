@@ -289,16 +289,19 @@ const setUse = async (campusId, userId, purpose, templateId) => {
 // the chosen design (null = built-in) + the campus's school / letterhead details.
 const printDesign = async (campusId, purpose) => {
   if (!PRINTOUT_KINDS.includes(purpose)) throw new ApiError(422, 'Unknown printout');
-  const [row, common] = await Promise.all([
+  const [row, common, signs] = await Promise.all([
     CardTemplateUse.findOne({
       where: { campus_id: campusId, purpose },
       include: [{ model: CardTemplate, as: 'template', attributes: ['id', 'name', 'kind', 'design', 'is_archived'] }],
     }),
     commonData(campusId, await activeSession().catch(() => null)),
+    // Digital signing (step 66): the saved signatures + stamp of the exam office / fee papers
+    // (DMCs and certificates bring their own lines)
+    signatures().printoutSigns(campusId, purpose),
   ]);
   const t = row?.template && !row.template.is_archived && row.template.kind === purpose ? row.template : null;
   // design null + mode 'default' = the ready-made design (the frontend has them)
-  return { purpose, mode: modeOf(row, t), templateId: t?.id ?? null, templateName: t?.name ?? null, design: t?.design ?? null, common };
+  return { purpose, mode: modeOf(row, t), templateId: t?.id ?? null, templateName: t?.name ?? null, design: t?.design ?? null, common: { ...common, ...signs } };
 };
 
 // ── Issues ───────────────────────────────────────────────────────────────────

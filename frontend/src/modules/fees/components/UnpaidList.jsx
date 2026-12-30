@@ -7,7 +7,7 @@ import { classLabelText, classNameText } from '@/modules/homework/utils/labels'
 import { useClasses } from '@/modules/classes/hooks/useClasses'
 import { useFeeQuery } from '../hooks/useFeeQuery'
 import { listFeeChallansService } from '../services/feeOffice.service'
-import { rupees } from '../utils/feeFormat'
+import { periodOf, rupees } from '../utils/feeFormat'
 
 const STATUSES = [
   { value: 'open', label: 'Not paid' },
@@ -82,7 +82,7 @@ export default function UnpaidList({ campusId, sessionId, onPick, selectedId, on
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-medium">{c.student?.fullName}</p>
               <p className="truncate text-[11px] text-muted-foreground">
-                <RichText text={classLabelText(c.class?.className, c.class?.sectionName)} ordinal /> · {c.period}{c.familyNo ? ` · ${c.familyNo}` : ''}
+                <RichText text={classLabelText(c.class?.className, c.class?.sectionName)} ordinal /> · {periodOf(c)}{c.familyNo ? ` · ${c.familyNo}` : ''}
               </p>
             </div>
             <span className={cn('shrink-0 text-xs font-semibold', c.balance > 0 ? 'text-red-600 dark:text-red-400' : 'text-emerald-600')}>

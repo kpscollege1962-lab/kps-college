@@ -8,6 +8,7 @@ const ApiError = require('../../../utils/ApiError');
 const {
   DEFAULT_GRADE_SCALE, STATUSES, isExamSubject, num, scaleOf, passMarksOf, passPercentOf, partsOf, subjectTeachers, levelPaperMap, findExam,
 } = require('../utils/examRules');
+const { weightageValues, refitPaperMarks } = require('../utils/paperWeightage');
 const { exclusionsOf, keepIn } = require('../utils/exclusions');
 
 const day = (d) => (d ? String(d).slice(0, 10) : null);
@@ -84,6 +85,10 @@ const paperDto = (p, exam) => ({
   totalMarks: num(p.total_marks),
   objMarks: partsOf(p).obj,
   subjMarks: partsOf(p).subj,
+  // weightage (step 65): marks for attendance / class performance inside the total; paperMarks = the rest
+  attendanceMarks: partsOf(p).att,
+  performanceMarks: partsOf(p).perf,
+  paperMarks: partsOf(p).core,
   // written = answer sheets + a seat in the sitting plan; oral = neither (step 42)
   mode: p.paper_mode === 'oral' ? 'oral' : 'written',
   // own pass % (null = the exam's), the % in force and the marks it means (step 56)
@@ -411,6 +416,8 @@ const saveClassPapers = async (campusId, examId, classGroupId, papers, { markers
     if (pass !== null && !(pass > 0 && pass <= 100)) throw new ApiError(422, 'Pass percentage must be more than 0 and at most 100');
     const obj = p.objMarks === null || p.objMarks === undefined || p.objMarks === '' ? 0 : Number(p.objMarks);
     if (!(obj >= 0 && obj <= total)) throw new ApiError(422, 'Objective / Oral marks must be between 0 and the total marks');
+    // attendance / class performance marks inside the total (step 65); obj must fit the rest
+    Object.assign(p, { weight: weightageValues(p, total, obj) });
     if (exam.start_date && p.date && p.date < day(exam.start_date)) throw new ApiError(422, `A paper date (${p.date}) is before the exam starts`);
     if (exam.end_date && p.date && p.date > day(exam.end_date)) throw new ApiError(422, `A paper date (${p.date}) is after the exam ends`);
   }
@@ -450,6 +457,7 @@ const saveClassPapers = async (campusId, examId, classGroupId, papers, { markers
         duration_minutes: p.durationMinutes || null,
         total_marks: p.totalMarks,
         obj_marks: p.objMarks ? Number(p.objMarks) : null,
+        ...p.weight,
         ...(p.mode ? { paper_mode: p.mode === 'oral' ? 'oral' : 'written' } : {}),
         pass_percent: p.passPercent === '' || p.passPercent === undefined || p.passPercent === null ? null : Number(p.passPercent),
         pass_marks: null,
@@ -470,6 +478,8 @@ const saveClassPapers = async (campusId, examId, classGroupId, papers, { markers
           });
           if (over) throw new ApiError(409, 'Some students already have more Objective / Subjective marks than the new parts allow');
         }
+        // attendance / class performance parts changed: the stored marks follow (step 65)
+        await refitPaperMarks(exam, row, partsOf(row), next, transaction);
         await row.update(values, { transaction });
       } else {
         await ExamPaper.create({ ...values, exam_id: exam.id, class_group_id: classGroupId, subject_id: p.subjectId }, { transaction });
@@ -517,7 +527,8 @@ const copyClassPapers = async (campusId, examId, fromClassGroupId, toClassGroupI
     for (const cls of targets) {
       await ExamPaper.bulkCreate(source.map((p) => ({
         exam_id: exam.id, class_group_id: cls.id, subject_id: p.subject_id, paper_date: p.paper_date, start_time: p.start_time,
-        duration_minutes: p.duration_minutes, total_marks: p.total_marks, obj_marks: p.obj_marks, paper_mode: p.paper_mode, pass_marks: p.pass_marks, pass_percent: p.pass_percent,
+        duration_minutes: p.duration_minutes, total_marks: p.total_marks, obj_marks: p.obj_marks,
+        attendance_marks: p.attendance_marks, performance_marks: p.performance_marks, paper_mode: p.paper_mode, pass_marks: p.pass_marks, pass_percent: p.pass_percent,
       })), { transaction });
     }
     if (markers.length) await writeAppointments(campusId, markers, userId, transaction);

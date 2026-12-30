@@ -1,6 +1,7 @@
 import RichText from '@/modules/homework/components/RichText'
 import { classNameText } from '@/modules/homework/utils/labels'
 import { clock, fmtDate, ordinal } from '../utils/entryFormat'
+import ReportTitle from '@/components/print/ReportTitle'
 
 // Printed entry test papers on the campus letterhead: roll number slips (2 per page), the blank
 // marks sheet of a class, and the merit list. `.fee-page` = one printed page (usePrintJob).
@@ -10,7 +11,7 @@ const LANDSCAPE = { width: '281mm' }
 const c = 'border border-black px-1.5 py-1'
 
 function Letterhead({ titleUrl, max = '28mm' }) {
-  return titleUrl ? <img src={titleUrl} alt="" className="mb-2 w-full object-contain" style={{ maxHeight: max }} /> : null
+  return titleUrl ? <ReportTitle titleUrl={titleUrl} maxHeight={max} /> : null
 }
 
 export function RollSlipsPrint({ test, applicants, papersByClass, titleUrl }) {

@@ -1,7 +1,7 @@
 import ChallanBanks from './ChallanBanks'
 import RichText from '@/modules/homework/components/RichText'
 import { classLabelText } from '@/modules/homework/utils/labels'
-import { longDate, rupees } from '../utils/feeFormat'
+import { challanTitle, longDate, rupees } from '../utils/feeFormat'
 
 const COPIES = ['Bank copy', 'School copy', 'Parent copy']
 
@@ -24,7 +24,7 @@ function Copy({ copy, challans, settings, titleUrl }) {
   const first = challans[0]
   const due = challans.map((c) => c.dueDate).sort()[0]
   const balance = challans.reduce((s, c) => s + c.balance, 0)
-  const lateTotal = challans.reduce((s, c) => s + c.balance + (!c.items.some((i) => i.kind === 'fine') && !c.fineWaived && fine > 0 ? fine : 0), 0)
+  const lateTotal = challans.reduce((s, c) => s + c.balance + (!c.group && !c.items.some((i) => i.kind === 'fine') && !c.fineWaived && fine > 0 ? fine : 0), 0)
 
   return (
     <div className="flex flex-col border border-black p-[3mm]" style={{ minHeight: '180mm' }}>
@@ -32,7 +32,7 @@ function Copy({ copy, challans, settings, titleUrl }) {
         ? <img src={titleUrl} alt="" className="mb-1 w-full object-contain" style={{ maxHeight: '20mm' }} />
         : <p className="text-center text-sm font-bold uppercase">{campus?.name ?? 'Fee challan'}</p>}
       <div className="my-1 flex items-center justify-between border-y border-black py-0.5 font-semibold">
-        <span>FAMILY FEE CHALLAN</span><span className="uppercase">{copy}</span>
+        <span>FAMILY {challanTitle(first)}</span><span className="uppercase">{copy}</span>
       </div>
       <ChallanBanks settings={settings} challan={first} />
       <p><b>Family no:</b> {first.familyNo} · <b>Month:</b> {first.period}</p>
@@ -60,7 +60,7 @@ function Copy({ copy, challans, settings, titleUrl }) {
 
       <div className="mt-1 space-y-0.5 border-2 border-black p-1">
         <p className="flex justify-between font-bold"><span>Family total by {longDate(due)}</span><span>{rupees(balance)}</span></p>
-        {lateTotal !== balance && <p className="flex justify-between"><span>Payable after due date</span><span>{rupees(lateTotal)}</span></p>}
+        {balance > 0 && lateTotal !== balance && <p className="flex justify-between"><span>Payable after due date</span><span>{rupees(lateTotal)}</span></p>}
       </div>
       {settings?.challanNote && <p className="mt-1 text-[9px]">{settings.challanNote}</p>}
       <div className="mt-auto flex justify-between pt-5 text-[9px]">

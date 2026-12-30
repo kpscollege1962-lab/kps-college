@@ -46,6 +46,9 @@ module.exports = {
     body('papers.*.totalMarks').isFloat({ min: 1, max: 1000 }).toFloat(),
     body('papers.*.mode').optional({ values: 'null' }).isIn(['written', 'oral']).withMessage('A paper is written or oral'),
     body('papers.*.objMarks').optional({ values: 'null' }).isFloat({ min: 0, max: 1000 }).withMessage('Objective / Oral marks: 0 to the total').toFloat(),
+    // weightage (step 65): marks for attendance / class performance inside the total
+    body('papers.*.attendanceMarks').optional({ values: 'null' }).isFloat({ min: 0, max: 1000 }).withMessage('Attendance marks: 0 or more').toFloat(),
+    body('papers.*.performanceMarks').optional({ values: 'null' }).isFloat({ min: 0, max: 1000 }).withMessage('Class performance marks: 0 or more').toFloat(),
     body('papers.*.passPercent').optional({ values: 'null' }).isFloat({ gt: 0, max: 100 }).withMessage('Pass percentage: more than 0, at most 100').toFloat(),
     // who enters the marks of a paper in each section (the timetable teacher, the exam office or a
     // named teacher), saved with the papers
@@ -78,6 +81,11 @@ module.exports = {
     body('academicLevel').optional({ values: 'null' }).isIn(['pre_primary', 'primary', 'middle', 'secondary', 'higher_secondary'])],
   setRoll: [examId, id('enrollmentId'), body('rollNo').optional({ nullable: true }).isString().trim().isLength({ max: 20 })],
   awardList: [examId, id('paperId'), qid('sectionId')],
+  weightage: [
+    examId, id('paperId'),
+    body('attendanceMarks').optional({ values: 'null' }).isFloat({ min: 0, max: 1000 }).withMessage('Attendance marks: 0 or more').toFloat(),
+    body('performanceMarks').optional({ values: 'null' }).isFloat({ min: 0, max: 1000 }).withMessage('Class performance marks: 0 or more').toFloat(),
+  ],
   saveAwardList: [
     examId, id('paperId'), bid('sectionId'),
     body('submit').optional().isBoolean().toBoolean(),
@@ -87,6 +95,10 @@ module.exports = {
     body('records.*.marks').optional({ nullable: true }),
     body('records.*.objMarks').optional({ nullable: true }),
     body('records.*.subjMarks').optional({ nullable: true }),
+    // weightage parts (step 65)
+    body('records.*.paperMarks').optional({ nullable: true }),
+    body('records.*.attendanceMarks').optional({ nullable: true }),
+    body('records.*.performanceMarks').optional({ nullable: true }),
     // numbers of the extra answer sheets given in the hall (step 40)
     body('records.*.extraSheetNos').optional({ nullable: true }).isArray({ max: 20 }).withMessage('At most 20 extra sheets per student'),
     body('records.*.extraSheetNos.*').isString().trim().isLength({ min: 1, max: 30 }).withMessage('Extra sheet number: up to 30 letters'),

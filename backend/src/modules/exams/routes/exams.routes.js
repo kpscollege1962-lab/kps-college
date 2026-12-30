@@ -48,6 +48,8 @@ router.put('/:examId/candidates/:enrollmentId/roll-number', ...guard('update', '
 router.get('/:examId/award-lists', ...either([['read', 'ExamMarks'], ['enter', 'ExamMarks']], v.examId), c.progress);
 router.get('/:examId/papers/:paperId/award-list', ...either([['read', 'ExamMarks'], ['enter', 'ExamMarks']], v.awardList), c.awardList);
 router.put('/:examId/papers/:paperId/award-list', ...guard('enter', 'ExamMarks', v.saveAwardList), c.saveAwardList);
+// weightage of a paper: marks for attendance / class performance (the office or the paper's teacher, step 65)
+router.put('/:examId/papers/:paperId/weightage', ...guard('enter', 'ExamMarks', v.weightage), c.weightage);
 router.post('/:examId/papers/:paperId/award-list/unlock', ...guard('unlock', 'ExamMarks', v.unlock), c.unlock);
 
 // Results (office, or the form master of the class: checked in the service)

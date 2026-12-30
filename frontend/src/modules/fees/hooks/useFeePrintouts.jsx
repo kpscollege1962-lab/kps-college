@@ -93,9 +93,10 @@ export function useFeePrintouts(campusId, { mine = false } = {}) {
   // null = could not load (told).
   const challanOrFamily = async (c, settings, titleUrl, variant, sessionId) => {
     if (c.familyNo && sessionId) {
-      const r = await getFamilyService(campusId, c.familyNo, { sessionId })
+      const r = await getFamilyService(campusId, c.familyNo, { sessionId, group: c.group || 'main' })
       if (!r.success) { toast.error(r.message || 'Could not load the family challan'); return null }
-      const kids = (r.data?.challans ?? []).filter((x) => x.month === c.month && x.year === c.year && x.status !== 'carried')
+      // the children's challans of that month and the same challan group (main fee / Transport …)
+      const kids = (r.data?.challans ?? []).filter((x) => x.month === c.month && x.year === c.year && (x.group || '') === (c.group || '') && x.status !== 'carried')
       if (kids.length > 1) {
         const sheet = <FamilyChallanSheet challans={kids} settings={settings} titleUrl={titleUrl} />
         // a chosen challan design prints without page margins: keep the family sheet's own margin
@@ -108,7 +109,7 @@ export function useFeePrintouts(campusId, { mine = false } = {}) {
   // pairs = [{ challan (with student, class, payments), payment }]
   const receipts = (pairs, settings, titleUrl) => {
     if (!receipt.design) {
-      return <>{pairs.map(({ challan: c, payment }) => <ReceiptSheet key={payment.id} challan={c} payment={payment} settings={settings} titleUrl={titleUrl} />)}</>
+      return <>{pairs.map(({ challan: c, payment }) => <ReceiptSheet key={payment.id} challan={c} payment={payment} settings={settings} titleUrl={titleUrl} signs={receipt.common} />)}</>
     }
     const copies = copiesOf(receipt.design, ['Parent copy', 'School copy'])
     return (
@@ -119,7 +120,7 @@ export function useFeePrintouts(campusId, { mine = false } = {}) {
   }
 
   const clearanceSlip = (student, cl, campusName, titleUrl) => {
-    if (!clearance.design) return <ClearanceSlip student={student} clearance={cl} campusName={campusName} titleUrl={titleUrl} />
+    if (!clearance.design) return <ClearanceSlip student={student} clearance={cl} campusName={campusName} titleUrl={titleUrl} signs={clearance.common} />
     const copies = copiesOf(clearance.design, ['Student copy', 'Office copy'])
     return (
       <CardPrint design={clearance.design} cards={copies.map((copy) => ({

@@ -3,7 +3,7 @@
 // `common` = the campus's school / letterhead details (usePrintDesign).
 import { classLabelText, classNameText } from '@/modules/homework/utils/labels'
 import { clock, marksText, ordinal, timeRange } from '@/modules/exams/utils/examFormat'
-import { longDate, methodLabel, rupees } from '@/modules/fees/utils/feeFormat'
+import { challanTitle, longDate, methodLabel, periodOf, rupees } from '@/modules/fees/utils/feeFormat'
 import { dmy, longDay } from './fields'
 import { dmcCode, signFields } from '@/modules/signatures/utils/signing'
 
@@ -123,6 +123,9 @@ export const resultCardData = (common, exam, r, className, sizes = null, sheet =
     // the marks sheet (step 32)
     obj_total: blank0(r.objMax), subj_total: blank0(r.subjMax),
     obj_obtained: r.objMax ? marksText(r.objObtained) : '', subj_obtained: r.subjMax ? marksText(r.subjObtained) : '',
+    // paper weightage (step 65): attendance / class performance parts
+    att_total: blank0(r.attMax), perf_total: blank0(r.perfMax),
+    att_obtained: r.attMax ? marksText(r.attObtained) : '', perf_obtained: r.perfMax ? marksText(r.perfObtained) : '',
     attendance: attendanceText(card.exams.find((x) => x.examId === exam?.id)?.attendance),
     class_strength: text(o.classStrength ?? sizes?.class),
     overall_total: text(o.total),
@@ -152,6 +155,10 @@ export const resultCardData = (common, exam, r, className, sizes = null, sheet =
           obtained: absent ? 'Absent' : exempt ? 'Exempt' : (marksText(s.marks) || '—'),
           obj_obtained: mark(s.objMarks ?? (s.subjTotal ? null : s.marks), s.objTotal),
           subj_obtained: mark(s.subjMarks ?? (s.objTotal ? null : s.marks), s.subjTotal),
+          att_total: blank0(s.attTotal),
+          perf_total: blank0(s.perfTotal),
+          att_obtained: mark(s.attMarks, s.attTotal),
+          perf_obtained: mark(s.perfMarks, s.perfTotal),
           percent: absent ? '0.00%' : exempt ? 'Exempt' : s.percent == null ? '' : `${pct2(s.percent)}%`,
           grade: text(s.grade),
           status: s.passed === true ? 'Pass' : s.passed === false ? 'Fail' : '',
@@ -174,6 +181,8 @@ export const resultCardData = (common, exam, r, className, sizes = null, sheet =
       marks: {
         subject: 'Total', total_marks: text(r.max), obj_total: blank0(r.objMax), subj_total: blank0(r.subjMax),
         obtained: marksText(r.obtained), obj_obtained: r.objMax ? marksText(r.objObtained) : '', subj_obtained: r.subjMax ? marksText(r.subjObtained) : '',
+        att_total: blank0(r.attMax), perf_total: blank0(r.perfMax),
+        att_obtained: r.attMax ? marksText(r.attObtained) : '', perf_obtained: r.perfMax ? marksText(r.perfObtained) : '',
         percent: r.result === 'pending' ? '' : `${pct2(r.percent)}%`, grade: text(r.grade), status: r.result === 'pass' ? 'Pass' : r.result === 'fail' ? 'Fail' : '',
       },
       exams: {
@@ -235,26 +244,48 @@ const studentOf = (challan) => ({
   section: text(challan.class?.sectionName),
   roll_no: text(challan.class?.classNo),
 })
+// the challan's lines, then the money already received on it (a row per receipt; the challan
+// list may carry only the paid total), so Total − paid = Balance adds up on the printed challan
+const challanRows = (challan) => {
+  const rows = (challan.items ?? []).map((i, n) => ({ sr: String(n + 1), description: text(i.label), amount: rupees(i.amount) }))
+  const paid = Number(challan.paid) || 0
+  if (paid <= 0) return rows
+  rows.push({ sr: '', description: 'Total', amount: rupees(challan.total) })
+  const receipts = (challan.payments ?? []).filter((p) => !p.voided)
+  if (receipts.length) {
+    for (const p of receipts) rows.push({ sr: '', description: `Paid ${dmy(p.paymentDate)}${p.receiptNo ? ` (${p.receiptNo})` : ''}`, amount: rupees(-p.amount) })
+  } else rows.push({ sr: '', description: 'Already paid', amount: rupees(-paid) })
+  return rows
+}
 export const challanData = (common, challan, settings) => {
   const fine = Number(settings?.lateFineAmount) || 0
   const hasFine = (challan.items ?? []).some((i) => i.kind === 'fine')
-  const lateTotal = Number(challan.balance) + (!hasFine && !challan.fineWaived && fine > 0 ? fine : 0)
+  // the late fine is for the main fee challan only (step 67: none on a Transport / Exam … challan)
+  const lateTotal = Number(challan.balance) + (!challan.group && !hasFine && !challan.fineWaived && fine > 0 ? fine : 0)
   return {
     ...common,
     ...studentOf(challan),
     challan_no: text(challan.challanNo),
-    challan_month: text(challan.period),
+    // "Dec 2026 · Transport" on a separate challan
+    challan_month: text(periodOf(challan)),
+    challan_group: text(challan.group || 'Main fee'),
+    challan_title: challanTitle(challan),
     due_date: dmy(challan.dueDate),
     due_date_long: challan.dueDate ? longDate(challan.dueDate) : '',
     challan_total: rupees(challan.total),
     challan_paid: challan.paid > 0 ? rupees(challan.paid) : '',
-    challan_balance: rupees(challan.balance),
-    challan_late_total: lateTotal !== Number(challan.balance) ? rupees(lateTotal) : '',
+    // a challan paid in full / carried into a newer one says so (it used to print Rs 0)
+    challan_balance: challan.status === 'carried' ? `Carried to ${challan.carriedToChallanNo ?? 'the next challan'}`
+      : Number(challan.balance) <= 0 && Number(challan.paid) > 0 ? 'Paid' : rupees(challan.balance),
+    challan_late_total: Number(challan.balance) > 0 && lateTotal !== Number(challan.balance) ? rupees(lateTotal) : '',
     late_fine: fine > 0 ? rupees(fine) : '',
     challan_note: text(settings?.challanNote),
     challan_banks: banksOf(challan, settings).map((b) => [b.bankName, b.accountTitle, b.accountNo ? `A/C ${b.accountNo}` : ''].filter(Boolean).join(', ')).join('\n'),
-    _rows: { challan: (challan.items ?? []).map((i, n) => ({ sr: String(n + 1), description: text(i.label), amount: rupees(i.amount) })) },
-    _totals: { challan: { description: 'Total', amount: rupees(challan.total) } },
+    _rows: { challan: challanRows(challan) },
+    // with money received the last row is what is left (like the built-in challan), else the total
+    _totals: { challan: Number(challan.paid) > 0
+      ? { description: 'Balance', amount: challan.status === 'carried' ? 'Carried' : rupees(Math.max(0, Number(challan.total) - Number(challan.paid))) }
+      : { description: 'Total', amount: rupees(challan.total) } },
   }
 }
 
@@ -275,7 +306,7 @@ export const receiptData = (common, challan, payment) => {
     ...common,
     ...studentOf(challan),
     challan_no: text(challan.challanNo),
-    challan_month: text(challan.period),
+    challan_month: text(periodOf(challan)),
     receipt_no: text(payment.receiptNo),
     receipt_date: dmy(payment.paymentDate),
     receipt_date_long: payment.paymentDate ? longDate(payment.paymentDate) : '',
@@ -284,6 +315,8 @@ export const receiptData = (common, challan, payment) => {
     reference_no: text(payment.referenceNo),
     paid_into: payment.accountName ? `${payment.accountName}${payment.accountNo ? ` · A/c ${payment.accountNo}` : ''}` : '',
     received_by: text(payment.receivedByName),
+    // Digital fee papers (step 66): the signature of whoever received the money, else the Accountant's
+    sign_received_by: common._receivers?.[payment.receivedById] || common.sign_accountant || '',
     balance_after: rupees(after),
     voided: payment.voided ? `VOIDED: ${text(payment.voidReason)}` : '',
   }

@@ -12,9 +12,10 @@ import { applyCase, caseOfText } from '../utils/textCase'
 // tell which one was clicked. Used by the designer, previews, printing and downloads alike.
 
 // picture links: {letterhead} / {title_english|urdu|combined} / {watermark} / {photo} come from the card's details
-// {sign_form_master} / {sign_principal} / {sign_exam_controller} = the signature picture once that person has signed
+// {sign_form_master} / {sign_principal} / {sign_exam_controller} / {sign_accountant} / {sign_received_by} / {stamp}
+// = the saved signature (Digital signing), empty in Manual
 const resolveSrc = (src, data) => {
-  const m = /^\{(letterhead|title_english|title_urdu|title_combined|watermark|photo|sign_form_master|sign_principal|sign_exam_controller|stamp)\}$/.exec(src ?? '')
+  const m = /^\{(letterhead|title_english|title_urdu|title_combined|watermark|photo|sign_form_master|sign_principal|sign_exam_controller|sign_accountant|sign_received_by|stamp)\}$/.exec(src ?? '')
   return assetUrl(m ? data?.[m[1]] || '' : src) || ''
 }
 
@@ -89,12 +90,14 @@ function TextBox({ el, data, scale }) {
 function TableBox({ el, data, scale }) {
   const t = el.table
   const ref = useRef(null)
-  const cols = t.columns ?? []
   // Details: one row per chosen field ("Percentage | 87.43%"); other sources: the printout's list
   const rows = t.source === 'details'
     ? (t.rows ?? []).map((r) => ({ label: r.label, value: data?.[r.key] ?? '' }))
     : data?._rows?.[t.source] ?? []
   const total = t.total && t.source !== 'details' ? (data?._totals?.[t.source] ?? {}) : null
+  // "Leave out empty columns": a column with nothing in any row (or the total row) is not drawn
+  const cols = (t.columns ?? []).filter((c) => !t.hideEmpty || c.key === 'blank' || t.source === 'details'
+    || [...rows, ...(total ? [total] : [])].some((r) => String(r?.[c.key] ?? '') !== ''))
   const fullPx = t.size * PT_TO_MM * scale
   const rowPx = (t.rowHeight ?? 0) * scale
   const widthSum = cols.reduce((n, c) => n + (c.width || 1), 0) || 1

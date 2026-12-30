@@ -165,15 +165,18 @@ const temporaryRoom = async ({ campusId, sessionId, enrollmentId, concessionId =
   const [y, m] = month.split('-').map(Number);
   const open = await FeeChallan.findAll({ where: { enrollment_id: enrollment.id, status: { [Op.in]: OPEN } }, attributes: ['total_amount', 'paid_amount'] });
   const payableNow = money(open.reduce((sum, c) => sum + money(c.total_amount) - money(c.paid_amount), 0));
-  const challan = await FeeChallan.findOne({
+  // the month's challans: the main fee one + separate ones (transport, exam … step 67)
+  const monthChallans = await FeeChallan.findAll({
     where: { enrollment_id: enrollment.id, session_id: sessionId, year: y, month: m, status: { [Op.ne]: 'cancelled' } },
     include: [{ model: FeeChallanItem, as: 'items' }],
+    order: [['id', 'ASC']],
   });
   const base = { month, payableNow, challan: null, maxOff: null };
-  if (!challan) return base;
+  if (!monthChallans.length) return base;
+  const challan = monthChallans.find((c) => !c.challan_group) ?? monthChallans[0];
   const heads = await FeeHead.findAll({ where: { campus_id: campusId } });
   const headById = new Map(heads.map((h) => [h.id, h]));
-  const feeLines = challan.items.filter((i) => i.kind === 'fee');
+  const feeLines = monthChallans.flatMap((c) => c.items.filter((i) => i.kind === 'fee'));
   const concessions = await concessionsForMonth([enrollment.student_id], m, y);
   const others = concessions.filter((c) => c.id !== Number(concessionId));
   const own = concessions.filter((c) => c.id === Number(concessionId));
@@ -181,11 +184,19 @@ const temporaryRoom = async ({ campusId, sessionId, enrollmentId, concessionId =
   const everything = { fee_head_id: null, mode: 'fixed', value: 1e12, kind: 'other' };
   const room = money(offOf([...others, everything]) - offOf(others)); // what is left of the monthly fees
   const ownNow = money(offOf([...others, ...own]) - offOf(others)); // this concession's part now (edit)
-  const owes = money(money(challan.total_amount) - money(challan.paid_amount));
-  const maxOff = challan.status === 'carried' ? room : Math.max(0, Math.min(room, money(owes + ownNow)));
+  const notCarried = monthChallans.filter((c) => c.status !== 'carried');
+  const total = money(monthChallans.reduce((sum, c) => sum + money(c.total_amount), 0));
+  const paid = money(monthChallans.reduce((sum, c) => sum + money(c.paid_amount), 0));
+  const owes = money(notCarried.reduce((sum, c) => sum + money(c.total_amount) - money(c.paid_amount), 0));
+  const maxOff = !notCarried.length ? room : Math.max(0, Math.min(room, money(owes + ownNow)));
   return {
     ...base,
-    challan: { id: challan.id, challanNo: challan.challan_no, status: challan.status, total: money(challan.total_amount), paid: money(challan.paid_amount), balance: owes },
+    challan: {
+      id: challan.id,
+      challanNo: monthChallans.map((c) => c.challan_no).join(', '),
+      status: notCarried.length ? challan.status : 'carried',
+      total, paid, balance: notCarried.length ? owes : money(money(challan.total_amount) - money(challan.paid_amount)),
+    },
     maxOff: money(maxOff),
   };
 };

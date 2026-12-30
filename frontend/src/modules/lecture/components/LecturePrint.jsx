@@ -2,12 +2,13 @@ import RichText from '@/modules/homework/components/RichText'
 import { classNameText, classLabelText } from '@/modules/homework/utils/labels'
 import { shortDate } from '../utils/lectureFormat'
 import { periodText } from '../utils/syllabusFormat'
+import ReportTitle from '@/components/print/ReportTitle'
 
 const cell = 'border border-black px-1 py-0.5 align-top'
 
 const Head = ({ titleUrl, campusName, title, caption }) => (
   <>
-    {titleUrl ? <img src={titleUrl} alt="" className="mb-1 w-full object-contain" style={{ maxHeight: '22mm' }} /> : <p className="text-center text-base font-bold">{campusName}</p>}
+    <ReportTitle titleUrl={titleUrl} campusName={campusName} maxHeight="22mm" className="mb-1" />
     <p className="my-1 text-center text-sm font-bold">{title}</p>
     <p className="mb-2 text-center">{caption ? `${caption} · ` : ''}Printed {new Date().toLocaleDateString('en-GB')}</p>
   </>

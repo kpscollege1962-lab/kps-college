@@ -84,7 +84,7 @@ const feeCards = async ({ campusId, sessionId, classGroupId, sectionId, enrollme
     studentsData(campusId, session, enrollments.map((e) => e.student_id)),
     FeeChallan.findAll({
       where: { enrollment_id: enrollments.map((e) => e.id), status: { [Op.ne]: 'cancelled' } },
-      attributes: ['id', 'enrollment_id', 'month', 'year', 'due_date', 'total_amount', 'paid_amount', 'status'],
+      attributes: ['id', 'enrollment_id', 'month', 'year', 'challan_group', 'due_date', 'total_amount', 'paid_amount', 'status'],
       include: [
         { model: FeeChallanItem, as: 'items', attributes: ['kind', 'amount'] },
         { model: FeePayment, as: 'payments', attributes: ['amount', 'payment_date', 'receipt_no', 'voided_at'], required: false },
@@ -125,10 +125,9 @@ const feeCards = async ({ campusId, sessionId, classGroupId, sectionId, enrollme
     }
     const extra = examFineRows(myFines);
 
-    const monthRows = keys.map(({ month, year }) => {
-      const label = `${SHORT[month - 1]} ${year}`;
-      const c = mine.find((x) => x.month === month && x.year === year);
-      if (!c) return { month: label, fee: '', concession: '', arrears: '', fine: '', total: '', paid: '', balance: '', paid_on: '', receipt_no: '', status: '' };
+    // a row per challan of the month: the main fee challan first, then the separate ones
+    // (Transport, Examination … step 67) as "Jan 2027 · Transport"
+    const rowOf = (c, label) => {
       const of = (kind) => (c.items ?? []).filter((i) => (i.kind ?? 'fee') === kind).reduce((t, i) => t + money(i.amount), 0);
       const pays = (c.payments ?? []).filter((p) => !p.voided_at).sort((a, b) => String(a.payment_date).localeCompare(String(b.payment_date)));
       const paid = pays.reduce((t, p) => t + money(p.amount), 0);
@@ -137,6 +136,7 @@ const feeCards = async ({ campusId, sessionId, classGroupId, sectionId, enrollme
       sum.fee += of('fee'); sum.concession += -of('concession'); sum.fine += of('fine'); sum.paid += paid; sum.balance += balance;
       return {
         month: label,
+        group: c.challan_group || '',
         fee: fmt(of('fee')),
         concession: fmt(-of('concession')),
         arrears: fmt(of('arrears')),
@@ -148,15 +148,26 @@ const feeCards = async ({ campusId, sessionId, classGroupId, sectionId, enrollme
         receipt_no: pays.map((p) => p.receipt_no).filter(Boolean).join(', '),
         status: open && c.due_date < today ? 'Overdue' : (STATUS[c.status] ?? ''),
       };
+    };
+    const monthRows = keys.map(({ month, year }) => {
+      const label = `${SHORT[month - 1]} ${year}`;
+      const list = mine.filter((x) => x.month === month && x.year === year)
+        .sort((a, b) => (a.challan_group || '').localeCompare(b.challan_group || '') || a.id - b.id);
+      if (!list.length) return [{ month: label, fee: '', concession: '', arrears: '', fine: '', total: '', paid: '', balance: '', paid_on: '', receipt_no: '', status: '' }];
+      return list.map((c) => rowOf(c, c.challan_group ? `${label} · ${c.challan_group}` : label));
     });
 
     // each fine under its month; a month that is not on the card = at the end
     const onCard = (x) => keys.some((k) => k.month === x.month && k.year === x.year);
     const rows = [
-      ...keys.flatMap((k, i) => [monthRows[i], ...extra.filter((x) => x.month === k.month && x.year === k.year).map((x) => x.row)]),
+      ...keys.flatMap((k, i) => [...monthRows[i], ...extra.filter((x) => x.month === k.month && x.year === k.year).map((x) => x.row)]),
       ...extra.filter((x) => !onCard(x)).map((x) => x.row),
     ];
 
+    // everything billed on the card = paid + still owed (fees, old dues, fines, less concessions);
+    // a month carried into the next is counted once, so the Total column adds up:
+    // charged − paid = owed now (29 Dec 2026, client: the Total column had no total)
+    const charged = money(sum.paid + sum.balance);
     const { _sort, ...data } = person; // eslint-disable-line no-unused-vars
     cards.push({
       enrollmentId: e.id,
@@ -164,7 +175,7 @@ const feeCards = async ({ campusId, sessionId, classGroupId, sectionId, enrollme
       data: {
         ...data,
         session: session.name,
-        fee_charged: fmt(sum.fee, true),
+        fee_charged: fmt(charged, true),
         fee_concessions: fmt(sum.concession, true),
         fee_fines: fmt(sum.fine, true),
         fee_paid: fmt(sum.paid, true),
@@ -173,7 +184,7 @@ const feeCards = async ({ campusId, sessionId, classGroupId, sectionId, enrollme
       rows,
       // the total row: owed now = open balances (carried months are counted once, in the later month)
       totals: {
-        fee: fmt(sum.fee, true), concession: fmt(sum.concession), fine: fmt(sum.fine), paid: fmt(sum.paid, true), balance: fmt(sum.balance, true),
+        fee: fmt(sum.fee, true), concession: fmt(sum.concession), fine: fmt(sum.fine), total: fmt(charged, true), paid: fmt(sum.paid, true), balance: fmt(sum.balance, true),
       },
     });
   }

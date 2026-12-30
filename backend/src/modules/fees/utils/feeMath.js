@@ -45,6 +45,9 @@ const getFeeSettings = async (campusId, transaction) => {
 const fineDueOn = (challan, items, settings, today = localToday()) => {
   const fine = money(settings.late_fine_amount);
   if (fine <= 0 || challan.fine_waived || !OPEN.includes(challan.status)) return 0;
+  // the campus's late fine is for the main fee challan; separate challans (transport, exam, fines …,
+  // step 67) get none
+  if (challan.challan_group) return 0;
   if ((items ?? []).some((i) => i.kind === 'fine')) return 0;
   return today > addDays(challan.due_date, settings.fine_grace_days ?? 0) ? fine : 0;
 };

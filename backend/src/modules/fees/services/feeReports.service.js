@@ -50,6 +50,7 @@ const defaulters = async ({ campusId, sessionId, classGroupId, sectionId, dueFro
       challanNo: c.challan_no,
       enrollmentId: c.enrollment_id,
       period: periodLabel(c.month, c.year),
+      group: c.challan_group || '',
       dueDate: c.due_date,
       daysLate: Math.max(0, Math.round((Date.parse(today) - Date.parse(c.due_date)) / 86400000)),
       monthsPending: 1 + arrears.length,
@@ -87,7 +88,7 @@ const collection = async ({ campusId, from, to }) => {
     include: [
       {
         model: FeeChallan, as: 'challan', required: true, where: { campus_id: campusId },
-        attributes: ['id', 'challan_no', 'month', 'year', 'enrollment_id'],
+        attributes: ['id', 'challan_no', 'month', 'year', 'challan_group', 'enrollment_id'],
         include: [{
           model: Enrollment, as: 'enrollment',
           include: [
@@ -128,10 +129,12 @@ const collection = async ({ campusId, from, to }) => {
       method: p.method,
       referenceNo: p.reference_no,
       voided: Boolean(p.voided_at),
+      receivedById: p.received_by ?? null,
       receivedByName: userName(p.receivedByUser),
       challanId: p.challan.id,
       challanNo: p.challan.challan_no,
       period: periodLabel(p.challan.month, p.challan.year),
+      group: p.challan.challan_group || '',
       enrollmentId: p.challan.enrollment_id,
       student: { id: p.challan.enrollment.student.id, fullName: p.challan.enrollment.student.full_name, grNo: p.challan.enrollment.student.gr_no },
       class: classOf(p.challan.enrollment),

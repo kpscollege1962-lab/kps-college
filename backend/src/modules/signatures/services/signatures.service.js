@@ -1,57 +1,59 @@
-// Digital signatures on DMCs and certificates (Dec 2026, steps 52–54).
+// Signatures on printed documents (steps 52–54, reworked 30 Dec 2026, step 66).
 //
-// - Everyone who signs keeps their own signature (Settings → My signature): a PNG, stored in the
-//   database, never a public file. The Super Admin may also keep one for any account.
-// - DMCs (per exam + class, once the results are final = "published"): the FORM MASTER of each
-//   section (Period 1 teacher) signs their section, the Controller of Examinations the class; the
-//   campus's school stamp goes beside the Controller's signature. When every line is signed the
-//   Controller clicks Issue; the Campus Admin, the Principal or the Super Admin approves (issued:
-//   students see their result and DMC, each DMC gets its check number / QR) or sends it back.
-// - Certificates (card kind 'certificate', per issue): the Principal, with the stamp. A certificate
-//   reaches the student only once it is signed.
-// - The Super Admin has every authority: signs any line with any saved signature (applied_by),
-//   takes any signature back, issues / approves / withdraws.
-// - Signing copies the picture onto the signature row and stores a SHA-256 fingerprint of what was
-//   signed. Unpublishing the results, re-issuing / changing / withdrawing a certificate cancels the
-//   signatures (voided, never deleted).
-// - Whoever has to sign / issue / approve is told (myWaiting → pop-up + Home); when nobody holds
-//   that role at the campus, the Super Admin is told instead.
+// Each campus chooses per kind of document (Settings → Campus settings → Signatures):
+//   manual   the lines print empty: signed by hand (pen) on paper
+//   digital  the saved signature of whoever holds the line prints by itself, nobody clicks Sign
+// Kinds (DOCS): dmc (DMCs, result cards, the multiple-exam DMC: form master of the section,
+// Controller of Examinations, Principal = Campus Admin + school stamp), certificate (SLC,
+// character…: Principal + stamp), exam_papers (admit cards, date sheet, duty sheet: Controller +
+// Principal), fee_papers (challans, receipts, fee card, clearance slip: Accountant, the receipt the
+// person who received the money, the Principal on the clearance slip).
+//
+// - Everyone who signs keeps their own signature (Settings → My signature): a PNG in the database.
+//   The Super Admin may keep one for any account (Users' profile).
+// - Nothing waits for signatures any more: students see a result once it is published and a
+//   certificate once it is issued (user's choice, 30 Dec 2026). The DMC check numbers (QR) are made
+//   when the results are published (worked out again when published again).
+// - Whoever has to sign digitally but has no saved signature is told (Waiting for you); the Super
+//   Admin is told about lines nobody can fill (no holder with a signature, no stamp).
+// - The old click-to-sign rows (doc_signatures, dmc_issues) are kept as history, never printed.
 const crypto = require('crypto');
-const { Op } = require('sequelize');
 const {
-  sequelize, UserSignature, DocSignature, DmcCode, DmcIssue, UserRoleCampus, UserGlobalRole, Role, User, Exam, ExamPaper,
-  CardIssue, CardIssueItem, Campus, Student, Staff, CampusStamp, Enrollment, Section, ClassGroup,
+  sequelize, UserSignature, DmcCode, UserRoleCampus, UserGlobalRole, Role, User, Exam,
+  CardIssueItem, Campus, Student, Staff, CampusStamp, Enrollment, Section,
 } = require('../../../models');
 const { STUDIED_SESSION } = require('../../../utils/enrollmentStatus');
 const ApiError = require('../../../utils/ApiError');
 const { ROLES } = require('../../../constants/roles');
 
-// 28 Dec 2026 (client): the school has no separate Principal: the CAMPUS ADMIN is the Principal and
-// signs the Principal line (DMCs and certificates). A Principal role account, if one is ever given,
-// may sign it too.
+// 28 Dec 2026 (client): the school has no separate Principal: the CAMPUS ADMIN is the Principal.
 const SLOTS = {
-  form_master: { title: 'Form master' },
+  form_master: { title: 'Form master', who: 'the form masters (Period 1 teachers)' },
   exam_controller: { roles: [ROLES.EXAM_CONTROLLER], title: 'Controller of Examinations', who: 'the Controller of Examinations' },
   principal: { roles: [ROLES.CAMPUS_ADMIN, ROLES.PRINCIPAL], title: 'Principal', who: 'the Campus Admin (as Principal)' },
+  accountant: { roles: [ROLES.ACCOUNTANT], title: 'Accountant', who: 'the Accountant' },
 };
-// who must sign, in the order the lines are printed (DMCs: form master, Controller, Principal = Campus Admin)
-const REQUIRED = { dmc: ['form_master', 'exam_controller', 'principal'], card_issue: ['principal'] };
-// the line the school stamp goes beside (the Principal's, on DMCs too since 28 Dec 2026)
-const STAMP_SLOT = { dmc: 'principal', card_issue: 'principal' };
+// the kinds of documents, their signature lines (in print order) and where the stamp goes
+const DOCS = {
+  dmc: { label: 'DMCs and result cards', note: 'DMCs, result cards and the multiple-exam DMC', lines: ['form_master', 'exam_controller', 'principal'] },
+  certificate: { label: 'Certificates', note: 'SLC, character, bonafide, date of birth and every other certificate', lines: ['principal'] },
+  exam_papers: { label: 'Exam office papers', note: 'Admit cards, date sheet and duty sheet', lines: ['exam_controller', 'principal'] },
+  fee_papers: { label: 'Fee papers', note: 'Fee challans, receipts (signed by whoever received the money), fee cards and fee clearance slips', lines: ['accountant', 'principal'] },
+};
+const DOC_KEYS = Object.keys(DOCS);
+const MODES = ['manual', 'digital'];
+// printouts of Cards & certificates → the kind of document they are
+const PURPOSE_DOC = {
+  result_card: 'dmc', admit_card: 'exam_papers', date_sheet: 'exam_papers',
+  fee_challan: 'fee_papers', fee_receipt: 'fee_papers', fee_card: 'fee_papers', clearance_slip: 'fee_papers',
+};
 // card kinds that are signed (ID cards are not)
 const SIGNED_KINDS = ['certificate'];
 // roles that may keep their own signature (a form master is a Teacher)
-const SIGNING_ROLES = [ROLES.CAMPUS_ADMIN, ROLES.PRINCIPAL, ROLES.EXAM_CONTROLLER, ROLES.TEACHER];
-// who approves issued DMCs (besides the Super Admin)
-const APPROVER_ROLES = [ROLES.CAMPUS_ADMIN, ROLES.PRINCIPAL];
-const ROLE_LABEL = {
-  SUPER_ADMIN: 'Super Admin', SCHOOL_ADMIN: 'School Admin', CAMPUS_ADMIN: 'Campus Admin', PRINCIPAL: 'Principal',
-  TEACHER: 'Teacher', EXAM_CONTROLLER: 'Controller of Examinations', ACCOUNTANT: 'Accountant', RECEPTIONIST: 'Receptionist',
-  LIBRARIAN: 'Librarian', PRO: 'PRO', CHIEF_PROCTOR: 'Chief Proctor',
-};
+const SIGNING_ROLES = [ROLES.CAMPUS_ADMIN, ROLES.PRINCIPAL, ROLES.EXAM_CONTROLLER, ROLES.TEACHER, ROLES.ACCOUNTANT];
 
 const userName = (u) => (u ? [u.first_name, u.last_name].filter(Boolean).join(' ') : '');
-// the step's tables / columns are not there yet (migration not run): no signing, never an error
+// the step's tables / columns are not there yet (migration not run): manual, never an error
 const noTable = (err) => ['ER_NO_SUCH_TABLE', 'ER_BAD_FIELD_ERROR'].includes(err?.original?.code ?? err?.parent?.code);
 
 // JSON with sorted keys, so the same content always gives the same fingerprint
@@ -62,18 +64,53 @@ const stable = (v) => {
 };
 const sha = (v) => crypto.createHash('sha256').update(stable(v)).digest('hex');
 
+// ── Manual / Digital per campus (step 66) ────────────────────────────────────
+const cleanModes = (raw) => {
+  let v = raw;
+  if (typeof v === 'string') { try { v = JSON.parse(v); } catch { v = null; } }
+  return Object.fromEntries(DOC_KEYS.map((k) => [k, MODES.includes(v?.[k]) ? v[k] : 'manual']));
+};
+// read with plain SQL (not on the Campus model): before step 66 every document is Manual
+const signingModes = async (campusId) => {
+  try {
+    const [rows] = await sequelize.query('SELECT signing_modes FROM campuses WHERE id = ?', { replacements: [campusId] });
+    return cleanModes(rows[0]?.signing_modes ?? null);
+  } catch (err) {
+    if (noTable(err)) return cleanModes(null);
+    throw err;
+  }
+};
+const modeOf = async (campusId, doc) => (await signingModes(campusId))[doc];
+
+const saveSigningModes = async (campusId, modes) => {
+  if (!(await Campus.count({ where: { id: campusId } }))) throw new ApiError(404, 'Campus not found');
+  const next = { ...(await signingModes(campusId)) };
+  for (const k of DOC_KEYS) if (MODES.includes(modes?.[k])) next[k] = modes[k];
+  try {
+    await sequelize.query('UPDATE campuses SET signing_modes = ? WHERE id = ?', { replacements: [JSON.stringify(next), campusId] });
+  } catch (err) {
+    if (noTable(err)) throw new ApiError(409, 'Run the database step 66 first (npm run db:migrate:apply)');
+    throw err;
+  }
+  return signingOverview(campusId); // eslint-disable-line no-use-before-define
+};
+
 // ── Who is who ───────────────────────────────────────────────────────────────
 const isSuper = async (userId) => Boolean(userId) && (await UserGlobalRole.count({
   where: { user_id: userId, is_active: 1 },
   include: [{ model: Role, as: 'role', where: { name: ROLES.SUPER_ADMIN }, attributes: [] }],
 })) > 0;
 
+// the accounts holding one of the roles at the campus, in the order of the roles given
+// (Principal line: Campus Admin first, then a Principal account if there is one)
 const roleHolders = async (campusId, roleNames) => {
   const rows = await UserRoleCampus.findAll({
     where: { campus_id: campusId, is_active: 1 },
-    include: [{ model: Role, as: 'role', where: { name: roleNames }, attributes: [] }],
+    include: [{ model: Role, as: 'role', where: { name: roleNames }, attributes: ['name'] }],
     attributes: ['user_id'],
+    order: [['id', 'ASC']],
   });
+  rows.sort((a, b) => roleNames.indexOf(a.role?.name) - roleNames.indexOf(b.role?.name));
   return [...new Set(rows.map((r) => r.user_id))];
 };
 const holdersOf = (campusId, slot) => (SLOTS[slot]?.roles ? roleHolders(campusId, SLOTS[slot].roles) : []);
@@ -96,7 +133,7 @@ const formMastersOf = async (campusId, sessionId) => {
   return out;
 };
 
-// the sections of a class that have students this session (each gets a form master line)
+// the sections of a class that have students this session (each prints its own form master)
 const classSections = async (classGroupId, sessionId) => {
   const rows = await Enrollment.findAll({
     where: { class_group_id: classGroupId, session_id: sessionId, status: STUDIED_SESSION },
@@ -113,6 +150,19 @@ const isSigner = async (userId) => (await isSuper(userId)) || (await UserRoleCam
   where: { user_id: userId, is_active: 1 },
   include: [{ model: Role, as: 'role', where: { name: SIGNING_ROLES }, attributes: [] }],
 })) > 0;
+
+// the saved signatures of some accounts: Map userId -> { userId, name, image }
+const signaturesOf = async (userIds) => {
+  const ids = [...new Set(userIds.filter(Boolean))];
+  if (!ids.length) return new Map();
+  const [sigs, users] = await Promise.all([
+    UserSignature.findAll({ where: { user_id: ids }, attributes: ['user_id', 'image'] }),
+    User.findAll({ where: { id: ids }, attributes: ['id', 'first_name', 'last_name', 'gender'] }),
+  ]);
+  return new Map(sigs.map((s) => [s.user_id, { userId: s.user_id, name: userName(users.find((u) => u.id === s.user_id)) || 'Signer', image: s.image }]));
+};
+// the first holder (in order) who has a saved signature
+const firstSigned = (holders, sigs) => holders.map((id) => sigs.get(id)).find(Boolean) ?? null;
 
 // ── Signatures (pictures) ────────────────────────────────────────────────────
 const MAX_BYTES = 300 * 1024;
@@ -143,12 +193,11 @@ const putSignature = async (userId, image) => {
 };
 
 const saveMySignature = async (userId, image) => {
-  if (!(await isSigner(userId))) throw new ApiError(403, 'Only the form masters, the Controller of Examinations and the Campus Admin (Principal) keep a signature here');
+  if (!(await isSigner(userId))) throw new ApiError(403, 'Only the form masters, the Controller of Examinations, the Accountant and the Campus Admin (Principal) keep a signature here');
   await putSignature(userId, image);
   return mySignature(userId);
 };
 
-// removing it never touches documents already signed (they keep their copy)
 const removeMySignature = async (userId) => {
   await UserSignature.destroy({ where: { user_id: userId } });
   return mySignature(userId);
@@ -175,30 +224,9 @@ const removeUserSignature = async (actorId, userId) => {
   return userSignature(actorId, userId);
 };
 
-// The Super Admin's choice when signing: every saved signature of someone with a role at this
-// campus (or a whole-school role), with their roles.
-const signatureOptions = async (campusId, actorId) => {
-  await assertSuper(actorId);
-  const sigs = await UserSignature.findAll({ attributes: ['user_id', 'image'] });
-  if (!sigs.length) return { options: [] };
-  const ids = sigs.map((s) => s.user_id);
-  const [people, campusRoles, globalRoles] = await Promise.all([
-    User.findAll({ where: { id: ids }, attributes: ['id', 'first_name', 'last_name', 'gender'] }),
-    UserRoleCampus.findAll({ where: { user_id: ids, campus_id: campusId, is_active: 1 }, include: [{ model: Role, as: 'role', attributes: ['name'] }], attributes: ['user_id'] }),
-    UserGlobalRole.findAll({ where: { user_id: ids, is_active: 1 }, include: [{ model: Role, as: 'role', attributes: ['name'] }], attributes: ['user_id'] }),
-  ]);
-  const rolesOf = (id) => [...new Set([...globalRoles, ...campusRoles].filter((r) => r.user_id === id).map((r) => ROLE_LABEL[r.role?.name] ?? r.role?.name).filter(Boolean))];
-  const options = sigs
-    .map((s) => ({ userId: s.user_id, name: userName(people.find((u) => u.id === s.user_id)), roles: rolesOf(s.user_id), image: s.image }))
-    .filter((o) => o.roles.length);
-  options.sort((a, b) => a.name.localeCompare(b.name));
-  return { options };
-};
-
 // ── School stamp ─────────────────────────────────────────────────────────────
-// One per campus (step 53), kept by the Super Admin in Campus settings (route needs update
-// Campus). Printed beside the Controller's signature on DMCs and the Principal's on certificates;
-// signed documents keep their own copy, so changing / removing it never touches them.
+// One per campus (step 53), kept by the Super Admin in Campus settings (route needs update Campus).
+const stampOf = async (campusId) => (await CampusStamp.findOne({ where: { campus_id: campusId } }))?.image ?? null;
 const campusStamp = async (campusId) => {
   const row = await CampusStamp.findOne({ where: { campus_id: campusId } });
   return { campusId, image: row?.image ?? null, updatedAt: row?.updatedAt ?? null };
@@ -215,35 +243,30 @@ const removeStamp = async (campusId) => {
   return campusStamp(campusId);
 };
 
-// ── Lines of a document ──────────────────────────────────────────────────────
-const liveOf = (docType, where, transaction) => DocSignature.findAll({
-  where: { ...where, doc_type: docType, voided_at: null }, order: [['signed_at', 'ASC']], transaction,
-});
-const sameSection = (s, sectionId) => (s.section_id ?? null) === (sectionId ?? null);
-
-// one signature line: who signed (or who should), may I sign / take it back
-const lineOf = ({ slot, sectionId = null, live, holders, holderNames, userId, superUser, open, locked }) => {
-  const s = live.find((x) => x.slot === slot && sameSection(x, sectionId));
-  const mine = Boolean(s) && Boolean(userId) && ((s.user_id === userId && !s.applied_by) || s.applied_by === userId);
+// ── One printed line ─────────────────────────────────────────────────────────
+// { slot, sectionId, title, signed: { name, at, image, stamp, auto } | null, holderNames, missing }
+// missing = Digital but nobody holding the line has a saved signature (prints empty)
+const lineOf = ({ slot, sectionId = null, title = SLOTS[slot].title, holders, holderNames, sigs, digital, at, stamp }) => {
+  const s = digital ? firstSigned(holders, sigs) : null;
   return {
     slot,
     sectionId,
-    title: SLOTS[slot].title,
-    signed: s ? {
-      id: s.id, name: s.signer_name, at: s.signed_at, image: s.image, stamp: s.stamp ?? null, appliedBy: Boolean(s.applied_by), mine,
-    } : null,
+    title,
+    signed: s ? { name: s.name, at, image: s.image, stamp: stamp ?? null, auto: true } : null,
     holders: holders.length,
     holderNames,
-    canSign: !s && open && Boolean(userId) && (holders.includes(userId) || superUser),
-    canWithdraw: Boolean(s) && !locked && (mine || superUser),
+    missing: digital && !s,
   };
 };
 
 const findUsers = async (ids) => (ids.length ? User.findAll({ where: { id: ids }, attributes: ['id', 'first_name', 'last_name', 'gender'] }) : []);
-const namesOf = async (ids) => (await findUsers(ids)).map(userName);
+const namesOf = async (ids) => {
+  const users = await findUsers(ids);
+  return ids.map((id) => userName(users.find((u) => u.id === id))).filter(Boolean);
+};
 
 // ── DMCs ─────────────────────────────────────────────────────────────────────
-// the result of every student of the class as it is printed on the DMC
+// the result of every student of the class as it is printed on the DMC (kept with its check number)
 const classSnapshots = async (exam, classGroupId) => {
   const { classResults, sessionCards, overallRemarks } = require('../../exams/services/results.service');
   const data = await classResults(exam, classGroupId);
@@ -306,201 +329,14 @@ const freshCodes = async (n, transaction) => {
   return [...out];
 };
 
-const LOCKED = ['pending', 'issued'];
-const issueDto = async (issue) => {
-  if (!issue) return null;
-  const people = await findUsers([issue.requested_by, issue.decided_by].filter(Boolean));
-  const nameOf = (id) => (id ? userName(people.find((u) => u.id === id)) || null : null);
-  return {
-    status: issue.status,
-    requestedBy: nameOf(issue.requested_by),
-    requestedAt: issue.requested_at,
-    decidedBy: nameOf(issue.decided_by),
-    decidedAt: issue.decided_at,
-    note: issue.note ?? null,
-  };
-};
-
-// Everything about the DMCs of one class: the lines (Controller + a form master line per section),
-// the issue (pending / issued / returned / withdrawn), what the signed-in person may do, and the
-// check numbers once issued. office = may read every class (read ExamResults).
-const dmcState = async (exam, classGroupId, userId, { office = true } = {}) => {
-  const campusId = exam.campus_id;
-  const [live, issue, sections, fm, controllers, principals, approvers, superUser] = await Promise.all([
-    exam.status === 'published' ? liveOf('dmc', { exam_id: exam.id, class_group_id: classGroupId }) : [],
-    DmcIssue.findOne({ where: { exam_id: exam.id, class_group_id: classGroupId } }),
-    classSections(classGroupId, exam.session_id),
-    formMastersOf(campusId, exam.session_id),
-    holdersOf(campusId, 'exam_controller'),
-    holdersOf(campusId, 'principal'),
-    roleHolders(campusId, APPROVER_ROLES),
-    isSuper(userId),
-  ]);
-  const fmOf = (sectionId) => fm.get(`${classGroupId}-${sectionId}`) ?? [];
-  const myFormSections = sections.filter((s) => fmOf(s.id).some((f) => f.userId === userId)).map((s) => s.id);
-  if (!office && !superUser && !controllers.includes(userId) && !approvers.includes(userId) && !myFormSections.length) {
-    throw new ApiError(403, 'Only the exam office and the form masters of this class see its DMC signatures');
-  }
-  const published = exam.status === 'published';
-  const status = issue?.status ?? null;
-  const locked = LOCKED.includes(status);
-  const open = published && !locked;
-  const base = { live, userId, superUser, open, locked };
-  const controller = lineOf({ ...base, slot: 'exam_controller', holders: controllers, holderNames: await namesOf(controllers) });
-  const principal = lineOf({ ...base, slot: 'principal', holders: principals, holderNames: await namesOf(principals) });
-  const sectionLines = sections.map((sec) => {
-    const f = fmOf(sec.id);
-    return {
-      sectionName: sec.name,
-      ...lineOf({ ...base, slot: 'form_master', sectionId: sec.id, holders: f.map((x) => x.userId).filter(Boolean), holderNames: f.map((x) => x.name) }),
-    };
-  });
-  const complete = published && Boolean(controller.signed) && Boolean(principal.signed) && sectionLines.length > 0 && sectionLines.every((l) => l.signed);
-  const issued = published && status === 'issued';
-  let codes = {};
-  if (issued) {
-    const rows = await DmcCode.findAll({ where: { exam_id: exam.id, class_group_id: classGroupId }, attributes: ['enrollment_id', 'code'] });
-    codes = Object.fromEntries(rows.map((r) => [r.enrollment_id, r.code]));
-  }
-  const canSignAny = controller.canSign || principal.canSign || sectionLines.some((l) => l.canSign);
-  return {
-    published,
-    slots: [controller, principal],
-    sections: sectionLines,
-    mySections: myFormSections,
-    complete,
-    issued,
-    issue: await issueDto(issue),
-    isSuper: superUser,
-    canIssue: complete && !locked && (controllers.includes(userId) || superUser),
-    canApprove: published && status === 'pending' && (approvers.includes(userId) || superUser),
-    canCancelRequest: status === 'pending' && (issue.requested_by === userId || controllers.includes(userId)),
-    canWithdrawIssue: issued && (approvers.includes(userId) || superUser),
-    codes,
-    hasMySignature: canSignAny && !superUser ? Boolean(await UserSignature.count({ where: { user_id: userId } })) : null,
-    hasCampusStamp: principal.canSign ? Boolean(await CampusStamp.count({ where: { campus_id: campusId } })) : null,
-  };
-};
-
-const dmcSigning = async (campusId, examId, classGroupId, userId = null, { office = true } = {}) => {
-  try {
-    const exam = await findExam(campusId, examId);
-    return await dmcState(exam, classGroupId, userId, { office });
-  } catch (err) {
-    if (noTable(err)) return null; // steps 52–54 not run yet: no signing
-    throw err;
-  }
-};
-
-// What a student's DMC prints: their section's form master line + the Controller, the check
-// number only once issued (the shape signFields / dmcCode use in the frontend).
-const printSigning = (state, sectionId, enrollmentIds = null) => {
-  if (!state) return null;
-  const pick = (l) => ({ slot: l.slot, title: l.title, signed: l.signed ? { name: l.signed.name, at: l.signed.at, image: l.signed.image, stamp: l.signed.stamp } : null });
-  const fmLine = state.sections.find((l) => l.sectionId === sectionId);
-  const codes = enrollmentIds ? Object.fromEntries(Object.entries(state.codes).filter(([k]) => enrollmentIds.includes(Number(k)))) : state.codes;
-  return { complete: state.issued, slots: [...(fmLine ? [pick(fmLine)] : []), ...state.slots.map(pick)], codes };
-};
-
-// whose signature goes on the line: the signer's own, or (Super Admin) someone's saved signature
-const signerFor = async ({ campusId, docType, slot, holders, userId, superUser, signerUserId, who }) => {
-  if (!REQUIRED[docType].includes(slot)) throw new ApiError(422, 'Unknown signature line');
-  if (!holders.includes(userId) && !superUser) throw new ApiError(403, `Only ${who} signs on this line`);
-  const signerId = superUser && signerUserId ? signerUserId : userId;
-  const [sig, user] = await Promise.all([
-    UserSignature.findOne({ where: { user_id: signerId } }),
-    User.findByPk(signerId, { attributes: ['id', 'first_name', 'last_name', 'gender'] }),
-  ]);
-  if (!sig) {
-    throw new ApiError(422, signerId === userId ? 'Add your signature first: Settings → My signature' : `${userName(user) || 'This account'} has no saved signature`);
-  }
-  const stamp = slot === STAMP_SLOT[docType] ? (await CampusStamp.findOne({ where: { campus_id: campusId } }))?.image ?? null : null;
-  return { userId: signerId, appliedBy: signerId !== userId ? userId : null, image: sig.image, stamp, name: userName(user) || 'Signer' };
-};
-
-const signDmc = async (campusId, { examId, classGroupId, slot, sectionId = null, signerUserId = null }, userId) => {
-  const exam = await findExam(campusId, examId);
-  if (exam.status !== 'published') throw new ApiError(409, 'DMCs are signed once the results are final (published)');
-  const issue = await DmcIssue.findOne({ where: { exam_id: exam.id, class_group_id: classGroupId } });
-  if (issue?.status === 'pending') throw new ApiError(409, 'These DMCs are waiting for approval: send them back first');
-  if (issue?.status === 'issued') throw new ApiError(409, 'These DMCs are issued: withdraw the issue first');
-  const superUser = await isSuper(userId);
-  let holders;
-  let who;
-  let section = null;
-  if (slot === 'form_master') {
-    if (!sectionId) throw new ApiError(422, 'Choose the section');
-    if (!(await classSections(classGroupId, exam.session_id)).some((s) => s.id === sectionId)) throw new ApiError(422, 'That section has no students in this class');
-    holders = ((await formMastersOf(campusId, exam.session_id)).get(`${classGroupId}-${sectionId}`) ?? []).map((f) => f.userId).filter(Boolean);
-    who = 'the form master (Period 1 teacher) of this section';
-    section = sectionId;
-  } else {
-    holders = await holdersOf(campusId, slot);
-    who = `${SLOTS[slot]?.who ?? 'the signer'} of this campus`;
-  }
-  const signer = await signerFor({ campusId, docType: 'dmc', slot, holders, userId, superUser, signerUserId, who });
+// The check numbers (QR) of a class's DMCs, made once the results are published and worked out
+// again (same numbers) when they were published again after the numbers were made.
+const writeCodes = async (exam, classGroupId) => {
   const snaps = await classSnapshots(exam, classGroupId);
-  const mine = section ? snaps.filter((s) => s.sectionId === section) : snaps;
-  if (!mine.length) throw new ApiError(422, 'No students to sign for');
+  if (!snaps.length) return;
+  const now = new Date();
   await sequelize.transaction(async (transaction) => {
-    const live = await liveOf('dmc', { exam_id: exam.id, class_group_id: classGroupId }, transaction);
-    const already = live.find((s) => s.slot === slot && sameSection(s, section));
-    if (already) throw new ApiError(409, `Already signed by ${already.signer_name}`);
-    await DocSignature.create({
-      campus_id: campusId, doc_type: 'dmc', exam_id: exam.id, class_group_id: classGroupId, section_id: section, slot,
-      user_id: signer.userId, signer_name: signer.name, applied_by: signer.appliedBy, image: signer.image, stamp: signer.stamp,
-      content_hash: sha(mine.map(snapOut)), signed_at: new Date(),
-    }, { transaction });
-  });
-  return dmcState(exam, classGroupId, userId);
-};
-
-// The Controller (or the Super Admin) sends the fully signed DMCs of a class for approval.
-const issueDmc = async (campusId, { examId, classGroupId }, userId) => {
-  const exam = await findExam(campusId, examId);
-  const state = await dmcState(exam, classGroupId, userId);
-  if (!state.published) throw new ApiError(409, 'The results are not final (published) yet');
-  if (state.issue?.status === 'pending') throw new ApiError(409, 'Already waiting for approval');
-  if (state.issue?.status === 'issued') throw new ApiError(409, 'Already issued');
-  if (!state.complete) {
-    const missing = [
-      ...state.sections.filter((l) => !l.signed).map((l) => `form master of ${l.sectionName}`),
-      ...state.slots.filter((l) => !l.signed).map((l) => (l.slot === 'principal' ? 'Principal (Campus Admin)' : l.title)),
-    ];
-    throw new ApiError(409, `Not signed yet: ${missing.join(', ') || 'no students'}`);
-  }
-  if (!state.canIssue) throw new ApiError(403, 'Only the Controller of Examinations (or the Super Admin) issues the DMCs');
-  const row = await DmcIssue.findOne({ where: { exam_id: exam.id, class_group_id: classGroupId } });
-  const patch = { status: 'pending', requested_by: userId, requested_at: new Date(), decided_by: null, decided_at: null, note: null };
-  if (row) await row.update(patch);
-  else await DmcIssue.create({ ...patch, campus_id: campusId, exam_id: exam.id, class_group_id: classGroupId });
-  return dmcState(exam, classGroupId, userId);
-};
-
-// Campus Admin / Principal / Super Admin: approve (issued: check numbers made with the result as it
-// is now) or send back (note). The requester / Controller may also take a pending request back.
-const decideDmc = async (campusId, { examId, classGroupId, approve, note }, userId) => {
-  const exam = await findExam(campusId, examId);
-  const state = await dmcState(exam, classGroupId, userId);
-  if (state.issue?.status !== 'pending') throw new ApiError(409, 'Nothing is waiting for approval');
-  if (approve) {
-    if (!state.canApprove) throw new ApiError(403, 'Only the Campus Admin, the Principal or the Super Admin approves');
-    if (!state.complete) throw new ApiError(409, 'Not every line is signed any more');
-  } else {
-    if (!state.canApprove && !state.canCancelRequest) throw new ApiError(403, 'Only the Campus Admin, the Principal or the Super Admin decides');
-    if (state.canApprove && !state.canCancelRequest && !String(note ?? '').trim()) throw new ApiError(422, 'Write why it is sent back');
-  }
-  await sequelize.transaction(async (transaction) => {
-    const row = await DmcIssue.findOne({ where: { exam_id: exam.id, class_group_id: classGroupId }, transaction, lock: transaction.LOCK.UPDATE });
-    if (row?.status !== 'pending') throw new ApiError(409, 'Nothing is waiting for approval');
-    const now = new Date();
-    if (!approve) {
-      await row.update({ status: 'returned', decided_by: userId, decided_at: now, note: String(note ?? '').trim().slice(0, 300) || 'Taken back' }, { transaction });
-      return;
-    }
-    // the check numbers (kept when the class is issued again) with the result as it is issued now
-    const snaps = await classSnapshots(exam, classGroupId);
-    const have = await DmcCode.findAll({ where: { exam_id: exam.id, enrollment_id: snaps.map((s) => s.enrollmentId) }, transaction });
+    const have = await DmcCode.findAll({ where: { exam_id: exam.id, enrollment_id: snaps.map((s) => s.enrollmentId) }, transaction, lock: transaction.LOCK.UPDATE });
     const byEnrollment = new Map(have.map((c) => [c.enrollment_id, c]));
     const need = snaps.filter((s) => !byEnrollment.has(s.enrollmentId));
     const codes = need.length ? await freshCodes(need.length, transaction) : [];
@@ -511,259 +347,272 @@ const decideDmc = async (campusId, { examId, classGroupId, approve, note }, user
       if (existing) await existing.update(patch, { transaction });
       else await DmcCode.create({ ...patch, code: codes.shift(), exam_id: exam.id, enrollment_id: s.enrollmentId }, { transaction });
     }
-    await row.update({ status: 'issued', decided_by: userId, decided_at: now, note: null }, { transaction });
   });
-  return dmcState(exam, classGroupId, userId);
 };
-
-// take issued DMCs back (students no longer see them; their QR checks say Cancelled)
-const withdrawDmcIssue = async (campusId, { examId, classGroupId, reason }, userId) => {
-  const exam = await findExam(campusId, examId);
-  const state = await dmcState(exam, classGroupId, userId);
-  if (!state.issued) throw new ApiError(409, 'These DMCs are not issued');
-  if (!state.canWithdrawIssue) throw new ApiError(403, 'Only the Campus Admin, the Principal or the Super Admin withdraws issued DMCs');
-  if (!String(reason ?? '').trim()) throw new ApiError(422, 'Write why the DMCs are withdrawn');
-  await DmcIssue.update(
-    { status: 'withdrawn', decided_by: userId, decided_at: new Date(), note: String(reason).trim().slice(0, 300) },
-    { where: { exam_id: exam.id, class_group_id: classGroupId } },
-  );
-  return dmcState(exam, classGroupId, userId);
-};
-
-// unpublishing the results cancels every signature and every issue of the exam
-const voidDmcSignatures = async (examId, reason, userId, transaction) => {
-  try {
-    await DocSignature.update(
-      { voided_at: new Date(), voided_by: userId ?? null, void_reason: reason },
-      { where: { doc_type: 'dmc', exam_id: examId, voided_at: null }, transaction },
-    );
-    await DmcIssue.update(
-      { status: 'withdrawn', decided_by: userId ?? null, decided_at: new Date(), note: reason },
-      { where: { exam_id: examId, status: LOCKED }, transaction },
-    );
-  } catch (err) {
-    if (!noTable(err)) throw err;
+const classCodes = async (exam, classGroupId) => {
+  if (exam.status !== 'published') return {};
+  const read = () => DmcCode.findAll({ where: { exam_id: exam.id, class_group_id: classGroupId }, attributes: ['enrollment_id', 'code', 'signed_at'] });
+  let rows = await read();
+  const publishedAt = exam.results_published_at ? new Date(exam.results_published_at).getTime() : 0;
+  const stale = !rows.length || rows.some((r) => new Date(r.signed_at).getTime() < publishedAt);
+  if (stale) {
+    try {
+      await writeCodes(exam, classGroupId);
+    } catch (err) {
+      // two prints at the same moment: the other one made them
+      if (err?.name !== 'SequelizeUniqueConstraintError') throw err;
+    }
+    rows = await read();
   }
+  return Object.fromEntries(rows.map((r) => [r.enrollment_id, r.code]));
 };
 
-// The exams whose DMCs are issued for a class (students see results only then). Before step 54
-// is run, every published exam counts (nothing changes for them).
-const issuedExamIds = async (examIds, classGroupId) => {
-  if (!examIds.length) return new Set();
-  try {
-    const rows = await DmcIssue.findAll({ where: { exam_id: examIds, class_group_id: classGroupId, status: 'issued' }, attributes: ['exam_id'], raw: true });
-    return new Set(rows.map((r) => r.exam_id));
-  } catch (err) {
-    if (noTable(err)) return new Set(examIds);
-    throw err;
+// Everything about the signatures of a class's DMCs: the mode, the lines (a form master line per
+// section, the Controller, the Principal with the stamp), and the check numbers once published.
+// office = may read every class (read ExamResults); others: the class's form masters / Controller /
+// Principal / Super Admin.
+const dmcState = async (exam, classGroupId, userId, { office = true } = {}) => {
+  const campusId = exam.campus_id;
+  const [mode, sections, fm, controllers, principals, superUser] = await Promise.all([
+    modeOf(campusId, 'dmc'),
+    classSections(classGroupId, exam.session_id),
+    formMastersOf(campusId, exam.session_id),
+    holdersOf(campusId, 'exam_controller'),
+    holdersOf(campusId, 'principal'),
+    isSuper(userId),
+  ]);
+  const fmOf = (sectionId) => fm.get(`${classGroupId}-${sectionId}`) ?? [];
+  const myFormSections = sections.filter((s) => fmOf(s.id).some((f) => f.userId === userId)).map((s) => s.id);
+  if (!office && !superUser && !controllers.includes(userId) && !principals.includes(userId) && !myFormSections.length) {
+    throw new ApiError(403, 'Only the exam office and the form masters of this class see its DMC signatures');
   }
-};
-
-// ── Certificates ─────────────────────────────────────────────────────────────
-const issueContent = async (issue, transaction) => {
-  const items = await CardIssueItem.findAll({ where: { issue_id: issue.id }, order: [['id', 'ASC']], transaction });
+  const published = exam.status === 'published';
+  const digital = mode === 'digital';
+  const formIds = sections.flatMap((s) => fmOf(s.id).map((f) => f.userId)).filter(Boolean);
+  const [sigs, stamp] = digital && published
+    ? await Promise.all([signaturesOf([...controllers, ...principals, ...formIds]), stampOf(campusId)])
+    : [new Map(), null];
+  const base = { sigs, digital: digital && published, at: exam.results_published_at ?? null };
+  const controller = lineOf({ ...base, slot: 'exam_controller', holders: controllers, holderNames: await namesOf(controllers) });
+  const principal = lineOf({ ...base, slot: 'principal', holders: principals, holderNames: await namesOf(principals), stamp });
+  const sectionLines = sections.map((sec) => {
+    const f = fmOf(sec.id);
+    return { sectionName: sec.name, ...lineOf({ ...base, slot: 'form_master', sectionId: sec.id, holders: f.map((x) => x.userId).filter(Boolean), holderNames: f.map((x) => x.name) }) };
+  });
   return {
-    issueId: issue.id, title: issue.title, issueDate: String(issue.issue_date ?? '').slice(0, 10), design: issue.design,
-    items: items.map((it) => ({ code: it.code, data: it.data, extra: it.extra_text ?? null })),
+    mode,
+    digital,
+    published,
+    slots: [controller, principal],
+    sections: sectionLines,
+    mySections: myFormSections,
+    // nothing waits for signatures: a published result is out (students see it)
+    issued: published,
+    missing: digital && published ? [...sectionLines.filter((l) => l.missing).map((l) => `Form master of ${l.sectionName}`), ...[controller, principal].filter((l) => l.missing).map((l) => (l.slot === 'principal' ? 'Principal (Campus Admin)' : l.title))] : [],
+    noStamp: digital && published && !stamp,
+    codes: await classCodes(exam, classGroupId),
+    isSuper: superUser,
   };
 };
 
-const findIssue = async (campusId, issueId) => {
+const dmcSigning = async (campusId, examId, classGroupId, userId = null, { office = true } = {}) => {
+  try {
+    const exam = await findExam(campusId, examId);
+    return await dmcState(exam, classGroupId, userId, { office });
+  } catch (err) {
+    if (noTable(err)) return null; // steps 52–54 not run yet: no signatures
+    throw err;
+  }
+};
+
+// What a student's DMC prints: their section's form master line + the Controller + the Principal,
+// and their check number (the shape signFields / dmcCode use in the frontend).
+const printSigning = (state, sectionId, enrollmentIds = null) => {
+  if (!state) return null;
+  const pick = (l) => ({ slot: l.slot, title: l.title, signed: l.signed ? { name: l.signed.name, at: l.signed.at, image: l.signed.image, stamp: l.signed.stamp } : null });
+  const fmLine = state.sections.find((l) => l.sectionId === sectionId);
+  const codes = enrollmentIds ? Object.fromEntries(Object.entries(state.codes).filter(([k]) => enrollmentIds.includes(Number(k)))) : state.codes;
+  return { complete: state.issued, mode: state.mode, slots: [...(fmLine ? [pick(fmLine)] : []), ...state.slots.map(pick)], codes };
+};
+
+// kept for exams.service (unpublishing): the old click-to-sign rows are history now, nothing to do
+const voidDmcSignatures = async () => {};
+
+// The exams whose results students may see: every published one (30 Dec 2026: nothing waits for
+// signatures any more).
+const issuedExamIds = async (examIds) => {
+  if (!examIds.length) return new Set();
+  const rows = await Exam.findAll({ where: { id: examIds, status: 'published' }, attributes: ['id'], raw: true });
+  return new Set(rows.map((r) => r.id));
+};
+
+// ── Certificates ─────────────────────────────────────────────────────────────
+// the Principal line of a certificate issue (null = this kind of card is not signed)
+const issueSigning = async (campusId, issue) => {
+  if (!issue || !SIGNED_KINDS.includes(issue.kind)) return null;
+  const cid = issue.campus_id ?? campusId;
+  const [mode, principals] = await Promise.all([modeOf(cid, 'certificate'), holdersOf(cid, 'principal')]);
+  const digital = mode === 'digital' && issue.status !== 'withdrawn';
+  const [sigs, stamp] = digital ? await Promise.all([signaturesOf(principals), stampOf(cid)]) : [new Map(), null];
+  const line = lineOf({ slot: 'principal', holders: principals, holderNames: await namesOf(principals), sigs, digital, at: issue.issue_date ?? issue.createdAt ?? null, stamp });
+  return { mode, digital: mode === 'digital', slots: [line], complete: true, withdrawn: issue.status === 'withdrawn', missing: line.missing ? ['Principal (Campus Admin)'] : [], noStamp: digital && !stamp };
+};
+
+const issueSigningById = async (campusId, issueId) => {
+  const { CardIssue } = require('../../../models');
   const issue = await CardIssue.findOne({ where: { id: issueId, campus_id: campusId } });
   if (!issue) throw new ApiError(404, 'Issue not found');
-  return issue;
+  return issueSigning(campusId, issue);
 };
 
-// null = this kind of card is not signed
-const issueSigning = async (campusId, issueOrId, userId = null) => {
+// kept for cards.service: certificates no longer keep their own signature rows
+const voidIssueSignatures = async () => {};
+// every certificate issue reaches the person (nothing waits for a signature)
+const issuesSigned = async (issues) => new Set(issues.filter((i) => SIGNED_KINDS.includes(i.kind)).map((i) => i.id));
+
+// ── Other printouts (exam office papers, fee papers) ─────────────────────────
+// The design {fields} of a printout: sign_exam_controller, sign_principal, sign_accountant, stamp
+// (empty in Manual mode), and for receipts _receivers { userId: picture } (the person who
+// received the money). DMCs take theirs from dmcSigning (per section), certificates from the issue.
+const printSigns = async (campusId, doc, { receivers = false } = {}) => {
+  const empty = { mode: 'manual', sign_exam_controller: '', sign_principal: '', sign_accountant: '', stamp: '', _receivers: {}, _signers: {} };
+  if (!DOCS[doc] || doc === 'dmc' || doc === 'certificate') return empty;
+  let mode;
   try {
-    const issue = typeof issueOrId === 'object' ? issueOrId : await findIssue(campusId, issueOrId);
-    if (!SIGNED_KINDS.includes(issue.kind)) return null;
-    const withdrawn = issue.status === 'withdrawn';
-    const [live, principals, superUser] = await Promise.all([
-      withdrawn ? [] : liveOf('card_issue', { card_issue_id: issue.id }),
-      holdersOf(issue.campus_id, 'principal'),
-      isSuper(userId),
-    ]);
-    const line = lineOf({ slot: 'principal', live, holders: principals, holderNames: await namesOf(principals), userId, superUser, open: !withdrawn, locked: false });
-    return {
-      slots: [line],
-      complete: Boolean(line.signed),
-      withdrawn,
-      isSuper: superUser,
-      hasMySignature: line.canSign && !superUser ? Boolean(await UserSignature.count({ where: { user_id: userId } })) : null,
-      hasCampusStamp: line.canSign ? Boolean(await CampusStamp.count({ where: { campus_id: issue.campus_id } })) : null,
-    };
+    mode = await modeOf(campusId, doc);
   } catch (err) {
-    if (noTable(err)) return null;
+    if (noTable(err)) return empty;
     throw err;
   }
-};
-
-const signIssue = async (campusId, { issueId, slot, signerUserId = null }, userId) => {
-  const issue = await findIssue(campusId, issueId);
-  if (!SIGNED_KINDS.includes(issue.kind)) throw new ApiError(422, 'Only certificates are signed');
-  if (issue.status === 'withdrawn') throw new ApiError(409, 'This issue is withdrawn');
-  const signer = await signerFor({
-    campusId, docType: 'card_issue', slot, holders: await holdersOf(campusId, 'principal'), userId,
-    superUser: await isSuper(userId), signerUserId, who: 'the Campus Admin (as Principal) of this campus',
-  });
-  await sequelize.transaction(async (transaction) => {
-    const live = await liveOf('card_issue', { card_issue_id: issue.id }, transaction);
-    const already = live.find((s) => s.slot === slot);
-    if (already) throw new ApiError(409, `Already signed by ${already.signer_name}`);
-    await DocSignature.create({
-      campus_id: campusId, doc_type: 'card_issue', card_issue_id: issue.id, slot,
-      user_id: signer.userId, signer_name: signer.name, applied_by: signer.appliedBy, image: signer.image, stamp: signer.stamp,
-      content_hash: sha(await issueContent(issue, transaction)), signed_at: new Date(),
-    }, { transaction });
-  });
-  return issueSigning(campusId, issue, userId);
-};
-
-// a certificate changed (re-issued, title, own line) or withdrawn: its signatures are cancelled
-const voidIssueSignatures = async (issueId, reason, userId, transaction) => {
-  try {
-    await DocSignature.update(
-      { voided_at: new Date(), voided_by: userId ?? null, void_reason: reason },
-      { where: { doc_type: 'card_issue', card_issue_id: issueId, voided_at: null }, transaction },
+  if (mode !== 'digital') return { ...empty, mode };
+  const slots = DOCS[doc].lines;
+  const holders = Object.fromEntries(await Promise.all(slots.map(async (s) => [s, await holdersOf(campusId, s)])));
+  let receiverIds = [];
+  if (receivers) {
+    // everyone who has received a fee payment at this campus (their signature goes on their receipts)
+    const [rows] = await sequelize.query(
+      'SELECT DISTINCT p.received_by AS id FROM fee_payments p JOIN fee_challans c ON c.id = p.challan_id WHERE c.campus_id = ? AND p.received_by IS NOT NULL',
+      { replacements: [campusId] },
     );
-  } catch (err) {
-    if (!noTable(err)) throw err;
+    receiverIds = rows.map((r) => r.id);
   }
+  const [sigs, stamp] = await Promise.all([signaturesOf([...Object.values(holders).flat(), ...receiverIds]), stampOf(campusId)]);
+  const out = { ...empty, mode, stamp: stamp ?? '' };
+  for (const s of slots) {
+    const who = firstSigned(holders[s], sigs);
+    out[`sign_${s}`] = who?.image ?? '';
+    out._signers[s] = who?.name ?? null;
+  }
+  out._receivers = Object.fromEntries(receiverIds.map((id) => [id, sigs.get(id)?.image]).filter(([, img]) => img));
+  return out;
+};
+// for GET /print-design/:purpose (Cards & certificates printouts)
+const printoutSigns = async (campusId, purpose) => {
+  const doc = PURPOSE_DOC[purpose];
+  if (!doc || doc === 'dmc') return {};
+  return printSigns(campusId, doc, { receivers: purpose === 'fee_receipt' });
 };
 
-// the certificate issues that are fully signed (students see a certificate only then)
-const issuesSigned = async (issues) => {
-  const certs = issues.filter((i) => SIGNED_KINDS.includes(i.kind));
-  if (!certs.length) return new Set();
-  try {
-    const rows = await DocSignature.findAll({ where: { doc_type: 'card_issue', card_issue_id: certs.map((i) => i.id), voided_at: null }, attributes: ['card_issue_id', 'slot'], raw: true });
-    return new Set(certs.filter((i) => REQUIRED.card_issue.every((slot) => rows.some((r) => r.card_issue_id === i.id && r.slot === slot))).map((i) => i.id));
-  } catch (err) {
-    if (noTable(err)) return new Set(certs.map((i) => i.id));
-    throw err;
+// ── Campus settings → Signatures ─────────────────────────────────────────────
+// Per kind of document: the mode and, per line, who signs it (whose saved signature prints).
+const signingOverview = async (campusId) => {
+  const { currentSession } = require('../../../utils/currentSession');
+  const [modes, session] = await Promise.all([signingModes(campusId), currentSession(campusId).catch(() => null)]);
+  const holders = Object.fromEntries(await Promise.all(['exam_controller', 'principal', 'accountant'].map(async (s) => [s, await holdersOf(campusId, s)])));
+  const fm = session ? await formMastersOf(campusId, session.id) : new Map();
+  const masters = [...fm.values()].flat();
+  const masterIds = [...new Set(masters.map((f) => f.userId).filter(Boolean))];
+  const [sigs, stamp] = await Promise.all([signaturesOf([...Object.values(holders).flat(), ...masterIds]), stampOf(campusId)]);
+  const people = async (ids) => {
+    const users = await findUsers(ids);
+    return ids.map((id) => ({ userId: id, name: userName(users.find((u) => u.id === id)), hasSignature: sigs.has(id) }));
+  };
+  const lineInfo = async (slot) => {
+    if (slot === 'form_master') {
+      const sections = fm.size;
+      const signed = [...fm.values()].filter((list) => list.some((f) => f.userId && sigs.has(f.userId))).length;
+      const without = [...new Set(masters.filter((f) => !f.userId || !sigs.has(f.userId)).map((f) => f.name))];
+      return { slot, title: SLOTS[slot].title, sections, signedSections: signed, without, signer: null, people: [], userIds: masterIds };
+    }
+    const list = await people(holders[slot]);
+    const signer = list.find((p) => p.hasSignature) ?? null;
+    return { slot, title: slot === 'principal' ? 'Principal (Campus Admin)' : SLOTS[slot].title, signer: signer?.name ?? null, people: list };
+  };
+  const docs = [];
+  for (const key of DOC_KEYS) {
+    docs.push({
+      key, label: DOCS[key].label, note: DOCS[key].note, mode: modes[key],
+      lines: await Promise.all(DOCS[key].lines.map(lineInfo)),
+      receiver: key === 'fee_papers',
+    });
   }
-};
-
-// the signer (or the Super Admin who applied it, or any Super Admin) takes a signature back
-const withdrawSignature = async (campusId, signatureId, userId) => {
-  const s = await DocSignature.findOne({ where: { id: signatureId, campus_id: campusId } });
-  if (!s) throw new ApiError(404, 'Signature not found');
-  if (s.voided_at) throw new ApiError(409, 'This signature is already cancelled');
-  const own = (s.user_id === userId && !s.applied_by) || s.applied_by === userId;
-  if (!own && !(await isSuper(userId))) throw new ApiError(403, 'Only the signer (or the Super Admin) can take a signature back');
-  if (s.doc_type === 'dmc') {
-    const issue = await DmcIssue.findOne({ where: { exam_id: s.exam_id, class_group_id: s.class_group_id } });
-    if (issue?.status === 'pending') throw new ApiError(409, 'These DMCs are waiting for approval: send them back first');
-    if (issue?.status === 'issued') throw new ApiError(409, 'These DMCs are issued: withdraw the issue first');
-  }
-  await s.update({ voided_at: new Date(), voided_by: userId, void_reason: own ? 'Taken back by the signer' : 'Taken back by the Super Admin' });
-  return s.doc_type === 'dmc'
-    ? { dmc: await dmcSigning(campusId, s.exam_id, s.class_group_id, userId) }
-    : { certificate: await issueSigning(campusId, s.card_issue_id, userId) };
+  return { campusId, modes, docs, hasStamp: Boolean(stamp) };
 };
 
 // ── Waiting for you (pop-up + Home) ──────────────────────────────────────────
-// What the signed-in person has to sign, issue or approve. A line nobody holds at the campus (no
-// Controller, no Principal, no form master in the timetable …) goes to the Super Admin.
+// Digital documents print the saved signatures by themselves, so what waits is a MISSING one:
+// someone who signs a digital document without a saved signature ("Add your signature"); the Super
+// Admin is told about lines nobody can fill and a missing stamp.
 const myWaiting = async (userId) => {
   try {
     const superUser = await isSuper(userId);
-    // only the roles that sign / issue / approve have anything waiting (students, parents … never)
-    const myCampusIds = superUser
+    const campusIds = superUser
       ? (await Campus.findAll({ attributes: ['id'], raw: true })).map((c) => c.id)
       : [...new Set((await UserRoleCampus.findAll({
         where: { user_id: userId, is_active: 1 },
-        include: [{ model: Role, as: 'role', where: { name: [...SIGNING_ROLES, ...APPROVER_ROLES] }, attributes: [] }],
+        include: [{ model: Role, as: 'role', where: { name: SIGNING_ROLES }, attributes: [] }],
         attributes: ['campus_id'], raw: true,
       })).map((r) => r.campus_id))];
-    if (!myCampusIds.length) return { items: [] };
-    const campuses = await Campus.findAll({ where: { id: myCampusIds }, attributes: ['id', 'name'], order: [['id', 'ASC']] });
+    if (!campusIds.length) return { items: [] };
+    const hasOwn = Boolean(await UserSignature.count({ where: { user_id: userId } }));
+    const campuses = await Campus.findAll({ where: { id: campusIds }, attributes: ['id', 'name'], order: [['id', 'ASC']] });
     const items = [];
     for (const campus of campuses) {
-      const [controllers, approvers, principals] = await Promise.all([
-        holdersOf(campus.id, 'exam_controller'), roleHolders(campus.id, APPROVER_ROLES), holdersOf(campus.id, 'principal'),
-      ]);
-      const mayFor = (holders) => holders.includes(userId) || (superUser && !holders.length);
-      const exams = await Exam.findAll({ where: { campus_id: campus.id, status: 'published' }, attributes: ['id', 'name', 'session_id', 'campus_id'] });
-      for (const exam of exams) {
-        const classIds = [...new Set((await ExamPaper.findAll({ where: { exam_id: exam.id }, attributes: ['class_group_id'], raw: true })).map((p) => p.class_group_id))];
-        if (!classIds.length) continue;
-        const [issues, live, fm, classes] = await Promise.all([
-          DmcIssue.findAll({ where: { exam_id: exam.id } }),
-          liveOf('dmc', { exam_id: exam.id }),
-          formMastersOf(campus.id, exam.session_id),
-          ClassGroup.findAll({ where: { id: classIds }, attributes: ['id', 'name', 'level'], order: [['level', 'ASC'], ['name', 'ASC']] }),
-        ]);
-        for (const cls of classes) {
-          const issue = issues.find((i) => i.class_group_id === cls.id);
-          if (issue?.status === 'issued') continue;
-          const link = (extra = '') => `/portal/exams/results?campus=${campus.id}&exam=${exam.id}&class=${cls.id}${extra}`;
-          const what = `${cls.name}, ${exam.name}`;
-          if (issue?.status === 'pending') {
-            if (approvers.includes(userId) || superUser) {
+      const modes = await signingModes(campus.id);
+      const digitalDocs = DOC_KEYS.filter((k) => modes[k] === 'digital');
+      if (!digitalDocs.length) continue;
+      const ov = await signingOverview(campus.id);
+      const myDocs = new Set();
+      for (const d of ov.docs.filter((x) => x.mode === 'digital')) {
+        for (const l of d.lines) {
+          if (l.slot === 'form_master') {
+            if (l.userIds.includes(userId)) myDocs.add(d.label);
+            if (superUser && l.sections > l.signedSections) {
               items.push({
-                key: `dmc-approve:${exam.id}:${cls.id}:${new Date(issue.requested_at).getTime()}`, kind: 'approve',
-                title: `Approve the DMCs of ${what}`, text: 'Signed by the form masters, the Controller of Examinations and the Principal: waiting for approval.',
-                link: link(), campusName: campus.name, at: issue.requested_at,
+                key: `sig-missing:${campus.id}:${d.key}:form_master:${l.signedSections}/${l.sections}`, kind: 'signature',
+                title: `${l.sections - l.signedSections} form master signature(s) missing: ${d.label}`,
+                text: `${l.without.slice(0, 4).join(', ')}${l.without.length > 4 ? '…' : ''} have no saved signature: their sections print without it.`,
+                link: `/portal/users`, campusName: campus.name,
               });
             }
-            continue;
-          }
-          const sections = await classSections(cls.id, exam.session_id);
-          if (!sections.length) continue;
-          const lines = live.filter((s) => s.class_group_id === cls.id);
-          const controllerSigned = lines.some((s) => s.slot === 'exam_controller');
-          if (!controllerSigned && mayFor(controllers)) {
-            items.push({
-              key: `dmc-sign:${exam.id}:${cls.id}:exam_controller`, kind: 'sign', title: `Sign the DMCs of ${what}`,
-              text: controllers.length ? 'As Controller of Examinations.' : 'No Controller of Examinations at this campus: sign it for them.',
-              link: link(), campusName: campus.name,
-            });
-          }
-          const principalSigned = lines.some((s) => s.slot === 'principal');
-          if (!principalSigned && mayFor(principals)) {
-            items.push({
-              key: `dmc-sign:${exam.id}:${cls.id}:principal`, kind: 'sign', title: `Sign the DMCs of ${what}`,
-              text: principals.length ? 'As Principal (Campus Admin), with the school stamp.' : 'No Campus Admin at this campus: sign the Principal line for them.',
-              link: link(), campusName: campus.name,
-            });
-          }
-          let allSigned = controllerSigned && principalSigned;
-          for (const sec of sections) {
-            const signed = lines.some((s) => s.slot === 'form_master' && sameSection(s, sec.id));
-            if (!signed) allSigned = false;
-            const masters = (fm.get(`${cls.id}-${sec.id}`) ?? []).map((f) => f.userId).filter(Boolean);
-            if (!signed && mayFor(masters)) {
+          } else {
+            if (l.people.some((p) => p.userId === userId)) myDocs.add(d.label);
+            if (superUser && !l.signer) {
               items.push({
-                key: `dmc-sign:${exam.id}:${cls.id}:form_master:${sec.id}`, kind: 'sign', title: `Sign the DMCs of ${cls.name} ${sec.name}, ${exam.name}`,
-                text: masters.length ? 'As form master of the section.' : 'No form master (Period 1 teacher with an account) for this section: sign it for them.',
-                link: link(`&section=${sec.id}`), campusName: campus.name,
+                key: `sig-missing:${campus.id}:${d.key}:${l.slot}`, kind: 'signature',
+                title: `No signature for the ${l.title}: ${d.label}`,
+                text: l.people.length ? `${l.people.map((p) => p.name).join(', ')} has no saved signature: add it in Users' profile → the account → Signature.` : `Nobody holds this role at the campus: the line prints empty.`,
+                link: `/portal/users`, campusName: campus.name,
               });
             }
-          }
-          if (allSigned && mayFor(controllers)) {
-            items.push({
-              key: `dmc-issue:${exam.id}:${cls.id}:${issue?.status ?? 'new'}:${issue?.decided_at ? new Date(issue.decided_at).getTime() : 0}`, kind: 'issue',
-              title: `Issue the DMCs of ${what}`,
-              text: issue?.status === 'returned' ? `Sent back: ${issue.note}` : 'Every line is signed: issue them for approval.',
-              link: link(), campusName: campus.name,
-            });
           }
         }
       }
-      // certificates waiting for the Principal's signature
-      if (mayFor(principals)) {
-        const certs = await CardIssue.findAll({ where: { campus_id: campus.id, kind: SIGNED_KINDS, status: { [Op.ne]: 'withdrawn' } }, attributes: ['id', 'kind', 'title', 'createdAt'] });
-        const signed = await issuesSigned(certs);
-        for (const c of certs.filter((x) => !signed.has(x.id))) {
-          items.push({
-            key: `cert-sign:${c.id}`, kind: 'sign', title: `Sign the certificate: ${c.title}`,
-            text: principals.length ? 'As Principal (Campus Admin). It reaches the student once signed.' : 'No Campus Admin at this campus: sign the Principal line for them.',
-            link: `/portal/cards/issued/${c.id}?campus=${campus.id}`, campusName: campus.name, at: c.createdAt,
-          });
-        }
+      if (myDocs.size && !hasOwn) {
+        items.push({
+          key: `sig-mine:${campus.id}:${[...myDocs].sort().join('|')}`, kind: 'signature',
+          title: 'Add your signature',
+          text: `${[...myDocs].join(', ')} are signed digitally: your saved signature prints on them by itself. Settings → My signature.`,
+          link: '/portal/account', campusName: campus.name,
+        });
+      }
+      const needStamp = ov.docs.some((d) => d.mode === 'digital' && d.lines.some((l) => l.slot === 'principal'));
+      if (superUser && needStamp && !ov.hasStamp) {
+        items.push({
+          key: `stamp-missing:${campus.id}`, kind: 'signature', title: 'No school stamp',
+          text: 'Digital documents print the stamp beside the Principal: upload it in Campus settings.',
+          link: `/portal/campus-settings?campus=${campus.id}`, campusName: campus.name,
+        });
       }
     }
     return { items };
@@ -774,22 +623,21 @@ const myWaiting = async (userId) => {
 };
 
 // ── Public check (QR) ────────────────────────────────────────────────────────
-const signedBy = (live) => live.map((s) => ({ title: SLOTS[s.slot]?.title ?? s.slot, name: s.signer_name, at: s.signed_at, appliedBySuper: Boolean(s.applied_by) }));
+const signedByOf = (lines) => lines.filter((l) => l.signed).map((l) => ({ title: l.title, name: l.signed.name, at: l.signed.at, appliedBySuper: false }));
 
-// a certificate's signing for the check page: 'unsigned' when not (or no longer) fully signed
+// a certificate's signing for the check page (always complete: nothing waits for a signature)
 const certificateCheck = async (issue) => {
   if (!SIGNED_KINDS.includes(issue.kind)) return null;
   try {
-    const live = issue.status === 'withdrawn' ? [] : await liveOf('card_issue', { card_issue_id: issue.id });
-    const complete = REQUIRED.card_issue.every((slot) => live.some((s) => s.slot === slot));
-    return { complete, signedBy: signedBy(live) };
+    const st = await issueSigning(issue.campus_id, issue);
+    return { complete: true, signedBy: signedByOf(st?.slots ?? []) };
   } catch (err) {
     if (noTable(err)) return null;
     throw err;
   }
 };
 
-// a DMC check number: the result as issued, and whether it still stands. null = no such number.
+// a DMC check number: the result as published, and whether it still stands. null = no such number.
 const verifyDmc = async (code) => {
   let row;
   try {
@@ -800,21 +648,17 @@ const verifyDmc = async (code) => {
   }
   if (!row) return null;
   const exam = await Exam.findByPk(row.exam_id, { include: [{ model: Campus, as: 'campus', attributes: ['id', 'name'] }] });
-  const signed = JSON.parse(row.snapshot);
   const published = exam?.status === 'published';
-  let issue = null;
-  let all = [];
   let now = null;
+  let lines = [];
   if (published) {
-    [issue, all] = await Promise.all([
-      DmcIssue.findOne({ where: { exam_id: row.exam_id, class_group_id: row.class_group_id } }),
-      liveOf('dmc', { exam_id: row.exam_id, class_group_id: row.class_group_id }),
-    ]);
+    const state = await dmcState(exam, row.class_group_id, null); // also renews the numbers after a new publish
+    row = (await DmcCode.findOne({ where: { code } })) ?? row;
     now = (await classSnapshots(exam, row.class_group_id)).find((s) => s.enrollmentId === row.enrollment_id) ?? null;
+    lines = printSigning(state, now?.sectionId ?? null).slots;
   }
-  // the student's own section's form master + the Controller + the Principal
-  const live = all.filter((s) => s.slot !== 'form_master' || (now && sameSection(s, now.sectionId)));
-  let state = issue?.status === 'issued' ? 'valid' : 'cancelled';
+  const signed = JSON.parse(row.snapshot);
+  let state = published ? 'valid' : 'cancelled';
   if (state === 'valid' && (!now || sha(snapOut(now)) !== row.content_hash)) state = 'changed';
   const student = await Student.findByPk(signed.studentId, { attributes: ['id', 'photo_url'] });
   return {
@@ -839,15 +683,16 @@ const verifyDmc = async (code) => {
     remarks: signed.remarks,
     overall: signed.overall,
     signedOn: row.signed_at,
-    signedBy: signedBy(live),
+    signedBy: signedByOf(lines),
   };
 };
 
 module.exports = {
-  SLOTS, REQUIRED, SIGNED_KINDS,
-  mySignature, saveMySignature, removeMySignature, userSignature, saveUserSignature, removeUserSignature, signatureOptions,
+  SLOTS, DOCS, SIGNED_KINDS, PURPOSE_DOC,
+  signingModes, saveSigningModes, signingOverview, printSigns, printoutSigns,
+  mySignature, saveMySignature, removeMySignature, userSignature, saveUserSignature, removeUserSignature,
   campusStamp, saveStamp, removeStamp,
-  dmcSigning, printSigning, signDmc, issueDmc, decideDmc, withdrawDmcIssue, voidDmcSignatures, classSnapshots, issuedExamIds,
-  issueSigning, signIssue, voidIssueSignatures, issuesSigned, withdrawSignature,
+  dmcSigning, printSigning, voidDmcSignatures, classSnapshots, issuedExamIds,
+  issueSigning, issueSigningById, voidIssueSignatures, issuesSigned,
   myWaiting, certificateCheck, verifyDmc, sha,
 };

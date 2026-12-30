@@ -1,6 +1,7 @@
 import { parseLocalDate } from '@/lib/dateUtils'
 import RichText from '@/modules/homework/components/RichText'
 import { classLabelOf, startTime } from '../utils/rotaPlanner'
+import ReportTitle from '@/components/print/ReportTitle'
 
 const longDate = (d) =>
   parseLocalDate(d).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
@@ -26,7 +27,7 @@ export default function RotaSheet({ rota, periods, rows, staffList, titleUrl, fo
 
   return (
     <div className="sheet-page report-print bg-white p-[12mm] text-black" style={{ width: '210mm' }}>
-      {titleUrl && <img src={titleUrl} alt="" className="mb-3 w-full object-contain" />}
+      <ReportTitle titleUrl={titleUrl} className="mb-3" />
       <h1 className="text-center text-xl font-bold uppercase tracking-wide">Rota (Arrangement)</h1>
       <p className="mb-4 text-center text-sm font-semibold">{rota?.date ? longDate(rota.date) : ''}</p>
 

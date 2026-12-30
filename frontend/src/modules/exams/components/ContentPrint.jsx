@@ -2,6 +2,7 @@ import RichText from '@/modules/homework/components/RichText'
 import { classNameText } from '@/modules/homework/utils/labels'
 import { OPTION_LETTERS, sectionTotal, shuffledRight } from '../utils/contentFormat'
 import { duration, longDate, shortDate } from '../utils/examFormat'
+import ReportTitle from '@/components/print/ReportTitle'
 
 // Printed course articulation, question paper and answer key (campus letterhead). `.fee-page` =
 // one printed page (usePrintJob).
@@ -10,7 +11,7 @@ const PORTRAIT = { width: '194mm' }
 const cellB = 'border border-black px-1.5 py-1 align-top'
 
 function Letterhead({ titleUrl }) {
-  return titleUrl ? <img src={titleUrl} alt="" className="mb-2 w-full object-contain" style={{ maxHeight: '28mm' }} /> : null
+  return titleUrl ? <ReportTitle titleUrl={titleUrl} maxHeight="28mm" /> : null
 }
 
 // ── Course articulation: one page per class ─────────────────────────────────

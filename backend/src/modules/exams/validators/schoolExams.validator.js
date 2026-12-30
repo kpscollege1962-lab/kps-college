@@ -40,6 +40,9 @@ module.exports = {
     body('papers.*.totalMarks').isFloat({ min: 1, max: 1000 }).toFloat(),
     body('papers.*.mode').optional({ values: 'null' }).isIn(['written', 'oral']).withMessage('A paper is written or oral'),
     body('papers.*.objMarks').optional({ values: 'null' }).isFloat({ min: 0, max: 1000 }).withMessage('Objective / Oral marks: 0 to the total').toFloat(),
+    // weightage (step 65): marks for attendance / class performance inside the total
+    body('papers.*.attendanceMarks').optional({ values: 'null' }).isFloat({ min: 0, max: 1000 }).withMessage('Attendance marks: 0 or more').toFloat(),
+    body('papers.*.performanceMarks').optional({ values: 'null' }).isFloat({ min: 0, max: 1000 }).withMessage('Class performance marks: 0 or more').toFloat(),
     body('papers.*.passPercent').optional({ values: 'null' }).isFloat({ gt: 0, max: 100 }).withMessage('Pass percentage: more than 0, at most 100').toFloat(),
     // who enters the marks, per section of the level's classes on every campus
     body('markers').optional().isArray({ max: 600 }),

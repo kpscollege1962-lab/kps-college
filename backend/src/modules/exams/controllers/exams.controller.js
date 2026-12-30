@@ -77,6 +77,10 @@ module.exports = {
     const list = await lists.saveAwardList(campus(req), d.examId, d.paperId, d.sectionId, await actorOf(req), d);
     ok(res, d.submit ? 'Award list submitted' : 'Marks saved', { list });
   },
+  weightage: async (req, res) => {
+    const d = data(req);
+    ok(res, 'Weightage saved', { paper: await lists.setPaperWeightage(campus(req), d.examId, d.paperId, await actorOf(req), d) });
+  },
   unlock: async (req, res) => {
     const d = data(req);
     ok(res, 'Award list unlocked', { list: await lists.unlockAwardList(campus(req), d.examId, d.paperId, d.sectionId, await actorOf(req), d.reason) });

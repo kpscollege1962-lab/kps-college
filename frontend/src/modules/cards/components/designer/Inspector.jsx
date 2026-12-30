@@ -130,6 +130,10 @@ function TableSettings({ el, set }) {
           <span>Total row <span className="block text-[11px] text-muted-foreground">{src.total ? 'sums at the bottom' : 'not used by this list'}</span></span>
           <Switch checked={t.total} onCheckedChange={(v) => setT({ total: v })} />
         </label>}
+        {t.source !== 'details' && <label className="flex items-center justify-between gap-2 text-xs">
+          <span>Leave out empty columns <span className="block text-[11px] text-muted-foreground">a column with nothing for this person is not printed</span></span>
+          <Switch checked={Boolean(t.hideEmpty)} onCheckedChange={(v) => setT({ hideEmpty: v })} />
+        </label>}
         {t.total && (
           <Field label="Total row label">
             <Input className="h-7 text-xs" value={t.totalLabel} maxLength={40} onChange={(e) => setT({ totalLabel: e.target.value }, 'tlabel')} />

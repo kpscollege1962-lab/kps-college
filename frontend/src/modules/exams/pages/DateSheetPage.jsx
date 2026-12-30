@@ -39,16 +39,16 @@ export default function DateSheetPage() {
   const sheetDesign = usePrintDesign(campusId, 'date_sheet')
   const printSheet = (list) => printer.print(sheetDesign.design
     ? <CardPrint design={sheetDesign.design} cards={list.map((c) => ({ key: c.id, data: dateSheetData(sheetDesign.common, exam, c) }))} />
-    : <DateSheetPrint exam={exam} classes={list} titleUrl={branding.titleUrl} />,
+    : <DateSheetPrint exam={exam} classes={list} titleUrl={branding.titleUrl} signs={sheetDesign.common} />,
   // a design prints on its own page shape; the built-in layout puts several classes side by side
   sheetDesign.design ? (sheetDesign.design.size.w > sheetDesign.design.size.h ? 'landscape' : 'portrait') : list.length > 1 ? 'landscape' : 'portrait')
   // the WHOLE date sheet: every class side by side (dates × classes) on one sheet, always the
   // overall layout (a design is one class per page)
-  const printOverall = (list) => printer.print(<DateSheetPrint exam={exam} classes={list} titleUrl={branding.titleUrl} />, list.length > 1 ? 'landscape' : 'portrait')
+  const printOverall = (list) => printer.print(<DateSheetPrint exam={exam} classes={list} titleUrl={branding.titleUrl} signs={sheetDesign.common} />, list.length > 1 ? 'landscape' : 'portrait')
   // every class on its own page: the chosen design, else the built-in one-class sheet
   const printEachClass = (list) => sheetDesign.design
     ? printSheet(list)
-    : printer.print(<>{list.map((c) => <DateSheetPrint key={c.id} exam={exam} classes={[c]} titleUrl={branding.titleUrl} />)}</>, 'portrait')
+    : printer.print(<>{list.map((c) => <DateSheetPrint key={c.id} exam={exam} classes={[c]} titleUrl={branding.titleUrl} signs={sheetDesign.common} />)}</>, 'portrait')
   const [params, setParams] = useSearchParams()
   const classes = exam?.classes ?? []
   const withPapers = classes.filter((c) => c.papers.length)
@@ -131,7 +131,7 @@ function ClassView({ cls, printSheet }) {
                 <td className="px-3 py-2 font-medium">{p.subject}{p.mode === 'oral' && <OralTag className="ml-1.5" />}</td>
                 <td className="whitespace-nowrap px-3 py-2">{timeRange(p.startTime, p.durationMinutes) || '—'}</td>
                 <td className="px-3 py-2">{duration(p.durationMinutes) || '—'}</td>
-                <td className="px-3 py-2">{p.totalMarks}{p.objMarks > 0 && <span className="block text-[11px] text-muted-foreground">{p.subjMarks > 0 ? `Obj/Oral ${p.objMarks} + Subj. ${p.subjMarks}` : 'Obj / Oral'}</span>}</td>
+                <td className="px-3 py-2">{p.totalMarks}{p.objMarks > 0 && <span className="block text-[11px] text-muted-foreground">{p.subjMarks > 0 ? `Obj/Oral ${p.objMarks} + Subj. ${p.subjMarks}` : 'Obj / Oral'}</span>}{weightLine(p) && <span className="block text-[11px] text-muted-foreground">{weightLine(p)}</span>}</td>
                 <td className="px-3 py-2">{p.effectivePassPercent}%<span className="block text-[11px] text-muted-foreground">{p.effectivePassMarks} marks</span></td>
               </tr>
             ))}
@@ -173,10 +173,17 @@ const toRow = (p) => ({
   endTime: p.startTime && p.durationMinutes ? addMinutes(p.startTime, p.durationMinutes) : '',
   totalMarks: String(p.totalMarks),
   objMarks: p.objMarks ? String(p.objMarks) : '',
+  attMarks: p.attendanceMarks ? String(p.attendanceMarks) : '',
+  perfMarks: p.performanceMarks ? String(p.performanceMarks) : '',
   mode: p.mode ?? 'written',
   passPercent: p.passPercent !== null && p.passPercent !== undefined ? String(p.passPercent) : '',
 })
-const strip = (r) => ({ subjectId: r.subjectId, date: r.date, startTime: r.startTime, endTime: r.endTime, totalMarks: r.totalMarks, objMarks: r.objMarks, mode: r.mode, passPercent: r.passPercent })
+const strip = (r) => ({ subjectId: r.subjectId, date: r.date, startTime: r.startTime, endTime: r.endTime, totalMarks: r.totalMarks, objMarks: r.objMarks, attMarks: r.attMarks, perfMarks: r.perfMarks, mode: r.mode, passPercent: r.passPercent })
+// weightage (marks for attendance / class performance inside the total): "Paper 80 · Attendance 10 · Class perf. 10"
+const weightLine = (p) => (p.attendanceMarks > 0 || p.performanceMarks > 0
+  ? [`Paper ${p.paperMarks}`, p.attendanceMarks > 0 && `Attendance ${p.attendanceMarks}`, p.performanceMarks > 0 && `Class perf. ${p.performanceMarks}`].filter(Boolean).join(' · ')
+  : null)
+const paperPart = (r) => (Number(r.totalMarks) || 0) - (Number(r.attMarks) || 0) - (Number(r.perfMarks) || 0)
 // pass marks a pass % means: that % of the total, rounded up to whole marks (as on the server)
 const passMarksFor = (total, pct) => (Number(total) > 0 && Number(pct) > 0 ? Math.ceil(Math.round(Number(total) * Number(pct)) / 100) : null)
 
@@ -190,6 +197,8 @@ function ClassEditor({ campusId, exam, cls, classes, onSaved, onCopied, printShe
     endTime: first?.startTime && first?.durationMinutes ? addMinutes(first.startTime, first.durationMinutes) : '11:30',
     totalMarks: first ? String(first.totalMarks) : '100',
     passPercent: first?.passPercent != null ? String(first.passPercent) : '',
+    attMarks: first?.attendanceMarks ? String(first.attendanceMarks) : '',
+    perfMarks: first?.performanceMarks ? String(first.performanceMarks) : '',
   }))
   const [saving, setSaving] = useState(false)
   const [copyOpen, setCopyOpen] = useState(false)
@@ -233,12 +242,12 @@ function ClassEditor({ campusId, exam, cls, classes, onSaved, onCopied, printShe
   const nameOf = (id) => subjects.find((x) => String(x.id) === String(id))?.name ?? (exam.allSubjects ?? []).find((x) => String(x.id) === String(id))?.name
   const fromTop = (subjectId, name = nameOf(subjectId)) => ({
     key: `n${subjectId}`, subjectId: String(subjectId), date: '',
-    startTime: top.startTime, endTime: top.endTime, totalMarks: top.totalMarks, objMarks: '', mode: guessPaperMode(name), passPercent: top.passPercent,
+    startTime: top.startTime, endTime: top.endTime, totalMarks: top.totalMarks, objMarks: '', attMarks: top.attMarks, perfMarks: top.perfMarks, mode: guessPaperMode(name), passPercent: top.passPercent,
   })
   const toggleSubject = (id) => setRows((rs) => (rs.some((r) => r.subjectId === String(id))
     ? rs.filter((r) => r.subjectId !== String(id))
     : [...rs, fromTop(id)]))
-  const applyTop = () => setRows((rs) => rs.map((r) => ({ ...r, startTime: top.startTime, endTime: top.endTime, totalMarks: top.totalMarks, passPercent: top.passPercent })))
+  const applyTop = () => setRows((rs) => rs.map((r) => ({ ...r, startTime: top.startTime, endTime: top.endTime, totalMarks: top.totalMarks, passPercent: top.passPercent, attMarks: top.attMarks, perfMarks: top.perfMarks })))
   const topMinutes = minutesBetween(top.startTime, top.endTime)
 
   const problems = rows.map((r) => {
@@ -246,7 +255,9 @@ function ClassEditor({ campusId, exam, cls, classes, onSaved, onCopied, printShe
     if (openSections(markers, choices, staff, r.subjectId, cls.sections).length) return 'Who enters the marks? Choose'
     if (!(Number(r.totalMarks) > 0)) return 'Total marks?'
     if (r.passPercent !== '' && !(Number(r.passPercent) > 0 && Number(r.passPercent) <= 100)) return 'Pass % must be 1 to 100'
-    if (r.objMarks !== '' && (Number(r.objMarks) < 0 || Number(r.objMarks) > Number(r.totalMarks))) return 'Objective / Oral more than total'
+    if (Number(r.attMarks) < 0 || Number(r.perfMarks) < 0) return 'Attendance / class performance below 0'
+    if (paperPart(r) <= 0) return 'Attendance + class performance must be less than the total'
+    if (r.objMarks !== '' && (Number(r.objMarks) < 0 || Number(r.objMarks) > paperPart(r))) return 'Objective / Oral more than the paper part'
     if (r.startTime && r.endTime && !minutesBetween(r.startTime, r.endTime)) return 'Ends before it starts'
     if (r.date && exam.startDate && r.date < exam.startDate) return 'Before the exam starts'
     if (r.date && exam.endDate && r.date > exam.endDate) return 'After the exam ends'
@@ -272,6 +283,8 @@ function ClassEditor({ campusId, exam, cls, classes, onSaved, onCopied, printShe
       durationMinutes: minutesBetween(r.startTime, r.endTime),
       totalMarks: Number(r.totalMarks),
       objMarks: r.objMarks === '' ? null : Number(r.objMarks),
+      attendanceMarks: r.attMarks === '' ? null : Number(r.attMarks),
+      performanceMarks: r.perfMarks === '' ? null : Number(r.perfMarks),
       mode: r.mode,
       passPercent: r.passPercent === '' ? null : Number(r.passPercent),
     })), markerList)
@@ -339,6 +352,16 @@ function ClassEditor({ campusId, exam, cls, classes, onSaved, onCopied, printShe
             <Input type="number" min="1" max="100" step="any" className="h-8 w-24" value={top.passPercent} placeholder={String(exam.passPercent)}
               onChange={(e) => setTop((t) => ({ ...t, passPercent: e.target.value }))} />
           </div>
+          <div className="space-y-1" title="Marks of the paper's total given for attendance (worked out from the daily register)">
+            <p className="text-[11px] text-muted-foreground">Attendance marks</p>
+            <Input type="number" min="0" step="any" className="h-8 w-24" value={top.attMarks} placeholder="0"
+              onChange={(e) => setTop((t) => ({ ...t, attMarks: e.target.value }))} />
+          </div>
+          <div className="space-y-1" title="Marks of the paper's total given for class performance (entered by the teacher)">
+            <p className="text-[11px] text-muted-foreground">Class performance</p>
+            <Input type="number" min="0" step="any" className="h-8 w-24" value={top.perfMarks} placeholder="0"
+              onChange={(e) => setTop((t) => ({ ...t, perfMarks: e.target.value }))} />
+          </div>
           <Button type="button" size="sm" variant="outline" disabled={!rows.length || !topMinutes} onClick={applyTop}>Apply to all papers</Button>
           {topMinutes ? <span className="text-xs text-muted-foreground">{duration(topMinutes)}</span> : <span className="text-xs text-destructive">Ends before it starts</span>}
         </div>
@@ -351,7 +374,7 @@ function ClassEditor({ campusId, exam, cls, classes, onSaved, onCopied, printShe
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border text-left text-xs text-muted-foreground">
-                {['Paper', 'Written / Oral', 'Date', 'Starts', 'Ends', 'Total', 'Obj / Oral', 'Pass %', ''].map((h, i) => <th key={i} className="px-2 py-2 font-medium">{h}</th>)}
+                {['Paper', 'Written / Oral', 'Date', 'Starts', 'Ends', 'Total', 'Attendance', 'Class perf.', 'Obj / Oral', 'Pass %', ''].map((h, i) => <th key={i} className="px-2 py-2 font-medium">{h}</th>)}
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
@@ -378,11 +401,22 @@ function ClassEditor({ campusId, exam, cls, classes, onSaved, onCopied, printShe
                     <Input type="time" className={cn('h-8 w-28', custom(r) && 'border-amber-400')} value={r.endTime} onChange={(e) => setRow(r.key, { endTime: e.target.value })} />
                     {custom(r) && <p className="mt-0.5 text-[10px] text-amber-700 dark:text-amber-400">own time</p>}
                   </td>
-                  <td className="px-2 py-1.5"><Input type="number" min="1" max="1000" step="any" className="h-8 w-20" value={r.totalMarks} onChange={(e) => setRow(r.key, { totalMarks: e.target.value })} /></td>
+                  <td className="px-2 py-1.5">
+                    <Input type="number" min="1" max="1000" step="any" className="h-8 w-20" value={r.totalMarks} onChange={(e) => setRow(r.key, { totalMarks: e.target.value })} />
+                    {(Number(r.attMarks) > 0 || Number(r.perfMarks) > 0) && <p className="mt-0.5 text-[10px] text-muted-foreground">Paper {Math.max(0, paperPart(r))}</p>}
+                  </td>
+                  <td className="px-2 py-1.5">
+                    <Input type="number" min="0" step="any" className="h-8 w-16" value={r.attMarks} placeholder="0"
+                      title="Marks for attendance, worked out from the daily register" onChange={(e) => setRow(r.key, { attMarks: e.target.value })} />
+                  </td>
+                  <td className="px-2 py-1.5">
+                    <Input type="number" min="0" step="any" className="h-8 w-16" value={r.perfMarks} placeholder="0"
+                      title="Marks for class performance, entered by the teacher" onChange={(e) => setRow(r.key, { perfMarks: e.target.value })} />
+                  </td>
                   <td className="px-2 py-1.5">
                     <Input type="number" min="0" max="1000" step="any" className="h-8 w-20" value={r.objMarks} placeholder="0"
                       title="Objective / Oral part of the total. The rest is Subjective." onChange={(e) => setRow(r.key, { objMarks: e.target.value })} />
-                    <p className="mt-0.5 text-[10px] text-muted-foreground">Subj. {Math.max(0, (Number(r.totalMarks) || 0) - (Number(r.objMarks) || 0))}</p>
+                    <p className="mt-0.5 text-[10px] text-muted-foreground">Subj. {Math.max(0, paperPart(r) - (Number(r.objMarks) || 0))}</p>
                   </td>
                   <td className="px-2 py-1.5">
                     <Input type="number" min="1" max="100" step="any" className="h-8 w-20" value={r.passPercent} placeholder={String(exam.passPercent)}

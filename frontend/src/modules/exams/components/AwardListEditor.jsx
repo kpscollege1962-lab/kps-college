@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { useOutletContext } from 'react-router'
 import { toast } from 'sonner'
-import { ArrowLeft, ClipboardCheck, Clock, ExternalLink, FileUp, Lock, Printer, Unlock, X } from 'lucide-react'
+import { ArrowLeft, ClipboardCheck, Clock, ExternalLink, FileUp, Lock, Printer, Scale, Unlock, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import DocumentScanner from '@/components/scan/DocumentScanner'
@@ -12,7 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import RichText from '@/modules/homework/components/RichText'
 import { classLabelText } from '@/modules/homework/utils/labels'
 import { useFeeQuery } from '@/modules/fees/hooks/useFeeQuery'
-import { getAwardListService, saveAwardListService, unlockAwardListService, uploadAnswerSheetService, removeAnswerSheetService } from '../services/exams.service'
+import { getAwardListService, saveAwardListService, setPaperWeightageService, unlockAwardListService, uploadAnswerSheetService, removeAnswerSheetService } from '../services/exams.service'
 import { removeExtraSheetService } from '../services/examExtras.service'
 import { pagesProblem, sheetPagesText } from '../utils/sheetPages'
 import { longDate, marksText } from '../utils/examFormat'
@@ -32,15 +32,25 @@ const ATT = [
 
 const round2 = (n) => Math.round(n * 100) / 100
 const bad = (v, max) => v !== '' && (!Number.isFinite(Number(v)) || Number(v) < 0 || Number(v) > max)
-// The marks of one draft row. A paper in two parts (Objective / Oral + Subjective) needs both
-// boxes: { m: total | null, partial: one box only, invalid: out of range }.
+// The boxes of one student: the paper part (one box `marks`, or Objective / Oral `obj` +
+// Subjective `subj` for a paper in two parts) and, with weightage (step 65), Attendance `att` and
+// Class performance `perf`. [field, max, label]
+const boxesOf = (paper) => [
+  ...(paper.split ? [['obj', paper.objMarks, 'Objective / Oral marks'], ['subj', paper.subjMarks, 'Subjective marks']]
+    : [['marks', paper.weighted ? paper.paperMarks : paper.totalMarks, paper.weighted ? 'Paper marks' : 'Marks']]),
+  ...(paper.attendanceMarks > 0 ? [['att', paper.attendanceMarks, 'Attendance marks']] : []),
+  ...(paper.performanceMarks > 0 ? [['perf', paper.performanceMarks, 'Class performance marks']] : []),
+]
+// The marks of one draft row: { m: whole paper | null, partial: some boxes only, invalid: out of range }.
 const markOf = (d, paper) => {
-  if (!paper.split) return { m: d.marks === '' ? null : Number(d.marks), partial: false, invalid: bad(d.marks, paper.totalMarks) }
-  const invalid = bad(d.obj, paper.objMarks) || bad(d.subj, paper.subjMarks)
-  if (d.obj === '' && d.subj === '') return { m: null, partial: false, invalid }
-  if (d.obj === '' || d.subj === '') return { m: null, partial: true, invalid }
-  return { m: round2(Number(d.obj) + Number(d.subj)), partial: false, invalid }
+  const boxes = boxesOf(paper)
+  const invalid = boxes.some(([f, max]) => bad(d[f], max))
+  const filled = boxes.filter(([f]) => d[f] !== '')
+  if (!filled.length) return { m: null, partial: false, invalid }
+  if (filled.length < boxes.length) return { m: null, partial: true, invalid }
+  return { m: round2(boxes.reduce((a, [f]) => a + Number(d[f]), 0)), partial: false, invalid }
 }
+const str = (v) => (v === null || v === undefined ? '' : String(v))
 
 // The daily register decides P / A (user's rule, Dec 2026): a student in the register of the
 // paper's day has a locked Present / Absent; only Ex (exempt from this paper) can be set here.
@@ -48,11 +58,15 @@ const markOf = (d, paper) => {
 const registerAtt = (reg) => (reg && (reg.status === 'absent' || reg.status === 'leave') ? 'absent' : 'present')
 const isOff = (att) => att === 'absent' || att === 'exempt'
 
-const toDraft = (students) => Object.fromEntries(students.map((s) => [s.enrollmentId, {
+// with weightage the one box is the paper part alone; the attendance box starts with the
+// register's figure (attendanceAuto) until one is saved
+const toDraft = (students, paper) => Object.fromEntries(students.map((s) => [s.enrollmentId, {
   attendance: s.attendance,
-  marks: s.marks === null || s.marks === undefined ? '' : String(s.marks),
-  obj: s.objMarks === null || s.objMarks === undefined ? '' : String(s.objMarks),
-  subj: s.subjMarks === null || s.subjMarks === undefined ? '' : String(s.subjMarks),
+  marks: str(paper?.weighted ? s.paperMarks : s.marks),
+  obj: str(s.objMarks),
+  subj: str(s.subjMarks),
+  att: isOff(s.attendance) ? '' : str(s.attendanceMarks ?? s.attendanceAuto),
+  perf: str(s.performanceMarks),
   remarks: s.remarks ?? '',
 }]))
 
@@ -67,10 +81,11 @@ export default function AwardListEditor({ paperId, sectionId, onBack }) {
   const list = q.data?.list
   const [draft, setDraft] = useState(null)
   const [draftFor, setDraftFor] = useState(null)
-  if (list && draftFor !== list) { setDraftFor(list); setDraft(toDraft(list.students)) }
+  if (list && draftFor !== list) { setDraftFor(list); setDraft(toDraft(list.students, list.paper)) }
   const [saving, setSaving] = useState(false)
   const [confirm, setConfirm] = useState(false)
   const [unlockOpen, setUnlockOpen] = useState(false)
+  const [weightOpen, setWeightOpen] = useState(false)
   // Checked answer sheets: one hidden file input, aimed at a student before it opens.
   const fileRef = useRef(null)
   const [sheetFor, setSheetFor] = useState(null)
@@ -101,7 +116,7 @@ export default function AwardListEditor({ paperId, sectionId, onBack }) {
       highest: values.length ? Math.max(...values) : null,
     }
   }, [list, draft, pass])
-  const dirty = list && draft && JSON.stringify(draft) !== JSON.stringify(toDraft(list.students))
+  const dirty = list && draft && JSON.stringify(draft) !== JSON.stringify(toDraft(list.students, list.paper))
   // sort by serial / roll / sheet no / name (not by marks: rows must not jump while marks are typed)
   const sort = useTableSort(list?.students, {
     sno: (s) => s.serialNo, roll: (s) => s.rollNo, sheet: (s) => s.answerSheetNo, name: (s) => s.student.fullName,
@@ -132,7 +147,8 @@ export default function AwardListEditor({ paperId, sectionId, onBack }) {
     const cur = draft[id]
     // clicking the chosen one again clears it (back to the register's P / A when there is one)
     const next = cur.attendance === value ? regOf(s) : value
-    set(id, { attendance: next, ...(isOff(next) ? { marks: '', obj: '', subj: '' } : {}) })
+    const auto = str(s.attendanceMarks ?? s.attendanceAuto)
+    set(id, { attendance: next, ...(isOff(next) ? { marks: '', obj: '', subj: '', att: '', perf: '' } : cur.att === '' ? { att: auto } : {}) })
   }
   const markRestPresent = () => setDraft((d) => Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.attendance ? v : { ...v, attendance: 'present' }])))
 
@@ -140,14 +156,16 @@ export default function AwardListEditor({ paperId, sectionId, onBack }) {
     setSaving(true)
     const records = list.students.map((s) => {
       const d = draft[s.enrollmentId]
-      const split = list.paper.split
-      const hasMarks = split ? d.obj !== '' || d.subj !== '' : d.marks !== ''
+      const { split, weighted } = list.paper
+      // the register's attendance figure alone is not "marks entered"
+      const hasMarks = (split ? d.obj !== '' || d.subj !== '' : d.marks !== '') || d.perf !== ''
       const present = d.attendance === 'present' || (!d.attendance && hasMarks)
+      const n = (v) => (present && v !== '' ? Number(v) : null)
       return {
         enrollmentId: s.enrollmentId,
         attendance: d.attendance ?? (hasMarks ? 'present' : null),
-        marks: present && !split && hasMarks ? Number(d.marks) : null,
-        ...(split ? { objMarks: present && d.obj !== '' ? Number(d.obj) : null, subjMarks: present && d.subj !== '' ? Number(d.subj) : null } : {}),
+        ...(split ? { objMarks: n(d.obj), subjMarks: n(d.subj) } : weighted ? { paperMarks: n(d.marks) } : { marks: n(d.marks) }),
+        ...(weighted ? { attendanceMarks: n(d.att), performanceMarks: n(d.perf) } : {}),
         remarks: d.remarks.trim() || null,
       }
     })
@@ -228,11 +246,15 @@ export default function AwardListEditor({ paperId, sectionId, onBack }) {
             {list.paper.subject} · <RichText text={classLabelText(list.paper.className, list.section.name)} ordinal />
           </p>
           <p className="text-xs text-muted-foreground">
-            Total {list.paper.totalMarks}{list.paper.split ? ` (Obj / Oral ${list.paper.objMarks} + Subj. ${list.paper.subjMarks})` : list.paper.objMarks > 0 ? ' (Obj / Oral)' : ''} · pass {list.paper.passMarks} · {list.paper.date ? longDate(list.paper.date) : 'date not set'}
+            Total {list.paper.totalMarks}{list.paper.weighted ? ` (paper ${list.paper.paperMarks}${list.paper.attendanceMarks > 0 ? ` + attendance ${list.paper.attendanceMarks}` : ''}${list.paper.performanceMarks > 0 ? ` + class performance ${list.paper.performanceMarks}` : ''})` : ''}{list.paper.split ? ` (Obj / Oral ${list.paper.objMarks} + Subj. ${list.paper.subjMarks})` : list.paper.objMarks > 0 ? ' (Obj / Oral)' : ''} · pass {list.paper.passMarks} · {list.paper.date ? longDate(list.paper.date) : 'date not set'}
             {list.teachers.length > 0 && <> · <RichText text={list.teachers.join(', ')} /></>}
           </p>
         </div>
         <div className="ml-auto flex flex-wrap gap-1">
+          {list.weightage?.canChange && (
+            <Button type="button" size="sm" variant="outline" disabled={dirty} title={dirty ? 'Save the marks first' : 'Marks of this paper for attendance and class performance'}
+              onClick={() => setWeightOpen(true)}><Scale className="mr-1 size-3.5" />Weightage</Button>
+          )}
           {list.canUnlock && (
             <Button type="button" size="sm" variant="outline" onClick={() => setUnlockOpen(true)}><Unlock className="mr-1 size-3.5" />Unlock</Button>
           )}
@@ -316,7 +338,9 @@ export default function AwardListEditor({ paperId, sectionId, onBack }) {
           <thead>
             <tr className="border-b border-border text-left text-xs text-muted-foreground">
               {[['sno', 'S.No.'], ['roll', 'Roll'], ...(written ? [['sheet', 'Sheet no.'], ['', 'Continuation sheet nos.']] : []), ['name', 'Student'],
-                ...(list.paper.split ? [`Obj / Oral (/${list.paper.objMarks})`, `Subj. (/${list.paper.subjMarks})`, `Total (/${total})`] : [`Marks (/${total})`]).map((h) => ['', h]),
+                ...(list.paper.split || list.paper.weighted
+                  ? [...boxesOf(list.paper).map(([f, max]) => `${{ obj: 'Obj / Oral', subj: 'Subj.', marks: 'Paper', att: 'Attendance', perf: 'Class perf.' }[f]} (/${max})`), `Total (/${total})`]
+                  : [`Marks (/${total})`]).map((h) => ['', h]),
                 ['', 'Attendance'], ['', 'Remarks'], ...(written ? [['', 'Answer sheet']] : [])].map(([k, h]) => <SortHead key={h} sort={sort} k={k} className="px-3 py-2 font-medium">{h}</SortHead>)}
             </tr>
           </thead>
@@ -327,8 +351,9 @@ export default function AwardListEditor({ paperId, sectionId, onBack }) {
               const below = m !== null && !invalid && m < pass
               const off = isOff(d.attendance)
               const reg = regOf(s)
+              const perRow = boxesOf(list.paper).length
               const partBox = (field, max, idx, label) => (
-                <td className="px-3 py-1.5">
+                <td key={field} className="px-3 py-1.5">
                   {markEditable ? (
                     <Input data-mark-index={idx} type="number" inputMode="decimal" min="0" max={max} step="any" aria-label={label}
                       className={cn('h-8 w-20', bad(d[field], max) && 'border-destructive')} value={d[field]} disabled={off}
@@ -336,6 +361,11 @@ export default function AwardListEditor({ paperId, sectionId, onBack }) {
                       onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); focusNext(idx) } }} />
                   ) : <span>{d.attendance === 'present' && d[field] !== '' ? marksText(Number(d[field])) : '—'}</span>}
                   {bad(d[field], max) && <p className="text-[11px] text-destructive">0 to {max}</p>}
+                  {field === 'att' && s.registerDays && !off && (
+                    <p className="text-[10px] text-muted-foreground" title="Present (and late) out of the register days of this term; the marks are that share of the attendance marks">
+                      Register {s.registerDays.present}/{s.registerDays.days} days{s.attendanceAuto !== null && String(s.attendanceAuto) !== d.att ? ` (= ${s.attendanceAuto})` : ''}
+                    </p>
+                  )}
                 </td>
               )
               return (
@@ -360,13 +390,12 @@ export default function AwardListEditor({ paperId, sectionId, onBack }) {
                     <p className="font-medium">{s.student.fullName}</p>
                     <p className="text-xs text-muted-foreground">{s.student.fatherName}</p>
                   </td>
-                  {list.paper.split ? (
+                  {list.paper.split || list.paper.weighted ? (
                     <>
-                      {partBox('obj', list.paper.objMarks, i * 2, 'Objective / Oral marks')}
-                      {partBox('subj', list.paper.subjMarks, i * 2 + 1, 'Subjective marks')}
+                      {boxesOf(list.paper).map(([f, max, label], k) => partBox(f, max, i * perRow + k, label))}
                       <td className="px-3 py-1.5">
                         <span className={cn('font-semibold', below && 'text-red-600 dark:text-red-400')}>{d.attendance === 'present' && m !== null ? marksText(m) : '—'}</span>
-                        {partial && <p className="text-[11px] text-amber-700 dark:text-amber-400">both parts needed</p>}
+                        {partial && <p className="text-[11px] text-amber-700 dark:text-amber-400">{list.paper.weighted ? 'every part needed' : 'both parts needed'}</p>}
                       </td>
                     </>
                   ) : (
@@ -485,6 +514,17 @@ export default function AwardListEditor({ paperId, sectionId, onBack }) {
         </DialogContent>
       </Dialog>
 
+      {weightOpen && (
+        <WeightageDialog paper={list.paper} onClose={() => setWeightOpen(false)}
+          onSave={async (body) => {
+            const result = await setPaperWeightageService(campusId, exam.id, paperId, body)
+            if (!result.success) { toast.error(result.message); return false }
+            toast.success('Weightage saved')
+            q.reload()
+            return true
+          }} />
+      )}
+
       <UnlockDialog open={unlockOpen} onClose={() => setUnlockOpen(false)}
         onUnlock={async (reason) => {
           const result = await unlockAwardListService(campusId, exam.id, paperId, { sectionId, reason })
@@ -516,6 +556,52 @@ function UnlockDialog({ open, onClose, onUnlock }) {
             setSaving(false)
             if (ok) { setReason(''); onClose() }
           }}>Unlock</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+// Marks of the paper's total for attendance (from the daily register) and class performance
+// (typed by the teacher); the paper itself keeps the rest (step 65)
+function WeightageDialog({ paper, onClose, onSave }) {
+  const [att, setAtt] = useState(paper.attendanceMarks ? String(paper.attendanceMarks) : '')
+  const [perf, setPerf] = useState(paper.performanceMarks ? String(paper.performanceMarks) : '')
+  const [saving, setSaving] = useState(false)
+  const rest = paper.totalMarks - (Number(att) || 0) - (Number(perf) || 0)
+  const problem = Number(att) < 0 || Number(perf) < 0 ? 'Not below 0'
+    : rest <= 0 ? 'Attendance + class performance must be less than the total'
+      : paper.objMarks > rest ? `More than the paper part allows: its Objective / Oral part is ${paper.objMarks}` : null
+  return (
+    <Dialog open onOpenChange={(o) => !o && !saving && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Weightage of {paper.subject}</DialogTitle>
+          <DialogDescription>
+            Part of the {paper.totalMarks} marks can be given for attendance and for class performance. Attendance marks are worked out from the daily register (days present out of the days marked this term); you can still change a student&apos;s figure on the list.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="grid grid-cols-2 gap-3">
+          <label className="space-y-1 text-sm">
+            <span className="text-xs text-muted-foreground">Attendance marks</span>
+            <Input type="number" min="0" step="any" value={att} placeholder="0" onChange={(e) => setAtt(e.target.value)} />
+          </label>
+          <label className="space-y-1 text-sm">
+            <span className="text-xs text-muted-foreground">Class performance marks</span>
+            <Input type="number" min="0" step="any" value={perf} placeholder="0" onChange={(e) => setPerf(e.target.value)} />
+          </label>
+        </div>
+        <p className={cn('text-sm', problem ? 'text-destructive' : 'text-muted-foreground')}>
+          {problem ?? `The paper itself: ${round2(rest)} marks${paper.split ? ' (its Objective / Oral part stays as set on the date sheet)' : ''}.`}
+        </p>
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={onClose} disabled={saving}>Cancel</Button>
+          <Button type="button" disabled={saving || Boolean(problem)} onClick={async () => {
+            setSaving(true)
+            const ok = await onSave({ attendanceMarks: att === '' ? null : Number(att), performanceMarks: perf === '' ? null : Number(perf) })
+            setSaving(false)
+            if (ok) onClose()
+          }}>{saving ? 'Saving…' : 'Save'}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

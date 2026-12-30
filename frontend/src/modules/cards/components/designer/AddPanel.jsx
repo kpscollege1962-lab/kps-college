@@ -46,8 +46,8 @@ export default function AddPanel({ onAdd, onUpload, fieldGroups, onField, elemen
               <Tile key={src} icon={Stamp} label="School stamp" onClick={() => onAdd('image', src)}
                 title="The campus's school stamp: printed next to the Principal's signature once the Principal has signed (empty before)" />
             ) : (
-              <Tile key={src} icon={PenLine} label={src === '{sign_principal}' ? 'Sign: Principal' : src === '{sign_form_master}' ? 'Sign: Form master' : 'Sign: Controller'} onClick={() => onAdd('image', src)}
-                title={`The ${SIGNATURE_SRC[src]}'s digital signature: printed once they have signed (empty before)`} />
+              <Tile key={src} icon={PenLine} label={`Sign: ${SIGNATURE_SRC[src] === 'Controller of Examinations' ? 'Controller' : SIGNATURE_SRC[src]}`} onClick={() => onAdd('image', src)}
+                title={`The ${SIGNATURE_SRC[src]}'s saved signature: printed when this kind of document is set to Digital (Campus settings → Signatures), empty when Manual`} />
             )
           ))}
           <Tile icon={Table2} label="Details" onClick={() => onAdd('details')} title="A small table: one row per detail you choose (percentage, grade, result, positions …)" />

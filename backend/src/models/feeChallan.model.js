@@ -45,6 +45,12 @@ module.exports = (sequelize) => {
       type: DataTypes.SMALLINT.UNSIGNED,
       allowNull: false,
     },
+    // step 67: '' = the main fee challan; else the group of a separate challan (Transport …)
+    challan_group: {
+      type: DataTypes.STRING(40),
+      allowNull: false,
+      defaultValue: '',
+    },
     due_date: {
       type: DataTypes.DATEONLY,
       allowNull: false,
@@ -108,9 +114,9 @@ module.exports = (sequelize) => {
       { fields: ['status'], name: 'idx_challan_status' },
       {
         unique: true,
-        fields: ['enrollment_id', 'session_id', 'month', 'year'],
+        fields: ['enrollment_id', 'session_id', 'month', 'year', 'challan_group'],
         name: 'uq_challan_enrollment_period',
-        comment: 'Prevents duplicate challans for the same enrollment/month, safe to re-run generation',
+        comment: 'One challan per enrollment, month and group (step 67), safe to re-run generation',
       },
     ],
   });

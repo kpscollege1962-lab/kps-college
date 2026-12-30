@@ -182,6 +182,9 @@ export default function FeeHeadsPage() {
                 {fh.frequency === 'once' && (
                   <Badge variant="outline" className="text-xs shrink-0">One time</Badge>
                 )}
+                {fh.challan_group && (
+                  <Badge variant="outline" className="text-xs shrink-0 border-sky-400 text-sky-700 dark:text-sky-300">Own challan: {fh.challan_group}</Badge>
+                )}
                 {!fh.is_active && (
                   <Badge variant="outline" className="text-xs text-muted-foreground shrink-0">Inactive</Badge>
                 )}
@@ -218,6 +221,7 @@ export default function FeeHeadsPage() {
         saving={saving}
         error={formError}
         fieldErrors={fieldErrors}
+        groups={[...new Set(feeHeads.map((fh) => fh.challan_group).filter(Boolean))]}
       />
 
       {/* Delete confirm */}

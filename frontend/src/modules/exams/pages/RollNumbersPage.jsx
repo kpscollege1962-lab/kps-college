@@ -110,7 +110,7 @@ export default function RollNumbersPage() {
       printer.print(<CardPrint design={admitTpl.design} cards={list.map((c) => ({ key: c.enrollmentId, data: admitCardData(admitTpl.common, exam, c, papersByClass.get(c.classGroupId) ?? []) }))} />)
       return
     }
-    printer.print(<AdmitCardsPrint exam={exam} candidates={list} papersByClass={papersByClass} titleUrl={branding.titleUrl} />, 'portrait')
+    printer.print(<AdmitCardsPrint exam={exam} candidates={list} papersByClass={papersByClass} titleUrl={branding.titleUrl} signs={admitTpl.common} />, 'portrait')
   }
 
   return (

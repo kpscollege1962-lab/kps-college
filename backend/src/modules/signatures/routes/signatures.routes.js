@@ -20,22 +20,19 @@ usersRouter.get('/:userId', authenticate, v.userRules, validate, ctrl.getUser);
 usersRouter.put('/:userId', authenticate, v.saveUserRules, validate, ctrl.saveUser);
 usersRouter.delete('/:userId', authenticate, v.userRules, validate, ctrl.removeUser);
 
-// /campuses/:campusId/signatures: signing DMCs (form master per section + Controller per class,
-// Issue -> approval) and certificates (Principal). Who may do what is decided by the ROLE at the
-// campus (and the Super Admin) in the service.
+// /campuses/:campusId/signatures: Manual / Digital signing per kind of document (step 66), what a
+// class's DMCs print, the school stamp. Who reads a class's DMC lines is checked in the service.
 const campusRouter = Router({ mergeParams: true });
-campusRouter.get('/options', authenticate, ctrl.options);
+campusRouter.get('/modes', authenticate, loadAbility, requirePermission('read', 'CampusSettings'), ctrl.modes);
+campusRouter.put('/modes', authenticate, loadAbility, v.saveModesRules, validate, requirePermission('update', 'CampusSettings'), ctrl.saveModes);
+// the signatures of the exam office / fee papers (built-in layouts, duty sheet): any signed-in user
+// (students print their own admit card and challan, which carry them anyway)
+campusRouter.get('/print', authenticate, v.printRules, validate, ctrl.print);
 campusRouter.get('/dmc', authenticate, loadAbility, v.dmcStateRules, validate, ctrl.dmcState);
-campusRouter.post('/dmc', authenticate, v.dmcSignRules, validate, ctrl.signDmc);
-campusRouter.post('/dmc/issue', authenticate, v.dmcIssueRules, validate, ctrl.issueDmc);
-campusRouter.post('/dmc/decide', authenticate, v.dmcDecideRules, validate, ctrl.decideDmc);
-campusRouter.post('/dmc/withdraw-issue', authenticate, v.dmcWithdrawRules, validate, ctrl.withdrawDmcIssue);
 campusRouter.get('/certificates/:issueId', authenticate, loadAbility, v.issueStateRules, validate, requirePermission('read', 'CardIssue'), ctrl.issueState);
-campusRouter.post('/certificates/:issueId', authenticate, loadAbility, v.issueSignRules, validate, requirePermission('read', 'CardIssue'), ctrl.signIssue);
 // the campus's school stamp: Super Admin only (update Campus), Settings → Campus settings
 campusRouter.get('/stamp', authenticate, loadAbility, requirePermission('update', 'Campus'), ctrl.getStamp);
 campusRouter.put('/stamp', authenticate, loadAbility, v.saveStampRules, validate, requirePermission('update', 'Campus'), ctrl.saveStamp);
 campusRouter.delete('/stamp', authenticate, loadAbility, requirePermission('update', 'Campus'), ctrl.removeStamp);
-campusRouter.post('/:signatureId/withdraw', authenticate, v.withdrawRules, validate, ctrl.withdraw);
 
 module.exports = { meRouter, usersRouter, campusRouter };

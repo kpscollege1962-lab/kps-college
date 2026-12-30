@@ -12,7 +12,7 @@ import { AbilityContext } from '@/casl/AbilityProvider'
 import { listAccountsService } from '@/modules/finance/services/finance.service'
 import { useFeeQuery } from '../hooks/useFeeQuery'
 import { receivePaymentService, payFamilyService } from '../services/feeOffice.service'
-import { METHODS, methodLabel, rupees } from '../utils/feeFormat'
+import { METHODS, methodLabel, periodOf, rupees } from '../utils/feeFormat'
 import { accountLabel, allowedAccounts, entryDateLimits } from '../utils/payAccounts'
 
 // Receive a payment on an open challan, or (with `family`) one payment for a family challan that
@@ -64,7 +64,7 @@ export default function PaymentDialog({ open, onOpenChange, campusId, challan, f
       ...(form.accountId !== 'auto' ? { accountId: Number(form.accountId) } : {}),
     }
     const result = family
-      ? await payFamilyService(campusId, family.familyNo, { ...body, sessionId })
+      ? await payFamilyService(campusId, family.familyNo, { ...body, sessionId, ...(family.group ? { group: family.group } : {}) })
       : await receivePaymentService(campusId, challan.id, body)
     setSaving(false)
     if (!result.success) { toast.error(result.message); return }
@@ -83,7 +83,7 @@ export default function PaymentDialog({ open, onOpenChange, campusId, challan, f
               {family
                 ? <>{family.challans.length} children · owed now <b>{rupees(owed)}</b>. Shared over the children&apos;s challans, the earliest due first; a receipt for each child.
                   {family.otherCampuses?.length > 0 && <> The share of a child at {family.otherCampuses.map((c) => c.name).join(', ')} goes into that campus&apos;s cash / bank account.</>}</>
-                : <>{challan.challanNo} · {challan.period} · owed now <b>{rupees(owed)}</b>
+                : <>{challan.challanNo} · {periodOf(challan)} · owed now <b>{rupees(owed)}</b>
                   {challan.pendingFine > 0 && <> (includes the late fine of {rupees(challan.pendingFine)})</>}</>}
             </DialogDescription>
           </DialogHeader>
@@ -91,7 +91,7 @@ export default function PaymentDialog({ open, onOpenChange, campusId, challan, f
             <ul className="divide-y divide-border rounded-lg border border-border text-xs">
               {family.challans.filter((c) => c.balance + (c.pendingFine || 0) > 0).map((c) => (
                 <li key={c.id} className="flex items-center gap-2 px-2.5 py-1.5">
-                  <span className="min-w-0 flex-1 truncate"><b>{c.student?.fullName}</b> · {c.period}</span>
+                  <span className="min-w-0 flex-1 truncate"><b>{c.student?.fullName}</b> · {periodOf(c)}</span>
                   {c.campusName && <span className={c.campusId === family.campusId ? 'text-muted-foreground' : 'rounded bg-sky-100 px-1 font-medium text-sky-800 dark:bg-sky-950 dark:text-sky-300'}>{c.campusName}</span>}
                   <span className="tabular-nums font-medium">{rupees(c.balance + (c.pendingFine || 0))}</span>
                 </li>

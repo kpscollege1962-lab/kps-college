@@ -1,8 +1,10 @@
 import { classLabelText } from '@/modules/homework/utils/labels'
-import { longDate, methodLabel, rupees } from '../utils/feeFormat'
+import { longDate, methodLabel, periodOf, rupees } from '../utils/feeFormat'
 
 // A payment receipt (A4 portrait, top half: school copy and parent copy one under the other).
-export default function ReceiptSheet({ challan, payment, settings, titleUrl }) {
+// signs = Digital fee papers (step 66): the signature of whoever received the money, else the Accountant's
+export default function ReceiptSheet({ challan, payment, settings, titleUrl, signs = null }) {
+  const signature = signs?._receivers?.[payment.receivedById] || signs?.sign_accountant || ''
   // Balance right after THIS payment (later payments not counted).
   const paidUpTo = challan.payments
     .filter((p) => !p.voided && p.id <= payment.id)
@@ -24,7 +26,7 @@ export default function ReceiptSheet({ challan, payment, settings, titleUrl }) {
               <R k="Student" v={`${challan.student?.fullName ?? ''} (GR ${challan.student?.grNo ?? ''})`} />
               <R k="Father" v={challan.student?.fatherName} />
               <R k="Class" v={challan.class ? classLabelText(challan.class.className, challan.class.sectionName) : ''} />
-              <R k="Challan" v={`${challan.challanNo} · ${challan.period}`} />
+              <R k="Challan" v={`${challan.challanNo} · ${periodOf(challan)}`} />
               <R k="Amount received" v={<b className="text-sm">{rupees(payment.amount)}</b>} />
               <R k="Paid by" v={`${methodLabel(payment.method)}${payment.referenceNo ? ` · Ref ${payment.referenceNo}` : ''}`} />
               {payment.accountName && <R k="Paid into" v={`${payment.accountName}${payment.accountNo ? ` · A/c ${payment.accountNo}` : ''}`} />}
@@ -32,9 +34,12 @@ export default function ReceiptSheet({ challan, payment, settings, titleUrl }) {
               {payment.voided && <R k="VOIDED" v={payment.voidReason} />}
             </tbody>
           </table>
-          <div className="mt-6 flex justify-between text-[10px]">
+          <div className={`${signature ? 'mt-12' : 'mt-6'} flex items-end justify-between text-[10px]`}>
             <span>Received by: {payment.receivedByName ?? ''}</span>
-            <span className="border-t border-black px-3">Signature / stamp</span>
+            <span className="relative border-t border-black px-3">
+              {signature && <img src={signature} alt="" className="absolute bottom-full left-1/2 h-[11mm] max-w-[40mm] -translate-x-1/2 object-contain" />}
+              Signature / stamp
+            </span>
           </div>
         </div>
       ))}

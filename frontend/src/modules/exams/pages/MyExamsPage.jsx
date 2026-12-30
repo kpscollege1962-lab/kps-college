@@ -89,7 +89,7 @@ function ExamCard({ view, exam, data, printer, branding, designs }) {
       return
     }
     printer.print(
-      <AdmitCardsPrint exam={exam} candidates={[candidate]} papersByClass={new Map([[data.classInfo.classGroupId, exam.papers]])} titleUrl={branding.titleUrl} />,
+      <AdmitCardsPrint exam={exam} candidates={[candidate]} papersByClass={new Map([[data.classInfo.classGroupId, exam.papers]])} titleUrl={branding.titleUrl} signs={designs.admit.common} />,
       'portrait',
     )
   }
@@ -257,7 +257,7 @@ function MyResult({ examId, printer, branding, design }) {
         </table>
       </div>
       {row.remarks && <p className="text-sm"><span className="text-muted-foreground">Remarks: </span>{row.remarks}</p>}
-      {signing?.complete && <p className="text-xs text-emerald-700 dark:text-emerald-400">Digitally signed by {signing.slots.map((s) => `${s.title} (${s.signed.name})`).join(' and ')}: your DMC prints with a QR code anyone can scan to check it.</p>}
+      {signing?.complete && <p className="text-xs text-emerald-700 dark:text-emerald-400">Your DMC prints with a QR code anyone can scan to check it{signing.slots.some((s) => s.signed) ? `, signed by ${signing.slots.filter((s) => s.signed).map((s) => `${s.title} (${s.signed.name})`).join(', ')}` : ''}.</p>}
       <Button type="button" size="sm" variant="outline"
         onClick={() => printer.print(design.design
           ? <CardPrint design={design.design} cards={[{ key: row.enrollmentId ?? 0, data: resultCardData(design.common, exam, row, classInfo.name ?? classInfo.className, { class: classSize, section: sectionSize }, sheet, signing) }]} />

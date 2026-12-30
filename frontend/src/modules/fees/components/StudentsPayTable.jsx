@@ -14,9 +14,10 @@ import { listAccountsService } from '@/modules/finance/services/finance.service'
 import { useFeeQuery } from '../hooks/useFeeQuery'
 import { receivePaymentsBatchService } from '../services/feeOffice.service'
 import { accountLabel, allowedAccounts, entryDateLimits } from '../utils/payAccounts'
-import { METHODS, methodLabel, rupees } from '../utils/feeFormat'
+import { METHODS, longDate, methodLabel, periodOf, rupees } from '../utils/feeFormat'
 import { useTableSort } from '@/hooks/useTableSort'
 import { SortHead } from '@/components/ui/sort-head'
+import ReportTitle from '@/components/print/ReportTitle'
 
 const r2 = (n) => Math.round(n * 100) / 100
 const owedOf = (c) => r2(c.balance + (c.pendingFine || 0))
@@ -35,11 +36,20 @@ const groupByStudent = (challans) => {
   for (const s of rows) {
     s.challans.sort((a, b) => String(a.dueDate).localeCompare(String(b.dueDate)))
     s.owed = r2(s.challans.reduce((t, c) => t + owedOf(c), 0))
-    s.months = s.challans.map((c) => c.period)
+    s.months = s.challans.map((c) => periodOf(c))
+    s.dueDate = s.challans[0]?.dueDate ?? null // the oldest unpaid month's due date
   }
   return rows.sort((a, b) => classKey(a).localeCompare(classKey(b), undefined, { numeric: true })
     || (a.class?.classNo ?? 0) - (b.class?.classNo ?? 0))
 }
+
+// the unpaid month(s) when every student listed owes the same ones (shown once above the list,
+// client 29 Dec 2026), else null (each row then names its months under the due date)
+const commonMonths = (rows) => {
+  const first = rows[0]?.months.join(', ')
+  return first && rows.every((s) => s.months.join(', ') === first) ? first : null
+}
+const todayIso = () => toLocalDateString()
 
 // Collect fee, nobody picked: the students of the list with what they owe (every unpaid month
 // together), the amount paid now and the balance. One "Receive" takes them all: each student's
@@ -56,13 +66,15 @@ export default function StudentsPayTable({ campusId, challans, showClass, onDone
   const [saving, setSaving] = useState(false)
   const sort = useTableSort(rows, {
     name: (s) => s.student?.fullName, gr: (s) => s.student?.grNo, father: (s) => s.student?.fatherName,
-    cls: (s) => `${s.class?.className ?? ''} ${s.class?.sectionName ?? ''}`, months: (s) => s.months.length, owed: (s) => s.owed,
+    cls: (s) => `${s.class?.className ?? ''} ${s.class?.sectionName ?? ''}`, due: (s) => s.dueDate, owed: (s) => s.owed,
   })
 
   const amountOf = (s) => (paid[s.enrollmentId] === undefined || paid[s.enrollmentId] === '' ? 0 : Number(paid[s.enrollmentId]))
   const bad = rows.some((s) => !(amountOf(s) >= 0) || amountOf(s) > s.owed + 0.001)
   const total = r2(rows.reduce((t, s) => t + (amountOf(s) || 0), 0))
   const owedAll = r2(rows.reduce((t, s) => t + s.owed, 0))
+  const sameMonths = commonMonths(rows)
+  const today = todayIso()
   const set = (p) => setForm((f) => ({ ...f, ...p }))
 
   // each student's amount goes to their oldest month first; ONE request: all saved or none
@@ -103,7 +115,7 @@ export default function StudentsPayTable({ campusId, challans, showClass, onDone
   return (
     <div className="space-y-3 rounded-2xl border-2 border-primary/30 bg-card p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="font-semibold">Receive payments <span className="text-sm font-normal text-muted-foreground">(type what each student paid; click a name to open the student)</span></p>
+        <p className="font-semibold">Receive payments{sameMonths && <span className="ml-1.5 rounded-md bg-primary/10 px-2 py-0.5 text-sm text-primary">{sameMonths}</span>} <span className="text-sm font-normal text-muted-foreground">(type what each student paid; click a name to open the student)</span></p>
         <Button type="button" size="sm" variant="outline" onClick={() => onPrint(rows)}><Printer className="mr-1.5 size-3.5" />Print class-wise</Button>
       </div>
       <div className="overflow-x-auto">
@@ -115,7 +127,7 @@ export default function StudentsPayTable({ campusId, challans, showClass, onDone
               <SortHead sort={sort} k="gr" className="py-1.5 pr-2 font-medium">GR No</SortHead>
               <SortHead sort={sort} k="father" className="py-1.5 pr-2 font-medium">Father name</SortHead>
               {showClass && <SortHead sort={sort} k="cls" className="py-1.5 pr-2 font-medium">Class</SortHead>}
-              <SortHead sort={sort} k="months" className="py-1.5 pr-2 font-medium">Months</SortHead>
+              <SortHead sort={sort} k="due" className="py-1.5 pr-2 font-medium">Due date</SortHead>
               <SortHead sort={sort} k="owed" className="py-1.5 text-right font-medium">Owed</SortHead>
               <th className="py-1.5 text-right font-medium">Paid amount</th>
               <th className="py-1.5 text-right font-medium">Balance</th>
@@ -136,7 +148,8 @@ export default function StudentsPayTable({ campusId, challans, showClass, onDone
                   <td className="py-1.5 pr-2 text-xs">{s.student?.fatherName ?? ''}</td>
                   {showClass && <td className="py-1.5 pr-2 text-xs"><RichText text={classLabelText(s.class?.className, s.class?.sectionName)} ordinal /></td>}
                   <td className="py-1.5 pr-2 text-xs">
-                    {s.months.join(', ')}
+                    <span className={s.dueDate && s.dueDate < today ? 'text-red-600 dark:text-red-400' : ''} title={s.dueDate && s.dueDate < today ? 'Overdue' : undefined}>{s.dueDate ? longDate(s.dueDate) : '—'}</span>
+                    {!sameMonths && <span className="block text-[11px] text-muted-foreground">{s.months.join(', ')}</span>}
                     {fine > 0 && <span className="block text-[11px] text-amber-700 dark:text-amber-400">incl. late fine {rupees(fine)}</span>}
                   </td>
                   <td className="py-1.5 text-right tabular-nums">
@@ -197,18 +210,19 @@ export function ClassWiseFeeSheet({ rows, titleUrl, campusName, caption }) {
   }
   const cell = 'border border-black px-1 py-0.5'
   const grand = r2(rows.reduce((t, s) => t + s.owed, 0))
+  const sameMonths = commonMonths(rows)
   return (
     <div className="fee-page report-print text-[11px] text-black">
-      {titleUrl ? <img src={titleUrl} alt="" className="mb-1 w-full object-contain" style={{ maxHeight: '22mm' }} /> : <p className="text-center text-base font-bold">{campusName}</p>}
+      <ReportTitle titleUrl={titleUrl} campusName={campusName} maxHeight="22mm" className="mb-1" />
       <p className="my-1 text-center text-sm font-bold">FEE COLLECTION LIST (CLASS-WISE)</p>
-      <p className="mb-2 text-center">{caption} · Printed {new Date().toLocaleDateString('en-GB')}</p>
+      <p className="mb-2 text-center">{caption}{sameMonths ? ` · Month: ${sameMonths}` : ''} · Printed {new Date().toLocaleDateString('en-GB')}</p>
       {groups.map((g) => {
         const sub = r2(g.rows.reduce((t, s) => t + s.owed, 0))
         return (
           <div key={g.key} className="mb-3" style={{ breakInside: 'avoid-page' }}>
             <p className="mb-0.5 font-bold"><RichText text={classLabelText(g.cls?.className, g.cls?.sectionName)} ordinal /> · {g.rows.length} student(s) · owed {rupees(sub)}</p>
             <table className="w-full border-collapse">
-              <thead><tr>{['#', 'Student', 'GR No', 'Father name', 'Months', 'Owed', 'Paid', 'Signature'].map((h) => <th key={h} className={`${cell} text-left`}>{h}</th>)}</tr></thead>
+              <thead><tr>{['#', 'Student', 'GR No', 'Father name', sameMonths ? 'Due date' : 'Due date · months', 'Owed', 'Paid', 'Signature'].map((h) => <th key={h} className={`${cell} text-left`}>{h}</th>)}</tr></thead>
               <tbody>
                 {g.rows.map((s, i) => (
                   <tr key={s.enrollmentId}>
@@ -216,7 +230,7 @@ export function ClassWiseFeeSheet({ rows, titleUrl, campusName, caption }) {
                     <td className={cell}>{s.student?.fullName}</td>
                     <td className={cell}>{s.student?.grNo ?? ''}</td>
                     <td className={cell}>{s.student?.fatherName ?? ''}</td>
-                    <td className={cell}>{s.months.join(', ')}</td>
+                    <td className={cell}>{s.dueDate ? longDate(s.dueDate) : ''}{!sameMonths && ` · ${s.months.join(', ')}`}</td>
                     <td className={`${cell} text-right`}>{rupees(s.owed)}</td>
                     <td className={`${cell} w-20`} />
                     <td className={`${cell} w-24`} />

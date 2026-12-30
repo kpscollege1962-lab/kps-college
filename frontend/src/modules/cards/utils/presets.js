@@ -305,6 +305,10 @@ const appreciationCertificate = () => ({
 
 // ── Printouts (chosen in the Printouts tab; filled by the page that prints them) ──
 const sign = (x, y, w, label, size = 7) => [L(x, y, w, '#334155', 0.25), T(label, x, y + 0.8, w, 4.5, { size, align: 'center', color: '#334155' })]
+// the saved signature above a line (Digital signing, step 66: empty in Manual) and the school stamp
+// beside the Principal's line
+const signPic = (src, x, y, w, h = 10) => IMG(src, x + 3, y - h - 0.5, w - 6, h)
+const stampPic = (x, y, s = 20) => IMG('{stamp}', x - s / 2, y - s + 2, s, s, { opacity: 0.9, rotate: -8 })
 
 // Admit card: half A4 (two per page), passport photo (35 × 45 mm), the exam's papers in a table and
 // the date sheet's rules & regulations beside it
@@ -320,12 +324,15 @@ const admitCard = () => ({
     ...rows([['Class', '{class}'], ['GR No.', '{gr_no}'], ['Date of birth', '{dob}']], { x: 86, y: 39, step: 7.5, lw: 22, vw: 42, size: 9, h: 6, rule: '#cbd5e1' }),
     ...rows([['Address', '{address}']], { x: 10, y: 61.5, step: 7.5, lw: 24, vw: 126, size: 9, h: 6, rule: '#cbd5e1' }),
     PHOTO(165, 37, 35, 45, { stroke: KPS.deep, strokeWidth: 0.4, radius: 1 }),
-    TABLE('papers', 10, 85, 114, 45, [['date', 16], ['day', 14], ['subject', 36], ['time', 24], ['blank', 18, 'Invigilator']], { size: 8.5 }),
-    R(127, 85, 73, 45, '', { stroke: KPS.deep, strokeWidth: 0.25, radius: 1 }),
+    TABLE('papers', 10, 85, 114, 40, [['date', 16], ['day', 14], ['subject', 36], ['time', 24], ['blank', 18, 'Invigilator']], { size: 8.5 }),
+    R(127, 85, 73, 40, '', { stroke: KPS.deep, strokeWidth: 0.25, radius: 1 }),
     T('Rules & regulations', 129, 86, 69, 4.5, { size: 7.5, weight: 700, color: KPS.deep, upper: true, spacing: 2 }),
-    T('{exam_rules}', 129, 91, 69, 38, { size: 7, valign: 'top', color: '#1f2937', lineHeight: 1.25, fit: true }),
+    T('{exam_rules}', 129, 91, 69, 33, { size: 7, valign: 'top', color: '#1f2937', lineHeight: 1.25, fit: true }),
+    signPic('{sign_exam_controller}', 14, 134, 46, 8),
     ...sign(14, 134, 46, 'Controller of Examinations'),
     T('Bring this card to every paper.', 64, 134.5, 82, 4.5, { size: 7, color: '#64748b', italic: true, align: 'center' }),
+    stampPic(146, 134, 15),
+    signPic('{sign_principal}', 150, 134, 46, 8),
     ...sign(150, 134, 46, 'Principal'),
   ])],
 })
@@ -347,9 +354,11 @@ const resultCard = () => ({
     DETAILS(14, 81, 144, 16, [['result_percentage', 'Result / percentage'], ['overall_obtained', 'Obtained marks'], ['overall_total', 'Total marks']], { size: 9 }),
     T('Detail of subject(s): {exam_name}', 14, 101, 182, 5, { size: 9.5, weight: 700, color: KPS.ink }),
     TABLE('marks', 14, 107, 182, 76, [
-      ['sr', 6, 'Sr.'], ['subject', 34], ['obj_total', 11, 'Total Obj / Oral'], ['subj_total', 11, 'Total Subj.'],
-      ['obj_obtained', 11, 'Obtained Obj / Oral'], ['subj_obtained', 11, 'Obtained Subj.'], ['percent', 12, 'Result %'],
-    ], { size: 9, total: true, totalLabel: 'TOTAL', stripe: '#f8fafc' }),
+      ['sr', 6, 'Sr.'], ['subject', 30], ['obj_total', 9, 'Total Oral'], ['subj_total', 9, 'Total Written'],
+      ['att_total', 9, 'Total Attendance'], ['perf_total', 9, 'Total Class perf.'],
+      ['obj_obtained', 9, 'Obtained Oral'], ['subj_obtained', 9, 'Obtained Written'],
+      ['att_obtained', 9, 'Obtained Attendance'], ['perf_obtained', 9, 'Obtained Class perf.'], ['percent', 11, 'Result %'],
+    ], { size: 9, total: true, totalLabel: 'TOTAL', stripe: '#f8fafc', hideEmpty: true }),
     TABLE('exams', 14, 188, 182, 30, [
       ['exam', 24, 'Examination(s)'], ['total', 8, 'Total'], ['obtained', 9, 'Obtained'], ['percentage', 9, '%'], ['grade', 7, 'Grade'],
       ['result', 9, 'Result'], ['class_position', 8, 'Class position'], ['section_position', 8, 'Section position'],
@@ -363,9 +372,9 @@ const resultCard = () => ({
     T('Grades: {grade_scale}', 14, 243, 182, 4.5, { size: 7.5, color: '#64748b' }),
     T('This result card is issued provisionally; errors, misprinting and omissions will be considered on application.', 14, 248, 182, 4.5, { size: 7, color: '#64748b' }),
     ...sign(18, 266, 46, 'Form master', 8),
-    // digital signatures (steps 52–54; 28 Dec 2026 the Principal = Campus Admin line, stamp beside
-    // it): the section's form master, the Controller, the Principal, each printed once signed; the
-    // QR check once the DMCs are issued
+    // saved signatures (Digital signing, step 66; the Principal = Campus Admin line, stamp beside it):
+    // the section's form master, the Controller, the Principal, empty when Manual; the QR check once
+    // the results are published
     IMG('{sign_form_master}', 21, 252.5, 40, 13),
     IMG('{sign_exam_controller}', 85, 252.5, 40, 13),
     ...sign(82, 266, 46, 'Controller of Examinations', 8),
@@ -374,7 +383,7 @@ const resultCard = () => ({
     ...sign(146, 266, 46, 'Principal', 8),
     T("Parent's signature: ______________________", 14, 280, 182, 5, { size: 8, align: 'center', color: '#64748b' }),
     QR(182, 276, 14),
-    T('Digitally signed · scan to check · {code}', 120, 285, 60, 4, { size: 6.5, align: 'right', color: '#64748b' }),
+    T('Scan to check this DMC · {code}', 120, 285, 60, 4, { size: 6.5, align: 'right', color: '#64748b' }),
   ], { image: '{watermark}', imageFit: 'free', imageSize: 58, imageX: 50, imageY: 52, imageOpacity: 0.08, imageLayer: 'front' })],
 })
 
@@ -392,10 +401,11 @@ const feeCard = () => ({
     ...rows([['Name', '{name}'], ["Father's name", '{father_name}'], ['Phone', '{phone}']], { x: 45, y: 26, step: 7, lw: 22, vw: 58, size: 8.5, h: 5.5, rule: '#cbd5e1' }),
     ...rows([['Class', '{class}'], ['GR No.', '{gr_no}'], ['Roll No.', '{roll_no}']], { x: 130, y: 26, step: 7, lw: 16, vw: 58, size: 8.5, h: 5.5, rule: '#cbd5e1' }),
     T('Charged {fee_charged} · Paid {fee_paid} · Owed now {fee_balance}', 45, 50, 159, 5, { size: 8, weight: 600, color: KPS.indigo }),
-    TABLE('months', 6, 73, 198, 64, [
+    TABLE('months', 6, 73, 198, 56, [
       ['month', 12], ['fee', 10], ['concession', 11], ['fine', 8], ['total', 10], ['paid', 10], ['paid_on', 12], ['receipt_no', 13], ['balance', 10], ['blank', 12, 'Signature'],
     ], { size: 8.5, total: true, stripe: '#f8fafc' }),
     T('Keep this card safe. Pay each month by the due date printed on the challan.', 6, 140, 140, 5, { size: 7, color: '#64748b', italic: true }),
+    signPic('{sign_accountant}', 160, 140, 44, 9),
     ...sign(160, 140, 44, 'Accounts office'),
   ])],
 })
@@ -427,7 +437,7 @@ const challanCopy = (x, label) => {
     IMG('{letterhead}', x + 2, 6, w - 4, 16),
     T('{campus_address} · {campus_phone}', x + 2, 22.5, w - 4, 4, { size: 6.5, align: 'center', color: '#334155', fit: true }),
     R(x + 2, 27, w - 4, 6, KPS.deep),
-    T('Fee challan', x + 4, 27, 40, 6, { size: 8.5, weight: 700, color: '#ffffff', upper: true, spacing: 2 }),
+    T('{challan_title}', x + 4, 27, 40, 6, { size: 8.5, weight: 700, color: '#ffffff', upper: true, spacing: 2 }),
     T(label, x + w / 2, 27, w / 2 - 4, 6, { size: 8, weight: 700, color: '#ffffff', align: 'right', upper: true }),
     T('{challan_banks}', x + 2, 34.5, w - 4, 9, { size: 7, valign: 'top', weight: 600, fit: true }),
     DETAILS(x + 2, 44, w - 4, 42, [
@@ -442,6 +452,7 @@ const challanCopy = (x, label) => {
     T('{challan_late_total|—}', x + w - 36, 160.5, 32, 6, { size: 8, align: 'right' }),
     T('{challan_note}', x + 2, 170, w - 4, 18, { size: 7, valign: 'top', color: '#334155' }),
     ...sign(x + 4, 197, 36, 'Depositor', 6.5),
+    signPic('{sign_accountant}', x + w - 40, 197, 36, 8),
     ...sign(x + w - 40, 197, 36, 'Received by / stamp', 6.5),
   ]
 }
@@ -484,6 +495,7 @@ const feeCardPart = (x) => {
       ['month', 12], ['fee', 10], ['concession', 11], ['fine', 8], ['total', 10], ['paid', 10], ['paid_on', 12], ['receipt_no', 13], ['balance', 10], ['blank', 12, 'Signature'],
     ], { size: 8.5, total: true, stripe: '#f8fafc' }),
     T('Fee is paid in cash at the school accounts office. Keep this card safe: it is the record of every month.', x + 3, 188, 128, 8, { size: 7, color: '#64748b', italic: true, valign: 'top' }),
+    signPic('{sign_accountant}', x + w - 52, 199, 46, 11),
     ...sign(x + w - 52, 199, 46, 'Accounts office / stamp', 6.5),
   ]
 }
@@ -511,6 +523,7 @@ const feeReceipt = () => ({
     T('{amount_paid}', 143, 48, 57, 13, { size: 17, align: 'center', color: KPS.ink, weight: 800, fit: true }),
     T('{voided}', 143, 68, 57, 14, { size: 9, align: 'center', color: '#b91c1c', weight: 700 }),
     T('Received by: {received_by}', 10, 130, 110, 6, { size: 8.5 }),
+    signPic('{sign_received_by}', 150, 133, 46, 12),
     ...sign(150, 133, 46, 'Signature / stamp'),
   ])],
 })
@@ -555,8 +568,11 @@ const clearanceSlip = () => ({
     T('Certified that the above student owes no fee dues to the school and that the student\'s fee account has been closed by the accounts office. The school leaving certificate may be issued as far as fees are concerned.',
       10, 104, 190, 14, { size: 8.5, valign: 'top', lineHeight: 1.35 }),
     T('Note: {clearance_note}', 10, 119, 190, 5, { size: 8, color: '#334155' }),
-    T('Closed by: {closed_by}', 10, 126, 90, 5, { size: 8 }),
+    T('Closed by: {closed_by}', 66, 126, 80, 5, { size: 8 }),
+    signPic('{sign_accountant}', 14, 136, 46, 10),
     ...sign(14, 136, 46, 'Accountant'),
+    stampPic(146, 136, 16),
+    signPic('{sign_principal}', 150, 136, 46, 10),
     ...sign(150, 136, 46, 'Principal / Campus Admin'),
   ])],
 })
@@ -597,7 +613,10 @@ const dateSheet = () => ({
     R(14, 193, 182, 66, '', { stroke: KPS.deep, strokeWidth: 0.25, radius: 1 }),
     T('Rules & regulations', 17, 195, 176, 5, { size: 9, weight: 700, color: KPS.deep, upper: true, spacing: 2 }),
     T('{exam_rules}', 17, 201, 176, 56, { size: 9, valign: 'top', color: '#1f2937', lineHeight: 1.3, fit: true }),
+    signPic('{sign_exam_controller}', 20, 276, 50, 13),
     ...sign(20, 276, 50, 'Controller of Examinations', 8),
+    stampPic(136, 276),
+    signPic('{sign_principal}', 140, 276, 50, 13),
     ...sign(140, 276, 50, 'Principal', 8),
   ], { image: '{watermark}', imageFit: 'free', imageSize: 58, imageX: 50, imageY: 45, imageOpacity: 0.06, imageLayer: 'back' })],
 })
@@ -617,7 +636,7 @@ export const PRESETS = [
   { key: 'merit', name: 'Merit / position certificate', kind: 'certificate', audience: 'student', note: 'A4 lying, gold; position = the person’s own line', make: meritCertificate },
   { key: 'appreciation', name: 'Certificate of appreciation', kind: 'certificate', audience: 'any', note: 'A4 lying, for students or staff', make: appreciationCertificate },
   { key: 'admit-card', name: 'Admit card', kind: 'admit_card', audience: 'student', note: 'Half A4 (two per page), date sheet table, photo', make: admitCard },
-  { key: 'result-card', name: 'Result card (DMC)', kind: 'result_card', audience: 'student', note: 'A4 marks sheet: Obj / Subj marks, subject %, every exam of the session, overall result', make: resultCard },
+  { key: 'result-card', name: 'Result card (DMC)', kind: 'result_card', audience: 'student', note: 'A4 marks sheet: Oral / Written marks, subject %, every exam of the session, overall result', make: resultCard },
   { key: 'fee-card', name: 'Fee card', kind: 'fee_card', audience: 'student', note: 'Half A4 lying, a row per month: fee, paid, receipt, balance', make: feeCard },
   { key: 'roll-slip', name: 'Entry test roll number slip', kind: 'roll_slip', audience: 'student', note: 'Half A4, applicant details, test subjects', make: rollSlip },
   { key: 'fee-challan', name: 'Fee challan', kind: 'fee_challan', audience: 'student', note: 'A4 lying, bank / school / student copies, challan lines, bank accounts', make: feeChallan },

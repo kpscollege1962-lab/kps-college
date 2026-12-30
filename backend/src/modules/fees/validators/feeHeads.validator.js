@@ -34,6 +34,10 @@ const createRules = [
   body('frequency')
     .optional()
     .isIn(['monthly', 'yearly', 'once']).withMessage('Frequency must be monthly, yearly or one time'),
+  body('challan_group')
+    .optional({ values: 'null' })
+    .isString().trim()
+    .isLength({ max: 40 }).withMessage('The challan group name is too long (40 letters at most)'),
 ];
 
 const updateRules = [
@@ -52,6 +56,10 @@ const updateRules = [
   body('is_active')
     .optional()
     .isBoolean().withMessage('is_active must be a boolean'),
+  body('challan_group')
+    .optional({ values: 'null' })
+    .isString().trim()
+    .isLength({ max: 40 }).withMessage('The challan group name is too long (40 letters at most)'),
 ];
 
 module.exports = { listRules, feeHeadIdParamRules, createRules, updateRules };

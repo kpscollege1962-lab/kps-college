@@ -21,7 +21,7 @@ import {
   studentFeeAccountService, getFeeSettingsService, waiveFeeFineService, cancelFeeChallanService, generateFeeChallansService,
   getFamilyService, leaveFamilyChallanService,
 } from '../services/feeOffice.service'
-import { CHALLAN_STATUS, concessionText, kindLabel, longDate, methodLabel, monthRangeText, rupees } from '../utils/feeFormat'
+import { CHALLAN_STATUS, concessionText, kindLabel, longDate, methodLabel, monthRangeText, periodOf, rupees } from '../utils/feeFormat'
 import ChallanPrintMenu from '../components/ChallanPrintMenu'
 import StudentSearch from '../components/StudentSearch'
 import UnpaidList from '../components/UnpaidList'
@@ -141,9 +141,10 @@ export default function FeeCollectPage() {
   }
 
   // A family challan: load the family (all the children's challans) and take one payment.
-  const openFamily = async (familyNo) => {
+  // group: the challan group of that challan (the family's Transport challans are paid apart)
+  const openFamily = async (familyNo, group) => {
     setBusy(true)
-    const result = await getFamilyService(campusId, familyNo, { sessionId })
+    const result = await getFamilyService(campusId, familyNo, { sessionId, group: group || 'main' })
     setBusy(false)
     if (!result.success) { toast.error(result.message); return }
     setPayingFamily(result.data)
@@ -263,7 +264,7 @@ export default function FeeCollectPage() {
               <div key={ch.id} className="rounded-2xl border-2 border-primary/30 bg-card p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <p className="font-semibold">{ch.period} <span className="font-mono text-xs text-muted-foreground">{ch.challanNo}</span></p>
+                    <p className="font-semibold">{periodOf(ch)} <span className="font-mono text-xs text-muted-foreground">{ch.challanNo}</span></p>
                     <p className={cn('text-xs', ch.isOverdue ? 'text-red-600 dark:text-red-400' : 'text-muted-foreground')}>
                       Due {longDate(ch.dueDate)}{ch.isOverdue ? ' · overdue' : ''}
                     </p>
@@ -276,7 +277,7 @@ export default function FeeCollectPage() {
                     <span>Family challan <b>{ch.familyNo}</b>: brothers / sisters pay together.</span>
                     <span className="flex flex-wrap gap-1">
                       {ability.can('create', 'FeePayment') && (
-                        <Button type="button" size="xs" variant="outline" disabled={busy} onClick={() => openFamily(ch.familyNo)}>Receive family payment</Button>
+                        <Button type="button" size="xs" variant="outline" disabled={busy} onClick={() => openFamily(ch.familyNo, ch.group)}>Receive family payment</Button>
                       )}
                       {ability.can('create', 'FeeChallan') && (
                         <Button type="button" size="xs" variant="ghost" disabled={busy} onClick={leaveFamily}>Separate</Button>
@@ -323,7 +324,7 @@ export default function FeeCollectPage() {
                     <li key={ch.id}>
                       <button type="button" onClick={() => toggleHistory(ch.id)} className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm hover:bg-accent/30">
                         {isOpen ? <ChevronDown className="size-4 shrink-0" /> : <ChevronRight className="size-4 shrink-0" />}
-                        <span className="w-20 shrink-0 font-medium">{ch.period}</span>
+                        <span className="w-20 shrink-0 font-medium">{periodOf(ch)}</span>
                         <span className="hidden w-24 shrink-0 font-mono text-xs text-muted-foreground sm:inline">{ch.challanNo}</span>
                         <span className="flex-1 text-xs text-muted-foreground">
                           {rupees(ch.total)} · paid {rupees(ch.paid)}{ch.carriedToChallanNo ? ` · carried to ${ch.carriedToChallanNo}` : ''}

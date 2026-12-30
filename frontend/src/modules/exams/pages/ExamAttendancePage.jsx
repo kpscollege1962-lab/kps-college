@@ -11,6 +11,7 @@ import { longDate, shortDate } from '../utils/examFormat'
 import { Empty } from '../components/Bits'
 import { useTableSort } from '@/hooks/useTableSort'
 import { SortHead } from '@/components/ui/sort-head'
+import ReportTitle from '@/components/print/ReportTitle'
 
 // Examination → Exam attendance: TODAY's papers only. Nobody takes attendance twice: it comes from
 // the daily register the form master already takes (Absent / Leave there = absent in the day's
@@ -72,7 +73,7 @@ export default function ExamAttendancePage() {
         <Button type="button" size="sm" variant="outline" className="ml-auto" disabled={!rows.length}
           onClick={() => printer.print(
             <div className="fee-page report-print bg-white text-black" style={{ width: '194mm' }}>
-              {branding.titleUrl && <img src={branding.titleUrl} alt="" className="mb-2 w-full object-contain" style={{ maxHeight: '26mm' }} />}
+              <ReportTitle titleUrl={branding.titleUrl} maxHeight="26mm" className="mb-2" />
               <h1 className="mb-2 text-center text-lg font-bold uppercase">Absent Students · {exam.name}</h1>
               <p className="mb-2 text-center text-sm">{q.data?.date ? longDate(q.data.date) : ''}</p>
               {table(true)}

@@ -7,11 +7,12 @@ const { STUDIED_SESSION } = require('../../../utils/enrollmentStatus');
 const { currentSession } = require('../../../utils/currentSession');
 const ApiError = require('../../../utils/ApiError');
 const { uploadBufferToCloudinary, deleteFromCloudinary } = require('../../../utils/cloudinaryUpload');
-const { num, round2, passMarksOf, partsOf, subjectTeachers, teaches, findExam, paperEndsAt, marksClosedReason, sheetPagesOf, sheetPagesText } = require('../utils/examRules');
+const { num, round2, passMarksOf, partsOf, paperTotalOf, subjectTeachers, teaches, findExam, paperEndsAt, marksClosedReason, sheetPagesOf, sheetPagesText } = require('../utils/examRules');
 const { pageCountOf } = require('../../../utils/pageCount');
 const { examDto } = require('./exams.service');
 const { exclusionsOf, keepIn } = require('../utils/exclusions');
 const { registersOn, examAttendanceOf, REGISTER_LABEL } = require('../utils/registerAttendance');
+const { autoAttendanceFor, presenceOf, refitPaperMarks, weightageValues } = require('../utils/paperWeightage');
 
 const day = (d) => (d ? String(d).slice(0, 10) : null);
 
@@ -70,6 +71,10 @@ const rowsFor = async (exam, paper, sectionId, { register = null, live = false, 
     ExamCandidate.findAll({ where: { exam_id: exam.id, enrollment_id: enrollments.map((e) => e.id) } }),
   ]);
   const markOf = new Map(marks.map((m) => [m.enrollment_id, m]));
+  // weightage (step 65): the attendance marks worked out from the register, and the days behind them
+  const parts = partsOf(paper);
+  const autoAtt = await autoAttendanceFor(exam, paper, enrollments);
+  const presence = parts.att > 0 ? await presenceOf(exam, enrollments.map((e) => e.student_id)) : new Map();
   const rollOf = new Map(candidates.map((c) => [c.enrollment_id, c.roll_no]));
   // the award list goes by roll number (1001, 1002 …; numbers compared as numbers), students
   // without one last in class-number order; the page and the print number the rows 1, 2, 3 …
@@ -85,7 +90,8 @@ const rowsFor = async (exam, paper, sectionId, { register = null, live = false, 
     const reg = register?.byStudent.get(e.student_id) ?? null;
     const fromReg = examAttendanceOf(reg);
     // nothing entered yet (a row holding only an answer sheet number counts as nothing)
-    const empty = !m || (m.attendance === 'present' && m.marks === null && m.obj_obtained === null && m.subj_obtained === null && !m.remarks);
+    const empty = !m || (m.attendance === 'present' && m.marks === null && m.obj_obtained === null && m.subj_obtained === null
+      && m.attendance_obtained === null && m.performance_obtained === null && !m.remarks);
     const stored = empty ? null : m.attendance;
     const auto = Boolean(live && fromReg && stored !== 'exempt');
     return {
@@ -102,6 +108,14 @@ const rowsFor = async (exam, paper, sectionId, { register = null, live = false, 
       marks: m ? num(m.marks) : null,
       objMarks: m ? num(m.obj_obtained) : null,
       subjMarks: m ? num(m.subj_obtained) : null,
+      // the paper part alone (one box) and the weightage parts (step 65); attendanceAuto = from the
+      // register (present + late out of the days marked × the attendance marks), used when none is typed
+      paperMarks: m ? (parts.split ? (m.obj_obtained !== null && m.subj_obtained !== null ? round2(num(m.obj_obtained) + num(m.subj_obtained)) : null)
+        : num(parts.only === 'obj' ? m.obj_obtained : m.subj_obtained) ?? (parts.weighted ? null : num(m.marks))) : null,
+      attendanceMarks: m ? num(m.attendance_obtained) : null,
+      performanceMarks: m ? num(m.performance_obtained) : null,
+      attendanceAuto: autoAtt.get(e.id) ?? null,
+      registerDays: parts.att > 0 ? (presence.get(e.student_id) ?? { present: 0, days: 0 }) : null,
       remarks: auto && notes && fromReg.note && !m?.remarks ? fromReg.note : (m?.remarks ?? null),
       answerSheetNo: m?.answer_sheet_no ?? null,
       answerSheet: m?.answer_sheet_url ? { url: m.answer_sheet_url, name: m.answer_sheet_name } : null,
@@ -143,6 +157,8 @@ const getAwardList = async (campusId, examId, paperId, sectionId, actor) => {
       className: paper.classGroup?.name, date: day(paper.paper_date), totalMarks: num(paper.total_marks), passMarks: passMarksOf(paper, exam),
       // Objective / Oral and Subjective parts: `split` = two mark boxes per student
       objMarks: partsOf(paper).obj, subjMarks: partsOf(paper).subj, split: partsOf(paper).split,
+      // weightage (step 65): marks for attendance / class performance; paperMarks = the paper part
+      attendanceMarks: partsOf(paper).att, performanceMarks: partsOf(paper).perf, paperMarks: partsOf(paper).core, weighted: partsOf(paper).weighted,
       // oral = no answer sheets (step 42); the sheet numbers come from the hall supervisor
       mode: paper.paper_mode === 'oral' ? 'oral' : 'written',
     },
@@ -162,6 +178,9 @@ const getAwardList = async (campusId, examId, paperId, sectionId, actor) => {
     marksClosedReason: marksClosedReason(paper),
     paperEndsAt: paperEndsAt(paper)?.toISOString() ?? null,
     canUnlock: actor.manageMarks && list?.status === 'submitted' && exam.status !== 'published',
+    // the office or the paper's teacher may change the attendance / class performance marks
+    // until an award list of the paper is submitted (step 65)
+    weightage: await weightageState(exam, paper, actor),
     // the register's attendance only on a list that can still be changed (a submitted list
     // shows what was saved)
     students: await rowsFor(exam, paper, sectionId, { register, live: !reason, notes: marksOpenNow }),
@@ -175,8 +194,6 @@ const saveAwardList = async (campusId, examId, paperId, sectionId, actor, { reco
   const paper = await paperOf(exam, paperId);
   await sectionOf(paper, sectionId);
   await assertMayOpen(exam, paper, sectionId, actor, { write: true });
-  const total = num(paper.total_marks);
-
   const enrollments = keepIn(await Enrollment.findAll({
     where: { campus_id: campusId, session_id: exam.session_id, class_group_id: paper.class_group_id, section_id: sectionId, status: STUDIED_SESSION },
     attributes: ['id', 'class_group_id', 'section_id', 'student_id'],
@@ -193,16 +210,31 @@ const saveAwardList = async (campusId, examId, paperId, sectionId, actor, { reco
     if (Math.round(m * 100) !== Math.round(m * 100 * 1e6) / 1e6) throw new ApiError(422, 'Marks can have at most 2 decimals');
     return m;
   };
-  // the marks of one record: { marks (total, null = not complete), obj, subj }
-  const marksOf = (r) => {
-    if ((r.attendance ?? 'present') !== 'present') return { marks: null, obj: null, subj: null };
+  // weightage (step 65): attendance marks left blank come from the register
+  const auto = parts.att > 0 ? await autoAttendanceFor(exam, paper, enrollments) : new Map();
+  // the marks of one record: { marks (whole paper, null = not complete), obj, subj, att, perf }.
+  // Without weightage the one box is `marks` (= the whole paper); with it the paper part is
+  // `paperMarks` (one box) or objMarks + subjMarks, plus attendanceMarks / performanceMarks.
+  const marksOf = (r, { fill = true } = {}) => {
+    if ((r.attendance ?? 'present') !== 'present') return { marks: null, obj: null, subj: null, att: null, perf: null };
+    let obj = null;
+    let subj = null;
     if (parts.split) {
-      const obj = given(r.objMarks) ? check(r.objMarks, parts.obj, 'Objective / Oral marks') : null;
-      const subj = given(r.subjMarks) ? check(r.subjMarks, parts.subj, 'Subjective marks') : null;
-      return { marks: obj !== null && subj !== null ? round2(obj + subj) : null, obj, subj };
+      obj = given(r.objMarks) ? check(r.objMarks, parts.obj, 'Objective / Oral marks') : null;
+      subj = given(r.subjMarks) ? check(r.subjMarks, parts.subj, 'Subjective marks') : null;
+    } else {
+      const box = parts.weighted ? r.paperMarks : (given(r.paperMarks) ? r.paperMarks : r.marks);
+      const m = given(box) ? check(box, parts.core, parts.weighted ? 'Paper marks' : 'Marks') : null;
+      if (parts.only === 'obj') obj = m; else subj = m;
     }
-    const m = given(r.marks) ? check(r.marks, total, 'Marks') : null;
-    return parts.only === 'obj' ? { marks: m, obj: m, subj: null } : { marks: m, obj: null, subj: m };
+    const perf = parts.perf > 0 && given(r.performanceMarks) ? check(r.performanceMarks, parts.perf, 'Class performance marks') : null;
+    let att = parts.att > 0 && given(r.attendanceMarks) ? check(r.attendanceMarks, parts.att, 'Attendance marks') : null;
+    const nothingElse = obj === null && subj === null && perf === null;
+    // the register's own figure sent back for a student with nothing else entered = nothing typed
+    if (att !== null && nothingElse && att === (auto.get(r.enrollmentId) ?? null)) att = null;
+    // the register's attendance marks go in once something else is entered for the student
+    if (fill && att === null && parts.att > 0 && (obj !== null || subj !== null || perf !== null)) att = auto.get(r.enrollmentId) ?? null;
+    return { marks: paperTotalOf(parts, { obj, subj, att, perf }), obj, subj, att, perf };
   };
   // answer sheet / extra sheet numbers are written by the hall supervisor (step 42, exam
   // duties): the award list keeps what is stored and never changes them, except that an absent /
@@ -213,11 +245,11 @@ const saveAwardList = async (campusId, examId, paperId, sectionId, actor, { reco
     r.fromRegister = Boolean(fromReg && r.attendance !== 'exempt');
     if (r.fromRegister) r.attendance = fromReg.attendance;
     r.off = r.attendance === 'absent' || r.attendance === 'exempt';
-    r.parsed = marksOf(r);
   }
   // before the paper is over nothing on the award list may change (the hall supervisor writes
   // the sheet numbers on the Exam hall page)
   const closed = marksClosedReason(paper);
+  for (const r of records) r.parsed = marksOf(r, { fill: !closed });
   if (closed && submit) throw new ApiError(409, closed);
 
   await sequelize.transaction(async (transaction) => {
@@ -241,6 +273,8 @@ const saveAwardList = async (campusId, examId, paperId, sectionId, actor, { reco
           && r.parsed.marks === (row ? num(row.marks) : null)
           && r.parsed.obj === (row ? num(row.obj_obtained) : null)
           && r.parsed.subj === (row ? num(row.subj_obtained) : null)
+          && (r.parsed.att === (row ? num(row.attendance_obtained) : null) || (!row?.attendance_obtained && r.parsed.att === (auto.get(r.enrollmentId) ?? null)))
+          && r.parsed.perf === (row ? num(row.performance_obtained) : null)
           && (r.remarks?.trim() || null) === (row?.remarks ?? null);
         if (!same) throw new ApiError(409, closed);
       }
@@ -248,12 +282,14 @@ const saveAwardList = async (campusId, examId, paperId, sectionId, actor, { reco
     }
     for (const r of records) {
       const attendance = r.attendance ?? 'present';
-      const hasMarks = r.parsed.marks !== null || r.parsed.obj !== null || r.parsed.subj !== null;
+      const hasMarks = r.parsed.marks !== null || r.parsed.obj !== null || r.parsed.subj !== null || r.parsed.att !== null || r.parsed.perf !== null;
       const values = {
         attendance,
         marks: r.parsed.marks,
         obj_obtained: r.parsed.obj,
         subj_obtained: r.parsed.subj,
+        attendance_obtained: r.parsed.att,
+        performance_obtained: r.parsed.perf,
         remarks: r.remarks?.trim() || null,
         entered_by: actor.userId,
       };
@@ -276,13 +312,51 @@ const saveAwardList = async (campusId, examId, paperId, sectionId, actor, { reco
         const m = byEnrollment.get(id);
         return !m || (m.attendance === 'present' && m.marks === null);
       });
-      if (missing.length) throw new ApiError(422, parts.split
-        ? `${missing.length} student(s) have no marks or only one part: enter both Objective / Oral and Subjective marks, or mark them Absent / Exempt`
+      const what = [
+        parts.split ? 'Objective / Oral and Subjective marks' : 'the paper marks',
+        parts.att > 0 ? 'attendance marks' : null, parts.perf > 0 ? 'class performance marks' : null,
+      ].filter(Boolean);
+      if (missing.length) throw new ApiError(422, parts.split || parts.weighted
+        ? `${missing.length} student(s) have marks missing: enter ${what.join(', ').replace(/, ([^,]*)$/, ' and $1')}, or mark them Absent / Exempt`
         : `${missing.length} student(s) have no marks: enter marks or mark them Absent / Exempt`);
       await list.update({ status: 'submitted', submitted_by: actor.userId, submitted_at: new Date() }, { transaction });
     }
   });
   return getAwardList(campusId, examId, paperId, sectionId, actor);
+};
+
+// ── Paper weightage (step 65) ────────────────────────────────────────────────
+// The office (manage ExamMarks / update Exam on the date sheet) or a teacher of the paper may set
+// how many of the paper's marks are for attendance and class performance, until the results are
+// published or an award list of the paper is submitted.
+const weightageState = async (exam, paper, actor) => {
+  let reason = null;
+  if (exam.status === 'published') reason = 'Results are published';
+  else if (await ExamAwardList.count({ where: { exam_paper_id: paper.id, status: 'submitted' } })) {
+    reason = 'An award list of this paper is submitted: the exam office must unlock it first';
+  }
+  let mine = actor.manageMarks;
+  if (!mine) mine = teaches(await subjectTeachers(exam.campus_id, exam.session_id), actor.staffId, paper.class_group_id, paper.subject_id);
+  if (!mine && !reason) reason = 'Only the exam office or the teacher of this paper can change it';
+  return { canChange: !reason, reason };
+};
+
+const setPaperWeightage = async (campusId, examId, paperId, actor, body) => {
+  const exam = await findExam(campusId, examId);
+  const paper = await paperOf(exam, paperId);
+  const state = await weightageState(exam, paper, actor);
+  if (!state.canChange) throw new ApiError(exam.status === 'published' || state.reason.startsWith('An award') ? 409 : 403, state.reason);
+  const values = weightageValues(body, paper.total_marks, paper.obj_marks);
+  await sequelize.transaction(async (transaction) => {
+    const row = await ExamPaper.findByPk(paper.id, { transaction, lock: transaction.LOCK.UPDATE });
+    const before = partsOf(row);
+    const after = partsOf({ ...row.get({ plain: true }), ...values });
+    await refitPaperMarks(exam, row, before, after, transaction);
+    await row.update(values, { transaction });
+  });
+  const fresh = await ExamPaper.findByPk(paper.id);
+  const p = partsOf(fresh);
+  return { paperId: fresh.id, attendanceMarks: p.att, performanceMarks: p.perf, paperMarks: p.core, totalMarks: p.total };
 };
 
 const unlockAwardList = async (campusId, examId, paperId, sectionId, actor, reason) => {
@@ -466,5 +540,5 @@ const removeAnswerSheet = async (campusId, examId, paperId, enrollmentId, actor)
 };
 
 module.exports = {
-  getAwardList, saveAwardList, unlockAwardList, awardListProgress, myAwardLists, uploadAnswerSheet, removeAnswerSheet, uploadExtraSheet, removeExtraSheet,
+  getAwardList, saveAwardList, unlockAwardList, setPaperWeightage, awardListProgress, myAwardLists, uploadAnswerSheet, removeAnswerSheet, uploadExtraSheet, removeExtraSheet,
 };

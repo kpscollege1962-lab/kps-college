@@ -17,6 +17,7 @@ import { useFeeQuery } from '../hooks/useFeeQuery'
 import { leaversReportService } from '../services/feeOffice.service'
 import { usePrintJob } from './FeePrint'
 import { longDate, rupees } from '../utils/feeFormat'
+import ReportTitle from '@/components/print/ReportTitle'
 
 const STATES = [
   { id: 'all', label: 'All' },
@@ -58,7 +59,7 @@ export default function LeaversReport({ campusId, campusName, q, state, from, to
   })
   const print = () => printer.print(
     <div className="fee-page report-print bg-white text-black">
-      {branding.titleUrl && <img src={branding.titleUrl} alt="" className="mb-2 w-full object-contain" style={{ maxHeight: '24mm' }} />}
+      <ReportTitle titleUrl={branding.titleUrl} maxHeight="24mm" className="mb-2" />
       <h1 className="text-center text-lg font-bold uppercase">Students who left: SLC status{campusName ? ` · ${campusName}` : ''}</h1>
       <p className="mb-2 text-center text-xs">
         {STATES.find((s) => s.id === state)?.label}{from || to ? ` · left ${from ? `from ${day(from)}` : ''}${to ? ` to ${day(to)}` : ''}` : ''}
@@ -155,11 +156,6 @@ export default function LeaversReport({ campusId, campusName, q, state, from, to
                   <td className="px-3 py-2 text-xs">
                     <span className={cn('rounded-full px-2 py-0.5 font-medium', TONE[r.state])}>{STATE_LABEL[r.state]}</span>
                     {r.slc && <p className="mt-0.5 text-muted-foreground">{day(r.slc.issuedOn)} · {r.slc.code}</p>}
-                    {r.slc && r.slc.signed === false && (
-                      <p className="mt-0.5 font-medium text-amber-700 dark:text-amber-400">
-                        Waiting for the Principal&apos;s signature{canIssue && <> · <Link className="underline" to={`/portal/cards/issued/${r.slc.issueId}?campus=${campusId}&sign=1`}>Sign</Link></>}
-                      </p>
-                    )}
                     {r.state === 'blocked' && <p className="mt-0.5 text-muted-foreground">{r.reasons.join('; ')}</p>}
                   </td>
                   <td className="px-3 py-2 text-right">

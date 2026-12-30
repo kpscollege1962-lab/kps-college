@@ -19,6 +19,8 @@ import {
 import { Empty, FieldLabel, Stat } from '../components/Bits'
 import { OralTag } from '../components/PaperMode'
 import { dateRange, longDate, shortDate } from '../utils/examFormat'
+import ReportTitle from '@/components/print/ReportTitle'
+import { usePrintSigns } from '@/modules/signatures/hooks/usePrintSigns'
 
 const SEAT = ['A', 'B', 'C']
 // a soft colour per class (screen and print), so mixing is visible at a glance
@@ -75,7 +77,7 @@ export default function SittingPlanPage() {
     <>
       {plan.map((room) => (
         <div key={room.id} className="fee-page report-print bg-white text-black" style={{ width: '281mm' }}>
-          {branding.titleUrl && <img src={branding.titleUrl} alt="" className="mb-1 w-full object-contain" style={{ maxHeight: '22mm' }} />}
+          <ReportTitle titleUrl={branding.titleUrl} maxHeight="22mm" className="mb-1" />
           <h1 className="text-center text-lg font-bold uppercase">Sitting plan · {room.name}</h1>
           <p className="text-center text-xs">{exam.name}{dayTitle} · {room.seats.length} students · <DoorList room={room} /></p>
           {day && <p className="text-center text-[11px]"><DayPapers day={day} /></p>}
@@ -89,7 +91,7 @@ export default function SittingPlanPage() {
   )
   const printList = () => printer.print(
     <div className="fee-page report-print bg-white text-black" style={{ width: '194mm' }}>
-      {branding.titleUrl && <img src={branding.titleUrl} alt="" className="mb-1 w-full object-contain" style={{ maxHeight: '22mm' }} />}
+      <ReportTitle titleUrl={branding.titleUrl} maxHeight="22mm" className="mb-1" />
       <h1 className="mb-2 text-center text-lg font-bold uppercase">Seat list · {exam.name}{dayTitle}</h1>
       <table className="w-full border-collapse text-xs">
         <thead><tr>{['Roll No', 'Student', 'Class', 'Room', 'Seat'].map((h) => <th key={h} className="border border-black px-1.5 py-1 text-left">{h}</th>)}</tr></thead>
@@ -541,6 +543,8 @@ function MakeDialog({ campusId, exam, rooms, classes, days, dayPlans, startDay, 
 // Superintendent, deputy superintendent and the supervisors of each hall per paper day; the
 // supervisor on duty writes the answer sheet numbers of their hall (Exam hall page).
 function DutiesPanel({ campusId, exam, data, days, editable, printer, branding, onSaved }) {
+  // Digital exam office papers (Campus settings → Signatures): the Controller's saved signature
+  const signs = usePrintSigns(campusId, 'exam_papers')
   // every active room (and any room of the plan shown): seats may change rooms day by day
   const halls = data.rooms.filter((r) => r.isActive || data.plan.some((p) => p.id === r.id)).map((r) => ({ id: r.id, name: r.name }))
   const start = () => ({
@@ -582,7 +586,7 @@ function DutiesPanel({ campusId, exam, data, days, editable, printer, branding, 
     onSaved()
   }
   const printSheet = () => printer.print(
-    <DutySheet exam={exam} days={days} halls={halls} f={f} nameOf={nameOf} branding={branding} />,
+    <DutySheet exam={exam} days={days} halls={halls} f={f} nameOf={nameOf} branding={branding} signs={signs} />,
     halls.length > 4 ? 'landscape' : 'portrait',
   )
   const none = '__none'
@@ -670,7 +674,7 @@ function DutiesPanel({ campusId, exam, data, days, editable, printer, branding, 
 // supervisors; issued on today's date (no signature lines).
 const DUTY_INK = '#24275f'
 const DUTY_SOFT = '#eceefa'
-function DutySheet({ exam, days, halls, f, nameOf, branding }) {
+function DutySheet({ exam, days, halls, f, nameOf, branding, signs }) {
   const wide = halls.length > 4
   const now = new Date()
   const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
@@ -693,7 +697,7 @@ function DutySheet({ exam, days, halls, f, nameOf, branding }) {
     <div className="fee-page bg-white text-black" style={{ width: wide ? '281mm' : '194mm' }}>
       <div className="rounded-[3mm] p-[1.2mm]" style={{ border: `2.5px solid ${DUTY_INK}` }}>
         <div className="rounded-[2mm] px-[5mm] py-[4mm]" style={{ border: `0.6px solid ${DUTY_INK}` }}>
-          {branding.titleUrl && <img src={branding.titleUrl} alt="" className="mb-2 w-full object-contain" style={{ maxHeight: '22mm' }} />}
+          <ReportTitle titleUrl={branding.titleUrl} maxHeight="22mm" className="mb-2" />
           <div className="flex justify-center">
             <p className="rounded-full px-6 py-1 text-center text-[13px] font-bold uppercase tracking-[0.14em] text-white" style={{ background: DUTY_INK }}>
               Examination duty sheet
@@ -755,7 +759,8 @@ function DutySheet({ exam, days, halls, f, nameOf, branding }) {
             <p className="whitespace-nowrap rounded-[1.5mm] px-2.5 py-1 font-semibold" style={{ border: `0.8px solid ${DUTY_INK}`, color: DUTY_INK }}>
               Issued on: {longDate(today)}
             </p>
-            <div className="w-[60mm] text-center">
+            <div className="relative w-[60mm] text-center">
+              {signs?.sign_exam_controller && <img src={signs.sign_exam_controller} alt="" className="absolute bottom-full left-1/2 h-[11mm] max-w-[44mm] -translate-x-1/2 object-contain" />}
               <div style={{ borderTop: `0.8px solid ${DUTY_INK}` }} />
               <p className="mt-1 font-bold uppercase tracking-[0.08em]" style={{ color: DUTY_INK }}>Controller of Examinations</p>
             </div>

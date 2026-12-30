@@ -95,10 +95,14 @@ export const FIELD_GROUPS = [
       { key: 'class_size', label: 'Students in class', sample: '96' },
       { key: 'remarks', label: "Form master's remarks", sample: 'Hard working and well behaved.' },
       { key: 'result_percentage', label: 'Result / percentage (PASSED/83.00%)', sample: 'PASSED/83.00%' },
-      { key: 'obj_total', label: 'Total Objective / Oral marks', sample: '50' },
-      { key: 'subj_total', label: 'Total Subjective marks', sample: '550' },
-      { key: 'obj_obtained', label: 'Objective / Oral marks obtained', sample: '41' },
-      { key: 'subj_obtained', label: 'Subjective marks obtained', sample: '457' },
+      { key: 'obj_total', label: 'Total Oral marks', sample: '50' },
+      { key: 'subj_total', label: 'Total Written marks', sample: '550' },
+      { key: 'obj_obtained', label: 'Oral marks obtained', sample: '41' },
+      { key: 'subj_obtained', label: 'Written marks obtained', sample: '457' },
+      { key: 'att_total', label: 'Total attendance marks (paper weightage)', sample: '10' },
+      { key: 'att_obtained', label: 'Attendance marks obtained', sample: '9' },
+      { key: 'perf_total', label: 'Total class performance marks (paper weightage)', sample: '10' },
+      { key: 'perf_obtained', label: 'Class performance marks obtained', sample: '9' },
       { key: 'attendance', label: 'Attendance (this exam\'s term)', sample: '70/74' },
       { key: 'class_strength', label: 'Class strength', sample: '37' },
       { key: 'overall_total', label: 'Overall: total marks', sample: '600' },
@@ -120,7 +124,7 @@ export const FIELD_GROUPS = [
     audience: 'any',
     kinds: ['fee_card', 'fee_challan'],
     fields: [
-      { key: 'fee_charged', label: 'Fee charged (session)', sample: '30,000' },
+      { key: 'fee_charged', label: 'Charged (fees, old dues, fines; = paid + owed)', sample: '30,000' },
       { key: 'fee_concessions', label: 'Concessions', sample: '2,000' },
       { key: 'fee_fines', label: 'Fines', sample: '200' },
       { key: 'fee_paid', label: 'Paid', sample: '25,500' },
@@ -134,6 +138,8 @@ export const FIELD_GROUPS = [
     fields: [
       { key: 'challan_no', label: 'Challan No', sample: 'CH-004512' },
       { key: 'challan_month', label: 'Fee month', sample: 'December 2026' },
+      { key: 'challan_group', label: 'Challan group (Main fee, Transport …)', sample: 'Main fee' },
+      { key: 'challan_title', label: 'Challan title (FEE CHALLAN / TRANSPORT CHALLAN)', sample: 'FEE CHALLAN' },
       { key: 'due_date', label: 'Due date', sample: '10/12/2026' },
       { key: 'due_date_long', label: 'Due date (in words)', sample: '10 Dec 2026' },
       { key: 'challan_total', label: 'Total of the challan', sample: 'Rs 3,000' },
@@ -311,8 +317,9 @@ export const TABLE_SOURCES = {
   marks: {
     label: 'Subject marks',
     columns: {
-      sr: 'Sr.', subject: 'Subject', total_marks: 'Total marks', obj_total: 'Total Obj / Oral', subj_total: 'Total Subj.',
-      obtained: 'Obtained', obj_obtained: 'Obtained Obj / Oral', subj_obtained: 'Obtained Subj.', percent: 'Result %',
+      sr: 'Sr.', subject: 'Subject', total_marks: 'Total marks', obj_total: 'Total Oral', subj_total: 'Total Written',
+      obtained: 'Obtained', obj_obtained: 'Obtained Oral', subj_obtained: 'Obtained Written', percent: 'Result %',
+      att_total: 'Total Attendance', perf_total: 'Total Class perf.', att_obtained: 'Obtained Attendance', perf_obtained: 'Obtained Class perf.',
       pass_marks: 'Pass marks', grade: 'Grade', status: 'Status',
     },
     sample: [['English Literature', 0, 75, 62], ['Urdu Literature', 0, 75, 58], ['Islamiyat', 0, 100, 81], ['Mathematics', 0, 100, 95],
@@ -320,9 +327,11 @@ export const TABLE_SOURCES = {
       .map(([subject, o, sj, m], i) => ({
         sr: String(i + 1), subject, total_marks: String(o + sj), obj_total: o ? String(o) : '', subj_total: sj ? String(sj) : '',
         obtained: String(m), obj_obtained: o ? String(m) : '', subj_obtained: sj ? String(m) : '', percent: `${(Math.round((m / (o + sj)) * 10000) / 100).toFixed(2)}%`,
+        // paper weightage sample: Mathematics 100 = written 80 + attendance 10 + class performance 10
+        ...(subject === 'Mathematics' ? { subj_total: '80', subj_obtained: '77', att_total: '10', att_obtained: '9', perf_total: '10', perf_obtained: '9' } : {}),
         pass_marks: String(Math.ceil((o + sj) * 0.33)), grade: m / (o + sj) >= 0.8 ? 'A1' : 'A', status: 'Pass',
       })),
-    total: { subject: 'Total', total_marks: '600', obj_total: '50', subj_total: '550', obtained: '498', obj_obtained: '41', subj_obtained: '457', percent: '83.00%', grade: 'A1', status: 'Pass' },
+    total: { subject: 'Total', total_marks: '600', obj_total: '50', subj_total: '530', att_total: '10', perf_total: '10', obtained: '498', obj_obtained: '41', subj_obtained: '439', att_obtained: '9', perf_obtained: '9', percent: '83.00%', grade: 'A1', status: 'Pass' },
   },
   // the session's examinations on this result card; the total row is the OVERALL result
   exams: {

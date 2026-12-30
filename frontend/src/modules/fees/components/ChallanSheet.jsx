@@ -1,6 +1,6 @@
 import ChallanBanks from './ChallanBanks'
 import { classLabelText } from '@/modules/homework/utils/labels'
-import { longDate, rupees } from '../utils/feeFormat'
+import { challanTitle, longDate, rupees } from '../utils/feeFormat'
 
 const COPIES = ['Bank copy', 'School copy', 'Student copy']
 
@@ -17,7 +17,8 @@ function Copy({ copy, challan, settings, titleUrl }) {
   const campus = settings?.campus
   const fine = Number(settings?.lateFineAmount) || 0
   const hasFine = challan.items.some((i) => i.kind === 'fine')
-  const lateTotal = challan.balance + (!hasFine && !challan.fineWaived && fine > 0 ? fine : 0)
+  // the late fine is for the main fee challan only (none on a separate Transport / Exam … challan)
+  const lateTotal = challan.balance + (!challan.group && !hasFine && !challan.fineWaived && fine > 0 ? fine : 0)
   const cls = challan.class ? classLabelText(challan.class.className, challan.class.sectionName) : ''
 
   return (
@@ -27,7 +28,7 @@ function Copy({ copy, challan, settings, titleUrl }) {
         : <p className="text-center text-sm font-bold uppercase">{campus?.name ?? 'Fee challan'}</p>}
       {campus?.address && <p className="text-center text-[9px]">{campus.address}{campus.phone ? ` · ${campus.phone}` : ''}</p>}
       <div className="my-1 flex items-center justify-between border-y border-black py-0.5 font-semibold">
-        <span>FEE CHALLAN</span><span className="uppercase">{copy}</span>
+        <span>{challanTitle(challan)}</span><span className="uppercase">{copy}</span>
       </div>
 
       <ChallanBanks settings={settings} challan={challan} />
@@ -70,7 +71,7 @@ function Copy({ copy, challan, settings, titleUrl }) {
 
       <div className="mt-2 space-y-0.5 border border-black p-1">
         <p className="flex justify-between font-bold"><span>Payable by {longDate(challan.dueDate)}</span><span>{rupees(challan.balance)}</span></p>
-        {lateTotal !== challan.balance && (
+        {challan.balance > 0 && lateTotal !== challan.balance && (
           <p className="flex justify-between"><span>Payable after due date</span><span>{rupees(lateTotal)}</span></p>
         )}
       </div>

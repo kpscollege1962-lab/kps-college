@@ -20,6 +20,8 @@ const generateRules = [
   // bank account(s) printed on these challans; [] = none; missing = the Cash & bank choice
   body('bankAccountIds').optional().isArray({ max: 5 }).withMessage('Choose at most 5 bank accounts'),
   body('bankAccountIds.*').isInt({ min: 1 }).toInt(),
+  // false = every fee head on the main challan, even heads with a challan group (step 67)
+  body('separate').optional().isBoolean().toBoolean(),
 ];
 
 const familyModeRules = [
@@ -33,6 +35,9 @@ const familyNoRules = [
   param('familyNo').matches(/^FM-\d{1,10}$/).withMessage('Invalid family number'),
   query('sessionId').optional().isInt({ min: 1 }).toInt(),
   body('sessionId').optional().isInt({ min: 1 }).toInt(),
+  // one challan group of the family ('main' = the main fee challans; none = all of them, step 67)
+  query('group').optional({ values: 'falsy' }).isString().trim().isLength({ max: 40 }),
+  body('group').optional({ values: 'falsy' }).isString().trim().isLength({ max: 40 }),
 ];
 
 const listRules = [
@@ -44,6 +49,7 @@ const listRules = [
   query('month').optional().isInt({ min: 1, max: 12 }),
   query('year').optional().isInt({ min: 2000, max: 2100 }),
   query('search').optional().trim(),
+  query('group').optional({ values: 'falsy' }).isString().trim().isLength({ max: 40 }),
   query('page').optional().isInt({ min: 1 }),
   query('limit').optional().isInt({ min: 1, max: 500 }),
   query('enrollmentId').optional().isInt({ min: 1 }).withMessage('enrollmentId must be a positive integer'),

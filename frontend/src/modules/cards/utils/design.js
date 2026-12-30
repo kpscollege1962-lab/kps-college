@@ -148,9 +148,25 @@ export const blankDesign = (w = 85.6, h = 54) => ({ size: { w, h }, sides: [blan
 
 export const ELEMENT_LABEL = { text: 'Text', image: 'Picture', photo: 'Photo', shape: 'Shape', qr: 'QR code', table: 'Table' }
 // digital signatures (step 52): pictures filled in once that person has signed (empty before)
-export const SIGNATURE_SRC = { '{sign_form_master}': 'Form master', '{sign_exam_controller}': 'Controller of Examinations', '{sign_principal}': 'Principal', '{stamp}': 'School stamp' }
-// DMCs: the section's form master, the Controller, the Principal (= Campus Admin, stamp beside it); certificates: the Principal + stamp
-export const signaturesForKind = (kind) => (kind === 'result_card' ? ['{sign_form_master}', '{sign_exam_controller}', '{sign_principal}', '{stamp}'] : kind === 'certificate' ? ['{sign_principal}', '{stamp}'] : [])
+export const SIGNATURE_SRC = {
+  '{sign_form_master}': 'Form master', '{sign_exam_controller}': 'Controller of Examinations', '{sign_principal}': 'Principal',
+  '{sign_accountant}': 'Accountant', '{sign_received_by}': 'Received by', '{stamp}': 'School stamp',
+}
+// the signature pictures each kind of design may hold (printed when that kind is set to Digital in
+// Campus settings → Signatures, step 66): DMCs the section's form master, the Controller, the
+// Principal (= Campus Admin, stamp beside it); certificates the Principal; exam office papers the
+// Controller + Principal; fee papers the Accountant (receipts: whoever received the money)
+const KIND_SIGNATURES = {
+  result_card: ['{sign_form_master}', '{sign_exam_controller}', '{sign_principal}', '{stamp}'],
+  certificate: ['{sign_principal}', '{stamp}'],
+  admit_card: ['{sign_exam_controller}', '{sign_principal}', '{stamp}'],
+  date_sheet: ['{sign_exam_controller}', '{sign_principal}', '{stamp}'],
+  fee_challan: ['{sign_accountant}', '{stamp}'],
+  fee_card: ['{sign_accountant}', '{stamp}'],
+  fee_receipt: ['{sign_received_by}', '{sign_accountant}', '{stamp}'],
+  clearance_slip: ['{sign_accountant}', '{sign_principal}', '{stamp}'],
+}
+export const signaturesForKind = (kind) => KIND_SIGNATURES[kind] ?? []
 
 export const elementTitle = (e) => e.name || (e.type === 'image' && SIGNATURE_SRC[e.src] ? (e.src === '{stamp}' ? 'School stamp' : `Signature: ${SIGNATURE_SRC[e.src]}`) : null) || (e.type === 'text' ? (e.text?.content || 'Text').replace(/\s+/g, ' ').slice(0, 28) : e.type === 'shape' ? ({ rect: 'Box', ellipse: 'Circle', line: 'Line' })[e.shape] : ELEMENT_LABEL[e.type])
 

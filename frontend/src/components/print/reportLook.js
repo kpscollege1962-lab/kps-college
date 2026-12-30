@@ -6,11 +6,11 @@ export const ReportLookContext = createContext(null)
 export const useReportLook = () => useContext(ReportLookContext)
 
 export const HEADER_CHOICES = [
-  ['default', 'As set for this report'],
-  ['english', 'English title'],
-  ['urdu', 'Urdu title'],
-  ['combined', 'English + Urdu title'],
-  ['name', 'Campus name (text)'],
+  ['default', 'Title picture (usual)'],
+  ['english', 'English title picture'],
+  ['urdu', 'Urdu title picture'],
+  ['combined', 'English + Urdu title picture'],
+  ['name', 'Campus name in letters (no picture)'],
   ['none', 'No header'],
 ]
 export const FOOTER_CHOICES = [
@@ -22,3 +22,9 @@ export const PAPERS = [['A4', 'A4'], ['Legal', 'Legal'], ['Letter', 'Letter'], [
 // paper sizes in mm (standing)
 export const PAPER_MM = { A4: [210, 297], Legal: [216, 356], Letter: [216, 279], A3: [297, 420], A5: [148, 210] }
 export const DEFAULT_LOOK = { header: 'default', footer: 'none', footerText: '', printedOn: true, pageNumbers: true, paper: 'A4', orientation: 'auto', scale: 100, margin: 8 }
+
+// Every campus branding loaded by useSheetBranding, by its title picture: a report that only got
+// `titleUrl` still knows the campus's other titles / footer in the print window.
+const brandings = new Map()
+export const rememberBranding = (b) => { if (b?.titleUrl) brandings.set(b.titleUrl, b) }
+export const brandingFor = (titleUrl) => (titleUrl ? brandings.get(titleUrl) ?? null : null)

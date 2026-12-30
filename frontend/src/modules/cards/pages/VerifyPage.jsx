@@ -15,9 +15,9 @@ const STATES = {
 }
 // a DMC's check number (step 52)
 const DMC_STATES = {
-  valid: { icon: BadgeCheck, title: 'Genuine', text: 'This DMC was digitally signed and issued by the school. The result below is what was issued: compare it with the paper.', tone: 'border-emerald-200 bg-emerald-50 text-emerald-800', ic: 'text-emerald-600' },
-  changed: { icon: CircleAlert, title: 'Result changed', text: 'This result has changed since it was signed. The signed result is shown below; ask the school office for the current DMC.', tone: 'border-amber-200 bg-amber-50 text-amber-900', ic: 'text-amber-600' },
-  cancelled: { icon: ShieldX, title: 'Not valid now', text: 'The school has taken this DMC back (withdrawn, or the result is being corrected). This DMC is not valid now.', tone: 'border-red-200 bg-red-50 text-red-800', ic: 'text-red-600' },
+  valid: { icon: BadgeCheck, title: 'Genuine', text: 'This DMC was issued by the school. The result below is what was issued: compare it with the paper.', tone: 'border-emerald-200 bg-emerald-50 text-emerald-800', ic: 'text-emerald-600' },
+  changed: { icon: CircleAlert, title: 'Result changed', text: 'This result has changed since this DMC was issued. The issued result is shown below; ask the school office for the current DMC.', tone: 'border-amber-200 bg-amber-50 text-amber-900', ic: 'text-amber-600' },
+  cancelled: { icon: ShieldX, title: 'Not valid now', text: 'The school has taken this result back (it is being corrected). This DMC is not valid now.', tone: 'border-red-200 bg-red-50 text-red-800', ic: 'text-red-600' },
 }
 const WORD = { pass: 'Passed', fail: 'Failed', pending: 'Pending' }
 const num = (v) => (v === null || v === undefined ? '' : Number(v).toLocaleString('en-GB', { maximumFractionDigits: 2 }))
@@ -28,7 +28,7 @@ function SignedBy({ list }) {
   if (!list?.length) return null
   return (
     <div className="border-t px-4 py-3 text-sm">
-      <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Digitally signed by</p>
+      <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Signed by</p>
       {list.map((x) => <p key={x.title} className="text-slate-900">{x.title}: <span className="font-semibold">{x.name}</span> <span className="text-slate-500">({when(x.at)}{x.appliedBySuper ? ', put on by the Super Admin' : ''})</span></p>)}
     </div>
   )

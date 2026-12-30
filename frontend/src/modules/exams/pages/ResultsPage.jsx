@@ -11,13 +11,13 @@ import { classLabelText, classNameText } from '@/modules/homework/utils/labels'
 import { useFeeQuery } from '@/modules/fees/hooks/useFeeQuery'
 import { useMyFormMasterClasses } from '@/modules/my-classes/hooks/useMyFormMasterClasses'
 import { resultsService } from '../services/exams.service'
-import { RESULT, cellText, marksText, ordinal, shortSubjects } from '../utils/examFormat'
+import { RESULT, cellText, marksText, ordinal, sheetFooter, shortSubjects } from '../utils/examFormat'
 import { Empty, Stat } from '../components/Bits'
-import { DmcPrint, ResultSheetPrint } from '../components/PrintSheets'
+import { DmcPrint, MultiExamDmcPrint, ResultSheetPrint } from '../components/PrintSheets'
+import { multiExamLayout, multiExamOrientation } from '../utils/dmcParts'
 import OverallPolicy from '../components/OverallPolicy'
-import SigningBar from '@/modules/signatures/components/SigningBar'
-import DmcIssueBar from '@/modules/signatures/components/DmcIssueBar'
-import { decideDmcService, dmcSigningService, issueDmcService, signDmcService, withdrawDmcIssueService, withdrawSignatureService } from '@/modules/signatures/services/signatures.service'
+import SignatureStatus from '@/modules/signatures/components/SignatureStatus'
+import { dmcSigningService } from '@/modules/signatures/services/signatures.service'
 import { dmcPrintSigning } from '@/modules/signatures/utils/signing'
 import CardPrint from '@/modules/cards/components/CardPrint'
 import { usePrintDesign } from '@/modules/cards/hooks/usePrintDesign'
@@ -64,8 +64,8 @@ export default function ResultsPage() {
   const key = exam && classId ? `${campusId}|res|${exam.id}|${classId}|${sectionId ?? 'all'}` : null
   const q = useFeeQuery(key, () => resultsService(campusId, exam.id, { classGroupId: classId, ...(sectionId ? { sectionId } : {}) }))
   const data = q.data
-  // digital signatures of the class (steps 52–54): a form master line per section + the Controller,
-  // then Issue -> approval (students see results only once issued)
+  // the signatures of the class's DMCs (step 66): Manual = empty lines; Digital = the saved signature
+  // of the form master of each section, the Controller and the Principal print by themselves
   const sigKey = exam && classId ? `${campusId}|sig|${exam.id}|${classId}|${exam.status}` : null
   const sig = useFeeQuery(sigKey, () => dmcSigningService(campusId, exam.id, classId))
   const signing = sig.data
@@ -93,6 +93,13 @@ export default function ResultsPage() {
     : <DmcPrint exam={exam} rows={rows} classInfo={data.classInfo} titleUrl={branding.titleUrl} watermarkUrl={branding.watermarkUrl} sizesOf={sizesOf} sheetOf={sheetOf} signing={(r) => dmcPrintSigning(signing, r.sectionId)} />,
     'portrait',
   )
+  // the multiple-exam DMC (a column group per exam the overall policy counts): only when the policy
+  // adds / weighs two or more exams
+  const multi = data && data.policy?.mode && data.policy.mode !== 'this' ? multiExamLayout(data.rows, sheetOf) : null
+  const printMulti = (rows) => printer.print(
+    <MultiExamDmcPrint exam={exam} rows={rows} classInfo={data.classInfo} titleUrl={branding.titleUrl} watermarkUrl={branding.watermarkUrl} sizesOf={sizesOf} sheetOf={sheetOf} signing={(r) => dmcPrintSigning(signing, r.sectionId)} />,
+    multiExamOrientation(multi),
+  )
 
   return (
     <div className="space-y-3">
@@ -116,6 +123,12 @@ export default function ResultsPage() {
               onClick={() => printer.print(<ResultSheetPrint exam={exam} data={data} rows={sort.rows} title={title} titleUrl={branding.titleUrl} />, 'landscape')}>
               <Printer className="mr-1 size-3.5" />Result sheet
             </Button>
+            {multi?.exams.length > 1 && (
+              <Button type="button" size="sm" variant="outline" disabled={!data.rows.length} onClick={() => printMulti(data.rows)}
+                title={`One marks sheet with ${multi.exams.map((e) => e.name).join(', ')}`}>
+                <FileText className="mr-1 size-3.5" />Multiple-exam DMC ({data.rows.length})
+              </Button>
+            )}
             <Button type="button" size="sm" disabled={!data.rows.length} onClick={() => printDmcs(data.rows)}>
               <FileText className="mr-1 size-3.5" />Print DMCs ({data.rows.length})
             </Button>
@@ -124,49 +137,20 @@ export default function ResultsPage() {
       </div>
 
       {signing && cls && (() => {
-        const what = (l) => (l?.sectionId
-          ? `the DMCs of ${classLabelText(cls.name, l.sectionName)}, ${exam.name}`
-          : `the DMCs of ${classNameText(cls.name)} (every section), ${exam.name}`)
-        // a teacher sees the lines of their own section(s) + the Controller
+        // a teacher sees the line of their own section(s) + the Controller + the Principal
         const sections = office || signing.isSuper ? signing.sections : signing.sections.filter((l) => signing.mySections?.includes(l.sectionId))
         const lines = [
-          ...sections.map((l) => ({ ...l, id: `fm-${l.sectionId}`, label: `Form master · ${l.sectionName}` })),
+          ...sections.map((l) => ({ ...l, id: `fm-${l.sectionId}`, label: `Form master ${l.sectionName}` })),
           ...signing.slots.map((l) => ({ ...l, id: l.slot, label: l.slot === 'principal' ? 'Principal (Campus Admin)' : l.title })),
         ]
-        const body = { examId: exam.id, classGroupId: classId }
         return (
-          <SigningBar
-            signing={signing}
+          <SignatureStatus
+            mode={signing.mode}
             lines={lines}
-            what={what}
-            campusId={campusId}
-            done={signing.issued}
-            closed={signing.published ? null : 'Signing opens when the results are final (published). Taking the results back (unpublish) cancels the signatures and the issue.'}
-            note={signing.issued ? null : 'Each signature prints as soon as it is given; the QR check comes once the DMCs are issued and approved.'}
-            onSign={async (line, signerUserId) => {
-              const r = await signDmcService(campusId, { ...body, slot: line.slot, ...(line.sectionId ? { sectionId: line.sectionId } : {}), ...(signerUserId ? { signerUserId } : {}) })
-              if (r.success) sig.setData(r.data)
-              return r
-            }}
-            onWithdraw={async (id) => {
-              const r = await withdrawSignatureService(campusId, id)
-              if (r.success) sig.setData(r.data.dmc)
-              return r
-            }}
-          >
-            {signing.published && (
-              <DmcIssueBar
-                state={signing}
-                what={what(null)}
-                act={async (kind, extra) => {
-                  const fn = kind === 'issue' ? issueDmcService : kind === 'decide' ? decideDmcService : withdrawDmcIssueService
-                  const r = await fn(campusId, { ...body, ...extra })
-                  if (r.success) sig.setData(r.data)
-                  return r
-                }}
-              />
-            )}
-          </SigningBar>
+            noStamp={signing.noStamp}
+            waiting={signing.published ? null : 'they print once the results are published'}
+            settingsLink={can('update', 'CampusSettings') ? `/portal/campus-settings?campus=${campusId}` : null}
+          />
         )
       })()}
       {(q.loading || (!office && !fm.loaded)) && <Skeleton className="h-64 w-full rounded-2xl" />}
@@ -208,6 +192,7 @@ export default function ResultsPage() {
 function ResultTable({ data, sort, sectionId, passPolicy, passPercent, onPrintOne }) {
   const short = shortSubjects(data.papers)
   const classTotal = data.papers.reduce((a, p) => a + (Number(p.totalMarks) || 0), 0)
+  const foot = sheetFooter(data.papers, data.rows)
   if (!data.rows.length) return <Empty>No students in this class.</Empty>
   return (
     <div className="space-y-2">
@@ -259,6 +244,24 @@ function ResultTable({ data, sort, sectionId, passPolicy, passPercent, onPrintOn
               </tr>
             ))}
           </tbody>
+          <tfoot className="border-t-2 border-border bg-muted/40 text-xs font-semibold">
+            {[
+              ['Number of failed students', 'failed'],
+              ['Average percentage', 'avgPercent'],
+              ['Average marks', 'avgMarks'],
+            ].map(([label, k]) => (
+              <tr key={k} className="border-t border-border">
+                <td colSpan={sectionId ? 2 : 3} className="px-2 py-1.5 text-right">{label}</td>
+                {data.papers.map((p) => (
+                  <td key={p.id} className={cn('px-2 py-1.5 text-center', k === 'failed' && foot.per[p.id]?.failed > 0 && 'text-red-600 dark:text-red-400')}>
+                    {marksText(foot.per[p.id]?.[k]) || '—'}
+                  </td>
+                ))}
+                <td className={cn('px-2 py-1.5 text-center', k === 'failed' && foot.total.failed > 0 && 'text-red-600 dark:text-red-400')}>{marksText(foot.total[k]) || '—'}</td>
+                <td colSpan={6} />
+              </tr>
+            ))}
+          </tfoot>
         </table>
       </div>
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">

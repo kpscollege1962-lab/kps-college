@@ -29,6 +29,7 @@ import { usePrintJob } from '../components/FeePrint'
 import { useFeeCards } from '../hooks/useFeeCards'
 import { useFeePrintouts } from '../hooks/useFeePrintouts'
 import SchoolGenerateDialog from '../components/SchoolGenerateDialog'
+import SeparateChallansChoice from '../components/SeparateChallansChoice'
 import { StatusBadge } from './FeeCollectPage'
 import { useTableSort } from '@/hooks/useTableSort'
 import { SortHead } from '@/components/ui/sort-head'
@@ -120,6 +121,8 @@ function CampusChallans({ campusId, sessionId, campusQuery, school = null }) {
   const month = Number(params.get('month')) || now.getMonth() + 1
   const year = Number(params.get('year')) || now.getFullYear()
   const status = params.get('status') || 'all'
+  // challan group: 'main' = main fee challans, a name = that group's challans (Transport …), all
+  const group = params.get('group') || 'all'
 
   const update = (changes) => {
     const next = new URLSearchParams(params)
@@ -136,12 +139,16 @@ function CampusChallans({ campusId, sessionId, campusQuery, school = null }) {
   const wantedClass = params.get('class') || ''
   const classKey = !school || summary.data?.rows?.some((r) => `${r.classGroupId}-${r.sectionId}` === wantedClass) ? wantedClass : ''
   const [classGroupId, sectionId] = classKey.split('-').map(Number)
-  const list = useFeeQuery(`${campusId}|${sessionId}|${month}|${year}|${classKey}|${status}`,
+  const list = useFeeQuery(`${campusId}|${sessionId}|${month}|${year}|${classKey}|${status}|${group}`,
     () => listFeeChallansService(campusId, {
       sessionId, month, year, limit: 100,
       ...(classGroupId ? { classGroupId } : {}), ...(sectionId ? { sectionId } : {}),
       ...(status !== 'all' ? { status } : {}),
+      ...(group !== 'all' ? { group } : {}),
     }))
+  // the campus's challan groups (fee heads "Printed on"), for the filter
+  const headsQ = useFeeQuery(`${campusId}|heads-groups`, () => listFeeHeadsService(campusId, { limit: 100 }))
+  const groups = [...new Set((headsQ.data?.data ?? []).map((h) => h.challan_group).filter(Boolean))].sort()
   const settings = useFeeQuery(`${campusId}|settings`, () => getFeeSettingsService(campusId))
   const branding = useCampusPrintBranding(campusId)
   const { print, portal } = usePrintJob()
@@ -186,14 +193,16 @@ function CampusChallans({ campusId, sessionId, campusQuery, school = null }) {
   // variant: 'bank' (3 copies) | 'cash' (school copy + fee card), from the print menu
   const printAll = async (variant) => {
     const live = rows.filter((c) => c.status !== 'cancelled')
+    // a family sheet per family number AND challan group (the family's Transport challans apart)
+    const famKey = (c) => (c.familyNo ? `${c.familyNo}|${c.group || ''}` : null)
     const families = new Map()
-    for (const c of live) if (c.familyNo) families.set(c.familyNo, [...(families.get(c.familyNo) ?? []), c])
+    for (const c of live) if (c.familyNo) families.set(famKey(c), [...(families.get(famKey(c)) ?? []), c])
     // brothers / sisters at the other campus print on the same family sheet
-    for (const o of list.data?.familyOthers ?? []) if (families.has(o.familyNo)) families.get(o.familyNo).push(o)
+    for (const o of list.data?.familyOthers ?? []) if (families.has(famKey(o))) families.get(famKey(o)).push(o)
     // a challan design with the student's fee card: load the cards of the single challans first
     let feeCards = null
     try {
-      feeCards = await printouts.loadFeeCards(live.filter((c) => !(c.familyNo && families.get(c.familyNo).length > 1)), variant)
+      feeCards = await printouts.loadFeeCards(live.filter((c) => !(c.familyNo && families.get(famKey(c)).length > 1)), variant)
     } catch (err) {
       toast.error(err?.message || 'Could not load the fee cards')
       return
@@ -201,12 +210,12 @@ function CampusChallans({ campusId, sessionId, campusQuery, school = null }) {
     const done = new Set()
     const sheets = []
     for (const c of live) {
-      if (c.familyNo && families.get(c.familyNo).length > 1) {
-        if (done.has(c.familyNo)) continue
-        done.add(c.familyNo)
-        const sheet = <FamilyChallanSheet challans={families.get(c.familyNo)} settings={settings.data?.settings} titleUrl={branding.titleUrl} />
+      if (c.familyNo && families.get(famKey(c)).length > 1) {
+        if (done.has(famKey(c))) continue
+        done.add(famKey(c))
+        const sheet = <FamilyChallanSheet challans={families.get(famKey(c))} settings={settings.data?.settings} titleUrl={branding.titleUrl} />
         // a chosen challan design prints without page margins: keep the family sheet's own margin
-        sheets.push(printouts.designedFor(variant) ? <div key={c.familyNo} style={{ padding: '8mm' }}>{sheet}</div> : <Fragment key={c.familyNo}>{sheet}</Fragment>)
+        sheets.push(printouts.designedFor(variant) ? <div key={famKey(c)} style={{ padding: '8mm' }}>{sheet}</div> : <Fragment key={famKey(c)}>{sheet}</Fragment>)
       } else {
         sheets.push(<Fragment key={c.id}>{printouts.challans([c], settings.data?.settings, branding.titleUrl, feeCards, variant)}</Fragment>)
       }
@@ -238,6 +247,18 @@ function CampusChallans({ campusId, sessionId, campusQuery, school = null }) {
           </Select>
         </Field>
         </>)}
+        {(groups.length > 0 || group !== 'all') && (
+          <Field label="Challans">
+            <Select value={group} onValueChange={(v) => update({ group: v })}>
+              <SelectTrigger className="h-8 w-44"><SelectValue>{(v) => (v === 'all' ? 'All challans' : v === 'main' ? 'Main fee challans' : `${v} challans`)}</SelectValue></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All challans</SelectItem>
+                <SelectItem value="main">Main fee challans</SelectItem>
+                {[...new Set([...groups, ...(group !== 'all' && group !== 'main' ? [group] : [])])].map((g) => <SelectItem key={g} value={g}>{g} challans</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </Field>
+        )}
         {classKey && <Button type="button" size="sm" variant="ghost" onClick={() => update({ class: null })}>All classes</Button>}
         <div className="ml-auto flex gap-2">
           <ChallanPrintMenu usual={printouts.defaultVariant} onPrint={printAll} disabled={!rows.length || !settings.data}
@@ -316,8 +337,19 @@ function CampusChallans({ campusId, sessionId, campusQuery, school = null }) {
       {list.error && <Alert variant="destructive"><AlertDescription>{list.error}</AlertDescription></Alert>}
       {list.data && rows.length === 0 && (
         <div className="rounded-2xl border border-dashed border-border py-12 text-center text-sm text-muted-foreground">
-          No challans for {MONTH_NAMES[month - 1]} {year}{classKey ? ' in this class' : ''}{status !== 'all' ? ' with this status' : ''}.
-          {ability.can('create', 'FeeChallan') && status === 'all' && ' Use "Generate challans" to make them.'}
+          {group !== 'all' && group !== 'main' ? (
+            <>
+              No {group} challans for {MONTH_NAMES[month - 1]} {year}{classKey ? ' in this class' : ''}.
+              <span className="mt-1 block text-xs">
+                Challans made before &quot;{group}&quot; got its own challan keep it on the main fee challan. Separate {group} challans come with the months generated from now on.
+              </span>
+            </>
+          ) : (
+            <>
+              No challans for {MONTH_NAMES[month - 1]} {year}{classKey ? ' in this class' : ''}{status !== 'all' ? ' with this status' : ''}.
+              {ability.can('create', 'FeeChallan') && status === 'all' && group === 'all' && ' Use "Generate challans" to make them.'}
+            </>
+          )}
         </div>
       )}
       {rows.length > 0 && (
@@ -353,7 +385,7 @@ function CampusChallans({ campusId, sessionId, campusQuery, school = null }) {
                     <p className="font-mono text-[11px] text-muted-foreground">{c.student?.grNo}</p>
                   </td>
                   <td className="px-3 py-2 whitespace-nowrap"><RichText text={classLabelText(c.class?.className, c.class?.sectionName)} ordinal /></td>
-                  <td className="px-3 py-2 font-mono text-xs">{c.challanNo}</td>
+                  <td className="px-3 py-2 font-mono text-xs">{c.challanNo}{c.group && <span className="ml-1 rounded bg-sky-100 px-1 py-0.5 font-sans text-[10px] text-sky-800 dark:bg-sky-950 dark:text-sky-200">{c.group}</span>}</td>
                   <td className="px-3 py-2 text-right tabular-nums">{rupees(c.total)}</td>
                   <td className="px-3 py-2 text-right tabular-nums">{rupees(c.paid)}</td>
                   <td className={cn('px-3 py-2 text-right tabular-nums', c.balance > 0 && 'font-semibold text-red-600 dark:text-red-400')}>{rupees(c.balance)}</td>
@@ -428,7 +460,7 @@ function GenerateDialog({ open, onOpenChange, campusId, sessionId, month: initia
   const openKey = open ? `${initialMonth}-${initialYear}` : null
   if (openKey && formFor !== openKey) {
     setFormFor(openKey)
-    setForm({ periods: [initialYear * 12 + initialMonth - 1], classIds: [], siblings: 'separate', heads: null })
+    setForm({ periods: [initialYear * 12 + initialMonth - 1], classIds: [], siblings: 'separate', heads: null, separate: true })
   }
   if (!open && formFor !== null) setFormFor(null)
   // ticked heads: monthly "fees" heads by default
@@ -456,13 +488,14 @@ function GenerateDialog({ open, onOpenChange, campusId, sessionId, month: initia
     setSaving(true)
     const ids = allClasses ? classes.map((c) => c.id) : form.classIds
     // several months: one after the other, oldest first (an unpaid earlier month is carried into the next)
-    const r = { created: 0, skippedExisting: 0, skippedNoStructure: 0, skippedClosed: 0, carried: 0, siblings: { families: 0 } }
+    const r = { created: 0, skippedExisting: 0, skippedNoStructure: 0, skippedClosed: 0, carried: 0, siblings: { families: 0 }, byGroup: {} }
     const done = []
     for (const p of [...form.periods].sort((a, b) => a - b)) {
       const result = await generateFeeChallansService(campusId, {
         sessionId, month: (p % 12) + 1, year: Math.floor(p / 12),
         ...(allClasses ? {} : { classGroupIds: ids }),
         feeHeadIds: picked,
+        separate: form.separate,
         ...siblingsBody(form.siblings),
         ...(Array.isArray(form.banks) ? { bankAccountIds: form.banks } : {}),
       })
@@ -474,10 +507,12 @@ function GenerateDialog({ open, onOpenChange, campusId, sessionId, month: initia
       }
       done.push(periodText(p))
       for (const k of ['created', 'skippedExisting', 'skippedNoStructure', 'skippedClosed', 'carried']) r[k] += result.data[k] || 0
+      for (const [g, n] of Object.entries(result.data.byGroup ?? {})) r.byGroup[g] = (r.byGroup[g] ?? 0) + n
       r.siblings.families += result.data.siblings?.families || 0
     }
     setSaving(false)
     toast.success((done.length > 1 ? `${done.join(', ')}: ` : '') + `${r.created} challan(s) made`
+      + (Object.keys(r.byGroup).length > 1 ? ` (${Object.entries(r.byGroup).map(([g, n]) => `${g} ${n}`).join(', ')})` : '')
       + (r.skippedExisting ? ` · ${r.skippedExisting} already had one` : '')
       + (r.skippedNoStructure ? ` · ${r.skippedNoStructure} skipped (no amount for the chosen fee heads)` : '')
       + (r.skippedClosed ? ` · ${r.skippedClosed} skipped (fee account closed)` : '')
@@ -564,6 +599,8 @@ function GenerateDialog({ open, onOpenChange, campusId, sessionId, month: initia
                 </SelectContent>
               </Select>
             </Field>
+            <SeparateChallansChoice groups={[...new Set(heads.filter((h) => picked.includes(h.id) && h.challan_group).map((h) => h.challan_group))]}
+              value={form.separate} onChange={(v) => set({ separate: v })} />
           </div>
           <div className="space-y-1">
             <p className="text-xs font-medium text-muted-foreground">
@@ -580,6 +617,7 @@ function GenerateDialog({ open, onOpenChange, campusId, sessionId, month: initia
                       <span className="flex-1">
                         {h.name}{h.frequency === 'yearly' && <span className="ml-1 text-[11px] text-muted-foreground">(once a year)</span>}
                         {h.frequency === 'once' && <span className="ml-1 text-[11px] text-muted-foreground">(one time)</span>}
+                        {h.challan_group && <span className="ml-1 text-[11px] text-sky-700 dark:text-sky-300">(own challan: {h.challan_group})</span>}
                         {ownBy.get(h.id)?.students > 0 && <span className="block text-[11px] text-muted-foreground">{ownBy.get(h.id).students} student(s) have their own amount</span>}
                       </span>
                     </div>

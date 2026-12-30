@@ -47,13 +47,17 @@ const overallRemarks = (rows, sheet) => {
 // paper is still shown failed, but alone does not fail the student).
 const passPolicyOf = (exam) => (exam.pass_policy === 'aggregate' ? 'aggregate' : 'paper');
 
-// Competition ranking (1, 1, 3) of the PASSED students by percentage, then marks obtained.
+// Positions of the PASSED students by percentage, then marks obtained. Dense ranking (client,
+// 29 Dec 2026: "where is 3rd position"): students level on % and marks share a position and the
+// next student takes the NEXT one (1, 2, 2, 3), so no position is skipped.
 const rank = (rows, field) => {
   const passed = rows.filter((r) => r.result === 'pass').sort((a, b) => b.percent - a.percent || b.obtained - a.obtained);
   let prev = null;
-  passed.forEach((r, i) => {
+  let pos = 0;
+  passed.forEach((r) => {
     const same = prev && prev.percent === r.percent && prev.obtained === r.obtained;
-    r[field] = same ? prev[field] : i + 1;
+    if (!same) pos += 1;
+    r[field] = pos;
     prev = r;
   });
 };
@@ -95,7 +99,17 @@ const classResults = async (exam, classGroupId) => {
   const paperInfo = papers.map((p) => ({
     id: p.id, subjectId: p.subject_id, subject: p.subject?.name, date: day(p.paper_date),
     totalMarks: num(p.total_marks), passMarks: passMarksOf(p, exam),
-    objTotal: partsOf(p).obj, subjTotal: partsOf(p).subj,
+    // an ORAL paper (date sheet "Oral": General Viva, Nazira…) is all Oral; a written one is
+    // Subjective (written) unless the date sheet gives it an Objective / Oral part (30 Dec 2026,
+    // client: oral papers printed in the written column of the DMC)
+    // weightage (step 65): attendance / class performance marks inside the total; Oral / Written
+    // are the paper part (the rest)
+    oral: p.paper_mode === 'oral',
+    weighted: partsOf(p).weighted,
+    objTotal: p.paper_mode === 'oral' ? partsOf(p).core : partsOf(p).obj,
+    subjTotal: p.paper_mode === 'oral' ? 0 : partsOf(p).subj,
+    attTotal: partsOf(p).att,
+    perfTotal: partsOf(p).perf,
   }));
 
   const rows = enrollments.map((e) => {
@@ -107,15 +121,24 @@ const classResults = async (exam, classGroupId) => {
       const m = markOf.get(`${p.id}-${e.id}`);
       const attendance = m?.attendance ?? null;
       const value = m ? num(m.marks) : null;
+      const present = m && attendance === 'present';
+      const attMarks = present && p.attTotal > 0 ? num(m.attendance_obtained) : null;
+      const perfMarks = present && p.perfTotal > 0 ? num(m.performance_obtained) : null;
+      // the paper part alone (without attendance / class performance)
+      const stored = present ? [num(m.obj_obtained), num(m.subj_obtained)].filter((x) => x !== null) : [];
+      const core = !present ? null : !p.weighted ? value
+        : stored.length ? round2(stored.reduce((a, b) => a + b, 0)) : value === null ? null : round2(value - (attMarks ?? 0) - (perfMarks ?? 0));
       const out = {
         paperId: p.id, subjectId: p.subjectId, subject: p.subject, totalMarks: p.totalMarks, passMarks: p.passMarks, attendance, marks: value, grade: null, passed: null,
         answerSheetUrl: m?.answer_sheet_url ?? null,
         extraSheetFiles: (m?.extra_sheet_files ?? []).map((f) => ({ url: f.url, name: f.name })),
         // marks sheet: Objective / Oral and Subjective parts (total and obtained) and the subject %
-        objTotal: p.objTotal, subjTotal: p.subjTotal,
+        objTotal: p.objTotal, subjTotal: p.subjTotal, attTotal: p.attTotal, perfTotal: p.perfTotal,
         // a one-part paper (or marks entered before step 32): the whole mark is that part
-        objMarks: m && attendance === 'present' ? (num(m.obj_obtained) ?? (p.subjTotal === 0 ? value : null)) : null,
-        subjMarks: m && attendance === 'present' ? (num(m.subj_obtained) ?? (p.objTotal === 0 ? value : null)) : null,
+        // (an oral paper's mark is stored in either part column: the whole mark is Oral)
+        objMarks: present ? (p.subjTotal === 0 ? core : p.objTotal === 0 ? null : num(m.obj_obtained)) : null,
+        subjMarks: present ? (p.objTotal === 0 ? core : p.subjTotal === 0 ? null : num(m.subj_obtained)) : null,
+        attMarks, perfMarks,
         percent: null,
       };
       if (attendance === 'exempt') return out;
@@ -157,6 +180,7 @@ const classResults = async (exam, classGroupId) => {
       max,
       percent,
       objMax: add('objTotal'), subjMax: add('subjTotal'), objObtained: add('objMarks'), subjObtained: add('subjMarks'),
+      attMax: add('attTotal'), perfMax: add('perfTotal'), attObtained: add('attMarks'), perfObtained: add('perfMarks'),
       grade: grade?.grade ?? null,
       gradeRemark: grade?.remark ?? null,
       failedSubjects: failed,
@@ -231,6 +255,16 @@ const sessionCards = async (exam, classGroupId, data) => {
         grade: r?.grade ?? null, result: r?.result ?? 'pending',
         classPosition: r?.classPosition ?? null, sectionPosition: r?.sectionPosition ?? null,
         classStrength: res.rows.length, attendance: a,
+        // the subjects of a COUNTED exam (multiple-exam DMC: a column group per exam)
+        ...(counted.has(e.id) && r ? {
+          subjects: r.subjects.map((x) => ({
+            subjectId: x.subjectId, subject: x.subject, totalMarks: x.totalMarks, attendance: x.attendance, marks: x.marks, percent: x.percent,
+            objTotal: x.objTotal, subjTotal: x.subjTotal, attTotal: x.attTotal, perfTotal: x.perfTotal,
+            objMarks: x.objMarks, subjMarks: x.subjMarks, attMarks: x.attMarks, perfMarks: x.perfMarks,
+          })),
+          objMax: r.objMax, subjMax: r.subjMax, attMax: r.attMax, perfMax: r.perfMax,
+          objObtained: r.objObtained, subjObtained: r.subjObtained, attObtained: r.attObtained, perfObtained: r.perfObtained,
+        } : {}),
       };
     });
     const parts = exams.filter((x) => x.counted);
@@ -384,6 +418,8 @@ const analysis = async (campusId, examId, { classGroupId }, actor = { readResult
           sectionId: s.id,
           sectionName: s.name,
           teachers: (teachers.get(`${data.classInfo.id}-${s.id}-${p.subjectId}`) ?? []).map((t) => t.name),
+          // with ids for the teacher-wise view (two teachers of one name stay apart)
+          teacherList: (teachers.get(`${data.classInfo.id}-${s.id}-${p.subjectId}`) ?? []).map((t) => ({ id: t.id, name: t.name })),
           ...statsFor(data.rows.filter((r) => r.sectionId === s.id), p),
         })),
       })),

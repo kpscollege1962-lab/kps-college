@@ -12,7 +12,8 @@ const {
 } = require('../utils/feeMath');
 
 // ── Challans ─────────────────────────────────────────────────────────────────────
-// One challan per student per month. Its lines (fee_challan_items, by `kind`):
+// One challan per student per month and challan GROUP (step 67): the main fee challan (group '')
+// and, for fee heads given a group (Transport, Examination, Fines …), a separate challan each. Its lines (fee_challan_items, by `kind`):
 //   fee         a fee head charged (monthly heads every month; yearly heads once per session;
 //               one-time heads (fines) once: a student's own amount on the next challan only)
 //   concession  the student's discount (negative)
@@ -41,6 +42,7 @@ const challanDto = (challan, settings, today = localToday()) => {
     method: p.method,
     referenceNo: p.reference_no,
     notes: p.notes,
+    receivedById: p.received_by ?? null,
     receivedByName: userName(p.receivedByUser),
     accountId: p.account_id,
     accountName: p.account ? [p.account.bank_name, p.account.name].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(' · ') : null,
@@ -63,6 +65,8 @@ const challanDto = (challan, settings, today = localToday()) => {
     sessionId: c.session_id,
     month: c.month,
     year: c.year,
+    // '' = the main fee challan; else its own challan (Transport, Examination, Fines …, step 67)
+    group: c.challan_group || '',
     period: periodLabel(c.month, c.year),
     dueDate: c.due_date,
     total,
@@ -157,7 +161,7 @@ const getChallanDetail = async (challanId, campusId) => {
 // ── List ─────────────────────────────────────────────────────────────────────────
 // status 'overdue' = open (unpaid / partial) and past its due date.
 const listChallans = async ({
-  campusId, sessionId, classGroupId, sectionId, enrollmentId, status, month, year, search, familyNo, page = 1, limit = 20,
+  campusId, sessionId, classGroupId, sectionId, enrollmentId, status, month, year, search, familyNo, group, page = 1, limit = 20,
 }) => {
   const today = localToday();
   const where = { campus_id: campusId, session_id: sessionId };
@@ -173,6 +177,8 @@ const listChallans = async ({
   if (year) where.year = year;
   if (enrollmentId) where.enrollment_id = enrollmentId;
   if (familyNo) where.family_no = familyNo;
+  // group: 'main' = the main fee challans, a name = that group's challans, none = all
+  if (group) where.challan_group = group === 'main' ? '' : group;
 
   const enrollmentWhere = {};
   if (classGroupId) enrollmentWhere.class_group_id = classGroupId;
@@ -286,7 +292,9 @@ const challanBankSnapshot = async (campusId, bankAccountIds) => {
   }));
 };
 
-const generateChallans = async ({ campusId, sessionId, classGroupId, classGroupIds, sectionId, enrollmentId, month, year, feeHeadIds, bankAccountIds }) => {
+// separate (step 67, default true): heads with a challan group (Transport, Examination, Fines …)
+// go on a challan of their own (own number, payments, arrears); false = everything on the main one.
+const generateChallans = async ({ campusId, sessionId, classGroupId, classGroupIds, sectionId, enrollmentId, month, year, feeHeadIds, bankAccountIds, separate = true }) => {
   const banks = await challanBankSnapshot(campusId, bankAccountIds);
   const today = localToday();
   const enrollmentWhere = { campus_id: campusId, session_id: sessionId, status: 'active' };
@@ -326,6 +334,8 @@ const generateChallans = async ({ campusId, sessionId, classGroupId, classGroupI
   ]);
   const headById = new Map(structures.map((s) => [s.fee_head_id, s.feeHead]));
   for (const o of ownItems) headById.set(o.fee_head_id, o.feeHead);
+  // the challan a head goes on ('' = main)
+  const groupOf = (headId) => (separate ? headById.get(headId)?.challan_group || '' : '');
 
   // Yearly / one-time heads already charged this session (on any challan that is not cancelled):
   // their CLASS amount is charged once per student and session. A student's own amount on a
@@ -348,13 +358,22 @@ const generateChallans = async ({ campusId, sessionId, classGroupId, classGroupI
   let skippedExisting = 0;
   let skippedNoStructure = 0;
   let carried = 0;
+  const byGroup = {}; // { 'Main fee': n, Transport: n } challans made
 
   await sequelize.transaction(async (transaction) => {
     for (const enrollment of enrollments) {
-      const existing = await FeeChallan.findOne({
-        where: { enrollment_id: enrollment.id, session_id: sessionId, month, year }, transaction,
+      // this month's challans of the student, by group
+      const monthChallans = await FeeChallan.findAll({
+        where: { enrollment_id: enrollment.id, session_id: sessionId, month, year },
+        include: [{ model: FeeChallanItem, as: 'items', attributes: ['kind', 'fee_head_id'] }],
+        transaction,
       });
-      if (existing && existing.status !== 'cancelled') { skippedExisting++; continue; }
+      const existingOf = new Map(monthChallans.map((c) => [c.challan_group ?? '', c]));
+      const live = monthChallans.filter((c) => c.status !== 'cancelled');
+      const isLive = (g) => live.some((c) => (c.challan_group ?? '') === g);
+      // a head already billed this month on a challan that stands is never charged twice
+      const billedHere = new Map();
+      for (const c of live) for (const i of c.items) if (i.kind === 'fee' && i.fee_head_id) billedHere.set(i.fee_head_id, c.challan_group ?? '');
 
       // Fee heads: class default, then section override, then the student's own amount.
       const byHead = new Map();
@@ -374,14 +393,31 @@ const generateChallans = async ({ campusId, sessionId, classGroupId, classGroupI
       }
       const applicable = [...byHead.values()].filter((s) =>
         (!onlyHeads || onlyHeads.has(s.fee_head_id))
+        && !billedHere.has(s.fee_head_id)
         && (s.own?.feeHead?.frequency === 'once' // the student's own one-time amount (not charged yet)
           || (s.feeHead.frequency !== 'yearly' && s.feeHead.frequency !== 'once')
           || !chargedYearly.has(`${enrollment.id}-${s.fee_head_id}`)));
 
-      const feeLines = applicable.map((s) => ({ fee_head_id: s.fee_head_id, kind: 'fee', label: null, amount: money(s.amount) }));
-      const discountLines = concessionLines(feeLines, concessions.filter((c) => c.student_id === enrollment.student_id), headById);
+      // the groups this run makes: every group whose challan does not stand already
+      const feeLines = applicable
+        .map((s) => ({ fee_head_id: s.fee_head_id, kind: 'fee', label: null, amount: money(s.amount), owner: groupOf(s.fee_head_id) }))
+        .filter((l) => !isLive(l.owner))
+        // main fee first, then the groups by name: the order the challans are made (concession sync too)
+        .sort((a, b) => (a.owner === b.owner ? 0 : a.owner === '' ? -1 : b.owner === '' ? 1 : a.owner.localeCompare(b.owner)));
+      // the concessions are worked out ONCE over the month's fee lines, also those already billed
+      // (first, so they keep their share), then split over the challans
+      const billedLines = live.flatMap((c) => c.items.filter((i) => i.kind === 'fee').map((i) => ({
+        fee_head_id: i.fee_head_id, amount: 0, owner: `#${c.id}`,
+      })));
+      for (const bl of billedLines) {
+        const s = byHead.get(bl.fee_head_id);
+        bl.amount = s ? money(s.amount) : 0;
+      }
+      const discountLines = concessionLines([...billedLines, ...feeLines], concessions.filter((c) => c.student_id === enrollment.student_id), headById)
+        .filter((l) => !String(l.owner).startsWith('#'));
 
-      // Earlier open challans: fine if due, then carry their balance in.
+      // Earlier open challans: fine if due, then carry their balance in (into the challan of their
+      // own group; everything into the main one when not separate)
       const earlier = (await FeeChallan.findAll({
         where: { enrollment_id: enrollment.id, session_id: sessionId, status: { [Op.in]: OPEN } },
         include: [{ model: FeeChallanItem, as: 'items' }],
@@ -389,66 +425,80 @@ const generateChallans = async ({ campusId, sessionId, classGroupId, classGroupI
       })).filter((c) => periodIndex(c.month, c.year) < target);
       const arrearsLines = [];
       for (const old of earlier) {
+        const into = separate ? old.challan_group ?? '' : '';
+        if (isLive(into)) continue; // that group's challan of this month stands: it stays there
         await applyFineIfDue(old, settings, transaction, today);
         const balance = money(money(old.total_amount) - money(old.paid_amount));
         if (balance > 0) {
           arrearsLines.push({
-            old, line: { fee_head_id: null, kind: 'arrears', label: `Arrears: ${periodLabel(old.month, old.year)} (${old.challan_no})`, amount: balance },
+            old, line: { fee_head_id: null, kind: 'arrears', label: `Arrears: ${periodLabel(old.month, old.year)} (${old.challan_no})`, amount: balance, owner: into },
           });
         }
       }
 
-      // Old dues from before the software (Fee setup → Opening balance), once.
-      const opening = await FeeOpeningBalance.findOne({
+      // Old dues from before the software (Fee setup → Opening balance), once, on the main challan.
+      const opening = isLive('') ? null : await FeeOpeningBalance.findOne({
         where: { session_id: sessionId, enrollment_id: enrollment.id, carried_challan_id: null }, transaction,
       });
       const openingLine = opening && money(opening.amount) > 0
-        ? { fee_head_id: null, kind: 'arrears', label: opening.note ? `Previous dues (${opening.note})` : 'Previous dues', amount: money(opening.amount) }
+        ? { fee_head_id: null, kind: 'arrears', label: opening.note ? `Previous dues (${opening.note})` : 'Previous dues', amount: money(opening.amount), owner: '' }
         : null;
 
-      if (!feeLines.length && !arrearsLines.length && !openingLine) { skippedNoStructure++; continue; }
+      const all = [...feeLines, ...discountLines, ...(openingLine ? [openingLine] : []), ...arrearsLines.map((a) => a.line)];
+      const groups = [...new Set(all.map((l) => l.owner))].sort((a, b) => (a === '' ? -1 : b === '' ? 1 : a.localeCompare(b)));
+      if (!groups.length) {
+        if (live.length) skippedExisting++; else skippedNoStructure++;
+        continue;
+      }
 
-      const lines = [...feeLines, ...discountLines, ...(openingLine ? [openingLine] : []), ...arrearsLines.map((a) => a.line)];
-      const total = money(lines.reduce((sum, l) => sum + l.amount, 0));
-      const dueDay = applicable.length ? Math.min(...applicable.map((s) => s.due_day)) : 10;
+      for (const group of groups) {
+        const lines = all.filter((l) => l.owner === group).map(({ owner, ...l }) => l); // eslint-disable-line no-unused-vars
+        const mine = applicable.filter((s) => groupOf(s.fee_head_id) === group);
+        const total = money(lines.reduce((sum, l) => sum + l.amount, 0));
+        const dueDay = mine.length ? Math.min(...mine.map((s) => s.due_day)) : applicable.length ? Math.min(...applicable.map((s) => s.due_day)) : 10;
 
-      let challan = existing;
-      if (challan) {
-        await FeeChallanItem.destroy({ where: { challan_id: challan.id }, transaction });
-        await challan.update({
-          due_date: buildDueDate(year, month, dueDay), total_amount: total, paid_amount: 0,
-          status: statusFor(total, 0), fine_waived: false, carried_to_challan_id: null, bank_accounts: banks,
-        }, { transaction });
-      } else {
-        challan = await FeeChallan.create({
-          enrollment_id: enrollment.id,
-          campus_id: campusId,
-          session_id: sessionId,
-          month,
-          year,
-          due_date: buildDueDate(year, month, dueDay),
-          total_amount: total,
-          paid_amount: 0,
-          status: statusFor(total, 0),
-          bank_accounts: banks,
-        }, { transaction });
-        await challan.update({ challan_no: challanNoFor(challan.id) }, { transaction });
+        let challan = existingOf.get(group); // a cancelled one of this group is rebuilt
+        if (challan) {
+          await FeeChallanItem.destroy({ where: { challan_id: challan.id }, transaction });
+          await challan.update({
+            due_date: buildDueDate(year, month, dueDay), total_amount: total, paid_amount: 0,
+            status: statusFor(total, 0), fine_waived: false, carried_to_challan_id: null, bank_accounts: banks,
+          }, { transaction });
+        } else {
+          challan = await FeeChallan.create({
+            enrollment_id: enrollment.id,
+            campus_id: campusId,
+            session_id: sessionId,
+            month,
+            year,
+            challan_group: group,
+            due_date: buildDueDate(year, month, dueDay),
+            total_amount: total,
+            paid_amount: 0,
+            status: statusFor(total, 0),
+            bank_accounts: banks,
+          }, { transaction });
+          await challan.update({ challan_no: challanNoFor(challan.id) }, { transaction });
+        }
+        await FeeChallanItem.bulkCreate(lines.map((l) => ({ ...l, challan_id: challan.id })), { transaction });
+        if (openingLine && group === '') await opening.update({ carried_challan_id: challan.id }, { transaction });
+        for (const { old, line } of arrearsLines) {
+          if (line.owner !== group) continue;
+          await old.update({ status: 'carried', carried_to_challan_id: challan.id }, { transaction });
+          carried++;
+        }
+        for (const s of mine) {
+          if (s.feeHead.frequency === 'yearly' || s.feeHead.frequency === 'once') chargedYearly.add(`${enrollment.id}-${s.fee_head_id}`);
+          if (s.own && s.feeHead.frequency === 'once') await s.own.update({ charged_challan_id: challan.id }, { transaction });
+        }
+        const label = group || 'Main fee';
+        byGroup[label] = (byGroup[label] ?? 0) + 1;
+        created++;
       }
-      await FeeChallanItem.bulkCreate(lines.map((l) => ({ ...l, challan_id: challan.id })), { transaction });
-      if (openingLine) await opening.update({ carried_challan_id: challan.id }, { transaction });
-      for (const { old } of arrearsLines) {
-        await old.update({ status: 'carried', carried_to_challan_id: challan.id }, { transaction });
-        carried++;
-      }
-      for (const s of applicable) {
-        if (s.feeHead.frequency === 'yearly' || s.feeHead.frequency === 'once') chargedYearly.add(`${enrollment.id}-${s.fee_head_id}`);
-        if (s.own && s.feeHead.frequency === 'once') await s.own.update({ charged_challan_id: challan.id }, { transaction });
-      }
-      created++;
     }
   });
 
-  return { created, skippedExisting, skippedNoStructure, skippedClosed, carried, totalEnrollments: enrollments.length };
+  return { created, skippedExisting, skippedNoStructure, skippedClosed, carried, byGroup, totalEnrollments: enrollments.length };
 };
 
 // ── Cancel ───────────────────────────────────────────────────────────────────────

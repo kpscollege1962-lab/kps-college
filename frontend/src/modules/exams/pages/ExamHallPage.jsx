@@ -15,6 +15,7 @@ import { Empty } from '../components/Bits'
 import SheetNos from '../components/SheetNos'
 import { sheetNoText } from '../utils/sheetPages'
 import { clock, longDate, shortDate } from '../utils/examFormat'
+import ReportTitle from '@/components/print/ReportTitle'
 
 const SEAT = ['A', 'B', 'C']
 const ROLE = { superintendent: 'Superintendent', deputy: 'Deputy superintendent' }
@@ -128,7 +129,7 @@ function HallCard({ campusId, exam, date, hall, printer, branding, onSaved }) {
   }
   const print = () => printer.print(
     <div className="fee-page report-print bg-white text-black" style={{ width: '194mm' }}>
-      {branding.titleUrl && <img src={branding.titleUrl} alt="" className="mb-1 w-full object-contain" style={{ maxHeight: '22mm' }} />}
+      <ReportTitle titleUrl={branding.titleUrl} maxHeight="22mm" className="mb-1" />
       <h1 className="text-center text-lg font-bold uppercase">{hall.name} · answer sheets</h1>
       <p className="mb-2 text-center text-xs">{exam.name} · {longDate(date)} · Supervisor(s): {hall.supervisors.join(', ') || '____________________'}</p>
       <table className="w-full border-collapse text-[11px]">

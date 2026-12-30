@@ -11,7 +11,7 @@ import RichText from '@/modules/homework/components/RichText'
 import { classLabelText } from '@/modules/homework/utils/labels'
 import { useFeeQuery } from '../hooks/useFeeQuery'
 import { feeCollectionService } from '../services/feeOffice.service'
-import { longDate, methodLabel, rupees } from '../utils/feeFormat'
+import { longDate, methodLabel, periodOf, rupees } from '../utils/feeFormat'
 import { usePrintJob } from '../components/FeePrint'
 import { useTableSort } from '@/hooks/useTableSort'
 import { SortHead } from '@/components/ui/sort-head'
@@ -92,7 +92,7 @@ function FeeCollectionReportPageCampus({ campusId }) {
                   <td className={cn(cell, 'whitespace-nowrap')}>{longDate(r.date)}</td>
                   <td className={cell}>{r.student.fullName} <span className="text-[11px] text-muted-foreground">GR {r.student.grNo}</span></td>
                   <td className={cn(cell, 'whitespace-nowrap')}><RichText text={classLabelText(r.class.className, r.class.sectionName)} ordinal /></td>
-                  <td className={cn(cell, 'whitespace-nowrap text-xs')}>{r.challanNo} · {r.period}</td>
+                  <td className={cn(cell, 'whitespace-nowrap text-xs')}>{r.challanNo} · {periodOf(r)}</td>
                   <td className={cell}>{methodLabel(r.method)}{r.referenceNo ? ` · ${r.referenceNo}` : ''}</td>
                   <td className={cell}>{r.receivedByName}</td>
                   <td className={cn(cell, 'text-right tabular-nums')}>{rupees(r.amount)}{r.voided ? ' (void)' : ''}</td>

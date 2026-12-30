@@ -12,8 +12,6 @@ import PersonPhoto from '@/components/photo/PersonPhoto'
 import { classLabelText, classNameText } from '@/modules/homework/utils/labels'
 import { useFeeQuery } from '@/modules/fees/hooks/useFeeQuery'
 import { createIssueService, peopleService, personService, templatesService } from '../services/cards.service'
-import { useRoleContext } from '@/modules/auth/hooks/useRoleContext'
-import ROLES from '@/constants/roles'
 import { useCardSample } from '../hooks/useCardSample'
 import { AUDIENCES, KINDS, isCardSize, isIssuedKind } from '../utils/design'
 import { dmy, hasValidity, longDay, todayIso } from '../utils/fields'
@@ -59,7 +57,7 @@ export default function IssuePage() {
           <p className="text-sm text-muted-foreground">No templates yet: make one under Templates first.</p>
         )}
       </div>
-      {tpl && <IssueForm key={tpl.id} tpl={tpl} campusId={campusId} sample={sample} startStudent={Number(params.get('student')) || null} onDone={(id, sign) => navigate(withCampus(`/portal/cards/issued/${id}`, sign ? { sign: '1' } : {}))} />}
+      {tpl && <IssueForm key={tpl.id} tpl={tpl} campusId={campusId} sample={sample} startStudent={Number(params.get('student')) || null} onDone={(id) => navigate(withCampus(`/portal/cards/issued/${id}`))} />}
     </div>
   )
 }
@@ -155,11 +153,6 @@ function IssueForm({ tpl, campusId, sample, startStudent = null, onDone }) {
     extra: (preview && picked.get(preview.id)) || sameExtra || sample.extra,
   }
 
-  // certificates: the Principal (or the Super Admin) may sign at once (step 54): the issued page
-  // opens with the Sign dialog; without it the certificate waits for the signature
-  const { hasRole } = useRoleContext()
-  const maySign = tpl.kind === 'certificate' && (hasRole(ROLES.PRINCIPAL) || hasRole(ROLES.SUPER_ADMIN))
-  const [signNow, setSignNow] = useState(true)
   const issue = async () => {
     if (!picked.size) { toast.error('Tick who gets it'); return }
     if (form.validUntil && form.validUntil < form.issueDate) { toast.error('"Valid until" cannot be before the issue date'); return }
@@ -174,10 +167,8 @@ function IssueForm({ tpl, campusId, sample, startStudent = null, onDone }) {
     })
     setBusy(false)
     if (!r.success) { toast.error(r.message); return }
-    toast.success(tpl.kind === 'certificate'
-      ? `Prepared for ${picked.size} ${picked.size === 1 ? 'person' : 'people'}: it reaches them once it is signed`
-      : `Issued to ${picked.size} ${picked.size === 1 ? 'person' : 'people'}: they can download it from their portal`)
-    onDone(r.data.issue.id, maySign && signNow)
+    toast.success(`Issued to ${picked.size} ${picked.size === 1 ? 'person' : 'people'}: they can download it from their portal`)
+    onDone(r.data.issue.id)
   }
 
   return (
@@ -305,14 +296,7 @@ function IssueForm({ tpl, campusId, sample, startStudent = null, onDone }) {
           <p className="text-sm"><span className="text-2xl font-semibold tabular-nums">{picked.size}</span> {audience === 'staff' ? 'staff' : 'students'} ticked</p>
           <p className="mt-1 text-xs text-muted-foreground">Each gets their own card number and QR code. Their details are saved as they are today; "Re-issue" later brings in changes.</p>
           {tpl.kind === 'certificate' && (
-            maySign ? (
-              <label className="mt-3 flex items-start gap-2 text-xs">
-                <Checkbox checked={signNow} onCheckedChange={(v) => setSignNow(Boolean(v))} />
-                <span>Sign it now (Principal). Without signing, the certificate waits: it reaches the student and prints only once signed.</span>
-              </label>
-            ) : (
-              <p className="mt-3 text-xs text-muted-foreground">The certificate reaches the student and prints only once the Principal (or the Super Admin) signs it; they are told.</p>
-            )
+            <p className="mt-3 text-xs text-muted-foreground">The Principal&apos;s line prints empty for signing by hand, or with the saved signature and the school stamp when certificates are set to Digital (Campus settings → Signatures).</p>
           )}
           <Button className="mt-3 w-full" disabled={busy || !picked.size} onClick={issue}><Send /> {busy ? 'Issuing…' : picked.size ? `Issue to ${picked.size}` : 'Issue'}</Button>
         </div>

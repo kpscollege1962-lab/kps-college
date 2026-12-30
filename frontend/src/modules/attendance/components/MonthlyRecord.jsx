@@ -14,6 +14,7 @@ import { STATUSES, statusMeta } from '../utils/attendanceStatus'
 import { getMonthlyService } from '../services/attendance.service'
 import { useTableSort } from '@/hooks/useTableSort'
 import { SortHead } from '@/components/ui/sort-head'
+import ReportTitle from '@/components/print/ReportTitle'
 
 const LOW = 75 // attendance % below this is shown in red
 
@@ -178,7 +179,7 @@ const cell = 'border border-black px-0.5 py-px text-center'
 function MonthlyPrint({ data, titleUrl }) {
   return (
     <div className="fee-page report-print text-[11px] text-black">
-      {titleUrl ? <img src={titleUrl} alt="" className="mb-1 w-full object-contain" style={{ maxHeight: '18mm' }} /> : null}
+      <ReportTitle titleUrl={titleUrl} maxHeight="18mm" className="mb-1" />
       <p className="text-center text-[13px] font-bold uppercase">
         Attendance record · <RichText text={classLabelText(data.class.className, data.class.sectionName)} ordinal /> · {monthLabel(data.month)}
       </p>

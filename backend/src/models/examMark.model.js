@@ -10,6 +10,9 @@ module.exports = (sequelize) => sequelize.define('ExamMark', {
   marks: { type: DataTypes.DECIMAL(6, 2), allowNull: true },
   obj_obtained: { type: DataTypes.DECIMAL(6, 2), allowNull: true }, // the two parts (step 32); marks = their sum
   subj_obtained: { type: DataTypes.DECIMAL(6, 2), allowNull: true },
+  // a student's attendance / class performance marks of the paper (step 65); marks = every part added
+  attendance_obtained: { type: DataTypes.DECIMAL(6, 2), allowNull: true },
+  performance_obtained: { type: DataTypes.DECIMAL(6, 2), allowNull: true },
   remarks: { type: DataTypes.STRING(255), allowNull: true },
   // The student's checked answer sheet (photo / PDF on Cloudinary). Added by
   // scripts/addSiblingsAndAnswerSheets.js.

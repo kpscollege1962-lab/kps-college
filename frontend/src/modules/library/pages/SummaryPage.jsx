@@ -12,6 +12,7 @@ import { useSheetBranding } from '@/modules/homework/hooks/useSheetBranding'
 import { librarySummaryService } from '../api/library.api'
 import { fmtDay, rs } from '../utils/libraryFormat'
 import LibrarySummaryTiles from '../components/LibrarySummary'
+import ReportTitle from '@/components/print/ReportTitle'
 
 // Summary of the library record: stock, loans, overdue, fines (a period: default this month),
 // categories, most borrowed; printable with the letterhead.
@@ -52,7 +53,7 @@ export default function SummaryPage() {
         <Button type="button" size="sm" variant="outline" className="ml-auto" disabled={!s || printer.printing}
           onClick={() => printer.print(
             <div className="fee-page report-print space-y-3 text-black">
-              {branding.titleUrl ? <img src={branding.titleUrl} alt="" className="w-full object-contain" style={{ maxHeight: '18mm' }} /> : null}
+              <ReportTitle titleUrl={branding.titleUrl} maxHeight="18mm" />
               <h2 className="text-base font-bold">Library summary · {fmtDay(s.from)} to {fmtDay(s.to)}</h2>
               <table className="w-full border-collapse text-[11px]"><tbody>
                 {[['Titles', s.titles], ['Copies (not withdrawn)', s.copies.total], ['On the shelf', s.copies.available], ['Lent out now', s.onLoan], ['Overdue now', s.overdue],

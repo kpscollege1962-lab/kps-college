@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { FileDown, FileImage, FileSpreadsheet, FileText, Maximize2, Minus, Plus, Printer, RotateCcw, Save, X } from 'lucide-react'
+import { ChevronDown, FileDown, FileImage, FileSpreadsheet, FileText, Maximize2, Minus, Plus, Printer, RotateCcw, Save, X } from 'lucide-react'
 import api from '@/lib/api'
 import { handleApiCall } from '@/lib/apiUtils'
 import { useRoleContext } from '@/modules/auth/hooks/useRoleContext'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { exportExcel, exportJpg, exportPdf, exportWord, reportFileName } from '@/lib/reportExport'
@@ -30,13 +31,25 @@ const readLocal = (key) => {
   try { return JSON.parse(localStorage.getItem(localKey(key)) || 'null') } catch { return null }
 }
 
+const ico = 'mr-2 size-3.5'
+const DOWNLOADS = [
+  ['pdf', 'PDF', <FileDown key="i" className={ico} />],
+  ['word', 'Word', <FileText key="i" className={ico} />],
+  ['excel', 'Excel', <FileSpreadsheet key="i" className={ico} />],
+  ['jpg', 'JPG picture', <FileImage key="i" className={ico} />],
+]
+
+// no 'None' margin any more (29 Dec 2026): a report on the paper edge looked off-centre and
+// printers cannot print there; an older saved 0 opens as Normal
+const withMargin = (l) => (Number(l.margin) >= 5 ? l : { ...l, margin: DEFAULT_LOOK.margin })
+
 const lookOrientation = (look, fallback) => (look.orientation === 'auto' ? fallback : look.orientation)
 
 export default function ReportStudio({ node, orientation: own = 'portrait', onPrint, onClose }) {
   const key = useMemo(keyOfPage, [])
   const { activeRole } = useRoleContext()
   const isGlobal = activeRole?.layer === 'global'
-  const [look, setLook] = useState(() => ({ ...DEFAULT_LOOK, ...(readLocal(key) ?? {}) }))
+  const [look, setLook] = useState(() => withMargin({ ...DEFAULT_LOOK, ...(readLocal(key) ?? {}) }))
   const [serverDefault, setServerDefault] = useState(null)
   const [branding, setBranding] = useState(null)
   const [busy, setBusy] = useState(null)
@@ -55,7 +68,7 @@ export default function ReportStudio({ node, orientation: own = 'portrait', onPr
       if (!alive) return
       const d = all[key] ?? null
       setServerDefault(d)
-      if (d && !readLocal(key)) setLook({ ...DEFAULT_LOOK, ...d })
+      if (d && !readLocal(key)) setLook(withMargin({ ...DEFAULT_LOOK, ...d }))
     })
     return () => { alive = false }
   }, [key])
@@ -74,12 +87,35 @@ export default function ReportStudio({ node, orientation: own = 'portrait', onPr
   const full = { ...look, footerLine }
   const context = useMemo(() => ({ header: look.header, register }), [look.header, register])
 
+  // Fit = the biggest size at which the report still fits the page width; when the whole report
+  // can go on ONE page at 60% or more, the biggest size that does that. Measured on the report
+  // itself (tables re-flow when the size changes), then the size is set.
   const fitWidth = () => {
     const el = contentRef.current
-    if (!el) return
-    const natural = el.scrollWidth / (look.scale / 100)
-    const room = (pw - 2 * look.margin) * (96 / 25.4)
-    set({ scale: Math.max(30, Math.min(200, Math.floor((room / natural) * 100))) })
+    const paper = paperRef.current
+    if (!el || !paper) return
+    const pxPerMm = paper.getBoundingClientRect().width / pw
+    const pageH = (ph - 2 * look.margin) * pxPerMm
+    const fits = (s, onePage) => {
+      el.style.zoom = String(s / 100)
+      if (el.scrollWidth > el.clientWidth + 1) return false
+      return !onePage || el.getBoundingClientRect().height <= pageH + 1
+    }
+    const best = (onePage) => {
+      let lo = 30
+      let hi = 200
+      if (!fits(lo, onePage)) return null
+      while (lo < hi) {
+        const mid = Math.ceil((lo + hi) / 2)
+        if (fits(mid, onePage)) lo = mid
+        else hi = mid - 1
+      }
+      return lo
+    }
+    const onePage = best(true)
+    const scale = onePage && onePage >= 60 ? onePage : best(false) ?? 30
+    el.style.zoom = String(look.scale / 100)
+    set({ scale })
   }
 
   const run = async (kind) => {
@@ -108,7 +144,7 @@ export default function ReportStudio({ node, orientation: own = 'portrait', onPr
   }
   const reset = () => {
     try { localStorage.removeItem(localKey(key)) } catch { /* ignore */ }
-    setLook({ ...DEFAULT_LOOK, ...(serverDefault ?? {}) })
+    setLook(withMargin({ ...DEFAULT_LOOK, ...(serverDefault ?? {}) }))
   }
 
   const pageContentMm = ph - 2 * look.margin
@@ -119,7 +155,7 @@ export default function ReportStudio({ node, orientation: own = 'portrait', onPr
       {/* options */}
       <div className="flex flex-wrap items-end gap-x-3 gap-y-2 border-b border-border bg-background px-3 py-2 text-xs">
         <Opt label="Header">
-          <Pick value={look.header} options={HEADER_CHOICES} onChange={(v) => set({ header: v })} width="w-44"
+          <Pick value={look.header} options={HEADER_CHOICES} onChange={(v) => set({ header: v })} width="w-60"
             disabled={(v) => ['english', 'urdu', 'combined'].includes(v) && branding && !branding.titles?.[v]} />
         </Opt>
         <Opt label="Footer">
@@ -136,22 +172,28 @@ export default function ReportStudio({ node, orientation: own = 'portrait', onPr
           <Pick value={look.orientation} onChange={(v) => set({ orientation: v })} width="w-36"
             options={[['auto', `As the report (${own === 'landscape' ? 'lying' : 'standing'})`], ['portrait', 'Standing'], ['landscape', 'Lying']]} />
         </Opt>
-        <Opt label="Margins"><Pick value={String(look.margin)} onChange={(v) => set({ margin: Number(v) })} width="w-24" options={[['0', 'None'], ['5', 'Narrow'], ['8', 'Normal'], ['12', 'Wide'], ['18', 'Extra wide']]} /></Opt>
+        <Opt label="Margins"><Pick value={String(look.margin)} onChange={(v) => set({ margin: Number(v) })} width="w-24" options={[['5', 'Narrow'], ['8', 'Normal'], ['12', 'Wide'], ['18', 'Extra wide']]} /></Opt>
         <Opt label={`Size ${look.scale}%`}>
           <div className="flex items-center gap-1">
             <Button type="button" size="icon-sm" variant="outline" aria-label="Smaller" onClick={() => set({ scale: Math.max(30, look.scale - 5) })}><Minus className="size-3.5" /></Button>
             <input type="range" min={30} max={200} step={1} value={look.scale} onChange={(e) => set({ scale: Number(e.target.value) })} className="w-28" aria-label="Size" />
             <Button type="button" size="icon-sm" variant="outline" aria-label="Bigger" onClick={() => set({ scale: Math.min(200, look.scale + 5) })}><Plus className="size-3.5" /></Button>
-            <Button type="button" size="sm" variant="outline" onClick={fitWidth} title="Make it as wide as the page"><Maximize2 className="mr-1 size-3.5" />Fit</Button>
+            <Button type="button" size="sm" variant="outline" onClick={fitWidth} title="The biggest size that fits the page (one page when it can)"><Maximize2 className="mr-1 size-3.5" />Fit</Button>
           </div>
         </Opt>
         <div className="ml-auto flex flex-wrap items-center gap-1.5 pb-0.5">
           <Button type="button" size="sm" variant="ghost" onClick={reset} title="Back to the report's default"><RotateCcw className="mr-1 size-3.5" />Reset</Button>
           {isGlobal && <Button type="button" size="sm" variant="ghost" onClick={saveDefault} title="Every account opens this report with these choices"><Save className="mr-1 size-3.5" />Save as default</Button>}
-          <Button type="button" size="sm" variant="outline" disabled={Boolean(busy)} onClick={() => run('pdf')}><FileDown className="mr-1 size-3.5" />{busy === 'pdf' ? 'Making…' : 'PDF'}</Button>
-          <Button type="button" size="sm" variant="outline" disabled={Boolean(busy)} onClick={() => run('word')}><FileText className="mr-1 size-3.5" />{busy === 'word' ? 'Making…' : 'Word'}</Button>
-          <Button type="button" size="sm" variant="outline" disabled={Boolean(busy)} onClick={() => run('excel')}><FileSpreadsheet className="mr-1 size-3.5" />{busy === 'excel' ? 'Making…' : 'Excel'}</Button>
-          <Button type="button" size="sm" variant="outline" disabled={Boolean(busy)} onClick={() => run('jpg')}><FileImage className="mr-1 size-3.5" />{busy === 'jpg' ? 'Making…' : 'JPG'}</Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger className={buttonVariants({ size: 'sm', variant: 'outline' })} disabled={Boolean(busy)}>
+              <FileDown className="mr-1 size-3.5" />{busy ? 'Making…' : 'Download'}<ChevronDown className="ml-1 size-3.5" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-40">
+              {DOWNLOADS.map(([kind, label, icon]) => (
+                <DropdownMenuItem key={kind} onClick={() => run(kind)}>{icon}{label}</DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
           <Button type="button" size="sm" disabled={Boolean(busy)} onClick={() => onPrint(full)}><Printer className="mr-1 size-3.5" />Print</Button>
           <Button type="button" size="icon-sm" variant="ghost" aria-label="Close" onClick={onClose} disabled={Boolean(busy)}><X className="size-4" /></Button>
         </div>
@@ -162,11 +204,13 @@ export default function ReportStudio({ node, orientation: own = 'portrait', onPr
         <div ref={paperRef} className="mx-auto bg-white text-black shadow-lg"
           style={{
             width: `${pw}mm`, minHeight: `${ph}mm`, padding: `${look.margin}mm`, boxSizing: 'border-box',
-            backgroundImage: `repeating-linear-gradient(to bottom, transparent 0, transparent calc(${pageContentMm}mm - 1px), #93c5fd calc(${pageContentMm}mm - 1px), #93c5fd ${pageContentMm}mm)`,
-            backgroundOrigin: 'content-box', backgroundClip: 'content-box',
+            // page-end lines inside the margins only; the white paper (second layer) covers the
+            // margins too (background-clip used to clip the white away: no white sides were seen)
+            backgroundImage: `repeating-linear-gradient(to bottom, transparent 0, transparent calc(${pageContentMm}mm - 1px), #93c5fd calc(${pageContentMm}mm - 1px), #93c5fd ${pageContentMm}mm), linear-gradient(#fff, #fff)`,
+            backgroundOrigin: 'content-box, border-box', backgroundClip: 'content-box, border-box',
           }}>
           <ReportLookContext.Provider value={context}>
-            <div ref={contentRef} className="report-studio-content bg-white" style={{ zoom: look.scale / 100 }}>
+            <div ref={contentRef} className="report-studio-content report-fit bg-white" style={{ zoom: look.scale / 100 }}>
               {node}
               {(footerLine || printedOn) && (
                 <div className="report-studio-footer mt-3 flex justify-between gap-3 border-t border-gray-300 pt-1 text-[10px] text-gray-600">

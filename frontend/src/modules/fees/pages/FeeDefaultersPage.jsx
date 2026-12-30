@@ -12,7 +12,7 @@ import { classLabelText } from '@/modules/homework/utils/labels'
 import ParentContacts from '@/modules/attendance/components/ParentContacts'
 import { useFeeQuery } from '../hooks/useFeeQuery'
 import { feeDefaultersService } from '../services/feeOffice.service'
-import { longDate, rupees } from '../utils/feeFormat'
+import { longDate, periodOf, rupees } from '../utils/feeFormat'
 import { usePrintJob } from '../components/FeePrint'
 import { useTableSort } from '@/hooks/useTableSort'
 import { SortHead } from '@/components/ui/sort-head'
@@ -100,7 +100,7 @@ function FeeDefaultersPageCampus({ campusId, sessionId, campusQuery }) {
             </td>
             <td className={cn('px-3 py-2', forPrint && 'border border-black px-1.5 py-1', !forPrint && r.monthsPending > 1 && 'font-semibold text-red-600 dark:text-red-400')}>{r.monthsPending}</td>
             <td className={cn('whitespace-nowrap px-3 py-2 text-xs', forPrint && 'border border-black px-1.5 py-1')}>
-              {r.period}<br /><span className="text-muted-foreground">due {longDate(r.dueDate)} · {r.daysLate} day(s) late</span>
+              {periodOf(r)}<br /><span className="text-muted-foreground">due {longDate(r.dueDate)} · {r.daysLate} day(s) late</span>
             </td>
             <td className={cn('px-3 py-2 text-right tabular-nums', forPrint && 'border border-black px-1.5 py-1')}>
               <span className="font-semibold text-red-600 dark:text-red-400">{rupees(r.balance)}</span>

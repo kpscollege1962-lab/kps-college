@@ -23,6 +23,7 @@ import {
 import { shortDate } from '../utils/examFormat'
 import { Empty, FieldLabel, Stat } from '../components/Bits'
 import StudentPicker from '../components/StudentPicker'
+import ReportTitle from '@/components/print/ReportTitle'
 
 const rs = (n) => `Rs ${Number(n ?? 0).toLocaleString('en-PK')}`
 const STATUS = {
@@ -117,7 +118,7 @@ export default function ExamFinesPage() {
 
   const print = () => printer.print(
     <div className="fee-page report-print bg-white text-black" style={{ width: '194mm' }}>
-      {branding.titleUrl && <img src={branding.titleUrl} alt="" className="mb-2 w-full object-contain" style={{ maxHeight: '26mm' }} />}
+      <ReportTitle titleUrl={branding.titleUrl} maxHeight="26mm" className="mb-2" />
       <h1 className="mb-1 text-center text-lg font-bold uppercase">Exam fines · {exam.name}</h1>
       {t && <p className="mb-2 text-center text-xs">Total {rs(t.total)} · paid {rs(t.paid)} · unpaid {rs(t.unpaid)} · waived {rs(t.waived)}</p>}
       {table(true)}

@@ -32,6 +32,13 @@ module.exports = (sequelize) => {
       defaultValue: 'monthly',
       comment: 'monthly = on every monthly challan; yearly = once per session (first challan of the session), e.g. Admission, Annual; once = one-time (fines): charged on the next challan only (step 55)',
     },
+    // step 67: the challan the head is billed on. NULL = the main fee challan; a name (Transport,
+    // Examination, Fines …) = a separate challan of that group (own number, payments, arrears)
+    challan_group: {
+      type: DataTypes.STRING(40),
+      allowNull: true,
+      defaultValue: null,
+    },
     is_active: {
       type: DataTypes.BOOLEAN,
       allowNull: false,

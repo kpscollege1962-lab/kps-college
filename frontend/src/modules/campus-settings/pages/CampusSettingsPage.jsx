@@ -14,8 +14,9 @@ import CampusFilter from '@/shells/portal/components/CampusFilter'
 import { useCampusSettings } from '../hooks/useCampusSettings'
 import CampusSettingsForm from '../components/CampusSettingsForm'
 import CampusStampCard from '@/modules/signatures/components/CampusStampCard'
+import SigningModesCard from '@/modules/signatures/components/SigningModesCard'
 
-function CampusSettingsBody({ campusId, campusFilter, canStamp }) {
+function CampusSettingsBody({ campusId, campusFilter, canStamp, canSigning }) {
 
   const { settings, loading, error, saving, saveError, fetchSettings, updateSettings } =
     useCampusSettings()
@@ -110,6 +111,9 @@ function CampusSettingsBody({ campusId, campusFilter, canStamp }) {
       {/* School stamp (Super Admin): printed beside the Principal's digital signature */}
       {canStamp && <CampusStampCard campusId={campusId} />}
 
+      {/* Signatures: Manual (by hand) or Digital (saved signatures print by themselves), per document */}
+      {campusId && <SigningModesCard campusId={campusId} canEdit={canSigning} />}
+
     </div>
   )
 }
@@ -125,7 +129,7 @@ export default function CampusSettingsPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const canManageCampuses = ability.can('update', 'Campus')
   const body = scope.campusId
-    ? <CampusSettingsBody key={scope.campusId} campusId={scope.campusId} campusFilter={<CampusFilter scope={scope} />} canStamp={canManageCampuses} />
+    ? <CampusSettingsBody key={scope.campusId} campusId={scope.campusId} campusFilter={<CampusFilter scope={scope} />} canStamp={canManageCampuses} canSigning={ability.can('update', 'CampusSettings')} />
     : <p className="py-10 text-center text-sm text-muted-foreground">Loading campuses…</p>
 
   if (!canManageCampuses) return body

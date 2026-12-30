@@ -71,13 +71,34 @@ const sheetPagesText = (p) => [
   p.singles ? `${p.singles} single continuation sheet${p.singles === 1 ? '' : 's'} (${p.singles * CONTINUATION_PAGES.single})` : null,
 ].filter(Boolean).join(' + ');
 
-// The two parts of a paper's total (step 32): Objective / Oral and Subjective. obj_marks NULL / 0 =
-// the whole paper is subjective (papers made before). `split` = both parts > 0 (two mark boxes).
+// The parts of a paper's total. Weightage (step 65): `att` marks for attendance (from the daily
+// register) and `perf` for class performance, NULL / 0 = not used; the rest (`core`) is the paper
+// itself. The core splits (step 32) into Objective / Oral (`obj`) and Subjective (`subj`): obj_marks
+// NULL / 0 = all subjective. `split` = both core parts > 0 (two mark boxes); `weighted` = att or perf.
 const partsOf = (paper) => {
   const total = num(paper.total_marks ?? paper.totalMarks) ?? 0;
-  const obj = Math.min(total, Math.max(0, num(paper.obj_marks ?? paper.objMarks) ?? 0));
-  const subj = round2(total - obj);
-  return { total, obj, subj, split: obj > 0 && subj > 0, only: obj > 0 && subj === 0 ? 'obj' : 'subj' };
+  const pick = (a, b) => Math.max(0, num(paper[a] ?? paper[b]) ?? 0);
+  const att = Math.min(total, pick('attendance_marks', 'attendanceMarks'));
+  const perf = Math.min(round2(total - att), pick('performance_marks', 'performanceMarks'));
+  const core = round2(total - att - perf);
+  const obj = Math.min(core, pick('obj_marks', 'objMarks'));
+  const subj = round2(core - obj);
+  return {
+    total, att, perf, core, obj, subj,
+    split: obj > 0 && subj > 0, only: obj > 0 && subj === 0 ? 'obj' : 'subj', weighted: att > 0 || perf > 0,
+  };
+};
+
+// A student's whole-paper marks from the parts entered ({ obj, subj, att, perf }): null until
+// every part the paper has is entered.
+const paperTotalOf = (parts, got) => {
+  const need = [];
+  if (parts.split) need.push(got.obj, got.subj);
+  else need.push(parts.only === 'obj' ? got.obj : got.subj);
+  if (parts.att > 0) need.push(got.att);
+  if (parts.perf > 0) need.push(got.perf);
+  if (need.some((v) => v === null || v === undefined)) return null;
+  return round2(need.reduce((a, b) => a + Number(b), 0));
 };
 
 // "Who teaches what" from the timetable for a campus + session:
@@ -242,6 +263,6 @@ const marksClosedReason = (paper, now = new Date()) => {
 };
 
 module.exports = {
-  DEFAULT_GRADE_SCALE, KINDS, STATUSES, isExamSubject, num, round2, scaleOf, gradeFor, passMarksOf, passPercentOf, sheetPagesOf, sheetPagesText, ANSWER_SHEET_PAGES, CONTINUATION_PAGES, partsOf, paperEndsAt, marksClosedReason,
+  DEFAULT_GRADE_SCALE, KINDS, STATUSES, isExamSubject, num, round2, scaleOf, gradeFor, passMarksOf, passPercentOf, sheetPagesOf, sheetPagesText, ANSWER_SHEET_PAGES, CONTINUATION_PAGES, partsOf, paperTotalOf, paperEndsAt, marksClosedReason,
   subjectTeachers, levelPaperMap, teaches, findExam, actorOf,
 };

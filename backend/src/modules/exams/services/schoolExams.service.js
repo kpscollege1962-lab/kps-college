@@ -281,12 +281,14 @@ const schoolRollNumbers = async (id, { mode = 'classwise', start = 1001, overwri
   return { made, clashes };
 };
 
-// Competition ranking (1, 2, 2, 4) of passed students by percentage, then marks.
+// School positions of passed students by percentage, then marks: dense ranking (1, 2, 2, 3), like
+// the campus positions (client, 29 Dec 2026).
 const rankSchool = (rows) => {
   const passed = rows.filter((r) => r.result === 'pass').sort((a, b) => b.percent - a.percent || b.obtained - a.obtained);
   passed.forEach((r, i) => {
     const prev = passed[i - 1];
-    r.schoolPosition = prev && prev.percent === r.percent && prev.obtained === r.obtained ? prev.schoolPosition : i + 1;
+    const same = prev && prev.percent === r.percent && prev.obtained === r.obtained;
+    r.schoolPosition = same ? prev.schoolPosition : (prev?.schoolPosition ?? 0) + 1;
   });
 };
 

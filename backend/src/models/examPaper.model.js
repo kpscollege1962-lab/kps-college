@@ -13,6 +13,10 @@ module.exports = (sequelize) => sequelize.define('ExamPaper', {
   duration_minutes: { type: DataTypes.SMALLINT.UNSIGNED, allowNull: true },
   total_marks: { type: DataTypes.DECIMAL(6, 2), allowNull: false, defaultValue: 100 },
   obj_marks: { type: DataTypes.DECIMAL(6, 2), allowNull: true }, // Objective / Oral part of the total; the rest is Subjective (step 32)
+  // marks of the paper for attendance (from the daily register) and class performance; the written /
+  // oral part = total - these (step 65). NULL = not used.
+  attendance_marks: { type: DataTypes.DECIMAL(6, 2), allowNull: true },
+  performance_marks: { type: DataTypes.DECIMAL(6, 2), allowNull: true },
   // written (answer sheets, a seat in the sitting plan) or oral (step 42)
   paper_mode: { type: DataTypes.ENUM('written', 'oral'), allowNull: false, defaultValue: 'written' },
   pass_marks: { type: DataTypes.DECIMAL(6, 2), allowNull: true },

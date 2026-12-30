@@ -9,7 +9,7 @@ import { useFeePrintouts } from '../hooks/useFeePrintouts'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { useMyFeeChallans } from '../hooks/useMyFeeChallans'
-import { CHALLAN_STATUS, longDate, methodLabel, rupees } from '../utils/feeFormat'
+import { CHALLAN_STATUS, longDate, methodLabel, periodOf, rupees } from '../utils/feeFormat'
 
 // Student → My fees: what is owed now, each challan of the session with its lines and the
 // payments made (receipt numbers); an unpaid challan can be printed (3 copies, to pay at the bank).
@@ -37,7 +37,7 @@ export default function MyFeesPage() {
   const owed = live.reduce((s, c) => s + (c.balance ?? 0), 0)
   const open = live.find((c) => c.balance > 0)
   // every payment, newest first (Payments made)
-  const paidList = live.flatMap((c) => c.payments.filter((p) => !p.voided).map((p) => ({ ...p, period: c.period, challanNo: c.challanNo })))
+  const paidList = live.flatMap((c) => c.payments.filter((p) => !p.voided).map((p) => ({ ...p, period: periodOf(c), challanNo: c.challanNo })))
     .sort((a, b) => String(b.paymentDate).localeCompare(String(a.paymentDate)) || b.id - a.id)
   const shown = view === 'pending'
     ? live.filter((c) => c.balance > 0 && c.status !== 'carried').sort((a, b) => String(a.dueDate).localeCompare(String(b.dueDate)))
@@ -112,7 +112,7 @@ export default function MyFeesPage() {
           return (
             <div key={c.id} className="space-y-2 rounded-2xl border border-border bg-card p-4">
               <div className="flex items-center justify-between gap-2">
-                <span className="font-semibold">{c.period} <span className="font-mono text-xs text-muted-foreground">{c.challanNo}</span></span>
+                <span className="font-semibold">{periodOf(c)} <span className="font-mono text-xs text-muted-foreground">{c.challanNo}</span></span>
                 <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-medium', meta?.className)}>{meta?.label ?? c.status}</span>
               </div>
               <div className="text-sm">

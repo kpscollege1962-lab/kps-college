@@ -25,6 +25,9 @@ export const getAwardListApi = (campusId, examId, paperId, sectionId) =>
   api.get(`${base(campusId)}/${examId}/papers/${paperId}/award-list`, { params: { sectionId } })
 export const saveAwardListApi = (campusId, examId, paperId, body) =>
   api.put(`${base(campusId)}/${examId}/papers/${paperId}/award-list`, body)
+// weightage of a paper: marks for attendance / class performance (step 65)
+export const setPaperWeightageApi = (campusId, examId, paperId, body) =>
+  api.put(`${base(campusId)}/${examId}/papers/${paperId}/weightage`, body)
 export const unlockAwardListApi = (campusId, examId, paperId, body) =>
   api.post(`${base(campusId)}/${examId}/papers/${paperId}/award-list/unlock`, body)
 

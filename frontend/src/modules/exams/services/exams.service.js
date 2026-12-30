@@ -17,6 +17,7 @@ export const myAwardListsService = (campusId) => handleApiCall(() => a.myAwardLi
 export const awardListProgressService = (campusId, examId) => handleApiCall(() => a.awardListProgressApi(campusId, examId), 'Could not load the award lists')
 export const getAwardListService = (campusId, examId, paperId, sectionId) => handleApiCall(() => a.getAwardListApi(campusId, examId, paperId, sectionId), 'Could not load the award list')
 export const saveAwardListService = (campusId, examId, paperId, body) => handleApiCall(() => a.saveAwardListApi(campusId, examId, paperId, body), 'Could not save the marks')
+export const setPaperWeightageService = (campusId, examId, paperId, body) => handleApiCall(() => a.setPaperWeightageApi(campusId, examId, paperId, body), 'Could not save the weightage')
 export const unlockAwardListService = (campusId, examId, paperId, body) => handleApiCall(() => a.unlockAwardListApi(campusId, examId, paperId, body), 'Could not unlock the award list')
 export const resultsService = (campusId, examId, params) => handleApiCall(() => a.resultsApi(campusId, examId, params), 'Could not load the result')
 export const saveRemarksService = (campusId, examId, body) => handleApiCall(() => a.saveRemarksApi(campusId, examId, body), 'Could not save the remarks')

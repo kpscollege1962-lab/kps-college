@@ -86,6 +86,33 @@ export const shortSubjects = (papers) => {
   return out
 }
 
+// The last rows of a class result sheet (client, 29 Dec 2026): per subject and for the total, the
+// number of students who failed, the average percentage and the average marks. Absent = 0 marks
+// and failed (as in the result); exempt and marks not entered are left out.
+const avg = (list) => (list.length ? Math.round((list.reduce((a, v) => a + v, 0) / list.length) * 100) / 100 : null)
+export const sheetFooter = (papers, rows) => {
+  const per = {}
+  for (const p of papers) {
+    const cells = rows.map((r) => r.subjects.find((x) => x.paperId === p.id)).filter((x) => x && x.attendance !== 'exempt')
+    const sat = cells.filter((x) => x.attendance === 'absent' || (x.marks !== null && x.marks !== undefined))
+    const marks = sat.map((x) => (x.attendance === 'absent' ? 0 : Number(x.marks)))
+    per[p.id] = {
+      failed: cells.filter((x) => x.passed === false).length,
+      avgMarks: avg(marks),
+      avgPercent: p.totalMarks > 0 && marks.length ? avg(marks.map((m) => (m / p.totalMarks) * 100)) : null,
+    }
+  }
+  const done = rows.filter((r) => r.result !== 'pending')
+  return {
+    per,
+    total: {
+      failed: done.filter((r) => r.result === 'fail').length,
+      avgMarks: avg(done.map((r) => Number(r.obtained))),
+      avgPercent: avg(done.map((r) => Number(r.percent))),
+    },
+  }
+}
+
 // One subject cell of a result: marks / "Abs" / "Ex" / "…" (not entered).
 export const cellText = (s) => {
   if (s.attendance === 'exempt') return 'Ex'

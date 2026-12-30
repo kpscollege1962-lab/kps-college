@@ -75,3 +75,12 @@ export const longDate = (iso) => {
   const [y, m, d] = String(iso).slice(0, 10).split('-').map(Number)
   return new Date(y, m - 1, d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 }
+
+// Separate challans (step 67): a fee head's "Challan group" (Transport, Examination, Fines …) puts it
+// on a challan of its own. '' = the main fee challan.
+export const CHALLAN_GROUP_SUGGESTIONS = ['Transport', 'Examination', 'Fines']
+export const groupName = (g) => g || 'Main fee'
+// "Jan 2027" for the main fee challan, "Jan 2027 · Transport" for a separate one
+export const periodOf = (c) => (c?.group ? `${c.period} · ${c.group}` : c?.period ?? '')
+// the printed title: "FEE CHALLAN" / "TRANSPORT CHALLAN"
+export const challanTitle = (c, word = 'FEE CHALLAN') => (c?.group ? `${String(c.group).toUpperCase()} CHALLAN` : word)

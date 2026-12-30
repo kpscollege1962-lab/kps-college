@@ -143,20 +143,23 @@ const campusNames = async (ids) => {
 // The challans of one family (any status but cancelled), on every campus, with the family's
 // balance. The family must have a challan at `campusId` (the counter asking). Each challan carries
 // its campus; this campus's children come first.
-const familyAccount = async ({ campusId, sessionId, familyNo }) => {
+// group (step 67): only that challan group ('main' = the main fee challans); none = every challan.
+const groupWhere = (group) => (group ? { challan_group: group === 'main' ? '' : group } : {});
+const familyAccount = async ({ campusId, sessionId, familyNo, group }) => {
   if (!sessionId) throw new ApiError(422, 'sessionId is required');
   const campusIds = (await FeeChallan.findAll({
     where: { session_id: sessionId, family_no: familyNo }, attributes: ['campus_id'], group: ['campus_id'], raw: true,
   })).map((r) => r.campus_id);
   if (!campusIds.includes(campusId)) throw new ApiError(404, 'Family challan not found');
   const names = await campusNames(campusIds);
-  const lists = await Promise.all(campusIds.map((id) => listChallans({ campusId: id, sessionId, familyNo, limit: 50 })));
+  const lists = await Promise.all(campusIds.map((id) => listChallans({ campusId: id, sessionId, familyNo, group, limit: 50 })));
   const live = lists.flatMap((l, n) => l.data.map((c) => ({ ...c, campusId: campusIds[n], campusName: names.get(campusIds[n]) ?? null })))
     .filter((c) => c.status !== 'cancelled')
     .sort((a, b) => Number(b.campusId === campusId) - Number(a.campusId === campusId));
   if (!live.length) throw new ApiError(404, 'Family challan not found');
   return {
     familyNo,
+    group: group ?? null,
     campusId,
     challans: live,
     otherCampuses: campusIds.filter((id) => id !== campusId).map((id) => ({ id, name: names.get(id) ?? null })),
@@ -171,7 +174,7 @@ const familyAccount = async ({ campusId, sessionId, familyNo }) => {
 // included). A receipt per child. A child of another campus is paid into THAT campus's accounts
 // (its default cash / bank account); the chosen account is used for this campus's children.
 // One family payment = a payment per child's challan, ALL saved or NONE (one transaction).
-const payFamily = async ({ campusId, sessionId, familyNo, amount, paymentDate, method, referenceNo, receivedBy, notes, accountId, actor = null }) => {
+const payFamily = async ({ campusId, sessionId, familyNo, group, amount, paymentDate, method, referenceNo, receivedBy, notes, accountId, actor = null }) => {
   if (!sessionId) throw new ApiError(422, 'sessionId is required');
   const here = await FeeChallan.count({ where: { campus_id: campusId, session_id: sessionId, family_no: familyNo } });
   if (!here) throw new ApiError(404, 'Family challan not found');
@@ -179,7 +182,7 @@ const payFamily = async ({ campusId, sessionId, familyNo, amount, paymentDate, m
   const today = localToday();
   const receipts = await sequelize.transaction(async (transaction) => {
     const open = await FeeChallan.findAll({
-      where: { session_id: sessionId, family_no: familyNo, status: { [Op.in]: OPEN } },
+      where: { session_id: sessionId, family_no: familyNo, status: { [Op.in]: OPEN }, ...groupWhere(group) },
       include: [{ association: 'items' }],
       order: [['due_date', 'ASC'], ['id', 'ASC']],
       transaction,
@@ -214,7 +217,7 @@ const payFamily = async ({ campusId, sessionId, familyNo, amount, paymentDate, m
     const detail = await getChallanDetail(r.challanId, r.campusId);
     r.receiptNo = detail.challan?.payments?.find((p) => p.id === r.paymentId)?.receiptNo ?? null;
   }
-  return { receipts, account: await familyAccount({ campusId, sessionId, familyNo }) };
+  return { receipts, account: await familyAccount({ campusId, sessionId, familyNo, group }) };
 };
 
 // The brothers / sisters of one student (active this session, on ANY campus), as matched now.

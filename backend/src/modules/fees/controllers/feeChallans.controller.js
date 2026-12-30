@@ -6,7 +6,7 @@ const { setFamilyChallans, familyAccount, payFamily } = require('../services/fam
 
 const generateCtrl = async (req, res) => {
   const campusId = parseInt(req.params.campusId);
-  const { sessionId, month, year, classGroupId, sectionId, enrollmentId, siblings, familyBasis, classGroupIds, feeHeadIds, bankAccountIds } = matchedData(req, { locations: ['body'] });
+  const { sessionId, month, year, classGroupId, sectionId, enrollmentId, siblings, familyBasis, classGroupIds, feeHeadIds, bankAccountIds, separate } = matchedData(req, { locations: ['body'] });
   const result = await generateChallans({
     campusId,
     sessionId: parseInt(sessionId),
@@ -15,7 +15,7 @@ const generateCtrl = async (req, res) => {
     classGroupId: classGroupId ? parseInt(classGroupId) : undefined,
     sectionId: sectionId ? parseInt(sectionId) : undefined,
     enrollmentId: enrollmentId ? parseInt(enrollmentId) : undefined,
-    classGroupIds, feeHeadIds, bankAccountIds,
+    classGroupIds, feeHeadIds, bankAccountIds, separate: separate !== false,
   });
   // Siblings on one family challan, or separate ones (the whole month of the campus).
   if (siblings) {
@@ -26,9 +26,9 @@ const generateCtrl = async (req, res) => {
 
 const listCtrl = async (req, res) => {
   const campusId = parseInt(req.params.campusId);
-  const { sessionId, classGroupId, sectionId, enrollmentId, status, month, year, search, familyNo, page, limit } = matchedData(req, { locations: ['query'] });
+  const { sessionId, classGroupId, sectionId, enrollmentId, status, month, year, search, familyNo, group, page, limit } = matchedData(req, { locations: ['query'] });
   const result = await listChallans({
-    familyNo,
+    familyNo, group,
     campusId,
     sessionId: parseInt(sessionId),
     classGroupId: classGroupId ? parseInt(classGroupId) : undefined,
@@ -64,7 +64,7 @@ const familyModeCtrl = async (req, res) => {
 };
 const familyCtrl = async (req, res) => {
   const d = matchedData(req);
-  res.json(ApiResponse.success('Family challan', await familyAccount({ campusId: parseInt(req.params.campusId), sessionId: d.sessionId, familyNo: d.familyNo })));
+  res.json(ApiResponse.success('Family challan', await familyAccount({ campusId: parseInt(req.params.campusId), sessionId: d.sessionId, familyNo: d.familyNo, group: d.group })));
 };
 const familyPayCtrl = async (req, res) => {
   const d = matchedData(req);

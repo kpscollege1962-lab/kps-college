@@ -11,7 +11,7 @@ import { listAccountsService } from '@/modules/finance/services/finance.service'
 import { useFeeQuery } from '../hooks/useFeeQuery'
 import { receivePaymentsBatchService } from '../services/feeOffice.service'
 import { accountLabel, allowedAccounts, entryDateLimits } from '../utils/payAccounts'
-import { METHODS, methodLabel, rupees } from '../utils/feeFormat'
+import { METHODS, methodLabel, periodOf, rupees } from '../utils/feeFormat'
 import RichText from '@/modules/homework/components/RichText'
 import { classLabelText } from '@/modules/homework/utils/labels'
 
@@ -102,7 +102,7 @@ export default function MultiPayPanel({ campusId, challans, onDone, withStudent 
                     <p className="text-[11px] text-muted-foreground"><RichText text={classLabelText(c.class?.className, c.class?.sectionName)} ordinal /></p>
                   </td>
                 )}
-                <td className="py-1.5">{c.period} <span className="font-mono text-xs text-muted-foreground">{c.challanNo}</span>{c.pendingFine > 0 && <span className="block text-[11px] text-amber-700 dark:text-amber-400">incl. late fine {rupees(c.pendingFine)}</span>}</td>
+                <td className="py-1.5">{periodOf(c)} <span className="font-mono text-xs text-muted-foreground">{c.challanNo}</span>{c.pendingFine > 0 && <span className="block text-[11px] text-amber-700 dark:text-amber-400">incl. late fine {rupees(c.pendingFine)}</span>}</td>
                 <td className="py-1.5 text-right tabular-nums">
                   {withStudent
                     ? <button type="button" title="Paid in full" className="underline decoration-dotted hover:text-primary" onClick={() => setPaid((p) => ({ ...p, [c.id]: String(owedOf(c)) }))}>{rupees(owedOf(c))}</button>

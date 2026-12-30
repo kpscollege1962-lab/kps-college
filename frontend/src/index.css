@@ -228,6 +228,17 @@ input[type="time"]::-webkit-calendar-picker-indicator:hover {
   :is(.report-print, .attendance-report-print-target) { font-size: 11px !important; }
   :is(.report-print, .attendance-report-print-target) :not(h1, h2, h1 *, h2 *, sup, sub) { font-size: 11px !important; }
   /* the class result sheet: smaller still (client, 28 Dec 2026), many subjects on one line */
-  .report-print.result-sheet-print, .report-print.result-sheet-print :not(h1, h2, h1 *, h2 *, sup, sub) { font-size: 8px !important; }
+  .report-print.result-sheet-print, .report-print.result-sheet-print :not(h1, h2, h1 *, h2 *, sup, sub) { font-size: var(--rs-size, 8px) !important; }
   .report-print.result-sheet-print .rs-head, .report-print.result-sheet-print .rs-head * { font-size: 10px !important; }
 }
+
+/* Reports inside the print / export window (ReportStudio) and when printed from it: a report page
+   fills the paper INSIDE the chosen margins instead of its own fixed width (281mm / 194mm …), so
+   the sides keep their margin at every size and paper (client, 29 Dec 2026). */
+.report-fit :is(.fee-page, .sheet-page, .report-print) { width: auto !important; max-width: 100%; box-sizing: border-box; margin-inline: auto; }
+/* ... and the window shows the report with the SAME text sizes as the printout (what you see is
+   what prints: size, Fit and page ends are worked out on it). */
+.report-studio-content :is(.report-print, .attendance-report-print-target) { font-size: 11px !important; }
+.report-studio-content :is(.report-print, .attendance-report-print-target) :not(h1, h2, h1 *, h2 *, sup, sub) { font-size: 11px !important; }
+.report-studio-content .report-print.result-sheet-print, .report-studio-content .report-print.result-sheet-print :not(h1, h2, h1 *, h2 *, sup, sub) { font-size: var(--rs-size, 8px) !important; }
+.report-studio-content .report-print.result-sheet-print .rs-head, .report-studio-content .report-print.result-sheet-print .rs-head * { font-size: 10px !important; }

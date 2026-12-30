@@ -1,6 +1,7 @@
 import RichText from '@/modules/homework/components/RichText'
 import { classNameText } from '@/modules/homework/utils/labels'
 import { rupees } from '../utils/feeFormat'
+import ReportTitle from '@/components/print/ReportTitle'
 
 const CATEGORY_LABEL = { fees: 'Fees', facilities: 'Facilities', fines: 'Fines' }
 const CHARGED = { monthly: 'Every month', yearly: 'Once a year', once: 'One time' }
@@ -15,7 +16,7 @@ export default function FeeHeadsPrint({ heads, classes, amounts, titleUrl, campu
   const today = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
   return (
     <div className="fee-page report-print space-y-3 text-black">
-      {titleUrl && <img src={titleUrl} alt="" className="w-full object-contain" style={{ maxHeight: '26mm' }} />}
+      <ReportTitle titleUrl={titleUrl} maxHeight="26mm" />
       <div className="flex items-end justify-between">
         <h2 className="text-base font-bold">Fee heads and class fees{campusName ? ` · ${campusName}` : ''}</h2>
         <p>{sessionName ? `Session ${sessionName} · ` : ''}Printed {today}</p>
@@ -25,7 +26,7 @@ export default function FeeHeadsPrint({ heads, classes, amounts, titleUrl, campu
         <thead>
           <tr className="bg-gray-100 text-left">
             <th className={cell}>Sr.</th><th className={cell}>Fee head</th><th className={cell}>Category</th>
-            <th className={cell}>Charged</th><th className={cell}>Status</th>
+            <th className={cell}>Charged</th><th className={cell}>Printed on</th><th className={cell}>Status</th>
           </tr>
         </thead>
         <tbody>
@@ -35,6 +36,7 @@ export default function FeeHeadsPrint({ heads, classes, amounts, titleUrl, campu
               <td className={`${cell} font-semibold`}>{h.name}</td>
               <td className={cell}>{CATEGORY_LABEL[h.category] ?? h.category}</td>
               <td className={cell}>{CHARGED[h.frequency] ?? h.frequency}</td>
+              <td className={cell}>{h.challan_group ? `${h.challan_group} challan` : 'Main fee challan'}</td>
               <td className={cell}>{h.is_active ? 'Active' : 'Inactive'}</td>
             </tr>
           ))}

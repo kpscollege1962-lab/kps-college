@@ -73,7 +73,7 @@ export function usePrintJob() {
     const content = job.look
       ? (
         <ReportLookContext.Provider value={{ header: job.look.header, register: null }}>
-          <div style={{ zoom: job.look.scale / 100 }}>{job.node}</div>
+          <div className="report-fit" style={{ zoom: job.look.scale / 100 }}>{job.node}</div>
         </ReportLookContext.Provider>
       )
       : job.node

@@ -77,6 +77,9 @@ const STEPS = [
   ['62', 'Discipline: Chief Proctor role, rules, disciplinary records, discipline clearance (SLC)', 'addStep62.js'],
   ['63', 'Activity log (who changed what, every sign-in)', 'addStep63.js'],
   ['64', 'Exam pass policy (single paper / aggregate marks) and result declaration date', 'addStep64.js'],
+  ['65', 'Paper weightage: attendance and class performance marks inside a paper', 'addStep65.js'],
+  ['66', 'Signing per campus and document: Manual or Digital', 'addStep66.js'],
+  ['67', 'Separate challans per group (transport, examination, fines …)', 'addStep67.js'],
 ];
 
 const backendDir = path.resolve(__dirname, '..', '..');

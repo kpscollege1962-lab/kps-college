@@ -1100,3 +1100,53 @@ node backend/src/scripts/addStep64.js --apply    # backup, then the changes
   DMC as "Result declared on" (empty = the day the results were published).
 - Existing exams keep the single paper rule. Safe to re-run. In `npm run db:migrate`.
 - Applied on dev `edusphere` on 28 Dec 2026 (backup `edusphere-full-before-step64-2026-12-28T17-05-15-056Z.sql`).
+
+## 65. Paper weightage: attendance and class performance marks inside a paper
+
+```
+node backend/src/scripts/addStep65.js            # dry run
+node backend/src/scripts/addStep65.js --apply    # backup, then the changes
+```
+
+- `exam_papers.attendance_marks`, `exam_papers.performance_marks` DECIMAL(6,2) NULL: the part of the
+  paper's total given for attendance (worked out from the daily register) and for class performance;
+  the written / oral part is the rest. NULL = not used (every paper made before).
+- `exam_marks.attendance_obtained`, `exam_marks.performance_obtained` DECIMAL(6,2) NULL: a student's
+  marks of those parts (`exam_marks.marks` stays the whole paper, every part added).
+- Existing papers and marks are not changed. Safe to re-run. In `npm run db:migrate`.
+- Applied on dev `edusphere` on 30 Dec 2026 (backup `edusphere-full-before-step65-2026-12-30T14-10-33-763Z.sql`).
+
+## 66. Signing per campus and document: Manual or Digital
+
+```
+node backend/src/scripts/addStep66.js            # dry run
+node backend/src/scripts/addStep66.js --apply    # backup, then the change
+```
+
+- `campuses.signing_modes` TEXT NULL: JSON { dmc, certificate, exam_papers, fee_papers }, each
+  'manual' (the lines print empty, signed by hand) or 'digital' (the saved signatures and the school
+  stamp print by themselves). NULL = every document Manual. Set in Settings → Campus settings → Signatures.
+- Read with plain SQL (not on the Campus model), so the app keeps working before the step is run.
+- The old click-to-sign rows (`doc_signatures`, `dmc_issues`) are kept as history and no longer
+  printed; students now see a result when it is published (no Issue / Approve step).
+- Safe to re-run. In `npm run db:migrate`.
+- Applied on dev `edusphere` on 30 Dec 2026 (backup `edusphere-full-before-step66-2026-12-30T14-52-43-021Z.sql`).
+
+## 67. Separate challans per group (Transport, Examination, Fines …)
+
+```
+node backend/src/scripts/addStep67.js            # dry run
+node backend/src/scripts/addStep67.js --apply    # backup, then the change
+```
+
+- `fee_heads.challan_group` VARCHAR(40) NULL: the challan a fee head is billed on (Fee heads →
+  "Printed on"). NULL = the main fee challan; a name (Transport, Examination …) = its own challan.
+- `fee_challans.challan_group` VARCHAR(40) NOT NULL DEFAULT '': '' = the main fee challan (every
+  challan made before this step), else the group's own challan.
+- The unique key `uq_challan_enrollment_period` becomes (enrollment_id, session_id, month, year,
+  challan_group): one challan per student, month AND group.
+- **Run BEFORE starting the new backend**: the FeeChallan / FeeHead models read the new columns.
+- Nothing changes for a campus until a fee head is given a group: every challan stays on the main one.
+- Safe to re-run. In `npm run db:migrate`.
+- Applied on dev `edusphere` on 30 Dec 2026 (backup `edusphere-full-before-step67-2026-12-30T15-12-45-107Z.sql`)
+  and on the scratch copy `edusphere_scratch` (tests).

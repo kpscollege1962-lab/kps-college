@@ -10,7 +10,7 @@ const TYPES = new Set(['text', 'image', 'photo', 'shape', 'qr', 'table']);
 // Columns: the source's own keys, or 'blank' (an empty column, e.g. for a signature).
 const TABLE_SOURCES = {
   papers: ['date', 'day', 'subject', 'time', 'start', 'end', 'total_marks', 'pass_marks', 'pass_percent'],
-  marks: ['sr', 'subject', 'total_marks', 'obj_total', 'subj_total', 'pass_marks', 'obtained', 'obj_obtained', 'subj_obtained', 'percent', 'grade', 'status'],
+  marks: ['sr', 'subject', 'total_marks', 'obj_total', 'subj_total', 'att_total', 'perf_total', 'pass_marks', 'obtained', 'obj_obtained', 'subj_obtained', 'att_obtained', 'perf_obtained', 'percent', 'grade', 'status'],
   exams: ['exam', 'total', 'obtained', 'percentage', 'grade', 'result', 'class_position', 'section_position', 'class_strength', 'attendance'],
   months: ['month', 'fee', 'concession', 'arrears', 'fine', 'total', 'paid', 'balance', 'paid_on', 'receipt_no', 'status'],
   subjects: ['subject', 'total_marks', 'pass_marks'],
@@ -28,7 +28,7 @@ const num = (v, min, max, fallback) => {
 };
 const str = (v, max = 60) => (typeof v === 'string' ? v.slice(0, max) : undefined);
 // pictures: our uploads, the school crest, the campus letterhead / watermark fields, or https links
-const SRC = /^(\/uploads\/[\w./-]+|\/kps-logo\.png|\/favicon-\d+\.png|\{(letterhead|title_english|title_urdu|title_combined|watermark|photo|sign_form_master|sign_principal|sign_exam_controller|stamp)\}|https:\/\/[^\s"'<>]+)$/;
+const SRC = /^(\/uploads\/[\w./-]+|\/kps-logo\.png|\/favicon-\d+\.png|\{(letterhead|title_english|title_urdu|title_combined|watermark|photo|sign_form_master|sign_principal|sign_exam_controller|sign_accountant|sign_received_by|stamp)\}|https:\/\/[^\s"'<>]+)$/;
 const src = (v) => {
   const s = typeof v === 'string' ? v.trim() : '';
   // links made absolute by the frontend (http://host/uploads/...) are stored relative again
@@ -85,6 +85,8 @@ const cleanTable = (t = {}) => {
     rowHeight: num(t.rowHeight, 0, 40, 0), // 0 = as the text needs
     total: source === 'details' ? false : Boolean(t.total),
     totalLabel: str(t.totalLabel, 40) ?? 'Total',
+    // columns empty in every row (and the total row) are left out, e.g. Attendance on a paper without weightage
+    hideEmpty: Boolean(t.hideEmpty),
     headCase: caseOf(t.headCase),
     bodyCase: caseOf(t.bodyCase),
     // bold: headings and total row bold unless switched off; rows plain unless switched on

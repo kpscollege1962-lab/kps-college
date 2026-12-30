@@ -7,7 +7,8 @@ import { drawnSignature, photoSignature } from '../utils/signatureImage'
 import { removeUserSignatureService, saveUserSignatureService, userSignatureService } from '../services/signatures.service'
 
 // Users' profile → an account → Signature (Super Admin only, step 54): keep the signature of any
-// account (a form master, the Controller, the Principal …), so the Super Admin can sign with it.
+// account (a form master, the Controller, the Accountant, the Principal …): it prints on that
+// person's line of the documents signed Digitally (step 66).
 export default function AccountSignature({ userId }) {
   const [image, setImage] = useState(undefined) // undefined = loading
   const [mode, setMode] = useState(null) // null | 'draw' | 'photo'

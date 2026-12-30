@@ -47,9 +47,11 @@ const syncChallans = async ({ studentId, duration, ranges = [] }, transaction) =
     row: c, items: items.filter((i) => i.challan_id === c.id), total: money(c.total_amount), paid: money(c.paid_amount),
   }]));
   const all = [...byId.values()];
-  const latest = new Map(); // enrollment-session -> its newest challan
-  for (const c of all) latest.set(`${c.row.enrollment_id}-${c.row.session_id}`, c);
-  const isLatest = (c) => latest.get(`${c.row.enrollment_id}-${c.row.session_id}`) === c;
+  // enrollment-session-group -> its newest challan (each challan group has its own chain, step 67)
+  const chainKey = (c) => `${c.row.enrollment_id}-${c.row.session_id}-${c.row.challan_group ?? ''}`;
+  const latest = new Map();
+  for (const c of all) latest.set(chainKey(c), c);
+  const isLatest = (c) => latest.get(chainKey(c)) === c;
 
   // paid in full by the concession and not by money: the concession line is newer than the last payment
   const settledByConcession = (c) => {
@@ -72,7 +74,16 @@ const syncChallans = async ({ studentId, duration, ranges = [] }, transaction) =
       ? c.items.filter((i) => i.kind === 'concession' && String(i.label).startsWith(SIBLING_LABEL))
         .map((i) => ({ fee_head_id: i.fee_head_id, kind: 'sibling', mode: 'fixed', value: -money(i.amount), label: i.label }))
       : concessions.filter((x) => x.duration === 'permanent');
-    return concessionLines(c.items.filter((i) => i.kind === 'fee'), [...permanent, ...temporary], headById);
+    if (c.row.status === 'carried') return concessionLines(c.items.filter((i) => i.kind === 'fee'), [...permanent, ...temporary], headById);
+    // the month's challans of the student (main fee + separate groups) share the concessions:
+    // worked out once over all their fees (oldest challan first, like generating), this one's part kept
+    // (a carried challan of the month keeps what it was billed with, but its fees still come first)
+    const month = all.filter((x) => x.row.enrollment_id === c.row.enrollment_id
+      && x.row.session_id === c.row.session_id && monthKey(x) === key).sort((a, b) => a.row.id - b.row.id);
+    const fees = month.flatMap((x) => x.items.filter((i) => i.kind === 'fee')
+      .map((i) => ({ fee_head_id: i.fee_head_id, kind: 'fee', amount: money(i.amount), owner: x.row.id })));
+    return concessionLines(fees, [...permanent, ...temporary], headById)
+      .filter((l) => l.owner === c.row.id).map(({ owner, ...l }) => l); // eslint-disable-line no-unused-vars
   };
 
   const before = new Map(all.map((c) => [c, { total: c.total, paid: c.paid, status: c.row.status }]));
