@@ -2,11 +2,12 @@ import { Fragment, useEffect, useState } from 'react'
 import { useNavigate, useOutletContext, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import { useAbility } from '@casl/react'
-import { FilePlus2, Printer } from 'lucide-react'
+import { FilePlus2, Printer, Search, X } from 'lucide-react'
 import { AbilityContext } from '@/casl/AbilityProvider'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Input } from '@/components/ui/input'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Label } from '@/components/ui/label'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -24,12 +25,12 @@ import { MONTH_NAMES, rupees, siblingsBody } from '../utils/feeFormat'
 import { listFeeHeadsService } from '../services/feeHeads.service'
 import { listAccountsService } from '@/modules/finance/services/finance.service'
 import ChallanPrintMenu from '../components/ChallanPrintMenu'
+import { onlyPart, partLabel, slicesFor } from '../utils/challanParts'
 import FamilyChallanSheet from '../components/FamilyChallanSheet'
 import { usePrintJob } from '../components/FeePrint'
 import { useFeeCards } from '../hooks/useFeeCards'
 import { useFeePrintouts } from '../hooks/useFeePrintouts'
 import SchoolGenerateDialog from '../components/SchoolGenerateDialog'
-import SeparateChallansChoice from '../components/SeparateChallansChoice'
 import { StatusBadge } from './FeeCollectPage'
 import { useTableSort } from '@/hooks/useTableSort'
 import { SortHead } from '@/components/ui/sort-head'
@@ -94,6 +95,7 @@ function SchoolChallans({ sessionId, campuses }) {
             <SelectContent>{STATUS_FILTERS.map((f) => <SelectItem key={f.value} value={f.value}>{f.label}</SelectItem>)}</SelectContent>
           </Select>
         </Field>
+        <ChallanSearch value={params.get('q') || ''} onChange={(v) => update({ q: v })} />
         {ability.can('create', 'FeeChallan') && (
           <Button type="button" size="sm" className="ml-auto" onClick={() => setGenerating(true)}>
             <FilePlus2 className="mr-1.5 size-3.5" />Generate challans: both campuses
@@ -123,6 +125,8 @@ function CampusChallans({ campusId, sessionId, campusQuery, school = null }) {
   const status = params.get('status') || 'all'
   // challan group: 'main' = main fee challans, a name = that group's challans (Transport …), all
   const group = params.get('group') || 'all'
+  // student: name, GR No, father's name or challan no
+  const q = (params.get('q') || '').trim()
 
   const update = (changes) => {
     const next = new URLSearchParams(params)
@@ -139,12 +143,13 @@ function CampusChallans({ campusId, sessionId, campusQuery, school = null }) {
   const wantedClass = params.get('class') || ''
   const classKey = !school || summary.data?.rows?.some((r) => `${r.classGroupId}-${r.sectionId}` === wantedClass) ? wantedClass : ''
   const [classGroupId, sectionId] = classKey.split('-').map(Number)
-  const list = useFeeQuery(`${campusId}|${sessionId}|${month}|${year}|${classKey}|${status}|${group}`,
+  const list = useFeeQuery(`${campusId}|${sessionId}|${month}|${year}|${classKey}|${status}|${group}|${q}`,
     () => listFeeChallansService(campusId, {
       sessionId, month, year, limit: 100,
       ...(classGroupId ? { classGroupId } : {}), ...(sectionId ? { sectionId } : {}),
       ...(status !== 'all' ? { status } : {}),
       ...(group !== 'all' ? { group } : {}),
+      ...(q ? { search: q } : {}),
     }))
   // the campus's challan groups (fee heads "Printed on"), for the filter
   const headsQ = useFeeQuery(`${campusId}|heads-groups`, () => listFeeHeadsService(campusId, { limit: 100 }))
@@ -191,14 +196,19 @@ function CampusChallans({ campusId, sessionId, campusQuery, school = null }) {
 
   // Brothers / sisters on a family challan print together on one sheet; the rest one each.
   // variant: 'bank' (3 copies) | 'cash' (school copy + fee card), from the print menu
+  // with ':split' (Individual) every challan becomes its category slips first (Fees / Facilities / Fines)
   const printAll = async (variant) => {
-    const live = rows.filter((c) => c.status !== 'cancelled')
+    const live = slicesFor(rows.filter((c) => c.status !== 'cancelled'), variant)
+    if (!live.length) {
+      toast.error(onlyPart(variant) ? `None of the challans listed has a ${partLabel(onlyPart(variant))} slip` : 'Nothing to print')
+      return
+    }
     // a family sheet per family number AND challan group (the family's Transport challans apart)
     const famKey = (c) => (c.familyNo ? `${c.familyNo}|${c.group || ''}` : null)
     const families = new Map()
     for (const c of live) if (c.familyNo) families.set(famKey(c), [...(families.get(famKey(c)) ?? []), c])
     // brothers / sisters at the other campus print on the same family sheet
-    for (const o of list.data?.familyOthers ?? []) if (families.has(famKey(o))) families.get(famKey(o)).push(o)
+    for (const o of slicesFor(list.data?.familyOthers ?? [], variant)) if (families.has(famKey(o))) families.get(famKey(o)).push(o)
     // a challan design with the student's fee card: load the cards of the single challans first
     let feeCards = null
     try {
@@ -217,7 +227,7 @@ function CampusChallans({ campusId, sessionId, campusQuery, school = null }) {
         // a chosen challan design prints without page margins: keep the family sheet's own margin
         sheets.push(printouts.designedFor(variant) ? <div key={famKey(c)} style={{ padding: '8mm' }}>{sheet}</div> : <Fragment key={famKey(c)}>{sheet}</Fragment>)
       } else {
-        sheets.push(<Fragment key={c.id}>{printouts.challans([c], settings.data?.settings, branding.titleUrl, feeCards, variant)}</Fragment>)
+        sheets.push(<Fragment key={c.sliceKey ?? c.id}>{printouts.challans([c], settings.data?.settings, branding.titleUrl, feeCards, variant)}</Fragment>)
       }
     }
     print(<>{sheets}</>, 'landscape')
@@ -259,6 +269,7 @@ function CampusChallans({ campusId, sessionId, campusQuery, school = null }) {
             </Select>
           </Field>
         )}
+        {!school && <ChallanSearch value={params.get('q') || ''} onChange={(v) => update({ q: v })} />}
         {classKey && <Button type="button" size="sm" variant="ghost" onClick={() => update({ class: null })}>All classes</Button>}
         <div className="ml-auto flex gap-2">
           <ChallanPrintMenu usual={printouts.defaultVariant} onPrint={printAll} disabled={!rows.length || !settings.data}
@@ -346,8 +357,8 @@ function CampusChallans({ campusId, sessionId, campusQuery, school = null }) {
             </>
           ) : (
             <>
-              No challans for {MONTH_NAMES[month - 1]} {year}{classKey ? ' in this class' : ''}{status !== 'all' ? ' with this status' : ''}.
-              {ability.can('create', 'FeeChallan') && status === 'all' && group === 'all' && ' Use "Generate challans" to make them.'}
+              No challans for {MONTH_NAMES[month - 1]} {year}{classKey ? ' in this class' : ''}{status !== 'all' ? ' with this status' : ''}{q ? ` for "${q}"` : ''}.
+              {ability.can('create', 'FeeChallan') && status === 'all' && group === 'all' && !q && ' Use "Generate challans" to make them.'}
             </>
           )}
         </div>
@@ -495,7 +506,7 @@ function GenerateDialog({ open, onOpenChange, campusId, sessionId, month: initia
         sessionId, month: (p % 12) + 1, year: Math.floor(p / 12),
         ...(allClasses ? {} : { classGroupIds: ids }),
         feeHeadIds: picked,
-        separate: form.separate,
+        separate: false, // one challan per student; the print splits it (Combined / Individual)
         ...siblingsBody(form.siblings),
         ...(Array.isArray(form.banks) ? { bankAccountIds: form.banks } : {}),
       })
@@ -599,8 +610,6 @@ function GenerateDialog({ open, onOpenChange, campusId, sessionId, month: initia
                 </SelectContent>
               </Select>
             </Field>
-            <SeparateChallansChoice groups={[...new Set(heads.filter((h) => picked.includes(h.id) && h.challan_group).map((h) => h.challan_group))]}
-              value={form.separate} onChange={(v) => set({ separate: v })} />
           </div>
           <div className="space-y-1">
             <p className="text-xs font-medium text-muted-foreground">
@@ -617,7 +626,6 @@ function GenerateDialog({ open, onOpenChange, campusId, sessionId, month: initia
                       <span className="flex-1">
                         {h.name}{h.frequency === 'yearly' && <span className="ml-1 text-[11px] text-muted-foreground">(once a year)</span>}
                         {h.frequency === 'once' && <span className="ml-1 text-[11px] text-muted-foreground">(one time)</span>}
-                        {h.challan_group && <span className="ml-1 text-[11px] text-sky-700 dark:text-sky-300">(own challan: {h.challan_group})</span>}
                         {ownBy.get(h.id)?.students > 0 && <span className="block text-[11px] text-muted-foreground">{ownBy.get(h.id).students} student(s) have their own amount</span>}
                       </span>
                     </div>
@@ -635,5 +643,32 @@ function GenerateDialog({ open, onOpenChange, campusId, sessionId, month: initia
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  )
+}
+
+// Student filter: name, GR No, father's name or challan no; the list follows after a short pause
+function ChallanSearch({ value, onChange }) {
+  const [typed, setTyped] = useState(value)
+  const [shown, setShown] = useState(value)
+  if (value !== shown) { setShown(value); setTyped(value) }
+  useEffect(() => {
+    if (typed.trim() === value.trim()) return undefined
+    const t = setTimeout(() => onChange(typed.trim()), 400)
+    return () => clearTimeout(t)
+  }, [typed, value, onChange])
+  return (
+    <Field label="Student">
+      <div className="relative">
+        <Search className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+        <Input className="h-8 w-60 pl-7 pr-7" placeholder="Name, GR No, father or challan no" value={typed}
+          onChange={(e) => setTyped(e.target.value)} aria-label="Student: name, GR No, father's name or challan no" />
+        {typed && (
+          <button type="button" className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground"
+            onClick={() => { setTyped(''); onChange('') }} aria-label="Clear the student filter">
+            <X className="size-3.5" />
+          </button>
+        )}
+      </div>
+    </Field>
   )
 }

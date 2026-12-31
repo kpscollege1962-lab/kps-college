@@ -11,6 +11,7 @@ const templateFields = (create) => [
   body('audience').optional().isIn(['student', 'staff', 'any']),
   create ? body('design').isObject().withMessage('The design is missing') : body('design').optional().isObject(),
   body('shared').optional().isBoolean().toBoolean(),
+  body('category').optional({ values: 'null' }).isString().trim().isLength({ max: 60 }).withMessage('A category has at most 60 letters'),
 ];
 
 module.exports = {

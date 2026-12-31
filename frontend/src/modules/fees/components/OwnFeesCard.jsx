@@ -9,6 +9,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { useFeeQuery } from '../hooks/useFeeQuery'
 import { studentOwnFeesService, saveStudentOwnFeesService } from '../services/feeOffice.service'
 import { rupees } from '../utils/feeFormat'
+import ApplyWhen from './ApplyWhen'
+import { appliedText } from '../utils/applyWhen'
 
 const CAT = { fees: 'Fees', facilities: 'Facilities', fines: 'Fines' }
 
@@ -62,6 +64,7 @@ export default function OwnFeesCard({ campusId, sessionId, enrollmentId, student
 function OwnFeesDialog({ campusId, sessionId, enrollmentId, studentName, heads, onClose, onSaved }) {
   const [rows, setRows] = useState(() => heads.map((h) => ({ ...h, amount: h.ownAmount === null ? '' : String(h.ownAmount), noteText: h.note ?? '' })))
   const [saving, setSaving] = useState(false)
+  const [apply, setApply] = useState('next')
   const setRow = (id, patch) => setRows((r) => r.map((x) => (x.feeHeadId === id ? { ...x, ...patch } : x)))
   const changed = rows.filter((r) => (r.amount === '' ? null : Number(r.amount)) !== r.ownAmount || (r.amount !== '' && r.noteText.trim() !== (r.note ?? '')) || r.again)
   const bad = rows.some((r) => r.amount !== '' && !(Number(r.amount) >= 0))
@@ -69,12 +72,12 @@ function OwnFeesDialog({ campusId, sessionId, enrollmentId, studentName, heads, 
   const save = async () => {
     setSaving(true)
     const r = await saveStudentOwnFeesService(campusId, enrollmentId, {
-      sessionId,
+      sessionId, apply,
       items: changed.map((x) => ({ feeHeadId: x.feeHeadId, amount: x.amount === '' ? null : Number(x.amount), note: x.noteText.trim() || null })),
     })
     setSaving(false)
     if (!r.success) { toast.error(r.message); return }
-    toast.success('Saved: the next challans use these amounts')
+    toast.success(apply === 'now' ? `Saved. ${appliedText(r.data?.now)}` : 'Saved: the next challans use these amounts', { duration: 8000 })
     onSaved()
   }
 
@@ -119,6 +122,7 @@ function OwnFeesDialog({ campusId, sessionId, enrollmentId, studentName, heads, 
             ])}
           </tbody>
         </table>
+        <ApplyWhen value={apply} onChange={setApply} disabled={saving} />
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose} disabled={saving}>Cancel</Button>
           <Button type="button" onClick={save} disabled={saving || bad || !changed.length}>{saving ? 'Saving…' : 'Save'}</Button>

@@ -4,10 +4,12 @@ const {
 } = require('../../../models');
 const ApiError = require('../../../utils/ApiError');
 const { money } = require('../utils/feeMath');
+const { applyOwnAmountsNow } = require('./applyNow.service');
 
 // Fees → Student fees: a student's own amount for one fee head (e.g. Transport by route).
 // Challans generated after saving use it instead of the class / section amount; 0 = not charged;
-// no row (null) = the class amount. Challans already generated are not changed.
+// no row (null) = the class amount. Challans already generated are not changed, unless the office
+// chooses "This month's challan too" (apply 'now', applyNow.service).
 // One-time heads (fines, step 55): the amount is charged on the next challan only (charged_challan_id);
 // saving the student's amount again = a new fine, charged once more on the next challan.
 
@@ -86,7 +88,7 @@ const listStudentFees = async ({ campusId, sessionId, feeHeadId, classGroupId, s
 };
 
 // items: [{ enrollmentId, amount (null = back to the class amount; 0 = not charged), note }]
-const saveStudentFees = async ({ campusId, sessionId, feeHeadId, items, userId }) => {
+const saveStudentFees = async ({ campusId, sessionId, feeHeadId, items, userId, apply = 'next' }) => {
   await headOf(campusId, feeHeadId);
   if (!items?.length) throw new ApiError(422, 'Nothing to save');
   const ids = [...new Set(items.map((i) => i.enrollmentId))];
@@ -94,6 +96,7 @@ const saveStudentFees = async ({ campusId, sessionId, feeHeadId, items, userId }
   if (valid.length !== ids.length) throw new ApiError(422, 'A student is not enrolled at this campus in this session');
   let saved = 0;
   let cleared = 0;
+  let now = null;
   await sequelize.transaction(async (transaction) => {
     for (const i of items) {
       const where = { enrollment_id: i.enrollmentId, fee_head_id: feeHeadId };
@@ -110,8 +113,12 @@ const saveStudentFees = async ({ campusId, sessionId, feeHeadId, items, userId }
       else await StudentFeeItem.create({ ...where, ...values, campus_id: campusId, session_id: sessionId }, { transaction });
       saved += 1;
     }
+    // apply 'now': also on this month's challan already made (applyNow.service)
+    if (apply === 'now') {
+      now = await applyOwnAmountsNow({ campusId, sessionId, entries: items.map((i) => ({ enrollmentId: i.enrollmentId, feeHeadId })) }, transaction);
+    }
   });
-  return { saved, cleared };
+  return { saved, cleared, now };
 };
 
 // Per fee head: how many students have their own amount (and how many of them are charged).
@@ -173,7 +180,7 @@ const studentFeesOf = async ({ campusId, sessionId, enrollmentId }) => {
 };
 
 // items: [{ feeHeadId, amount (null = back to the class amount; 0 = not charged), note }]
-const saveStudentFeesOf = async ({ campusId, sessionId, enrollmentId, items, userId }) => {
+const saveStudentFeesOf = async ({ campusId, sessionId, enrollmentId, items, userId, apply = 'next' }) => {
   const e = await enrollmentOf(campusId, sessionId, enrollmentId);
   if (!items?.length) throw new ApiError(422, 'Nothing to save');
   const headIds = [...new Set(items.map((i) => i.feeHeadId))];
@@ -181,6 +188,7 @@ const saveStudentFeesOf = async ({ campusId, sessionId, enrollmentId, items, use
   if (valid !== headIds.length) throw new ApiError(422, 'A fee head does not belong to this campus');
   let saved = 0;
   let cleared = 0;
+  let now = null;
   await sequelize.transaction(async (transaction) => {
     for (const i of items) {
       const where = { enrollment_id: e.id, fee_head_id: i.feeHeadId };
@@ -197,8 +205,11 @@ const saveStudentFeesOf = async ({ campusId, sessionId, enrollmentId, items, use
       else await StudentFeeItem.create({ ...where, ...values, campus_id: campusId, session_id: sessionId }, { transaction });
       saved += 1;
     }
+    if (apply === 'now') {
+      now = await applyOwnAmountsNow({ campusId, sessionId, entries: items.map((i) => ({ enrollmentId: e.id, feeHeadId: i.feeHeadId })) }, transaction);
+    }
   });
-  return { saved, cleared, ...(await studentFeesOf({ campusId, sessionId, enrollmentId })) };
+  return { saved, cleared, now, ...(await studentFeesOf({ campusId, sessionId, enrollmentId })) };
 };
 
 module.exports = { listStudentFees, saveStudentFees, studentFeeSummary, studentFeesOf, saveStudentFeesOf };

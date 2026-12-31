@@ -16,7 +16,7 @@ import { listClassesService } from '@/modules/classes/services/classes.service'
 import { useFeeQuery } from '../hooks/useFeeQuery'
 import { listFeeHeadsService, createFeeHeadService } from '../services/feeHeads.service'
 import { assignFeesToClassesService, getCampusFeeSetupService } from '../services/classFeeAssignment.service'
-import { CHALLAN_GROUP_SUGGESTIONS, rupees } from '../utils/feeFormat'
+import { rupees } from '../utils/feeFormat'
 import { cn } from '@/lib/utils'
 
 const keyOf = (name) => String(name ?? '').trim().toLowerCase()
@@ -69,7 +69,7 @@ export default function SchoolFeeSetup({ campuses, sessionId }) {
     for (const c of school) {
       if (onlyCampuses && !onlyCampuses.includes(c.id)) continue
       if (c.heads.some((h) => keyOf(h.name) === keyOf(head.name))) continue
-      const r = await createFeeHeadService(c.id, { name: head.name.trim(), category: head.category, frequency: head.frequency, challan_group: head.challan_group?.trim() || null })
+      const r = await createFeeHeadService(c.id, { name: head.name.trim(), category: head.category, frequency: head.frequency, challan_group: null })
       if (!r.success) { toast.error(`${c.name}: ${r.message}`); continue }
       done.push(c.name)
     }
@@ -161,7 +161,6 @@ export default function SchoolFeeSetup({ campuses, sessionId }) {
                     <td className="px-3 py-1.5 font-medium">{h.name}</td>
                     <td className="px-3 py-1.5 text-xs text-muted-foreground">
                       {CATS.find((x) => x.value === h.category)?.label} · {h.frequency === 'yearly' ? 'once a year' : h.frequency === 'once' ? 'one time' : 'monthly'}
-                      {h.challan_group ? ` · own challan: ${h.challan_group}` : ''}
                     </td>
                     {school.map((c) => (
                       <td key={c.id} className="px-3 py-1.5">
@@ -192,11 +191,6 @@ export default function SchoolFeeSetup({ campuses, sessionId }) {
               <SelectTrigger className="h-8 w-36"><SelectValue>{(v) => FREQ.find((x) => x.value === v)?.label}</SelectValue></SelectTrigger>
               <SelectContent>{FREQ.map((x) => <SelectItem key={x.value} value={x.value}>{x.label}</SelectItem>)}</SelectContent>
             </Select>
-            <div className="space-y-1">
-              <Label className="text-xs">Printed on</Label>
-              <Input className="h-8 w-40" placeholder="Main fee challan" maxLength={40} list="school-challan-groups" value={newHead.challan_group} onChange={(e) => setNewHead((x) => ({ ...x, challan_group: e.target.value }))} />
-              <datalist id="school-challan-groups">{CHALLAN_GROUP_SUGGESTIONS.map((g) => <option key={g} value={g} />)}</datalist>
-            </div>
             <Button type="button" size="sm" disabled={busy || !newHead.name.trim() || heads.has(keyOf(newHead.name)) && !school.some((c) => !heads.get(keyOf(newHead.name)).byCampus[c.id])}
               onClick={() => addHead(newHead)}>
               <Plus className="mr-1 size-3.5" />Add to both campuses

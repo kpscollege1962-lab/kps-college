@@ -26,7 +26,7 @@ export default function FeeHeadsPrint({ heads, classes, amounts, titleUrl, campu
         <thead>
           <tr className="bg-gray-100 text-left">
             <th className={cell}>Sr.</th><th className={cell}>Fee head</th><th className={cell}>Category</th>
-            <th className={cell}>Charged</th><th className={cell}>Printed on</th><th className={cell}>Status</th>
+            <th className={cell}>Charged</th><th className={cell}>Status</th>
           </tr>
         </thead>
         <tbody>
@@ -36,7 +36,6 @@ export default function FeeHeadsPrint({ heads, classes, amounts, titleUrl, campu
               <td className={`${cell} font-semibold`}>{h.name}</td>
               <td className={cell}>{CATEGORY_LABEL[h.category] ?? h.category}</td>
               <td className={cell}>{CHARGED[h.frequency] ?? h.frequency}</td>
-              <td className={cell}>{h.challan_group ? `${h.challan_group} challan` : 'Main fee challan'}</td>
               <td className={cell}>{h.is_active ? 'Active' : 'Inactive'}</td>
             </tr>
           ))}

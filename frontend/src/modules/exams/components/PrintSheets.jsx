@@ -772,7 +772,7 @@ export function GazettePrint({ data, titleUrl, serialBy = 'position' }) {
           <span className="w-40 border-t border-black pt-1 text-center">Principal</span>
         </div>
       </div>
-      {classes.map((k) => (
+      {classes.map((k) => { const short = shortSubjects(k.papers); return (
         <div key={k.classInfo.id} className="fee-page report-print bg-white text-black" style={LANDSCAPE}>
           <h2 className="text-center text-base font-bold uppercase">{exam.name} · <RichText text={classNameText(k.classInfo.name)} ordinal /> class</h2>
           <p className="mb-2 text-center text-xs">
@@ -782,7 +782,7 @@ export function GazettePrint({ data, titleUrl, serialBy = 'position' }) {
             <thead>
               <tr>
                 {['S.No.', 'Pos.', 'Roll', ...(serialBy === 'grno' ? ['GR No.'] : []), 'Name', "Father's name", 'Sec.'].map((h) => <th key={h} className={`${cellB} text-left`}>{h}</th>)}
-                {k.papers.map((p) => <th key={p.id} className={cellB}>{p.subject}<br /><span className="font-normal">({p.totalMarks})</span></th>)}
+                {k.papers.map((p) => <th key={p.id} className={cellB} title={p.subject}>{short[p.id]}<br /><span className="font-normal">({p.totalMarks})</span></th>)}
                 {['Total', '%', 'Grade', 'Result'].map((h) => <th key={h} className={cellB}>{h}</th>)}
               </tr>
             </thead>
@@ -805,8 +805,11 @@ export function GazettePrint({ data, titleUrl, serialBy = 'position' }) {
               ))}
             </tbody>
           </table>
+          {k.papers.length > 0 && (
+            <p className="mt-1.5 text-[10px]">{k.papers.map((p) => `${short[p.id]} = ${p.subject}`).join(' · ')}</p>
+          )}
         </div>
-      ))}
+      ) })}
     </>
   )
 }

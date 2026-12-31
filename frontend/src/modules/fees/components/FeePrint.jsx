@@ -48,16 +48,30 @@ export function usePrintJob() {
     if (job?.stage !== 'print') return undefined
     const done = () => setJob(null)
     window.addEventListener('afterprint', done, { once: true })
-    // print once the pictures (letterhead, student photos …) have loaded: at most 6 seconds
+    // print once the pictures (letterhead, student photos …) have loaded and the fonts are ready.
+    // A picture that failed is asked for once more (a long print asks for many at once); the page
+    // is printed after 20 seconds at the latest. Pictures still drawing at the first look (none
+    // found yet) are waited for a moment.
     let id = 0
+    let stopped = false
     const started = Date.now()
-    const check = () => {
-      const imgs = [...document.querySelectorAll('.fee-print-root img')]
-      if (imgs.every((img) => img.complete) || Date.now() - started > 6000) window.print()
-      else id = setTimeout(check, 120)
+    const check = async () => {
+      if (stopped) return
+      const late = Date.now() - started > 20000
+      const imgs = [...document.querySelectorAll('.fee-print-root img')].filter((img) => img.getAttribute('src'))
+      const broken = imgs.filter((img) => img.complete && img.naturalWidth === 0 && !img.dataset.retried)
+      for (const img of broken) {
+        img.dataset.retried = '1'
+        const src = img.getAttribute('src')
+        img.src = `${src}${src.includes('?') ? '&' : '?'}retry=${Date.now()}`
+      }
+      const waiting = broken.length > 0 || imgs.some((img) => !img.complete) || (!imgs.length && Date.now() - started < 800)
+      if (waiting && !late) { id = setTimeout(check, 150); return }
+      try { await Promise.race([document.fonts?.ready, new Promise((r) => setTimeout(r, 2000))]) } catch { /* fonts: never block printing */ }
+      if (!stopped) window.print()
     }
-    id = setTimeout(check, 150)
-    return () => { clearTimeout(id); window.removeEventListener('afterprint', done) }
+    id = setTimeout(check, 200)
+    return () => { stopped = true; clearTimeout(id); window.removeEventListener('afterprint', done) }
   }, [job])
 
   let portal = null

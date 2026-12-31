@@ -22,6 +22,8 @@ import { listStudentFeesService, saveStudentFeesService } from '../services/feeO
 import { rupees } from '../utils/feeFormat'
 import { useTableSort } from '@/hooks/useTableSort'
 import { SortHead } from '@/components/ui/sort-head'
+import ApplyWhen from '../components/ApplyWhen'
+import { appliedText } from '../utils/applyWhen'
 
 const ALL = 'all'
 const CAT = { fees: 'Fees', facilities: 'Facilities', fines: 'Fines' }
@@ -112,10 +114,11 @@ export default function StudentFeesPage() {
   const toggleAll = () => setTicked(allTicked ? ticked.filter((id) => !visible.some((s) => s.enrollmentId === id)) : [...new Set([...ticked, ...visible.map((s) => s.enrollmentId)])])
   const toggle = (id) => setTicked((t) => (t.includes(id) ? t.filter((x) => x !== id) : [...t, id]))
 
+  const [apply, setApply] = useState('next')
   const save = async () => {
     setSaving(true)
     const result = await saveStudentFeesService(campusId, {
-      sessionId, feeHeadId: Number(headId),
+      sessionId, feeHeadId: Number(headId), apply,
       items: changed.map((s) => {
         const f = form[s.enrollmentId]
         return { enrollmentId: s.enrollmentId, amount: f.amount === '' ? null : Number(f.amount) || 0, note: f.note.trim() || null }
@@ -123,7 +126,8 @@ export default function StudentFeesPage() {
     })
     setSaving(false)
     if (!result.success) { toast.error(result.message); return }
-    toast.success(`Saved for ${changed.length} student(s). Challans generated from now on use these amounts.`)
+    toast.success(`Saved for ${changed.length} student(s).`
+      + (apply === 'now' ? ` ${appliedText(result.data?.now)}` : ' Challans generated from now on use these amounts.'), { duration: 8000 })
     setStamp((n) => n + 1)
   }
 
@@ -284,7 +288,8 @@ export default function StudentFeesPage() {
           )}
 
           {canEdit && (
-            <div className="flex items-center justify-end gap-2">
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <div className="mr-auto"><ApplyWhen value={apply} onChange={setApply} disabled={saving} /></div>
               {changed.length > 0 && <span className="text-sm text-muted-foreground">{changed.length} change(s) not saved</span>}
               <Button type="button" variant="outline" disabled={saving || !changed.length} onClick={() => { setFormFor(null) }}>Undo changes</Button>
               <Button type="button" disabled={saving || !changed.length} onClick={save}>{saving ? 'Saving…' : 'Save'}</Button>

@@ -40,6 +40,7 @@ const templateDto = (t) => ({
   name: t.name,
   kind: t.kind,
   audience: t.audience,
+  category: t.category ?? null,
   shared: t.campus_id == null,
   campusId: t.campus_id,
   design: t.design,
@@ -74,7 +75,17 @@ const listTemplates = async (campusId, userId, { archived = false } = {}) => {
 
 const getTemplate = async (campusId, id) => templateDto(await findTemplate(campusId, id));
 
-const createTemplate = async (campusId, userId, { name, kind, audience, design, shared }) => {
+// a document's category: spaces tidied; the spelling of a category already used is kept ("letters" -> "Letters")
+const categoryFor = async (campusId, value) => {
+  const text = String(value ?? '').replace(/\s+/g, ' ').trim();
+  if (!text) return null;
+  const used = await CardTemplate.findAll({
+    where: { [Op.or]: [{ campus_id: null }, { campus_id: campusId }], category: { [Op.ne]: null } }, attributes: ['category'], raw: true,
+  });
+  return used.map((u) => u.category).find((c) => c.toLowerCase() === text.toLowerCase()) ?? text;
+};
+
+const createTemplate = async (campusId, userId, { name, kind, audience, design, shared, category }) => {
   if (shared && !(await isGlobal(userId))) throw new ApiError(403, 'Only Super Admin or School Admin can share a template with every campus');
   const t = await CardTemplate.create({
     campus_id: shared ? null : campusId,
@@ -82,6 +93,7 @@ const createTemplate = async (campusId, userId, { name, kind, audience, design, 
     kind: KINDS.includes(kind) ? kind : 'other',
     audience: audienceFor(kind, audience),
     design: cleanDesign(design),
+    category: await categoryFor(campusId, category),
     created_by: userId,
     updated_by: userId,
   });
@@ -100,6 +112,7 @@ const updateTemplate = async (campusId, userId, id, data) => {
     throw new ApiError(409, 'This design is in use for a printout (Printouts tab): choose another design there first');
   }
   if (data.design !== undefined) patch.design = cleanDesign(data.design);
+  if (data.category !== undefined) patch.category = await categoryFor(campusId, data.category);
   if (data.archived !== undefined) patch.is_archived = Boolean(data.archived);
   if (data.shared !== undefined) {
     if (!(await isGlobal(userId))) throw new ApiError(403, 'Only Super Admin or School Admin can share a template with every campus');

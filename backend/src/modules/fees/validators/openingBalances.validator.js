@@ -11,5 +11,6 @@ const saveRules = [
   body('rows.*.enrollmentId').isInt({ min: 1 }).toInt(),
   body('rows.*.amount').optional({ values: 'falsy' }).isFloat({ min: 0, max: 10000000 }).withMessage('Amount must be 0 or more').toFloat(),
   body('rows.*.note').optional({ values: 'null' }).isString().isLength({ max: 120 }),
+  body('apply').optional().isIn(['next', 'now']),
 ];
 module.exports = { listRules, saveRules };

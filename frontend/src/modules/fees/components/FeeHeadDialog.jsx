@@ -17,7 +17,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import { CHALLAN_GROUP_SUGGESTIONS, FREQUENCIES } from '../utils/feeFormat'
+import { FREQUENCIES } from '../utils/feeFormat'
 
 const CATEGORY_OPTIONS = [
   { value: 'fees',       label: 'Fees' },
@@ -33,12 +33,10 @@ export default function FeeHeadDialog({
   saving,
   error,
   fieldErrors,
-  groups = [], // challan groups already used on this campus
 }) {
   const [name, setName]         = useState('')
   const [category, setCategory] = useState('fees')
   const [frequency, setFrequency] = useState('monthly')
-  const [group, setGroup] = useState('')
   const isEdit = !!initialData
 
   useEffect(() => {
@@ -46,13 +44,12 @@ export default function FeeHeadDialog({
       setName(initialData?.name ?? '')
       setCategory(initialData?.category ?? 'fees')
       setFrequency(initialData?.frequency ?? 'monthly')
-      setGroup(initialData?.challan_group ?? '')
     }
   }, [open, initialData])
 
   const handleSubmit = (e) => {
     e.preventDefault()
-    onSubmit({ name, category, frequency: category === 'fines' ? 'once' : frequency, challan_group: group.trim() || null })
+    onSubmit({ name, category, frequency: category === 'fines' ? 'once' : frequency, challan_group: null })
   }
 
   return (
@@ -115,28 +112,6 @@ export default function FeeHeadDialog({
               {category === 'fines'
                 ? 'Fines are always one time: charged on the next challan only, never brought again on later challans.'
                 : 'Use "once a year" for Admission, Annual or Exam charges; "one time" is charged on the next challan only.'}
-            </p>
-          </div>
-
-          <div className="space-y-1.5">
-            <Label htmlFor="fee-head-group">Printed on</Label>
-            <Input
-              id="fee-head-group"
-              placeholder="Main fee challan"
-              value={group}
-              maxLength={40}
-              onChange={(e) => setGroup(e.target.value)}
-              disabled={saving}
-            />
-            <div className="flex flex-wrap gap-1">
-              <Button type="button" size="xs" variant={group.trim() ? 'outline' : 'secondary'} onClick={() => setGroup('')} disabled={saving}>Main fee challan</Button>
-              {[...new Set([...CHALLAN_GROUP_SUGGESTIONS, ...groups])].map((g) => (
-                <Button key={g} type="button" size="xs" variant={group.trim().toLowerCase() === g.toLowerCase() ? 'secondary' : 'outline'} onClick={() => setGroup(g)} disabled={saving}>{g} challan</Button>
-              ))}
-            </div>
-            <p className="text-[11px] text-muted-foreground">
-              Empty = on the main fee challan. A name (Transport, Examination …) gives this fee its own challan:
-              its own number, due date, payment and receipt. Fee heads with the same name share that challan.
             </p>
           </div>
 

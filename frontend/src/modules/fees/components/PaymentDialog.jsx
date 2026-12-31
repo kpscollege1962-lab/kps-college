@@ -14,6 +14,7 @@ import { useFeeQuery } from '../hooks/useFeeQuery'
 import { receivePaymentService, payFamilyService } from '../services/feeOffice.service'
 import { METHODS, methodLabel, periodOf, rupees } from '../utils/feeFormat'
 import { accountLabel, allowedAccounts, entryDateLimits } from '../utils/payAccounts'
+import { challanParts } from '../utils/challanParts'
 
 // Receive a payment on an open challan, or (with `family`) one payment for a family challan that
 // is shared over the children's challans. The amount starts at what is owed now (including a late
@@ -24,16 +25,23 @@ export default function PaymentDialog({ open, onOpenChange, campusId, challan, f
   const canSeeAccounts = ability.can('read', 'FinanceAccount')
   const accountsQ = useFeeQuery(open && canSeeAccounts ? `${campusId}|fin-accounts` : null, () => listAccountsService(campusId))
   const accounts = (accountsQ.data?.accounts ?? []).filter((a) => a.isActive)
-  const owed = family ? family.balance : challan ? challan.balance + (challan.pendingFine || 0) : 0
+  const wholeOwed = family ? family.balance : challan ? challan.balance + (challan.pendingFine || 0) : 0
+  // a challan with lines of several categories can be paid slip by slip (the Individual print):
+  // Fees (with arrears and the late fine) / Facilities / Fines
+  const slips = !family && challan ? challanParts(challan).map((p) => ({ ...p, owed: p.balance + (p.key === 'fees' ? challan.pendingFine || 0 : 0) })) : []
+  const slipOptions = slips.length > 1 ? slips.filter((p) => p.owed > 0) : []
   const [form, setForm] = useState(null)
   const [formFor, setFormFor] = useState(null)
   const key = open && (challan || family) ? (family ? `f${family.familyNo}|${family.balance}` : `${challan.id}|${challan.balance}|${challan.pendingFine}`) : null
   if (key && formFor !== key) {
     setFormFor(key)
-    setForm({ amount: String(owed), method: 'cash', accountId: 'auto', referenceNo: '', paymentDate: toLocalDateString(), notes: '', printReceipt: true })
+    setForm({ amount: String(wholeOwed), part: 'whole', method: 'cash', accountId: 'auto', referenceNo: '', paymentDate: toLocalDateString(), notes: '', printReceipt: true })
   }
   const [saving, setSaving] = useState(false)
   if ((!challan && !family) || !form) return null
+  const slip = slipOptions.find((p) => p.key === form.part) ?? null
+  const owed = slip ? slip.owed : wholeOwed
+  const slipName = (p) => (p.name && p.name !== p.label ? `${p.label} (${p.name})` : p.label)
   // only the accounts the server accepts: cash -> cash accounts; bank / online / cheque -> the
   // bank(s) printed on the challan (else any bank account). "auto" = what the server picks.
   const wantType = form.method === 'cash' ? 'cash' : 'bank'
@@ -62,6 +70,7 @@ export default function PaymentDialog({ open, onOpenChange, campusId, challan, f
       paymentDate: form.paymentDate,
       notes: form.notes.trim() || undefined,
       ...(form.accountId !== 'auto' ? { accountId: Number(form.accountId) } : {}),
+      ...(slip ? { part: slip.key } : {}),
     }
     const result = family
       ? await payFamilyService(campusId, family.familyNo, { ...body, sessionId, ...(family.group ? { group: family.group } : {}) })
@@ -84,7 +93,7 @@ export default function PaymentDialog({ open, onOpenChange, campusId, challan, f
                 ? <>{family.challans.length} children · owed now <b>{rupees(owed)}</b>. Shared over the children&apos;s challans, the earliest due first; a receipt for each child.
                   {family.otherCampuses?.length > 0 && <> The share of a child at {family.otherCampuses.map((c) => c.name).join(', ')} goes into that campus&apos;s cash / bank account.</>}</>
                 : <>{challan.challanNo} · {periodOf(challan)} · owed now <b>{rupees(owed)}</b>
-                  {challan.pendingFine > 0 && <> (includes the late fine of {rupees(challan.pendingFine)})</>}</>}
+                  {challan.pendingFine > 0 && (!slip || slip.key === 'fees') && <> (includes the late fine of {rupees(challan.pendingFine)})</>}</>}
             </DialogDescription>
           </DialogHeader>
           {family && (
@@ -97,6 +106,28 @@ export default function PaymentDialog({ open, onOpenChange, campusId, challan, f
                 </li>
               ))}
             </ul>
+          )}
+
+          {slipOptions.length > 0 && (
+            <div className="space-y-1.5">
+              <Label>For</Label>
+              <Select value={form.part} onValueChange={(v) => {
+                const p = slipOptions.find((x) => x.key === v)
+                set({ part: v, amount: String(p ? p.owed : wholeOwed) })
+              }}>
+                <SelectTrigger className="w-full"><SelectValue>{(v) => {
+                  const p = slipOptions.find((x) => x.key === v)
+                  return p ? `${slipName(p)} slip · ${rupees(p.owed)}` : `Whole challan · ${rupees(wholeOwed)}`
+                }}</SelectValue></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="whole">Whole challan · {rupees(wholeOwed)}</SelectItem>
+                  {slipOptions.map((p) => <SelectItem key={p.key} value={p.key}>{slipName(p)} slip · {rupees(p.owed)}</SelectItem>)}
+                </SelectContent>
+              </Select>
+              <p className="text-[11px] text-muted-foreground">
+                {slip ? 'The receipt is for this slip only.' : 'Shared over the slips: Fees first, then Facilities, then Fines.'}
+              </p>
+            </div>
           )}
 
           <div className="grid gap-3 sm:grid-cols-2">

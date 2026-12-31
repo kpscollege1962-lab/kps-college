@@ -13,6 +13,8 @@ import { listOpeningBalancesService, saveOpeningBalancesService } from '../servi
 import { rupees } from '../utils/feeFormat'
 import { useTableSort } from '@/hooks/useTableSort'
 import { SortHead } from '@/components/ui/sort-head'
+import ApplyWhen from './ApplyWhen'
+import { appliedText } from '../utils/applyWhen'
 
 // Fee setup → Opening balance: choose a class, type each student's old unpaid fee (baqaya).
 // It is added to the student's next challan as "Previous dues" (arrears) with the monthly fee.
@@ -25,6 +27,7 @@ export default function OpeningBalanceDialog({ open, onOpenChange, campusId, ses
   const data = q.data
   const [form, setForm] = useState(null) // { [enrollmentId]: amount string }
   const [formFor, setFormFor] = useState(null)
+  const [apply, setApply] = useState('next')
   if (data && formFor !== data) {
     setFormFor(data)
     setForm(Object.fromEntries(data.students.map((s) => [s.enrollmentId, s.amount ? String(s.amount) : ''])))
@@ -42,12 +45,12 @@ export default function OpeningBalanceDialog({ open, onOpenChange, campusId, ses
   const save = async () => {
     setSaving(true)
     const result = await saveOpeningBalancesService(campusId, {
-      sessionId, classGroupId: Number(classId),
+      sessionId, classGroupId: Number(classId), apply,
       rows: changed.map((s) => ({ enrollmentId: s.enrollmentId, amount: Number(form[s.enrollmentId]) || 0 })),
     })
     setSaving(false)
     if (!result.success) { toast.error(result.message); return }
-    toast.success(result.message || 'Opening balances saved')
+    toast.success([result.message || 'Opening balances saved', apply === 'now' ? appliedText(result.data?.now) : ''].filter(Boolean).join(' · '), { duration: 8000 })
     setStamp((n) => n + 1)
   }
 
@@ -131,6 +134,7 @@ export default function OpeningBalanceDialog({ open, onOpenChange, campusId, ses
             )
         )}
 
+        {!readOnly && <ApplyWhen value={apply} onChange={setApply} disabled={saving} what="the old dues" />}
         <DialogFooter className="items-center sm:justify-between">
           <span className="text-sm text-muted-foreground">{shown && students.length ? `Total: ${rupees(total)}` : ''}</span>
           <div className="flex gap-2">

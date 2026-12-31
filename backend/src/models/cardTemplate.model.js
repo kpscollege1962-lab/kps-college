@@ -23,6 +23,8 @@ module.exports = (sequelize) => sequelize.define('CardTemplate', {
   name: { type: DataTypes.STRING(120), allowNull: false },
   kind: { type: DataTypes.ENUM(...TEMPLATE_KINDS), allowNull: false, defaultValue: 'other' },
   audience: { type: DataTypes.ENUM('student', 'staff', 'any'), allowNull: false, defaultValue: 'student' },
+  // the heading a school document is listed under on Printouts ("Letters", "Forms" …); NULL = none (step 70)
+  category: { type: DataTypes.STRING(60), allowNull: true },
   design: json('design'),
   is_archived: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
   created_by: { type: DataTypes.INTEGER.UNSIGNED, allowNull: true, references: { model: 'users', key: 'id' }, onDelete: 'SET NULL', onUpdate: 'CASCADE' },

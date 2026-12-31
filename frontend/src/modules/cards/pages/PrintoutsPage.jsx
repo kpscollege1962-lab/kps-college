@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useNavigate, useOutletContext } from 'react-router'
 import { toast } from 'sonner'
-import { Archive, FilePlus2, Pencil, Printer, Sparkles } from 'lucide-react'
+import { Archive, FilePlus2, FolderOpen, Pencil, Printer, Sparkles, Tag } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
@@ -51,7 +51,14 @@ export default function PrintoutsPage() {
   const templates = list.data?.templates ?? []
   const canShare = Boolean(list.data?.canShare)
   const documents = templates.filter((t) => isDocumentKind(t.kind))
+  // the documents' categories (A→Z), each with its documents; documents without one come last
+  const categories = [...new Set(documents.map((t) => t.category).filter(Boolean))].sort((a, b) => a.localeCompare(b))
+  const docGroups = [
+    ...categories.map((c) => ({ key: c, label: c, list: documents.filter((t) => t.category === c) })),
+    ...(documents.some((t) => !t.category) ? [{ key: '', label: categories.length ? 'Other documents' : '', list: documents.filter((t) => !t.category) }] : []),
+  ]
   const [adding, setAdding] = useState(false)
+  const [moving, setMoving] = useState(null)
   const putAway = async (t) => {
     if (!window.confirm(`Put away "${t.name}"? It can be brought back from Templates → Put away.`)) return
     const r = await updateTemplateService(campusId, t.id, { archived: true })
@@ -159,8 +166,16 @@ export default function PrintoutsPage() {
           No documents yet.{canDesign ? ' Press “Add document” to make the first one.' : ''}
         </div>
       ) : (
+        <div className="space-y-4">
+        {docGroups.map((g) => (
+        <div key={g.key || 'none'} className="space-y-2">
+          {g.label && (
+            <h3 className="flex items-center gap-1.5 text-sm font-semibold text-muted-foreground">
+              <FolderOpen className="size-4" /> {g.label} <span className="font-normal">({g.list.length})</span>
+            </h3>
+          )}
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {documents.map((t) => {
+          {g.list.map((t) => {
             const mayEdit = canDesign && (!t.shared || canShare)
             return (
               <div key={t.id} className="flex flex-col overflow-hidden rounded-xl border bg-card">
@@ -178,6 +193,7 @@ export default function PrintoutsPage() {
                   <div className="mt-auto flex flex-wrap gap-1.5">
                     <Button size="sm" onClick={() => navigate(withCampus(`/portal/cards/printouts/documents/${t.id}`))}><Printer /> Print</Button>
                     {mayEdit && <Button size="sm" variant="outline" onClick={() => navigate(withCampus(`/portal/cards/templates/${t.id}`))}><Pencil /> Edit design</Button>}
+                    {mayEdit && <Button size="sm" variant="ghost" onClick={() => setMoving(t)} title="Category: move it to another one or a new one"><Tag /></Button>}
                     {mayEdit && <Button size="sm" variant="ghost" onClick={() => putAway(t)} title="Put away"><Archive /></Button>}
                   </div>
                 </div>
@@ -185,10 +201,17 @@ export default function PrintoutsPage() {
             )
           })}
         </div>
+        </div>
+        ))}
+        </div>
       )}
       {adding && (
-        <AddDocumentDialog campusId={campusId} canShare={canShare} onClose={() => setAdding(false)}
+        <AddDocumentDialog campusId={campusId} canShare={canShare} categories={categories} onClose={() => setAdding(false)}
           onCreated={(id) => { setAdding(false); navigate(withCampus(`/portal/cards/templates/${id}`)) }} />
+      )}
+      {moving && (
+        <CategoryDialog campusId={campusId} template={moving} categories={categories} onClose={() => setMoving(null)}
+          onSaved={() => { setMoving(null); list.reload() }} />
       )}
     </div>
   )
@@ -196,8 +219,9 @@ export default function PrintoutsPage() {
 
 // Add document: a name, who it is for and the paper size; it starts from a plain layout
 // (letterhead, name of the document, date, the person's details, signature) and opens the designer.
-function AddDocumentDialog({ campusId, canShare, onClose, onCreated }) {
+function AddDocumentDialog({ campusId, canShare, categories, onClose, onCreated }) {
   const [form, setForm] = useState({ name: '', audience: 'student', size: 'a4-p', w: '', h: '', shared: false })
+  const [category, setCategory] = useState(() => startCategory(categories, null))
   const [busy, setBusy] = useState(false)
   const set = (p) => setForm((f) => ({ ...f, ...p }))
   const custom = form.size === 'custom'
@@ -206,11 +230,13 @@ function AddDocumentDialog({ campusId, canShare, onClose, onCreated }) {
   const create = async () => {
     if (!form.name.trim()) { toast.error('Name the document'); return }
     if (badSize) { toast.error('Width and height: 30 to 600 mm'); return }
+    if (category.pick === NEW && !category.typed.trim()) { toast.error('Type the new category, or pick an existing one'); return }
     setBusy(true)
     const r = await createTemplateService(campusId, {
       name: form.name.trim(), kind: 'document', audience: form.audience,
       design: documentStarter(dims.w, dims.h, form.audience === 'staff' ? 'staff' : 'student'),
       ...(canShare && form.shared ? { shared: true } : {}),
+      category: categoryValue(category),
     })
     setBusy(false)
     if (!r.success) { toast.error(r.message); return }
@@ -229,6 +255,7 @@ function AddDocumentDialog({ campusId, canShare, onClose, onCreated }) {
             <Label htmlFor="doc-name">Name</Label>
             <Input id="doc-name" autoFocus value={form.name} maxLength={120} placeholder="e.g. Admission form, Bonafide letter, Library card" onChange={(e) => set({ name: e.target.value })} />
           </div>
+          <CategoryPicker categories={categories} value={category} onChange={setCategory} />
           <div className="grid gap-1.5">
             <Label>For</Label>
             <Select value={form.audience} onValueChange={(v) => v && set({ audience: v })}>
@@ -262,6 +289,66 @@ function AddDocumentDialog({ campusId, canShare, onClose, onCreated }) {
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
           <Button disabled={busy} onClick={create}><FilePlus2 /> {busy ? 'Adding…' : 'Add and design'}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+// ── Document categories ("Letters", "Forms" …): pick an existing one or type a new one ──
+const NEW = '__new__'
+const NONE = '__none__'
+const startCategory = (categories, current) => (current
+  ? { pick: current, typed: '' }
+  : categories.length ? { pick: categories[0], typed: '' } : { pick: NEW, typed: '' })
+const categoryValue = (c) => (c.pick === NEW ? c.typed.trim() || null : c.pick === NONE ? null : c.pick)
+
+function CategoryPicker({ categories, value, onChange }) {
+  const label = (v) => (v === NEW ? 'New category…' : v === NONE ? 'No category' : v)
+  return (
+    <div className="grid gap-1.5">
+      <Label>Category</Label>
+      <Select value={value.pick} onValueChange={(v) => v && onChange({ ...value, pick: v })}>
+        <SelectTrigger className="w-full"><SelectValue>{label}</SelectValue></SelectTrigger>
+        <SelectContent>
+          {categories.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+          <SelectItem value={NEW}>New category…</SelectItem>
+          <SelectItem value={NONE}>No category</SelectItem>
+        </SelectContent>
+      </Select>
+      {value.pick === NEW && (
+        <Input autoFocus maxLength={60} placeholder="e.g. Letters, Forms, Slips" value={value.typed}
+          onChange={(e) => onChange({ ...value, typed: e.target.value })} aria-label="New category" />
+      )}
+      <p className="text-[11px] text-muted-foreground">Documents of one category are listed together on this page.</p>
+    </div>
+  )
+}
+
+// Move a document to another category (or a new one)
+function CategoryDialog({ campusId, template, categories, onClose, onSaved }) {
+  const [value, setValue] = useState(() => startCategory(categories, template.category ?? NONE))
+  const [busy, setBusy] = useState(false)
+  const save = async () => {
+    if (value.pick === NEW && !value.typed.trim()) { toast.error('Type the new category, or pick an existing one'); return }
+    setBusy(true)
+    const r = await updateTemplateService(campusId, template.id, { category: categoryValue(value) })
+    setBusy(false)
+    if (!r.success) { toast.error(r.message); return }
+    toast.success(r.data?.template?.category ? `Moved to "${r.data.template.category}"` : 'Category removed')
+    onSaved()
+  }
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sm:max-w-sm">
+        <DialogHeader>
+          <DialogTitle>Category of “{template.name}”</DialogTitle>
+          <DialogDescription>Put it in a category that is already used, or start a new one.</DialogDescription>
+        </DialogHeader>
+        <CategoryPicker categories={categories} value={value} onChange={setValue} />
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save'}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

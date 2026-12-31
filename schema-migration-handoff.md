@@ -1150,3 +1150,34 @@ node backend/src/scripts/addStep67.js --apply    # backup, then the change
 - Safe to re-run. In `npm run db:migrate`.
 - Applied on dev `edusphere` on 30 Dec 2026 (backup `edusphere-full-before-step67-2026-12-30T15-12-45-107Z.sql`)
   and on the scratch copy `edusphere_scratch` (tests).
+
+## 68. Signature boxes in saved designs (digital signatures)
+
+- `node src/scripts/addStep68.js` (dry run) / `--apply` (full backup first). Data only, no new column.
+- A Digital signature (step 66) prints only where a design has a signature picture (`{sign_form_master}`,
+  `{sign_exam_controller}`, `{sign_principal}`, `{sign_accountant}`, `{sign_received_by}`, `{stamp}`). Designs saved
+  before step 66 had only the line + label, so saved signatures never printed on them (Male Campus DMC, template 12).
+- Each labelled signature line ("Form master", "Controller of Examinations", "Principal", "Accountant" …) of a saved
+  design of a signed kind that has no picture gets one just above the line (10 mm, smaller when tight), "Principal"
+  also the stamp; a DMC with Form master + Controller lines but no Principal gets a Principal line in the middle.
+  Nothing is added where it would cover another text / table / picture: those lines are listed to add by hand.
+  In Manual mode the boxes print nothing.
+- Safe to re-run. In `npm run db:migrate`.
+- Applied on dev `edusphere` on 31 Dec 2026 (backup `edusphere-full-before-step68-2026-12-31T15-25-44-223Z.sql`):
+  templates 1, 4, 5, 7, 10, 11, 12. Left for the designer: admit cards 2, 3, 10 (Controller line), fee card 8 (Accounts office).
+
+## 69. Challans printed combined or individual (slip per category)
+
+`node src/scripts/addStep69.js` (dry run), then `node src/scripts/addStep69.js --apply` (takes a backup first).
+
+- Adds `fee_payments.challan_part VARCHAR(20) NULL` (the slip a payment was made for: fees | facilities | fines; NULL = the whole challan).
+- Clears `fee_heads.challan_group` (the "Printed on" setting is no longer in Fee setup): Generate challans makes one challan per student again, and the print splits it.
+- Safe to run again (the column is only added when missing).
+
+## 70. Categories for the school's own documents
+
+`node src/scripts/addStep70.js` (dry run), then `node src/scripts/addStep70.js --apply` (takes a backup first).
+
+- Adds `card_templates.category VARCHAR(60) NULL`: the heading a document is listed under on Cards & certificates → Printouts ("Letters", "Forms" …). NULL = no category.
+- Safe to run again.
+

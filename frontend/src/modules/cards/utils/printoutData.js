@@ -289,8 +289,27 @@ export const challanData = (common, challan, settings) => {
   }
 }
 
+// a fee card design that also has challan parts but the student has no challan to pay: the
+// challan's own lines empty (never "{challan_no}" on paper), the bank accounts and the note from
+// Fee setup / Cash & bank
+export const noChallanData = (settings) => ({
+  challan_no: '', challan_month: '', challan_group: '', challan_title: 'FEE CHALLAN', due_date: '', due_date_long: '',
+  challan_total: '', challan_paid: '', challan_balance: '', challan_late_total: '', late_fine: '',
+  challan_note: text(settings?.challanNote),
+  challan_banks: banksOf(null, settings).map((b) => [b.bankName, b.accountTitle, b.accountNo ? `A/C ${b.accountNo}` : ''].filter(Boolean).join(', ')).join('\n'),
+  _rows: { challan: [] },
+  _totals: { challan: {} },
+})
+
 // a fee challan design that also shows the student's fee card (the "Fee challan + fee card" design):
 // the card's months / fee_* fields join the challan's own fields (the challan's wins on a clash)
+// a design with challan parts ({challan_…}, {due_date}, the challan table): e.g. "Fee challan + fee
+// card" saved as the campus's fee card
+export const designHasChallan = (design) => {
+  const json = JSON.stringify(design ?? '')
+  return /\{(challan_|due_date|late_fine)/.test(json) || json.includes('"source":"challan"')
+}
+
 export const challanWithFeeCard = (data, card) => (card ? {
   ...card.data,
   ...data,

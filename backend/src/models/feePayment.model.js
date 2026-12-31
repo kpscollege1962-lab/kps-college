@@ -52,6 +52,11 @@ module.exports = (sequelize) => {
       onUpdate: 'CASCADE',
       comment: 'Cash / bank account the money went into (a ledger row is written too)',
     },
+    challan_part: {
+      type: DataTypes.STRING(20),
+      allowNull: true,
+      comment: 'The slip of an individual print it paid: fees | facilities | fines; NULL = the whole challan (step 69)',
+    },
     receipt_no: {
       type: DataTypes.STRING(30),
       allowNull: true,

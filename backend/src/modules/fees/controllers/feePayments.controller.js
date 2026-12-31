@@ -16,7 +16,7 @@ const common = async (req, d) => ({
 
 const createCtrl = async (req, res) => {
   const d = matchedData(req, { locations: ['body'] });
-  const result = await recordPayment({ ...(await common(req, d)), challanId: parseInt(req.params.challanId), amount: d.amount });
+  const result = await recordPayment({ ...(await common(req, d)), challanId: parseInt(req.params.challanId), amount: d.amount, part: d.part || null });
   res.status(201).json(ApiResponse.success('Payment received', result));
 };
 

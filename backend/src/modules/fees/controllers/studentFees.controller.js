@@ -17,7 +17,7 @@ module.exports = {
     const d = matchedData(req, { locations: ['body'] });
     // amount: null (back to the class amount) is kept as null, not dropped
     const items = (req.body.items ?? []).map((i, n) => ({ ...d.items[n], amount: i.amount === null ? null : d.items[n].amount }));
-    const r = await saveStudentFees({ campusId: campusOf(req), sessionId: d.sessionId, feeHeadId: d.feeHeadId, items, userId: req.user.id });
+    const r = await saveStudentFees({ campusId: campusOf(req), sessionId: d.sessionId, feeHeadId: d.feeHeadId, items, userId: req.user.id, apply: d.apply });
     res.json(ApiResponse.success('Student fees saved', r));
   },
   one: async (req, res) => {
@@ -27,7 +27,7 @@ module.exports = {
   saveOne: async (req, res) => {
     const d = matchedData(req, { locations: ['body', 'params'] });
     const items = (req.body.items ?? []).map((i, n) => ({ ...d.items[n], amount: i.amount === null ? null : d.items[n].amount }));
-    const r = await saveStudentFeesOf({ campusId: campusOf(req), sessionId: d.sessionId, enrollmentId: d.enrollmentId, items, userId: req.user.id });
+    const r = await saveStudentFeesOf({ campusId: campusOf(req), sessionId: d.sessionId, enrollmentId: d.enrollmentId, items, userId: req.user.id, apply: d.apply });
     res.json(ApiResponse.success('Saved', r));
   },
 };

@@ -11,6 +11,8 @@ const createPaymentRules = [
   body('referenceNo').optional().trim().isLength({ max: 100 }),
   body('notes').optional().trim(),
   body('accountId').optional({ values: 'falsy' }).isInt({ min: 1 }).withMessage('Invalid account'),
+  // the slip of an individual print being paid; none = the whole challan
+  body('part').optional({ values: 'falsy' }).isIn(['fees', 'facilities', 'fines']).withMessage('Invalid slip'),
 ];
 
 const batchPaymentRules = [

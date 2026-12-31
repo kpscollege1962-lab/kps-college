@@ -218,11 +218,17 @@ export function ClassWiseFeeSheet({ rows, titleUrl, campusName, caption }) {
       <p className="mb-2 text-center">{caption}{sameMonths ? ` · Month: ${sameMonths}` : ''} · Printed {new Date().toLocaleDateString('en-GB')}</p>
       {groups.map((g) => {
         const sub = r2(g.rows.reduce((t, s) => t + s.owed, 0))
+        // the month(s) owed in this class, once in the heading (client 30 Dec 2026: no due date /
+        // months column); a student owing more than the class's month says how many
+        const months = [...new Set(g.rows.flatMap((s) => s.months))]
+        const classMonths = commonMonths(g.rows)
         return (
           <div key={g.key} className="mb-3" style={{ breakInside: 'avoid-page' }}>
-            <p className="mb-0.5 font-bold"><RichText text={classLabelText(g.cls?.className, g.cls?.sectionName)} ordinal /> · {g.rows.length} student(s) · owed {rupees(sub)}</p>
+            <p className="mb-0.5 font-bold">
+              <RichText text={classLabelText(g.cls?.className, g.cls?.sectionName)} ordinal /> · Month: {months.join(', ')} · {g.rows.length} student(s) · owed {rupees(sub)}
+            </p>
             <table className="w-full border-collapse">
-              <thead><tr>{['#', 'Student', 'GR No', 'Father name', sameMonths ? 'Due date' : 'Due date · months', 'Owed', 'Paid', 'Signature'].map((h) => <th key={h} className={`${cell} text-left`}>{h}</th>)}</tr></thead>
+              <thead><tr>{['#', 'Student', 'GR No', 'Father name', 'Owed', 'Paid', 'Date received', 'Signature'].map((h) => <th key={h} className={`${cell} text-left`}>{h}</th>)}</tr></thead>
               <tbody>
                 {g.rows.map((s, i) => (
                   <tr key={s.enrollmentId}>
@@ -230,9 +236,12 @@ export function ClassWiseFeeSheet({ rows, titleUrl, campusName, caption }) {
                     <td className={cell}>{s.student?.fullName}</td>
                     <td className={cell}>{s.student?.grNo ?? ''}</td>
                     <td className={cell}>{s.student?.fatherName ?? ''}</td>
-                    <td className={cell}>{s.dueDate ? longDate(s.dueDate) : ''}{!sameMonths && ` · ${s.months.join(', ')}`}</td>
-                    <td className={`${cell} text-right`}>{rupees(s.owed)}</td>
+                    <td className={`${cell} whitespace-nowrap text-right`}>
+                      {rupees(s.owed)}
+                      {!classMonths && s.months.length > 1 && <span className="block text-[9px]">{s.months.join(', ')}</span>}
+                    </td>
                     <td className={`${cell} w-20`} />
+                    <td className={`${cell} w-24`} />
                     <td className={`${cell} w-24`} />
                   </tr>
                 ))}

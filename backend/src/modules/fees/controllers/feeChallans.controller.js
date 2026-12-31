@@ -26,9 +26,10 @@ const generateCtrl = async (req, res) => {
 
 const listCtrl = async (req, res) => {
   const campusId = parseInt(req.params.campusId);
-  const { sessionId, classGroupId, sectionId, enrollmentId, status, month, year, search, familyNo, group, page, limit } = matchedData(req, { locations: ['query'] });
+  const { sessionId, classGroupId, sectionId, enrollmentId, status, month, year, search, familyNo, group, enrollmentIds, page, limit } = matchedData(req, { locations: ['query'] });
   const result = await listChallans({
     familyNo, group,
+    enrollmentIds: enrollmentIds ? String(enrollmentIds).split(',').map(Number) : undefined,
     campusId,
     sessionId: parseInt(sessionId),
     classGroupId: classGroupId ? parseInt(classGroupId) : undefined,

@@ -33,11 +33,15 @@ const challanDto = (challan, settings, today = localToday()) => {
     feeHeadId: i.fee_head_id,
     label: i.label ?? i.feeHead?.name ?? 'Fee',
     amount: money(i.amount),
+    // the fee head's category: decides the slip of an "individual" print (utils/challanParts.js)
+    category: i.feeHead?.category ?? null,
   }));
   const payments = (c.payments ?? []).map((p) => ({
     id: p.id,
     receiptNo: p.receipt_no,
     amount: money(p.amount),
+    // the slip it paid (fees | facilities | fines); null = the whole challan
+    part: p.challan_part ?? null,
     paymentDate: p.payment_date,
     method: p.method,
     referenceNo: p.reference_no,
@@ -117,7 +121,7 @@ const detailIncludes = ({ withContacts = false } = {}) => [
       { model: Section, as: 'section', attributes: ['id', 'name'] },
     ],
   },
-  { model: FeeChallanItem, as: 'items', include: [{ model: FeeHead, as: 'feeHead', attributes: ['id', 'name', 'frequency'] }] },
+  { model: FeeChallanItem, as: 'items', include: [{ model: FeeHead, as: 'feeHead', attributes: ['id', 'name', 'frequency', 'category'] }] },
   {
     model: FeePayment, as: 'payments',
     include: [
@@ -161,7 +165,7 @@ const getChallanDetail = async (challanId, campusId) => {
 // ── List ─────────────────────────────────────────────────────────────────────────
 // status 'overdue' = open (unpaid / partial) and past its due date.
 const listChallans = async ({
-  campusId, sessionId, classGroupId, sectionId, enrollmentId, status, month, year, search, familyNo, group, page = 1, limit = 20,
+  campusId, sessionId, classGroupId, sectionId, enrollmentId, enrollmentIds, status, month, year, search, familyNo, group, page = 1, limit = 20,
 }) => {
   const today = localToday();
   const where = { campus_id: campusId, session_id: sessionId };
@@ -176,28 +180,36 @@ const listChallans = async ({
   if (month) where.month = month;
   if (year) where.year = year;
   if (enrollmentId) where.enrollment_id = enrollmentId;
+  else if (enrollmentIds?.length) where.enrollment_id = enrollmentIds;
   if (familyNo) where.family_no = familyNo;
   // group: 'main' = the main fee challans, a name = that group's challans, none = all
   if (group) where.challan_group = group === 'main' ? '' : group;
+  // search = a student's name, GR No or father's name, or the challan no (Challans page "Student")
+  if (search) {
+    const text = String(search).trim().replace(/^(mr|miss)\.?\s+/i, '');
+    const like = { [Op.like]: `%${text}%` };
+    const students = await Student.findAll({
+      where: { [Op.or]: [{ full_name: like }, { gr_no: like }, { father_name: like }] }, attributes: ['id'], raw: true,
+    });
+    const enrollments = students.length
+      ? await Enrollment.findAll({ where: { student_id: students.map((x) => x.id), campus_id: campusId, session_id: sessionId }, attributes: ['id'], raw: true })
+      : [];
+    const anyOf = [{ challan_no: { [Op.like]: `%${String(search).trim()}%` } }];
+    if (enrollments.length) anyOf.push({ enrollment_id: enrollments.map((e) => e.id) });
+    where[Op.and] = [...(where[Op.and] ?? []), { [Op.or]: anyOf }];
+  }
 
   const enrollmentWhere = {};
   if (classGroupId) enrollmentWhere.class_group_id = classGroupId;
   if (sectionId) enrollmentWhere.section_id = sectionId;
 
-  const studentWhere = {};
-  if (search) {
-    studentWhere[Op.or] = [
-      { full_name: { [Op.like]: `%${search}%` } },
-      { gr_no: { [Op.like]: `%${search}%` } },
-    ];
-  }
   const includes = detailIncludes();
   includes[0] = {
     ...includes[0],
     where: enrollmentWhere,
     required: true,
     include: [
-      { ...includes[0].include[0], where: studentWhere, required: Boolean(search) },
+      includes[0].include[0],
       includes[0].include[1],
       includes[0].include[2],
     ],

@@ -53,6 +53,8 @@ const listRules = [
   query('page').optional().isInt({ min: 1 }),
   query('limit').optional().isInt({ min: 1, max: 500 }),
   query('enrollmentId').optional().isInt({ min: 1 }).withMessage('enrollmentId must be a positive integer'),
+  // several students at once (fee cards with the challan): "1,2,3", at most 500
+  query('enrollmentIds').optional({ values: 'falsy' }).matches(/^\d+(,\d+){0,499}$/).withMessage('Invalid enrollmentIds'),
 ];
 
 module.exports = { challanIdParamRules, generateRules, listRules, familyModeRules, familyNoRules };

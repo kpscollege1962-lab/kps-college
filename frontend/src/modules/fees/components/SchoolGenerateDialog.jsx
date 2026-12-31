@@ -13,7 +13,6 @@ import { useFeeQuery } from '../hooks/useFeeQuery'
 import { listFeeHeadsService } from '../services/feeHeads.service'
 import { generateFeeChallansService, studentFeeSummaryService } from '../services/feeOffice.service'
 import { MONTH_NAMES, siblingsBody } from '../utils/feeFormat'
-import SeparateChallansChoice from './SeparateChallansChoice'
 
 const periodText = (p) => `${MONTH_NAMES[p % 12].slice(0, 3)} ${Math.floor(p / 12)}`
 const keyOf = (name) => String(name ?? '').trim().toLowerCase()
@@ -101,7 +100,7 @@ export default function SchoolGenerateDialog({ open, onOpenChange, campuses, ses
         const result = await generateFeeChallansService(c.id, {
           sessionId, month: (p % 12) + 1, year: Math.floor(p / 12),
           ...(wholeSchool ? {} : { classGroupIds: classIds }),
-          feeHeadIds: headIds, ...siblingsBody(form.siblings), separate: form.separate,
+          feeHeadIds: headIds, ...siblingsBody(form.siblings), separate: false,
         })
         if (!result.success) { failed = `${periodText(p)}: ${result.message}`; break }
         for (const k of Object.keys(r)) r[k] += result.data[k] || 0
@@ -170,8 +169,6 @@ export default function SchoolGenerateDialog({ open, onOpenChange, campuses, ses
                   </SelectContent>
                 </Select>
               </div>
-              <SeparateChallansChoice groups={[...new Set(headList.filter((h) => picked.includes(h.key) && h.group).map((h) => h.group))]}
-                value={form.separate} onChange={(v) => set({ separate: v })} />
             </div>
             <div className="space-y-1">
               <p className="text-xs font-medium text-muted-foreground">Fee heads to charge this time <span className="font-normal">(amounts as set in Fee setup and Student fees)</span></p>
@@ -185,7 +182,6 @@ export default function SchoolGenerateDialog({ open, onOpenChange, campuses, ses
                         <span className="flex-1">
                           {h.name}{h.frequency === 'yearly' && <span className="ml-1 text-[11px] text-muted-foreground">(once a year)</span>}
                         {h.frequency === 'once' && <span className="ml-1 text-[11px] text-muted-foreground">(one time)</span>}
-                        {h.group && <span className="ml-1 text-[11px] text-sky-700 dark:text-sky-300">(own challan: {h.group})</span>}
                           {h.campuses.length < school.length && <span className="block text-[11px] text-amber-700 dark:text-amber-400">Only at {school.filter((c) => h.campuses.includes(c.id)).map((c) => c.name).join(', ')}</span>}
                           {h.own > 0 && <span className="block text-[11px] text-muted-foreground">{h.own} student(s) have their own amount</span>}
                         </span>

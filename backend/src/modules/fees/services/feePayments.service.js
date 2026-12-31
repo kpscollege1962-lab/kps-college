@@ -1,4 +1,5 @@
-const { FeeChallan, FeeChallanItem, FeePayment, FinanceAccount, sequelize } = require('../../../models');
+const { FeeChallan, FeeChallanItem, FeeHead, FeePayment, FinanceAccount, sequelize } = require('../../../models');
+const { PARTS, PART_KEYS, challanParts } = require('../utils/challanParts');
 const ApiError = require('../../../utils/ApiError');
 const { money, receiptNoFor, OPEN, statusFor, getFeeSettings, localToday } = require('../utils/feeMath');
 const { applyFineIfDue, getChallanDetail } = require('./feeChallans.service');
@@ -52,8 +53,29 @@ const pickAccount = async ({ campusId, challan, method, accountId, transaction }
   return bank;
 };
 
+// What one slip of an individual print still owes (part = fees | facilities | fines). 422 when the
+// challan has no such slip or nothing is owed on it.
+const partBalance = async (challan, part, transaction) => {
+  // read again: a late fine added just before is a line now (it goes on the Fees slip)
+  const items = await FeeChallanItem.findAll({ where: { challan_id: challan.id }, transaction });
+  const headIds = [...new Set(items.map((i) => i.fee_head_id).filter(Boolean))];
+  const heads = headIds.length ? await FeeHead.findAll({ where: { id: headIds }, attributes: ['id', 'category'], transaction }) : [];
+  const categoryOf = new Map(heads.map((h) => [h.id, h.category]));
+  const pays = await FeePayment.findAll({ where: { challan_id: challan.id }, attributes: ['id', 'amount', 'challan_part', 'voided_at'], transaction });
+  const parts = challanParts(
+    items.map((i) => ({ kind: i.kind, category: categoryOf.get(i.fee_head_id) ?? null, amount: i.amount })),
+    pays.map((p) => ({ id: p.id, amount: p.amount, part: p.challan_part, voided: Boolean(p.voided_at) })),
+  );
+  const slip = parts.find((p) => p.key === part);
+  const label = PARTS.find((p) => p.key === part)?.label ?? part;
+  if (!slip || !(slip.balance > 0)) throw new ApiError(422, `Challan ${challan.challan_no} has nothing owed on its ${label} slip`);
+  return { balance: slip.balance, label };
+};
+
 // One payment inside the caller's transaction; returns the payment id.
-const paymentInside = async ({ challanId, campusId, amount, paymentDate, method, referenceNo, receivedBy, notes, accountId, actor }, transaction) => {
+// part (optional) = the slip of an individual print being paid (fees | facilities | fines): never
+// more than that slip owes; saved on the payment so the slips show it (utils/challanParts.js).
+const paymentInside = async ({ challanId, campusId, amount, paymentDate, method, referenceNo, receivedBy, notes, accountId, actor, part = null }, transaction) => {
   const settings = await getFeeSettings(campusId, transaction);
   const challan = await lockOpenChallan(challanId, campusId, transaction);
   if (challan.status === 'carried') {
@@ -69,6 +91,11 @@ const paymentInside = async ({ challanId, campusId, amount, paymentDate, method,
   const pay = money(amount);
   if (pay <= 0) throw new ApiError(422, 'Enter an amount');
   if (pay > balance) throw new ApiError(422, `The amount is more than the balance of ${challan.challan_no} (Rs ${balance})`);
+  const slip = part && PART_KEYS.includes(part) ? part : null;
+  if (slip) {
+    const owed = await partBalance(challan, slip, transaction);
+    if (pay > owed.balance) throw new ApiError(422, `The amount is more than the ${owed.label} slip of ${challan.challan_no} owes (Rs ${owed.balance})`);
+  }
 
   const account = await pickAccount({ campusId, challan, method, accountId, transaction });
   const day = checkEntryDate(paymentDate, actor);
@@ -82,6 +109,7 @@ const paymentInside = async ({ challanId, campusId, amount, paymentDate, method,
     reference_no: referenceNo || null,
     received_by: receivedBy,
     notes: notes || null,
+    challan_part: slip,
   }, { transaction });
   await payment.update({ receipt_no: receiptNoFor(payment.id) }, { transaction });
   await postTxn({

@@ -1,6 +1,7 @@
 const { sequelize, FeeOpeningBalance, Enrollment, Student, ClassGroup, Section, FeeChallan } = require('../../../models');
 const ApiError = require('../../../utils/ApiError');
 const { money, periodLabel } = require('../utils/feeMath');
+const { applyOpeningNow } = require('./applyNow.service');
 
 // Fee setup → Opening balance: each student's old unpaid fee from before the software (baqaya).
 // It is added to the student's next generated challan as an arrears line "Previous dues"; after
@@ -44,13 +45,14 @@ const listOpeningBalances = async ({ campusId, sessionId, classGroupId }) => {
 
 // rows: [{ enrollmentId, amount, note }]; 0 / empty = no old dues. Rows already added to a
 // challan are left as they are.
-const saveOpeningBalances = async ({ campusId, sessionId, classGroupId, rows, userId }) => {
+const saveOpeningBalances = async ({ campusId, sessionId, classGroupId, rows, userId, apply = 'next' }) => {
   const enrollments = await Enrollment.findAll({
     where: { campus_id: campusId, session_id: sessionId, class_group_id: classGroupId, status: 'active' }, attributes: ['id'],
   });
   const valid = new Set(enrollments.map((e) => e.id));
   let saved = 0;
   let locked = 0;
+  let now = null;
   await sequelize.transaction(async (transaction) => {
     for (const r of rows) {
       if (!valid.has(r.enrollmentId)) throw new ApiError(422, 'A student is not in this class');
@@ -70,8 +72,12 @@ const saveOpeningBalances = async ({ campusId, sessionId, classGroupId, rows, us
       else await FeeOpeningBalance.create({ ...values, campus_id: campusId, session_id: sessionId, enrollment_id: r.enrollmentId }, { transaction });
       saved += 1;
     }
+    // apply 'now': on this month's main fee challan already made (applyNow.service)
+    if (apply === 'now') {
+      now = await applyOpeningNow({ sessionId, enrollmentIds: rows.map((r) => r.enrollmentId) }, transaction);
+    }
   });
-  return { saved, locked };
+  return { saved, locked, now };
 };
 
 module.exports = { listOpeningBalances, saveOpeningBalances };
