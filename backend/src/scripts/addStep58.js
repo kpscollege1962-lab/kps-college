@@ -35,7 +35,7 @@ const fix = (design) => {
 
 const main = async () => {
   console.log(APPLY ? 'APPLYING changes...\n' : 'DRY RUN: showing what would happen. Nothing is saved.\n');
-  const list = await CardTemplate.findAll({ where: { kind: 'certificate', [Op.or]: [{ name: { [Op.like]: '%leaving%' } }, { name: { [Op.like]: '%SLC%' } }] } });
+  const list = await CardTemplate.findAll({ attributes: ['id', 'campus_id', 'name', 'kind', 'design'], where: { kind: 'certificate', [Op.or]: [{ name: { [Op.like]: '%leaving%' } }, { name: { [Op.like]: '%SLC%' } }] } });
   const todo = [];
   for (const t of list) {
     const design = typeof t.design === 'string' ? JSON.parse(t.design) : JSON.parse(JSON.stringify(t.design));

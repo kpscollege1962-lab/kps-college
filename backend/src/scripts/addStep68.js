@@ -129,7 +129,7 @@ const fix = (design, kind) => {
 
 const main = async () => {
   console.log(APPLY ? 'APPLYING changes...\n' : 'DRY RUN: showing what would happen. Nothing is saved.\n');
-  const list = await CardTemplate.findAll({ where: { kind: KINDS } });
+  const list = await CardTemplate.findAll({ attributes: ['id', 'campus_id', 'name', 'kind', 'design'], where: { kind: KINDS } });
   const todo = [];
   const report = [];
   for (const t of list) {
