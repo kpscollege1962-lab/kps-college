@@ -3,7 +3,7 @@ import katex from 'katex'
 import 'katex/dist/katex.min.css'
 import 'katex/contrib/mhchem'
 import { cn } from '@/lib/utils'
-import { MATH_GROUPS, filledTex, itemKey } from './mathPalette'
+import { MATH_GROUPS, filledTex, itemKey } from './mathGroups'
 
 const TAB_KEY = 'math.tab'
 const RECENT_KEY = 'math.recent'

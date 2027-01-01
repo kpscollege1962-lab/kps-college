@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import MathText from './MathText'
 import MathPalette from './MathPalette'
-import { editorTex } from './mathPalette'
+import { editorTex } from './mathGroups'
 
 // MathLive (the visual formula editor) is loaded only when the editor first opens
 let loading = null

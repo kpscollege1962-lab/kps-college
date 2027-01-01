@@ -1,5 +1,5 @@
 import { useRef } from 'react'
-import { textParts } from './mathPalette'
+import { textParts } from './mathGroups'
 
 // where the formulas ($ … $, \$ not counted) of a text are: [{ start, end }] (end after the
 // closing $)
