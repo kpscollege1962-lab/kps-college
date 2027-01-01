@@ -71,6 +71,7 @@ const examDto = (exam, extra = {}) => ({
   resultsPublishedAt: exam.results_published_at,
   overallPolicy: policyOf(exam),
   attendanceFromRegister: exam.attendance_from_register !== false,
+  checkSheetPages: exam.check_sheet_pages !== false,
   ...extra,
 });
 

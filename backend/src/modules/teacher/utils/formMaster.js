@@ -34,6 +34,8 @@ const listMyFormMasterClasses = async (userId, campusId, { date } = {}) => {
         classGroupId: e.classGroupId,
         className:    e.className,
         level:        e.level,
+        sessionId:    e.sessionId,
+        sessionName:  e.sessionName,
         sectionId:    e.sectionId,
         sectionName:  e.sectionName,
         viaRota:      Boolean(e.rotaFor),

@@ -1,5 +1,5 @@
 const { Enrollment, Student, StudentContact } = require('../../../models');
-const { currentSession } = require('../../../utils/currentSession');
+const { teachingClasses } = require('../../../utils/runningClasses');
 const ApiError = require('../../../utils/ApiError');
 const { listMyFormMasterClasses } = require('../utils/formMaster');
 const { savePersonPhoto, removePersonPhoto } = require('../../../utils/personPhoto');
@@ -14,10 +14,12 @@ const EDITABLE = [
 ];
 const LOCKED = ['full_name', 'father_name', 'date_of_birth', 'gr_no', 'gender', 'admission_date'];
 
-const activeSessionId = async (campusId) => {
-  const s = await currentSession(campusId);
-  if (!s) throw new ApiError(422, 'No active session');
-  return s.id;
+// The session of a class taught now (a class belongs to one session; while two sessions are
+// active the in-charge's classes may be in either).
+const sessionOfClass = async (campusId, classGroupId) => {
+  const c = (await teachingClasses(campusId)).get(classGroupId);
+  if (!c) throw new ApiError(422, 'This class is not running in an active session');
+  return c.sessionId;
 };
 
 // Own Period 1 only: a teacher covering Period 1 for a day (rota) is not the class in-charge.
@@ -37,7 +39,7 @@ const studentDto = (s) => {
 // The class's students (active enrollments, class no order) with their full details + contacts.
 const listFormClassStudents = async (userId, { campusId, classGroupId, sectionId }) => {
   await assertInCharge(userId, campusId, classGroupId, sectionId);
-  const sessionId = await activeSessionId(campusId);
+  const sessionId = await sessionOfClass(campusId, classGroupId);
   const rows = await Enrollment.findAll({
     where: { campus_id: campusId, session_id: sessionId, class_group_id: classGroupId, section_id: sectionId, status: 'active' },
     attributes: ['id', 'class_no', 'student_id'],
@@ -51,12 +53,12 @@ const listFormClassStudents = async (userId, { campusId, classGroupId, sectionId
   });
 };
 
-// The student must be actively enrolled at that campus in the active session, in a class + section
-// the user is the in-charge of (404 / 403 otherwise).
+// The student's one active enrollment at that campus (any active session: a student has one)
+// must be in a class + section the user is the in-charge of (404 / 403 otherwise).
 const assertStudentOfMyClass = async (userId, studentId, campusId) => {
-  const sessionId = await activeSessionId(campusId);
+  const live = await teachingClasses(campusId);
   const enrollment = await Enrollment.findOne({
-    where: { student_id: studentId, campus_id: campusId, session_id: sessionId, status: 'active' },
+    where: { student_id: studentId, campus_id: campusId, class_group_id: [...live.keys()], status: 'active' },
     attributes: ['class_group_id', 'section_id'],
   });
   if (!enrollment) throw new ApiError(404, 'Student not found in this campus');

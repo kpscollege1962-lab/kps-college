@@ -7,6 +7,7 @@ import { QrSvg } from '@/modules/cards/components/CardSide'
 import { verifyUrl } from '@/modules/cards/utils/fields'
 import { dmcCode, lineImages, lineStamps, signatureByTitle, stampByTitle } from '@/modules/signatures/utils/signing'
 import ReportTitle from '@/components/print/ReportTitle'
+import { sheetNoText } from '../utils/sheetPages'
 
 // Printed exam papers, all on the campus letterhead (titleUrl). Each `.fee-page` is one printed
 // page (see usePrintJob in fees/components/FeePrint.jsx).
@@ -278,7 +279,7 @@ export function AwardListPrint({ list, titleUrl }) {
               {list.paper.mode !== 'oral' && (
                 <td className={cellB}>
                   {s.answerSheetNo ?? ''}
-                  {s.extraSheetNos?.length > 0 && <span className="block text-[10px]">+ {s.extraSheetNos.map((n) => ((s.singleSheetNos ?? []).includes(n) ? `${n} (S)` : n)).join(', ')}</span>}
+                  {s.extraSheetNos?.length > 0 && <span className="block text-[10px]">+ {s.extraSheetNos.map((n) => sheetNoText(n, s.singleSheetNos)).join(', ')}</span>}
                 </td>
               )}
               <td className={cellB}>{s.student.fullName}</td>
@@ -309,7 +310,11 @@ export function AwardListPrint({ list, titleUrl }) {
 // table), the rows in the order shown on screen (`rows`, sorted there), no class position, the
 // class total in the Total heading (each student: marks obtained), columns as wide as they need
 // (name / father name take the space, marks stay narrow).
-export function ResultSheetPrint({ exam, data, rows = data.rows, titleUrl, title }) {
+// `meeting` = the copy for the meeting (client, 31 Dec 2026; Controller of Examinations / Campus
+// Admin): the same up to the %, then empty Promised %, Previous promised, Meeting date and Signature
+// columns to fill in by hand (instead of Grade, Sec. pos. and Result), rows a little taller.
+const MEETING_COLS = ['Promised %', 'Previous promised %', 'Meeting date', 'Signature']
+export function ResultSheetPrint({ exam, data, rows = data.rows, titleUrl, title, meeting = false }) {
   const short = shortSubjects(data.papers)
   const classTotal = data.papers.reduce((a, p) => a + (Number(p.totalMarks) || 0), 0)
   // last rows: failed students, average percentage, average marks (every student of the sheet)
@@ -322,10 +327,12 @@ export function ResultSheetPrint({ exam, data, rows = data.rows, titleUrl, title
   // # and Roll stay as narrow as their text
   const mark = `${c} whitespace-nowrap text-center`
   const narrow = `${mark} w-[1%]`
+  const tail = meeting ? MEETING_COLS : ['Grade', 'Sec. pos.', 'Result']
+  const blank = meeting ? `${c} h-7` : c
   return (
     <div className="fee-page report-print result-sheet-print bg-white text-black" style={{ ...LANDSCAPE, '--rs-size': `${size}px` }}>
       <Letterhead titleUrl={titleUrl} />
-      <h1 className="text-center text-lg font-bold uppercase">Result Sheet · {exam.name}</h1>
+      <h1 className="text-center text-lg font-bold uppercase">{meeting ? 'Result Sheet for Meeting' : 'Result Sheet'} · {exam.name}</h1>
       <p className="rs-head mb-1.5 text-center text-sm"><RichText text={title} ordinal /></p>
       <table className="w-full table-auto border-collapse leading-snug" style={{ fontSize: size }}>
         <thead>
@@ -336,7 +343,8 @@ export function ResultSheetPrint({ exam, data, rows = data.rows, titleUrl, title
             <th className={`${c} text-left`}>Father&apos;s name</th>
             {data.papers.map((p) => <th key={p.id} className={mark} title={p.subject}>{short[p.id]}<br /><span className="font-normal">{p.totalMarks}</span></th>)}
             <th className={mark}>Total<br /><span className="font-normal">{marksText(classTotal)}</span></th>
-            {['%', 'Grade', 'Sec. pos.', 'Result'].map((h) => <th key={h} className={mark}>{h}</th>)}
+            <th className={mark}>%</th>
+            {tail.map((h) => <th key={h} className={h === 'Signature' ? `${c} min-w-[28mm] text-center` : mark}>{h}</th>)}
           </tr>
         </thead>
         <tbody>
@@ -351,9 +359,11 @@ export function ResultSheetPrint({ exam, data, rows = data.rows, titleUrl, title
               ))}
               <td className={`${mark} font-semibold`}>{marksText(r.obtained)}{r.max !== classTotal ? <span className="font-normal">/{r.max}</span> : null}</td>
               <td className={mark}>{r.result === 'pending' ? '' : r.percent}</td>
-              <td className={mark}>{r.grade ?? ''}</td>
-              <td className={mark}>{r.sectionPosition ? ordinal(r.sectionPosition) : ''}</td>
-              <td className={`${mark} font-semibold`}>{r.result === 'pass' ? 'Pass' : r.result === 'fail' ? 'Fail' : 'Pending'}</td>
+              {meeting ? MEETING_COLS.map((h) => <td key={h} className={blank} />) : <>
+                <td className={mark}>{r.grade ?? ''}</td>
+                <td className={mark}>{r.sectionPosition ? ordinal(r.sectionPosition) : ''}</td>
+                <td className={`${mark} font-semibold`}>{r.result === 'pass' ? 'Pass' : r.result === 'fail' ? 'Fail' : 'Pending'}</td>
+              </>}
             </tr>
           ))}
         </tbody>
@@ -367,7 +377,7 @@ export function ResultSheetPrint({ exam, data, rows = data.rows, titleUrl, title
               <td colSpan={4} className={`${c} text-right`}>{label}</td>
               {data.papers.map((p) => <td key={p.id} className={mark}>{marksText(foot.per[p.id]?.[k])}</td>)}
               <td className={mark}>{marksText(foot.total[k])}</td>
-              <td colSpan={4} className={c} />
+              <td colSpan={tail.length + 1} className={c} />
             </tr>
           ))}
         </tfoot>

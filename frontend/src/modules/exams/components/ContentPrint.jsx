@@ -1,4 +1,5 @@
 import RichText from '@/modules/homework/components/RichText'
+import MathText from '@/components/math/MathText'
 import { classNameText } from '@/modules/homework/utils/labels'
 import { OPTION_LETTERS, sectionTotal, shuffledRight } from '../utils/contentFormat'
 import { duration, longDate, shortDate } from '../utils/examFormat'
@@ -131,7 +132,7 @@ function PaperBlock({ b, no, answerKey }) {
                 <span className="w-8 shrink-0 text-right">({ROMAN[qi] ?? qi + 1})</span>
                   <div className="min-w-0 flex-1">
                     <div className="flex gap-2">
-                      <p dir="auto" className="flex-1 whitespace-pre-wrap"><RichText text={q.text} /></p>
+                      <p dir="auto" className="flex-1 whitespace-pre-wrap"><MathText text={q.text} /></p>
                       <span className="shrink-0 text-[11px]">({q.marks})</span>
                     </div>
                     {q.imageUrl && <img src={q.imageUrl} alt="" className="my-1 max-h-[45mm]" />}
@@ -139,7 +140,7 @@ function PaperBlock({ b, no, answerKey }) {
                       <div className="grid grid-cols-4 gap-x-3">
                         {q.options.map((o, i) => (
                           <span key={i} dir="auto" className={answerKey && q.correctOption === i ? 'rounded-full border-2 border-black px-1 font-bold' : ''}>
-                            ({OPTION_LETTERS[i]}) <RichText text={o.text} />
+                            ({OPTION_LETTERS[i]}) <MathText text={o.text} />
                           </span>
                         ))}
                       </div>
@@ -153,13 +154,13 @@ function PaperBlock({ b, no, answerKey }) {
                     )}
                     {q.type === 'matching' && q.options && (
                       <div className="mt-1 grid grid-cols-2 gap-x-6">
-                        <div><p className="font-semibold">Column A</p>{q.options.map((o, i) => <p key={i} dir="auto">{i + 1}. <RichText text={o.left} /></p>)}</div>
-                        <div><p className="font-semibold">Column B</p>{shuffledRight(q).map((o, i) => <p key={i} dir="auto">({OPTION_LETTERS[i] ?? i + 1}) <RichText text={o.text} /></p>)}</div>
+                        <div><p className="font-semibold">Column A</p>{q.options.map((o, i) => <p key={i} dir="auto">{i + 1}. <MathText text={o.left} /></p>)}</div>
+                        <div><p className="font-semibold">Column B</p>{shuffledRight(q).map((o, i) => <p key={i} dir="auto">({OPTION_LETTERS[i] ?? i + 1}) <MathText text={o.text} /></p>)}</div>
                         {answerKey && <p className="col-span-2 font-bold">Answer: {q.options.map((_, i) => `${i + 1}–${OPTION_LETTERS[shuffledRight(q).findIndex((x) => x.from === i)]}`).join(', ')}</p>}
                       </div>
                     )}
                     {answerKey && q.answer && !['mcq', 'true_false', 'matching'].includes(q.type) && (
-                      <p dir="auto" className="whitespace-pre-wrap text-[12px]"><b>Answer: </b><RichText text={q.answer} /></p>
+                      <p dir="auto" className="whitespace-pre-wrap text-[12px]"><b>Answer: </b><MathText text={q.answer} /></p>
                     )}
                   </div>
               </li>

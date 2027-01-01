@@ -474,7 +474,8 @@ function TimetableWorkspace({ campusId, tempId, campusFilter }) {
             rota={rota}
             loading={rotaState.rota?.date !== rotaDate && !rotaState.error}
             saving={rotaState.saving}
-            onSave={rotaState.save}
+            // the page shows one session's classes: only that session's rota entries are replaced
+            onSave={(body) => rotaState.save({ ...body, sessionId })}
             onDelete={rotaState.remove}
             onPrint={() => setPrintingRota(true)}
             onClose={() => setRotaOpen(false)}

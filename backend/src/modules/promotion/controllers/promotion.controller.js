@@ -2,6 +2,7 @@ const { matchedData } = require('express-validator');
 const ApiResponse = require('../../../utils/ApiResponse');
 const ApiError = require('../../../utils/ApiError');
 const svc = require('../services/promotion.service');
+const { saveRule } = require('../services/moveRule.service');
 
 const preview = async (req, res) => {
   const { campusId } = matchedData(req, { locations: ['params'] });
@@ -12,8 +13,8 @@ const preview = async (req, res) => {
 
 const promote = async (req, res) => {
   const { campusId } = matchedData(req, { locations: ['params'] });
-  const { sessionId, examId, percent } = matchedData(req, { locations: ['body'] });
-  const result = await svc.promote(campusId, { sessionId, examId, percent }, req.user.id);
+  const { sessionId, examId, percent, classGroupIds } = matchedData(req, { locations: ['body'] });
+  const result = await svc.promote(campusId, { sessionId, examId, percent, classGroupIds }, req.user.id);
   res.json(ApiResponse.success('Students promoted', result));
 };
 
@@ -25,4 +26,11 @@ const moveUp = async (req, res) => {
   res.json(ApiResponse.success('Class changed', result));
 };
 
-module.exports = { preview, promote, moveUp };
+const saveMoveRule = async (req, res) => {
+  const { campusId } = matchedData(req, { locations: ['params'] });
+  const { toCampusId, who, level } = matchedData(req, { locations: ['body'] });
+  const rule = await saveRule(campusId, { toCampusId: toCampusId ?? null, who: who ?? 'boys', level: level ?? null });
+  res.json(ApiResponse.success(rule ? 'Saved' : 'Nobody moves to another campus now', rule));
+};
+
+module.exports = { preview, promote, moveUp, saveMoveRule };

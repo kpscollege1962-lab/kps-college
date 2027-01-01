@@ -14,7 +14,7 @@ import { classLabelText } from '@/modules/homework/utils/labels'
 import { useFeeQuery } from '@/modules/fees/hooks/useFeeQuery'
 import { getAwardListService, saveAwardListService, setPaperWeightageService, unlockAwardListService, uploadAnswerSheetService, removeAnswerSheetService } from '../services/exams.service'
 import { removeExtraSheetService } from '../services/examExtras.service'
-import { pagesProblem, sheetPagesText } from '../utils/sheetPages'
+import { isSingleNo, pagesProblem, sheetPagesText } from '../utils/sheetPages'
 import { longDate, marksText } from '../utils/examFormat'
 import { Stat } from './Bits'
 import { AnswerSheetCoversPrint, AwardListPrint } from './PrintSheets'
@@ -206,6 +206,7 @@ export default function AwardListEditor({ paperId, sectionId, onBack }) {
     patchSheet(enrollmentId, result.data.answerSheet)
   }
   const needOf = (enrollmentId) => {
+    if (list.pagesChecked === false) return null // step 71: this exam takes the copy without counting pages
     const p = list.students.find((x) => x.enrollmentId === enrollmentId)?.sheetPages
     return p ? { count: p.expected, text: sheetPagesText(p), problem: (n) => pagesProblem(p, n) } : null
   }
@@ -380,7 +381,7 @@ export default function AwardListEditor({ paperId, sectionId, onBack }) {
                     <td className="px-3 py-1.5">
                       {off || !(s.extraSheetNos ?? []).length ? <span className="text-xs text-muted-foreground">—</span> : (
                         <div className="flex max-w-40 flex-wrap gap-1">{s.extraSheetNos.map((n) => {
-                          const single = (s.singleSheetNos ?? []).includes(n)
+                          const single = isSingleNo(n, s.singleSheetNos)
                           return <span key={n} title={single ? 'Single sheet (2 pages)' : 'Double sheet (4 pages)'} className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px]">{n}{single && <span className="ml-0.5 font-sans text-[10px] font-semibold text-amber-700 dark:text-amber-400">S</span>}</span>
                         })}</div>
                       )}
@@ -461,7 +462,7 @@ export default function AwardListEditor({ paperId, sectionId, onBack }) {
                         <Button type="button" size="xs" variant="ghost" disabled={sheetBusy === s.enrollmentId} onClick={() => pickSheet(s.enrollmentId)}>
                           <FileUp className="mr-1 size-3.5" />{sheetBusy === s.enrollmentId ? 'Uploading…' : 'Attach'}
                         </Button>
-                        {s.sheetPages && <p className="px-2 text-[10px] text-muted-foreground" title={sheetPagesText(s.sheetPages)}>{s.sheetPages.expected} pages in one file</p>}
+                        {s.sheetPages && list.pagesChecked !== false && <p className="px-2 text-[10px] text-muted-foreground" title={sheetPagesText(s.sheetPages)}>{s.sheetPages.expected} pages in one file</p>}
                       </div>
                     ) : <span className="text-xs text-muted-foreground">—</span>}
                     {(s.extraSheetFiles ?? []).map((f, x) => (

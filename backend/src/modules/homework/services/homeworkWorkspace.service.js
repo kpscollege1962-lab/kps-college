@@ -8,6 +8,8 @@ const { subjectsForTeacher } = require('../../teacher/utils/slotSubjects');
 const { issuedCoverFor, issuedCoveredFrom } = require('../../rota/services/rotaEffects.service');
 const { localToday } = require('../../rota/utils/localDate');
 const { DAILY_TYPES, TYPE_LABEL } = require('../utils/homeworkTypes');
+const { sessionIdsFor, sessionOfClass } = require('../../../utils/currentSession');
+const { teachingClasses } = require('../../../utils/runningClasses');
 
 const day = (value) => String(value).slice(0, 10);
 const nameOf = (info) => [info.className, info.sectionName, info.subjectName].filter(Boolean).join(' ');
@@ -18,7 +20,12 @@ const listMyAssignments = async ({
 }) => {
   const staff = await getMyStaffRecord(userId);
 
-  const where = { campus_id: campusId, session_id: sessionId, staff_id: staff.id };
+  // While two sessions are active the teacher's classes of both are running: the list covers both
+  // (a class id already says its session).
+  const where = {
+    campus_id: campusId, staff_id: staff.id,
+    session_id: classGroupId ? (await sessionOfClass(classGroupId)) ?? sessionId : await sessionIdsFor(sessionId),
+  };
   // An exact assigned date wins; otherwise [assignedFrom, assignedTo] is an inclusive range
   // on the ASSIGNED date, and either end may be left open.
   if (assignedDate) {
@@ -51,7 +58,7 @@ const listMyAssignments = async ({
 const listClassReport = async ({ campusId, sessionId, classGroupId, sectionId }) =>
   Homework.findAll({
     where: {
-      campus_id: campusId, session_id: sessionId,
+      campus_id: campusId, session_id: (await sessionOfClass(classGroupId)) ?? sessionId,
       class_group_id: classGroupId, section_id: sectionId,
     },
     include: [
@@ -85,6 +92,9 @@ const createHomeworkBatch = async ({
   }
 
   const staff = await getMyStaffRecord(userId);
+  // Every class taught now (both sessions while two are active). Each homework row takes the
+  // session of ITS class, never the session sent by the browser.
+  const live = await teachingClasses(campusId);
 
   const unique = new Map(
     targets.map((t) => [`${t.classGroupId}-${t.sectionId}-${t.subjectId}`, t])
@@ -101,7 +111,7 @@ const createHomeworkBatch = async ({
       {
         model: ClassGroup, as: 'classGroup',
         required: true,
-        where: { campus_id: campusId, session_id: sessionId },
+        where: { campus_id: campusId, id: [...live.keys()] },
         attributes: ['id', 'name'],
       },
       { model: Section, as: 'section', attributes: ['id', 'name'] },
@@ -141,7 +151,7 @@ const createHomeworkBatch = async ({
   const awayFor = new Set([...coveredCount].filter(([key, n]) => n >= (periodsOf.get(key) ?? 0)).map(([key]) => key));
   for (const key of awayFor) taught.delete(key);
   for (const { entry, subjects } of cover) {
-    if (entry.classGroup?.session_id !== sessionId) continue;
+    if (!live.has(entry.class_group_id)) continue;
     for (const subject of subjects) {
       taught.set(`${entry.class_group_id}-${entry.section_id}-${subject.id}`, {
         className:   entry.classGroup.name,
@@ -166,7 +176,6 @@ const createHomeworkBatch = async ({
   const existing = !dailyTypes.length ? [] : await Homework.findAll({
     where: {
       campus_id: campusId,
-      session_id: sessionId,
       staff_id: staff.id,
       assigned_date: assignedDate,
       type: { [Op.in]: dailyTypes },
@@ -192,7 +201,7 @@ const createHomeworkBatch = async ({
       for (const type of types) {
         await Homework.create({
           campus_id:      campusId,
-          session_id:     sessionId,
+          session_id:     live.get(target.classGroupId)?.sessionId ?? sessionId,
           class_group_id: target.classGroupId,
           section_id:     target.sectionId,
           subject_id:     target.subjectId,

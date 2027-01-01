@@ -18,5 +18,15 @@ export const pagesProblem = (p, got) => {
   return null
 }
 
-// "1043 (S)" for a single continuation sheet, "1043" for a double one (prints, read-only lists)
-export const sheetNoText = (n, singles = []) => (singles.includes(n) ? `${n} (S)` : n)
+// A number starting with S = single sheet (2 pages), with D = double (4 pages) (client, 31 Dec
+// 2026); any other number follows the D / S switch (`singles`). Same rule as the server (examRules).
+export const prefixKind = (n) => (/^\s*s/i.test(String(n ?? '')) ? 'single' : /^\s*d/i.test(String(n ?? '')) ? 'double' : null)
+export const isSingleNo = (n, singles = []) => {
+  const k = prefixKind(n)
+  if (k) return k === 'single'
+  return (singles ?? []).some((x) => String(x).trim().toLowerCase() === String(n).trim().toLowerCase())
+}
+
+// "1043 (S)" for a single continuation sheet, "1043" for a double one (prints, read-only lists);
+// a number that starts with S / D already says it
+export const sheetNoText = (n, singles = []) => (!prefixKind(n) && isSingleNo(n, singles) ? `${n} (S)` : n)

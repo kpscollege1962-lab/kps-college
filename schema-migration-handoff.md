@@ -1181,3 +1181,18 @@ node backend/src/scripts/addStep67.js --apply    # backup, then the change
 - Adds `card_templates.category VARCHAR(60) NULL`: the heading a document is listed under on Cards & certificates → Printouts ("Letters", "Forms" …). NULL = no category.
 - Safe to run again.
 
+## 71. No page count on answer copies for the current exam only
+
+`node src/scripts/addStep71.js` (dry run), then `node src/scripts/addStep71.js --apply` (takes a backup first).
+
+- Adds `exams.check_sheet_pages TINYINT(1) NOT NULL DEFAULT 1` (1 = a checked answer copy must have exactly the pages of the answer sheet + continuation sheets, as before).
+- Sets it to 0 for the Dec 2026 Annual Examination at both campuses (the exams step 43 marked `attendance_from_register = 0`): their copies are taken without counting pages. Every other and every new exam keeps the check.
+- Safe to run again.
+
+
+## 72. Students who move to another campus at promotion
+
+`node src/scripts/addStep72.js` (dry run), then `node src/scripts/addStep72.js --apply` (takes a backup first).
+
+- Adds `campuses.promotion_move TEXT NULL`: JSON {toCampusId, who boys | girls | all, level null | class level}. The Female Campus's boys go to the Male Campus when they reach its lowest class (level null = automatic: the other campus's lowest class). Set on the Promotion page ("Moving to another campus"). NULL = nobody moves (as before).
+- Safe to run again.

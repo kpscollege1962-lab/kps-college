@@ -8,6 +8,7 @@ import PersonPhoto from '@/components/photo/PersonPhoto'
 import { classLabelText, classNameText } from '@/modules/homework/utils/labels'
 import { useFeeQuery } from '@/modules/fees/hooks/useFeeQuery'
 import { peopleService } from '../services/cards.service'
+import { useSessionContext } from '@/shells/portal/hooks/useSessionContext'
 
 // Choose one student / staff member (to see a design with real details). onPick({ type, id, name })
 export default function PersonPicker({ open, onOpenChange, campusId, audience, onPick }) {
@@ -15,8 +16,9 @@ export default function PersonPicker({ open, onOpenChange, campusId, audience, o
   const [classId, setClassId] = useState('all')
   const [q, setQ] = useState('')
   const kind = audience === 'any' ? type : audience
-  const key = open ? `pick:${campusId}:${kind}:${classId}` : null
-  const list = useFeeQuery(key, () => peopleService(campusId, { type: kind, classGroupId: kind === 'student' && classId !== 'all' ? classId : undefined }))
+  const { activeSession } = useSessionContext() // the sidebar session: whose students are listed
+  const key = open ? `pick:${campusId}:${kind}:${classId}:${activeSession?.id ?? ''}` : null
+  const list = useFeeQuery(key, () => peopleService(campusId, { type: kind, sessionId: activeSession?.id, classGroupId: kind === 'student' && classId !== 'all' ? classId : undefined }))
   const classes = list.data?.classes ?? []
   const needle = q.trim().toLowerCase()
   const rows = (list.data?.rows ?? []).filter((r) => !needle || [r.name, r.fatherName, r.code].some((v) => String(v ?? '').toLowerCase().includes(needle)))

@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { useOutletContext, useSearchParams } from 'react-router'
-import { Printer } from 'lucide-react'
+import { ChevronDown, Printer } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -22,7 +23,9 @@ const VIEW_TITLE = { class: 'Class-wise', subject: 'Subject-wise', teacher: 'Tea
 // Examination → Evaluation: appeared, absent, average, highest, lowest, pass %, grade spread.
 // Class-wise = each class with its subjects (and sections with their teachers); Subject-wise =
 // each subject across the classes; Teacher-wise = each teacher's papers and sections (timetable
-// teachers), with a line for the teacher as a whole. Printable. URL `view`.
+// teachers), with a line for the teacher as a whole. URL `view`.
+// Print: all together, each class / subject / teacher on its own page, or one of them alone (the
+// printer button on each block).
 export default function EvaluationPage() {
   const { campusId, exam, printer, branding } = useOutletContext()
   const [params, setParams] = useSearchParams()
@@ -34,14 +37,29 @@ export default function EvaluationPage() {
   const classes = (exam?.classes ?? []).filter((c) => c.papers.length)
   if (!exam) return null
 
-  const print = () => printer.print(
-    <div className="fee-page report-print bg-white text-black" style={{ width: '281mm' }}>
+  // the blocks of the view on screen: classes, subjects or teachers (key + title)
+  const blocks = !q.data ? [] : view === 'class'
+    ? q.data.classes.map((c) => ({ key: String(c.classInfo.id), title: `${classNameText(c.classInfo.name)} class` }))
+    : (view === 'teacher' ? teacherGroups(q.data) : subjectGroups(q.data)).map((g) => ({ key: String(g.key), title: g.title }))
+  const body = (only) => (view === 'class' ? <Tables data={q.data} printing only={only} /> : <GroupTables data={q.data} view={view} printing only={only} />)
+  const page = (key, heading, only) => (
+    <div key={key} className="fee-page report-print bg-white text-black" style={{ width: '281mm' }}>
       <ReportTitle titleUrl={branding.titleUrl} maxHeight="26mm" className="mb-2" />
-      <h1 className="mb-2 text-center text-lg font-bold uppercase">{VIEW_TITLE[view]} Evaluation Report · {exam.name}</h1>
-      {view === 'class' ? <Tables data={q.data} printing /> : <GroupTables data={q.data} view={view} printing />}
-    </div>,
-    'landscape',
+      <h1 className="mb-2 text-center text-lg font-bold uppercase"><RichText text={heading} ordinal /></h1>
+      {body(only)}
+    </div>
   )
+  const reportName = `${VIEW_TITLE[view]} Evaluation Report · ${exam.name}`
+  // all = one report; each = a page per class / subject / teacher; a key = that one alone
+  const print = (what = 'all') => {
+    if (what === 'all') printer.print(page('all', reportName), 'landscape')
+    else if (what === 'each') printer.print(<>{blocks.map((b) => page(b.key, `${reportName} · ${b.title}`, b.key))}</>, 'landscape')
+    else {
+      const b = blocks.find((x) => x.key === String(what))
+      if (b) printer.print(page(b.key, `${reportName} · ${b.title}`, b.key), 'landscape')
+    }
+  }
+  const eachLabel = { class: 'Each class on its own page', subject: 'Each subject on its own page', teacher: 'Each teacher on its own page' }[view]
 
   return (
     <div className="space-y-3">
@@ -61,26 +79,43 @@ export default function EvaluationPage() {
             {classes.map((c) => <SelectItem key={c.id} value={String(c.id)}><RichText text={classNameText(c.name)} ordinal /></SelectItem>)}
           </SelectContent>
         </Select>
-        <Button type="button" size="sm" variant="outline" className="ml-auto" disabled={!q.data?.classes?.length} onClick={print}>
-          <Printer className="mr-1 size-3.5" />Print
-        </Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger className={cn(buttonVariants({ size: 'sm', variant: 'outline' }), 'ml-auto')} disabled={!q.data?.classes?.length}>
+            <Printer className="mr-1 size-3.5" />Print<ChevronDown className="ml-1 size-3.5" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="min-w-56">
+            <DropdownMenuItem onClick={() => print('all')}>All together</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => print('each')}>{eachLabel} ({blocks.length})</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
       {q.loading && <Skeleton className="h-64 w-full rounded-2xl" />}
       {q.error && <Alert variant="destructive"><AlertDescription>{q.error}</AlertDescription></Alert>}
       {q.data?.mineOnly && <p className="text-xs text-muted-foreground">Your own subjects and sections: how your students did in the papers you teach.</p>}
       {q.data && !q.data.classes.length && <Empty>{q.data.mineOnly ? 'You teach none of the papers of this exam.' : 'No papers in this exam yet.'}</Empty>}
-      {q.data && (view === 'class' ? <Tables data={q.data} /> : <GroupTables data={q.data} view={view} />)}
+      {q.data && (view === 'class' ? <Tables data={q.data} onPrint={print} /> : <GroupTables data={q.data} view={view} onPrint={print} />)}
     </div>
   )
 }
 
-function Tables({ data, printing = false }) {
+// printer button on a block (screen only)
+function PrintOne({ onPrint, k, what }) {
+  if (!onPrint) return null
+  return (
+    <Button type="button" size="xs" variant="ghost" className="ml-auto self-center" title={`Print ${what} alone`} onClick={() => onPrint(String(k))}>
+      <Printer className="mr-1 size-3" />Print
+    </Button>
+  )
+}
+
+function Tables({ data, printing = false, only = null, onPrint = null }) {
   if (!data) return null
+  const list = only ? data.classes.filter((c) => String(c.classInfo.id) === String(only)) : data.classes
   const grades = data.gradeScale.map((g) => g.grade)
   const cell = printing ? 'border border-black px-1.5 py-0.5' : 'px-2 py-1.5'
   return (
     <div className={printing ? 'space-y-3' : 'space-y-4'}>
-      {data.classes.map((c) => (
+      {list.map((c) => (
         <div key={c.classInfo.id} className={printing ? '' : 'overflow-hidden rounded-2xl border border-border bg-card'}>
           <div className={cn('flex flex-wrap items-baseline gap-x-4 gap-y-1', printing ? 'mb-1 text-sm' : 'border-b border-border px-4 py-2')}>
             <p className="font-semibold"><RichText text={classNameText(c.classInfo.name)} ordinal /> class</p>
@@ -90,6 +125,7 @@ function Tables({ data, printing = false }) {
                 {c.summary.pending ? ` · pending ${c.summary.pending}` : ''} · pass {c.summary.passPercent ?? '—'}% · average {c.summary.average ?? '—'}%
               </p>
             )}
+            <PrintOne onPrint={onPrint} k={c.classInfo.id} what="this class" />
           </div>
           <div className={printing ? '' : 'overflow-x-auto'}>
             <table className={cn('w-full', printing ? 'border-collapse text-[10px]' : 'text-sm')}>
@@ -140,10 +176,10 @@ function SectionTeachers({ l }) {
   return <>{l.sectionName}{l.teachers?.length ? <> · <RichText text={l.teachers.join(', ')} /></> : ''}</>
 }
 
-function GroupTables({ data, view, printing = false }) {
+function GroupTables({ data, view, printing = false, only = null, onPrint = null }) {
   if (!data) return null
   const grades = data.gradeScale.map((g) => g.grade)
-  const groups = view === 'teacher' ? teacherGroups(data) : subjectGroups(data)
+  const groups = (view === 'teacher' ? teacherGroups(data) : subjectGroups(data)).filter((g) => !only || String(g.key) === String(only))
   const cell = printing ? 'border border-black px-1.5 py-0.5' : 'px-2 py-1.5'
   const pct = (v) => (v === null || v === undefined ? '—' : `${v}%`)
   const muted = (t) => <span className="font-normal text-muted-foreground"> {t}</span>
@@ -193,6 +229,7 @@ function GroupTables({ data, view, printing = false }) {
             <p className="text-xs">
               {g.sub} · appeared {g.summary.appeared} · passed {g.summary.passed} · pass {g.summary.passPercent ?? '—'}% · average {pct(g.summary.averagePercent)}
             </p>
+            <PrintOne onPrint={onPrint} k={g.key} what={view === 'teacher' ? 'this teacher' : 'this subject'} />
           </div>
           <div className={printing ? '' : 'overflow-x-auto'}>
             <table className={cn('w-full', printing ? 'border-collapse text-[10px]' : 'text-sm')}>

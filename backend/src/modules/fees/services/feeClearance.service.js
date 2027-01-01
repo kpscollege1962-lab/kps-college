@@ -1,7 +1,7 @@
 const { Op } = require('sequelize');
 const {
   sequelize, FeeClearance, FeeChallan, FeeChallanItem, FeeOpeningBalance, Enrollment, Student, ClassGroup, Section,
-  Campus, AcademicSession, User, CardIssue, CardIssueItem, CardTemplate,
+  Campus, AcademicSession, User,
 } = require('../../../models');
 const ApiError = require('../../../utils/ApiError');
 const { money, OPEN, periodLabel, periodIndex, getFeeSettings, fineDueOn, localToday } = require('../utils/feeMath');
@@ -246,7 +246,9 @@ const reopenAccount = async ({ campusId, clearanceId, reason, userId }) => {
 //   issued  = a live leaving certificate (title / design name "leaving" / SLC, not withdrawn)
 //   ready   = fee account closed, nothing owed, library clear: the SLC can be issued
 //   blocked = anything else, with the reasons
-const SLC_RE = /leaving|\bSLC\b/i;
+// Passed out students (completed the last class) get the CHARACTER certificate instead of the SLC
+// (Jan 2027): their row's `certificate` = 'character', issued = a live character certificate; it
+// needs the same clearance as the SLC (fees, library, discipline).
 const leaversReport = async ({ campusId, status = 'all', q, from, to, limit = 500 }) => {
   const { clearanceOf } = require('../../library/services/library.service');
   const text = String(q ?? '').trim();
@@ -265,34 +267,21 @@ const leaversReport = async ({ campusId, status = 'all', q, from, to, limit = 50
   });
   const ids = [...new Set(left.map((e) => e.student_id))];
   if (!ids.length) return { rows: [], totals: { all: 0, blocked: 0, ready: 0, issued: 0, owed: 0 } };
-  const [active, clearances, slcItems] = await Promise.all([
+  const { certificatesOf } = require('../../cards/utils/certKinds');
+  const [active, clearances, certs] = await Promise.all([
     Enrollment.findAll({ where: { student_id: { [Op.in]: ids }, status: 'active' }, attributes: ['student_id'], raw: true }),
     FeeClearance.findAll({ where: { student_id: { [Op.in]: ids }, status: 'closed' }, attributes: ['student_id', 'closed_at'], raw: true }),
-    CardIssueItem.findAll({
-      where: { student_id: { [Op.in]: ids }, status: 'issued' },
-      attributes: ['student_id', 'code'],
-      include: [{
-        model: CardIssue, as: 'issue', required: true, attributes: ['id', 'title', 'issue_date'], where: { kind: 'certificate', status: 'issued' },
-        include: [{ model: CardTemplate, as: 'template', attributes: ['id', 'name'] }],
-      }],
-    }),
+    certificatesOf(ids),
   ]);
   const stillHere = new Set(active.map((a) => a.student_id));
   const closedOn = new Map(clearances.map((c) => [c.student_id, c.closed_at]));
   // the discipline account closed by the Chief Proctor (null = before step 62: not required)
   const disciplineClosed = await require('../../discipline/services/discipline.service').closedStudentIds(ids);
-  const slcOf = new Map();
-  for (const it of slcItems) {
-    if (!SLC_RE.test(`${it.issue.title} ${it.issue.template?.name ?? ''}`)) continue;
-    const prev = slcOf.get(it.student_id);
-    if (!prev || String(it.issue.issue_date) > String(prev.issuedOn)) slcOf.set(it.student_id, { code: it.code, title: it.issue.title, issuedOn: it.issue.issue_date, issueId: it.issue.id });
-  }
-  // signed by the Principal (or the Super Admin)? Until then it cannot be printed or reach the student
-  if (slcOf.size) {
-    const { issuesSigned } = require('../../signatures/services/signatures.service');
-    const signed = await issuesSigned([...slcOf.values()].map((x) => ({ id: x.issueId, kind: 'certificate' })));
-    for (const x of slcOf.values()) x.signed = signed.has(x.issueId);
-  }
+  // the certificate each student gets: passed out = character certificate, else the SLC
+  const certOf = (e) => {
+    const c = certs.get(e.student_id);
+    return e.status === 'passed_out' ? c?.character ?? null : c?.slc ?? null;
+  };
   const seen = new Set();
   const people = [];
   for (const e of left) {
@@ -304,7 +293,9 @@ const leaversReport = async ({ campusId, status = 'all', q, from, to, limit = 50
   for (const e of people) {
     const [owed, library] = await Promise.all([owedOf(e.student_id), clearanceOf(e.student_id)]);
     const closed = closedOn.has(e.student_id);
-    const slc = slcOf.get(e.student_id) ?? null;
+    const character = e.status === 'passed_out';
+    const slc = certOf(e);
+    if (slc) slc.signed = true; // nothing waits for a signature any more (step 66)
     const reasons = [];
     if (owed.owed > 0) reasons.push(`Fees owed Rs ${owed.owed}`);
     else if (!closed) reasons.push('Fee account not closed');
@@ -320,6 +311,7 @@ const leaversReport = async ({ campusId, status = 'all', q, from, to, limit = 50
       feeAccount: closed ? { closed: true, closedAt: closedOn.get(e.student_id) } : { closed: false },
       disciplineAccount: disciplineClosed ? { closed: disciplineClosed.has(e.student_id) } : null,
       slc,
+      certificate: character ? 'character' : 'slc',
       state,
       reasons,
     });

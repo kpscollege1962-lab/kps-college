@@ -217,20 +217,23 @@ function CampusChallans({ campusId, sessionId, campusQuery, school = null }) {
       toast.error(err?.message || 'Could not load the fee cards')
       return
     }
+    // the single challans go to the printer as ONE block, so a design smaller than A4 fits as many
+    // on a page as it can (two cash challans + fee card on one A4, like "Fee cards"); the family
+    // sheets follow, each on its own page
+    const singles = live.filter((c) => !(c.familyNo && families.get(famKey(c)).length > 1))
     const done = new Set()
-    const sheets = []
+    const familySheets = []
     for (const c of live) {
-      if (c.familyNo && families.get(famKey(c)).length > 1) {
-        if (done.has(famKey(c))) continue
-        done.add(famKey(c))
-        const sheet = <FamilyChallanSheet challans={families.get(famKey(c))} settings={settings.data?.settings} titleUrl={branding.titleUrl} />
-        // a chosen challan design prints without page margins: keep the family sheet's own margin
-        sheets.push(printouts.designedFor(variant) ? <div key={famKey(c)} style={{ padding: '8mm' }}>{sheet}</div> : <Fragment key={famKey(c)}>{sheet}</Fragment>)
-      } else {
-        sheets.push(<Fragment key={c.sliceKey ?? c.id}>{printouts.challans([c], settings.data?.settings, branding.titleUrl, feeCards, variant)}</Fragment>)
-      }
+      if (!(c.familyNo && families.get(famKey(c)).length > 1) || done.has(famKey(c))) continue
+      done.add(famKey(c))
+      const sheet = <FamilyChallanSheet challans={families.get(famKey(c))} settings={settings.data?.settings} titleUrl={branding.titleUrl} />
+      // a chosen challan design prints without page margins: keep the family sheet's own margin
+      familySheets.push(printouts.designedFor(variant) ? <div key={famKey(c)} style={{ padding: '8mm' }}>{sheet}</div> : <Fragment key={famKey(c)}>{sheet}</Fragment>)
     }
-    print(<>{sheets}</>, 'landscape')
+    print(<>
+      {singles.length > 0 && printouts.challans(singles, settings.data?.settings, branding.titleUrl, feeCards, variant)}
+      {familySheets}
+    </>, 'landscape')
   }
 
   return (

@@ -18,6 +18,7 @@ import { isCardSize, isDocumentKind } from '../utils/design'
 import { dmy, longDay, todayIso } from '../utils/fields'
 import CardThumb from '../components/CardThumb'
 import CardPrint from '../components/CardPrint'
+import { useSessionContext } from '@/shells/portal/hooks/useSessionContext'
 
 const ALL = 'all'
 
@@ -51,7 +52,8 @@ function DocumentPrint({ tpl, campusId, canDesign, withCampus }) {
 
   // the whole campus once; class, section and search filter in the browser (the class list
   // never empties while a new list loads)
-  const people = useFeeQuery(`card-people:${campusId}:${audience}`, () => peopleService(campusId, { type: audience }))
+  const { activeSession } = useSessionContext() // the sidebar session: whose students are listed
+  const people = useFeeQuery(`card-people:${campusId}:${audience}:${activeSession?.id ?? ''}`, () => peopleService(campusId, { type: audience, sessionId: activeSession?.id }))
   const classes = people.data?.classes ?? []
   const sections = classes.find((c) => String(c.id) === classId)?.sections ?? []
   const needle = search.trim().toLowerCase()

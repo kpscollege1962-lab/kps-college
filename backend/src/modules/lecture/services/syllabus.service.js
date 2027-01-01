@@ -1,6 +1,6 @@
 const { Op } = require('sequelize');
 const {
-  sequelize, SyllabusPlan, SyllabusPlanItem, CourseChapter, CourseMaterialChapter, LectureLog, ClassGroup, Subject, User,
+  sequelize, SyllabusPlan, SyllabusPlanItem, CourseChapter, CourseMaterialChapter, LectureLog, ClassGroup, Subject, User, AcademicSession,
 } = require('../../../models');
 const ApiError = require('../../../utils/ApiError');
 const { localToday } = require('../../rota/utils/localDate');
@@ -118,9 +118,9 @@ const listPlans = async (campusId, actor, { classGroupId, subjectId, academicLev
   const cgIds = [...new Set(pairs.map((p) => p.classGroupId))];
   const subjIds = [...new Set(pairs.map((p) => p.subjectId))];
   const [plans, subjects, idx] = await Promise.all([
-    cgIds.length ? SyllabusPlan.findAll({ where: { campus_id: campusId, session_id: scope.session.id, class_group_id: cgIds, subject_id: subjIds }, include: [ITEM_INCLUDE] }) : [],
+    cgIds.length ? SyllabusPlan.findAll({ where: { campus_id: campusId, session_id: scope.sessionIds, class_group_id: cgIds, subject_id: subjIds }, include: [ITEM_INCLUDE] }) : [],
     subjIds.length ? Subject.findAll({ where: { id: subjIds }, attributes: ['id', 'name'] }) : [],
-    lectureIndex(campusId, scope.session.id, cgIds, subjIds),
+    lectureIndex(campusId, scope.sessionIds, cgIds, subjIds),
   ]);
   const planOf = new Map(plans.map((p) => [`${p.class_group_id}-${p.subject_id}`, p]));
   const subjectName = new Map(subjects.map((s) => [s.id, s.name]));
@@ -152,24 +152,27 @@ const loadPair = async (campusId, actor, cg, subj) => {
   const pair = scope.pairs.get(k);
   if (!pair || !canSeePair(scope, cg, subj)) throw new ApiError(404, 'This class does not have this subject in the timetable (or it is not yours)');
   const cls = scope.classes.find((c) => c.id === cg);
-  return { scope, pair, cls, k };
+  // The plan belongs to the session of its class (two sessions may be active together).
+  const sid = scope.sessionOf.get(cg) ?? scope.session.id;
+  const session = sid === scope.session.id ? scope.session : await AcademicSession.findByPk(sid);
+  return { scope, pair, cls, k, session };
 };
 
 // ── One plan (with the book's chapters to choose from) ─────────────────────────
 const getPlan = async (campusId, actor, classGroupId, subjectId) => {
   const cg = Number(classGroupId);
   const subj = Number(subjectId);
-  const { scope, pair, cls, k } = await loadPair(campusId, actor, cg, subj);
+  const { scope, pair, cls, k, session } = await loadPair(campusId, actor, cg, subj);
   const [plan, subject, bookChapters, idx] = await Promise.all([
-    SyllabusPlan.findOne({ where: { campus_id: campusId, session_id: scope.session.id, class_group_id: cg, subject_id: subj }, include: [ITEM_INCLUDE] }),
+    SyllabusPlan.findOne({ where: { campus_id: campusId, session_id: session.id, class_group_id: cg, subject_id: subj }, include: [ITEM_INCLUDE] }),
     Subject.findByPk(subj, { attributes: ['id', 'name'] }),
     CourseChapter.findAll({ where: { subject_id: subj, class_level: cls.level, is_active: true }, attributes: ['id', 'number', 'title'], order: [['number', 'ASC'], ['id', 'ASC']] }),
-    lectureIndex(campusId, scope.session.id, [cg], [subj]),
+    lectureIndex(campusId, session.id, [cg], [subj]),
   ]);
   const people = plan ? await peopleOf([plan]) : new Map();
   const canWrite = actor.manage || (actor.teach && scope.mine.has(k));
   return {
-    session: { id: scope.session.id, name: scope.session.name, startDate: day(scope.session.start_date), endDate: day(scope.session.end_date) },
+    session: { id: session.id, name: session.name, startDate: day(session.start_date), endDate: day(session.end_date) },
     classGroup: { id: cls.id, name: cls.name, level: cls.level, academicLevel: cls.academic_level },
     subject: { id: subject?.id ?? subj, name: subject?.name ?? '?' },
     teachers: pair.teachers,
@@ -208,7 +211,7 @@ const cleanItems = (items, bookIds) => {
 const savePlan = async (campusId, actor, classGroupId, subjectId, { items, submit = false, approve = false }) => {
   const cg = Number(classGroupId);
   const subj = Number(subjectId);
-  const { scope, cls } = await loadPair(campusId, actor, cg, subj);
+  const { scope, cls, session } = await loadPair(campusId, actor, cg, subj);
   assertWrite(scope, actor, cg, subj);
   if (approve && !actor.manage) throw new ApiError(403, 'Only the office can approve a syllabus');
   const book = await CourseChapter.findAll({ where: { subject_id: subj, class_level: cls.level }, attributes: ['id'] });
@@ -217,7 +220,7 @@ const savePlan = async (campusId, actor, classGroupId, subjectId, { items, submi
 
   await sequelize.transaction(async (transaction) => {
     let plan = await SyllabusPlan.findOne({
-      where: { campus_id: campusId, session_id: scope.session.id, class_group_id: cg, subject_id: subj },
+      where: { campus_id: campusId, session_id: session.id, class_group_id: cg, subject_id: subj },
       include: [{ model: SyllabusPlanItem, as: 'items' }],
       transaction,
       lock: transaction.LOCK.UPDATE,
@@ -239,7 +242,7 @@ const savePlan = async (campusId, actor, classGroupId, subjectId, { items, submi
     };
     if (!plan) {
       plan = await SyllabusPlan.create({
-        campus_id: campusId, session_id: scope.session.id, class_group_id: cg, subject_id: subj, created_by: actor.userId, ...values,
+        campus_id: campusId, session_id: session.id, class_group_id: cg, subject_id: subj, created_by: actor.userId, ...values,
       }, { transaction });
       plan.items = [];
     } else {
@@ -284,7 +287,7 @@ const markDone = async (campusId, actor, itemId, { done, date }) => {
   const item = await SyllabusPlanItem.findByPk(itemId, { include: [{ model: SyllabusPlan, as: 'plan' }] });
   if (!item || item.plan?.campus_id !== campusId) throw new ApiError(404, 'Chapter not found');
   const scope = await scopeOf(campusId, actor);
-  if (item.plan.session_id !== scope.session.id) throw new ApiError(409, 'This syllabus belongs to an earlier session');
+  if (!scope.sessionIds.includes(item.plan.session_id)) throw new ApiError(409, 'This syllabus belongs to an earlier session');
   assertWrite(scope, actor, item.plan.class_group_id, item.plan.subject_id);
   const today = localToday();
   const on = date ? day(date) : today;

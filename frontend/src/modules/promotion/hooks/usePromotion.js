@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { promotionPlanService, promoteStudentsService, moveUpService } from '../services/promotion.service'
+import { promotionPlanService, promoteStudentsService, moveUpService, saveMoveRuleService } from '../services/promotion.service'
 
 // The promotion plan of one campus + session (exam and percentage optional: the server picks the
 // final exam and the last used percentage).
@@ -22,6 +22,7 @@ export function usePromotion(campusId, sessionId, { examId, percent } = {}) {
 
   const promote = (body) => promoteStudentsService(campusId, body)
   const moveUp = (promotionId, body) => moveUpService(campusId, promotionId, body)
+  const saveMoveRule = (body) => saveMoveRuleService(campusId, body)
 
-  return { data, loading, error, reload: load, promote, moveUp }
+  return { data, loading, error, reload: load, promote, moveUp, saveMoveRule }
 }

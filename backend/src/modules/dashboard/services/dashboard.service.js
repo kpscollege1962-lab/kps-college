@@ -10,7 +10,8 @@ const {
   Campus, ClassGroup, Section, Enrollment, StaffPosting,
   AttendanceSession, AttendanceRecord, Homework, HomeworkSubmission, Subject, FeeChallan, Exam, ExamCandidate,
 } = require('../../../models');
-const { currentSession } = require('../../../utils/currentSession');
+const { currentSession, sessionIdsFor } = require('../../../utils/currentSession');
+const { teachingClasses } = require('../../../utils/runningClasses');
 const ApiError = require('../../../utils/ApiError');
 const { localToday } = require('../../rota/utils/localDate');
 const { listMyTimetable } = require('../../teacher/services/myTimetable.service');
@@ -60,19 +61,22 @@ const withRate = (d) => {
 
 // ── Office ──────────────────────────────────────────────────────────────────────────────────
 const officeDashboard = async ({ campusIds }) => {
-  const session = await activeSession(campusIds?.length === 1 ? campusIds[0] : null);
+  await activeSession(campusIds?.length === 1 ? campusIds[0] : null);
+  // Two sessions may be active together (a class held back at promotion): every active student
+  // counts (a student has one active enrollment) and every class taught now has a register.
+  const [sessionIds, live] = await Promise.all([sessionIdsFor(null), teachingClasses(campusIds?.length === 1 ? campusIds[0] : null)]);
   const today = localToday();
   const ids = campusIds ?? (await Campus.findAll({ attributes: ['id'], raw: true })).map((c) => c.id);
   const [enrolled, staffRows, sections, todaySessions, recent] = await Promise.all([
     Enrollment.findAll({
-      where: { campus_id: ids, session_id: session.id, status: 'active' },
+      where: { campus_id: ids, session_id: sessionIds, status: 'active' },
       attributes: [[col('classGroup.academic_level'), 'level'], [fn('COUNT', col('Enrollment.id')), 'n']],
       include: [{ model: ClassGroup, as: 'classGroup', attributes: [] }],
       group: [col('classGroup.academic_level')],
       raw: true,
     }),
     StaffPosting.findAll({ where: { campus_id: ids, is_active: 1 }, attributes: [[fn('COUNT', literal('DISTINCT staff_id')), 'n']], raw: true }),
-    Section.count({ include: [{ model: ClassGroup, as: 'classGroup', required: true, where: { campus_id: ids, session_id: session.id } }] }),
+    Section.count({ include: [{ model: ClassGroup, as: 'classGroup', required: true, where: { campus_id: ids, id: [...live.keys()] } }] }),
     AttendanceSession.findAll({ where: { campus_id: ids, date: today }, attributes: ['status'], raw: true }),
     attendanceByDate({ campus_id: ids }, addDays(today, -20), today),
   ]);
@@ -95,7 +99,8 @@ const officeDashboard = async ({ campusIds }) => {
 
 // ── Teacher ─────────────────────────────────────────────────────────────────────────────────
 const teacherDashboard = async (userId, campusId) => {
-  const session = await activeSession(campusId);
+  await activeSession(campusId);
+  const sessionIds = await sessionIdsFor(null); // the teacher's classes of every active session
   const today = localToday();
   const staff = await getMyStaffRecord(userId);
   const [timetable, formClasses] = await Promise.all([
@@ -112,7 +117,7 @@ const teacherDashboard = async (userId, campusId) => {
   // work posted over the last 14 days, per assigned date
   const from = addDays(today, -13);
   const posted = await Homework.findAll({
-    where: { campus_id: campusId, session_id: session.id, staff_id: staff.id, assigned_date: { [Op.between]: [from, today] } },
+    where: { campus_id: campusId, session_id: sessionIds, staff_id: staff.id, assigned_date: { [Op.between]: [from, today] } },
     attributes: ['id', 'type', 'assigned_date', 'class_group_id', 'section_id', 'subject_id'],
     include: [
       { model: ClassGroup, as: 'classGroup', attributes: ['name', 'level'] },
@@ -135,12 +140,12 @@ const teacherDashboard = async (userId, campusId) => {
   const [subs, sizes, toCheck] = await Promise.all([
     hws.length ? HomeworkSubmission.findAll({ where: { homework_id: hws.map((h) => h.id) }, attributes: ['homework_id'], raw: true }) : [],
     hws.length ? Enrollment.findAll({
-      where: { session_id: session.id, status: 'active', section_id: [...new Set(hws.map((h) => h.section_id))] },
+      where: { session_id: sessionIds, status: 'active', section_id: [...new Set(hws.map((h) => h.section_id))] },
       attributes: ['section_id', [fn('COUNT', col('id')), 'n']], group: ['section_id'], raw: true,
     }) : [],
     HomeworkSubmission.count({
       where: { status: 'submitted' },
-      include: [{ model: Homework, as: 'homework', required: true, where: { staff_id: staff.id, campus_id: campusId, session_id: session.id } }],
+      include: [{ model: Homework, as: 'homework', required: true, where: { staff_id: staff.id, campus_id: campusId, session_id: sessionIds } }],
     }),
   ]);
   const subCount = new Map();

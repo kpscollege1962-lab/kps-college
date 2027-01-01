@@ -15,6 +15,9 @@ const promoteRules = [
   body('sessionId').isInt({ min: 1 }).withMessage('Session is required').toInt(),
   body('examId').isInt({ min: 1 }).withMessage('Choose the exam').toInt(),
   percentRule(body('percent').exists().withMessage('Type the promotion percentage')),
+  // the classes promoted now (none = every class); the others stay in this session for now
+  body('classGroupIds').optional().isArray({ min: 1, max: 100 }).withMessage('Tick the classes to promote'),
+  body('classGroupIds.*').isInt({ min: 1 }).toInt(),
 ];
 
 const moveUpRules = [
@@ -27,4 +30,12 @@ const moveUpRules = [
   body('sectionId').optional({ values: 'null' }).isInt({ min: 1 }).toInt(),
 ];
 
-module.exports = { previewRules, promoteRules, moveUpRules };
+// who moves to another campus at promotion (step 72); toCampusId null = nobody
+const moveRuleRules = [
+  campusParam,
+  body('toCampusId').optional({ values: 'null' }).isInt({ min: 1 }).withMessage('Choose the campus').toInt(),
+  body('who').optional().isIn(['boys', 'girls', 'all']).withMessage('Choose who moves: boys, girls or every student'),
+  body('level').optional({ values: 'null' }).isInt({ min: 0, max: 50 }).withMessage('Choose the class').toInt(),
+];
+
+module.exports = { previewRules, promoteRules, moveUpRules, moveRuleRules };

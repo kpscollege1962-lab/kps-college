@@ -55,10 +55,19 @@ const passMarksOf = (paper, exam) => {
 // those that are single. The upload must have exactly `expected` pages.
 const ANSWER_SHEET_PAGES = 4;
 const CONTINUATION_PAGES = { double: 4, single: 2 };
+// A continuation sheet number starting with S is a SINGLE sheet (2 pages), one starting with D a
+// DOUBLE sheet (4 pages) (client, 31 Dec 2026); other numbers follow the D / S switch of the Exam
+// hall page (default double). Front copy: exams/utils/sheetPages.js isSingleNo.
+const isSingleNo = (n, singles = []) => {
+  const text = String(n ?? '').trim();
+  if (/^s/i.test(text)) return true;
+  if (/^d/i.test(text)) return false;
+  return singles.some((x) => String(x).trim().toLowerCase() === text.toLowerCase());
+};
 const sheetPagesOf = (nos = [], singles = []) => {
-  const single = new Set(singles.map((n) => String(n).toLowerCase()));
-  const singlesCount = nos.filter((n) => single.has(String(n).toLowerCase())).length;
-  const doubles = nos.length - singlesCount;
+  const list = nos ?? [];
+  const singlesCount = list.filter((n) => isSingleNo(n, singles ?? [])).length;
+  const doubles = list.length - singlesCount;
   return {
     answerSheet: ANSWER_SHEET_PAGES, doubles, singles: singlesCount,
     expected: ANSWER_SHEET_PAGES + doubles * CONTINUATION_PAGES.double + singlesCount * CONTINUATION_PAGES.single,
@@ -109,6 +118,22 @@ const paperTotalOf = (parts, got) => {
 // (exam_paper_teachers) replaces them: a named teacher (still posted at the campus), or nobody =
 // the exam office. Lecture passes withParts false (nothing to teach); class tests pass
 // withAppointed false (their own timetable classes only).
+// subjectTeachers over every session taught now: two sessions may be active together after a
+// partial promotion (9th held back in 2026, the promoted 8th in 2027's 9th); class ids say the
+// session, so the maps simply join. -> { map, sessionIds }
+const subjectTeachersNow = async (campusId, options) => {
+  const { sessionIdsFor } = require('../../../utils/currentSession');
+  const sessionIds = await sessionIdsFor(null);
+  const { teachingClasses } = require('../../../utils/runningClasses');
+  const [maps, live] = await Promise.all([
+    Promise.all(sessionIds.map((id) => subjectTeachers(campusId, id, options))),
+    teachingClasses(campusId),
+  ]);
+  // only classes taught now: an emptied class of the older session (everyone promoted) drops out
+  const map = new Map(maps.flatMap((m) => [...m]).filter(([key]) => live.has(Number(key.split('-')[0]))));
+  return { map, sessionIds };
+};
+
 const subjectTeachers = async (campusId, sessionId, { withParts = true, withAppointed = withParts } = {}) => {
   const slots = await TimetableSlot.findAll({
     where: { temp_id: 0 }, // the normal timetable, never a temporary one
@@ -263,6 +288,6 @@ const marksClosedReason = (paper, now = new Date()) => {
 };
 
 module.exports = {
-  DEFAULT_GRADE_SCALE, KINDS, STATUSES, isExamSubject, num, round2, scaleOf, gradeFor, passMarksOf, passPercentOf, sheetPagesOf, sheetPagesText, ANSWER_SHEET_PAGES, CONTINUATION_PAGES, partsOf, paperTotalOf, paperEndsAt, marksClosedReason,
-  subjectTeachers, levelPaperMap, teaches, findExam, actorOf,
+  DEFAULT_GRADE_SCALE, KINDS, STATUSES, isExamSubject, num, round2, scaleOf, gradeFor, passMarksOf, passPercentOf, sheetPagesOf, sheetPagesText, isSingleNo, ANSWER_SHEET_PAGES, CONTINUATION_PAGES, partsOf, paperTotalOf, paperEndsAt, marksClosedReason,
+  subjectTeachers, subjectTeachersNow, levelPaperMap, teaches, findExam, actorOf,
 };

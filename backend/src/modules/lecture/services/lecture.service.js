@@ -4,6 +4,7 @@ const {
   ClassGroup, Section, Subject, Staff, User,
 } = require('../../../models');
 const { currentSession } = require('../../../utils/currentSession');
+const { teachingClasses, sessionsIn } = require('../../../utils/runningClasses');
 const ApiError = require('../../../utils/ApiError');
 const { saveUpload, headOfFile, removeFile } = require('../../../utils/localFiles');
 const { subjectTeachers } = require('../../exams/utils/examRules');
@@ -38,12 +39,24 @@ const activeSession = async (campusId) => {
 //   pairs:    Map `${cg}-${subj}` -> { classGroupId, subjectId, sectionIds:Set, teachers:[{id,name}] }
 //   mine:     Set of `${cg}-${subj}` the actor teaches (teachers)
 //   mineSect: Set of `${cg}-${sec}-${subj}` the actor teaches
-const scopeOf = async (campusId, actor) => {
+// Every session taught now: two may be active together after a partial promotion (9th held back
+// in 2026, the promoted 8th in 2027's 9th). A class id says its session (`sessionOf`).
+const lectureSessionIds = async (campusId) => {
   const session = await activeSession(campusId);
-  const [teachers, classes] = await Promise.all([
-    subjectTeachers(campusId, session.id, { withParts: false }),
-    ClassGroup.findAll({ where: { campus_id: campusId, session_id: session.id }, attributes: ['id', 'name', 'level', 'academic_level'], order: [['level', 'ASC'], ['name', 'ASC']] }),
+  const live = await teachingClasses(campusId);
+  return { session, live, sessionIds: [...new Set([session.id, ...[...live.values()].map((c) => c.sessionId)])] };
+};
+
+const scopeOf = async (campusId, actor) => {
+  const { session, sessionIds, live } = await lectureSessionIds(campusId);
+  const [teacherMaps, classes] = await Promise.all([
+    Promise.all(sessionIds.map((id) => subjectTeachers(campusId, id, { withParts: false }))),
+    ClassGroup.findAll({ where: { campus_id: campusId, session_id: sessionIds }, attributes: ['id', 'name', 'level', 'academic_level', 'session_id'], order: [['level', 'ASC'], ['name', 'ASC']] }),
   ]);
+  // the timetable pairs of classes taught now (an emptied class of the older session drops out;
+  // its course files stay listed for the office through `classes`)
+  const teachers = new Map(teacherMaps.flatMap((m) => [...m]).filter(([key]) => !live.size || live.has(Number(key.split('-')[0]))));
+  const sessionOf = new Map(classes.map((c) => [c.id, c.session_id]));
   const classIds = new Set(classes.map((c) => c.id));
   const pairs = new Map();
   const mine = new Set();
@@ -58,7 +71,9 @@ const scopeOf = async (campusId, actor) => {
     for (const s of staff) if (!p.teachers.some((t) => t.id === s.id)) p.teachers.push(s);
     if (actor.staffId && staff.some((s) => s.id === actor.staffId)) { mine.add(k); mineSect.add(key); }
   }
-  return { session, classes, pairs, mine, mineSect, all: actor.manage || actor.read };
+  // two sessions running: class names carry their session ("9th · 2027")
+  const classLabel = (c) => (sessionsIn(live) > 1 && live.get(c.id) ? `${c.name} · ${live.get(c.id).sessionName}` : c.name);
+  return { session, sessionIds, sessionOf, classes, classLabel, pairs, mine, mineSect, all: actor.manage || actor.read };
 };
 
 const canSeePair = (scope, cg, subj) => scope.all || scope.mine.has(`${cg}-${subj}`);
@@ -87,7 +102,7 @@ const options = async (campusId, actor) => {
     .filter((c) => visible.some(([, p]) => p.classGroupId === c.id))
     .map((c) => ({
       id: c.id,
-      name: c.name,
+      name: scope.classLabel(c),
       level: c.level,
       academicLevel: c.academic_level,
       subjects: visible
@@ -168,7 +183,7 @@ const assertOwner = (scope, actor, m) => {
 
 const listMaterials = async (campusId, actor, { classGroupId, subjectId, staffId, q, academicLevel } = {}) => {
   const scope = await scopeOf(campusId, actor);
-  const where = { campus_id: campusId, session_id: scope.session.id };
+  const where = { campus_id: campusId, session_id: scope.sessionIds };
   if (classGroupId) where.class_group_id = classGroupId;
   if (subjectId) where.subject_id = subjectId;
   if (staffId === 0) where.staff_id = null;
@@ -281,7 +296,7 @@ const createMaterial = async (campusId, actor, body, file) => {
     return await sequelize.transaction(async (transaction) => {
       const m = await CourseMaterial.create({
         campus_id: campusId,
-        session_id: scope.session.id,
+        session_id: scope.sessionOf.get(classGroupId) ?? scope.session.id,
         class_group_id: classGroupId,
         subject_id: subjectId,
         staff_id: staffId,
@@ -375,9 +390,9 @@ const deleteMaterial = async (campusId, actor, id) => {
 };
 
 const listDeleted = async (campusId, actor) => {
-  const session = await activeSession(campusId);
+  const { sessionIds } = await lectureSessionIds(campusId);
   const rows = await CourseMaterial.findAll({
-    where: { campus_id: campusId, session_id: session.id, deletedAt: { [Op.ne]: null } },
+    where: { campus_id: campusId, session_id: sessionIds, deletedAt: { [Op.ne]: null } },
     include: MATERIAL_INCLUDE,
     paranoid: false,
     order: [['deletedAt', 'DESC']],
@@ -412,12 +427,12 @@ const coverage = async (campusId, actor) => {
   const scope = await scopeOf(campusId, actor);
   const [materials, logs, subjects] = await Promise.all([
     CourseMaterial.findAll({
-      where: { campus_id: campusId, session_id: scope.session.id },
+      where: { campus_id: campusId, session_id: scope.sessionIds },
       attributes: ['id', 'class_group_id', 'subject_id', 'staff_id', 'page_count', 'createdAt'],
       include: [{ model: CourseMaterialChapter, as: 'chapters', attributes: ['id'] }],
     }),
     LectureLog.findAll({
-      where: { campus_id: campusId, session_id: scope.session.id },
+      where: { campus_id: campusId, session_id: scope.sessionIds },
       attributes: ['class_group_id', 'subject_id', [sequelize.fn('COUNT', sequelize.col('id')), 'n'], [sequelize.fn('MAX', sequelize.col('taught_on')), 'last']],
       group: ['class_group_id', 'subject_id'],
       raw: true,
@@ -621,7 +636,7 @@ const logDto = (l, actor) => ({
 
 const listLogs = async (campusId, actor, { from, to, classGroupId, sectionId, subjectId, staffId, materialId, limit = 300 }) => {
   const scope = await scopeOf(campusId, actor);
-  const where = { campus_id: campusId, session_id: scope.session.id };
+  const where = { campus_id: campusId, session_id: scope.sessionIds };
   if (from || to) where.taught_on = { ...(from ? { [Op.gte]: from } : {}), ...(to ? { [Op.lte]: to } : {}) };
   if (classGroupId) where.class_group_id = classGroupId;
   if (sectionId) where.section_id = sectionId;
@@ -676,7 +691,7 @@ const checkLogBody = async (campusId, actor, scope, body, current = null) => {
 const createLog = async (campusId, actor, body) => {
   const scope = await scopeOf(campusId, actor);
   const data = await checkLogBody(campusId, actor, scope, body);
-  const l = await LectureLog.create({ ...data, campus_id: campusId, session_id: scope.session.id, user_id: actor.userId });
+  const l = await LectureLog.create({ ...data, campus_id: campusId, session_id: scope.sessionOf.get(data.class_group_id) ?? scope.session.id, user_id: actor.userId });
   const full = await LectureLog.findByPk(l.id, { include: LOG_INCLUDE });
   return { log: logDto(full, actor) };
 };

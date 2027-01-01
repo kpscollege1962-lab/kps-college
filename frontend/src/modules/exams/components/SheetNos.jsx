@@ -2,10 +2,12 @@ import { useState } from 'react'
 import { X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Input } from '@/components/ui/input'
+import { isSingleNo, prefixKind } from '../utils/sheetPages'
 
 // Extra (continuation) sheet numbers: chips + a box (Enter, comma or leaving the box adds one).
 // Each chip has a D / S switch (step 57): Double = 4 pages (new sheets), Single = 2 pages.
-// `singles` = the numbers that are single, `onSinglesChange(list)`.
+// `singles` = the numbers that are single, `onSinglesChange(list)`. A number starting with S is
+// always single and one starting with D always double (client, 31 Dec 2026): no switch for those.
 export default function SheetNos({ value, onChange, singles = [], onSinglesChange, disabled, max = 20 }) {
   const [text, setText] = useState('')
   const add = () => {
@@ -24,11 +26,17 @@ export default function SheetNos({ value, onChange, singles = [], onSinglesChang
   return (
     <div className="flex min-w-36 flex-wrap items-center gap-1">
       {value.map((n) => {
-        const single = singles.includes(n)
+        const single = isSingleNo(n, singles)
+        const fixed = prefixKind(n)
         return (
           <span key={n} className="inline-flex items-center gap-0.5 rounded bg-muted px-1.5 py-0.5 font-mono text-[11px]">
             {n}
-            {onSinglesChange && !disabled ? (
+            {fixed ? (
+              <span title={single ? 'Starts with S: single sheet (2 pages)' : 'Starts with D: double sheet (4 pages)'}
+                className={cn('rounded px-1 font-sans text-[10px] font-semibold', single ? 'text-amber-700 dark:text-amber-400' : 'text-muted-foreground')}>
+                {single ? '2p' : '4p'}
+              </span>
+            ) : onSinglesChange && !disabled ? (
               <button type="button" onClick={() => flip(n)}
                 title={single ? 'Single sheet (2 pages): click for Double' : 'Double sheet (4 pages): click for Single'}
                 className={cn('rounded px-1 font-sans text-[10px] font-semibold', single ? 'bg-amber-200 text-amber-900 dark:bg-amber-900 dark:text-amber-100' : 'bg-background text-muted-foreground')}>

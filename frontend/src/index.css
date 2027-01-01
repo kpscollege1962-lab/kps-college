@@ -242,3 +242,9 @@ input[type="time"]::-webkit-calendar-picker-indicator:hover {
 .report-studio-content :is(.report-print, .attendance-report-print-target) :not(h1, h2, h1 *, h2 *, sup, sub) { font-size: 11px !important; }
 .report-studio-content .report-print.result-sheet-print, .report-studio-content .report-print.result-sheet-print :not(h1, h2, h1 *, h2 *, sup, sub) { font-size: var(--rs-size, 8px) !important; }
 .report-studio-content .report-print.result-sheet-print .rs-head, .report-studio-content .report-print.result-sheet-print .rs-head * { font-size: 10px !important; }
+
+/* The formula editor (components/math/FormulaDialog.jsx, MathLive): full width, no own menu /
+   keyboard buttons (the palette above it does that) */
+math-field.kps-mathfield { display: block; width: 100%; border: 0; outline: none; background: transparent; font-size: 1.6rem; }
+math-field.kps-mathfield::part(menu-toggle),
+math-field.kps-mathfield::part(virtual-keyboard-toggle) { display: none; }

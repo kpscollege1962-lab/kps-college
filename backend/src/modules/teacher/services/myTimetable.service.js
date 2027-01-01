@@ -3,7 +3,7 @@ const {
   TimetableSlot, TimetablePeriod, TimetablePeriodTiming,
   ClassGroup, Section, Subject,
 } = require('../../../models');
-const { currentSession } = require('../../../utils/currentSession');
+const { teachingClasses, sessionsIn } = require('../../../utils/runningClasses');
 const ApiError = require('../../../utils/ApiError');
 const { getMyStaffRecord } = require('../utils/myStaff');
 const { subjectsForTeacher } = require('../utils/slotSubjects');
@@ -20,8 +20,14 @@ const { issuedTempOn } = require('../../timetable/utils/board');
 const listMyTimetable = async (userId, campusId, { date = localToday(), useTemp = true } = {}) => {
   const staff = await getMyStaffRecord(userId);
 
-  const activeSession = await currentSession(campusId);
-  if (!activeSession) throw new ApiError(404, 'No active academic session is configured');
+  // Every class taught NOW: while two sessions are active (a class held back at promotion) the
+  // teacher's classes of both come together, each with its session (runningClasses.js).
+  const live = await teachingClasses(campusId);
+  if (!live.size) throw new ApiError(404, 'No active academic session is configured');
+  const sessionOf = (classGroupId) => live.get(classGroupId) ?? null;
+  // two sessions running: every class name carries its session ("9th · 2026")
+  const multi = sessionsIn(live) > 1;
+  const nameOf = (cg) => (multi && live.get(cg.id) ? `${cg.name} · ${live.get(cg.id).sessionName}` : cg.name);
 
   const temp = useTemp ? await issuedTempOn(campusId, date) : null;
   const tempId = temp?.id ?? 0;
@@ -38,8 +44,8 @@ const listMyTimetable = async (userId, campusId, { date = localToday(), useTemp 
       {
         model: ClassGroup, as: 'classGroup',
         required: true,
-        where: { campus_id: campusId, session_id: activeSession.id },
-        attributes: ['id', 'name', 'level'],
+        where: { campus_id: campusId, id: [...live.keys()] },
+        attributes: ['id', 'name', 'level', 'session_id'],
       },
       { model: Section, as: 'section', attributes: ['id', 'name'] },
       { model: Subject, as: 'subject1', attributes: ['id', 'name'] },
@@ -59,15 +65,17 @@ const listMyTimetable = async (userId, campusId, { date = localToday(), useTemp 
   };
 
   const rotaEntries = cover
-    .filter(({ entry }) => entry.classGroup?.session_id === activeSession.id && !entry.period?.is_assembly)
+    .filter(({ entry }) => live.has(entry.class_group_id) && !entry.period?.is_assembly)
     .map(({ entry, slot, subjects }) => ({
       slotId:       `rota-${entry.id}`,
       periodId:     entry.period.id,
       periodNumber: entry.period.period_number,
       isAssembly:   false,
       classGroupId: entry.classGroup.id,
-      className:    entry.classGroup.name,
+      className:    nameOf(entry.classGroup),
       level:        entry.classGroup.level,
+      sessionId:    sessionOf(entry.class_group_id)?.sessionId ?? null,
+      sessionName:  sessionOf(entry.class_group_id)?.sessionName ?? null,
       sectionId:    entry.section?.id ?? null,
       sectionName:  entry.section?.name ?? null,
       subjects,
@@ -84,8 +92,10 @@ const listMyTimetable = async (userId, campusId, { date = localToday(), useTemp 
       periodNumber: slot.period.period_number,
       isAssembly:   Boolean(slot.period.is_assembly),
       classGroupId: slot.classGroup.id,
-      className:    slot.classGroup.name,
+      className:    nameOf(slot.classGroup),
       level:        slot.classGroup.level,
+      sessionId:    sessionOf(slot.classGroup.id)?.sessionId ?? null,
+      sessionName:  sessionOf(slot.classGroup.id)?.sessionName ?? null,
       sectionId:    slot.section?.id ?? null,
       sectionName:  slot.section?.name ?? null,
       subjects:     subjectsForTeacher(slot, staff.id),

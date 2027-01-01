@@ -123,6 +123,14 @@ export default function ResultsPage() {
               onClick={() => printer.print(<ResultSheetPrint exam={exam} data={data} rows={sort.rows} title={title} titleUrl={branding.titleUrl} />, 'landscape')}>
               <Printer className="mr-1 size-3.5" />Result sheet
             </Button>
+            {/* the meeting copy (client, 31 Dec 2026): Controller of Examinations, Campus Admin (+ admins) */}
+            {can('update', 'Exam') && (
+              <Button type="button" size="sm" variant="outline" disabled={!data.rows.length}
+                title="The result sheet for the meeting: after the %, Promised %, Previous promised, Meeting date and Signature to fill in"
+                onClick={() => printer.print(<ResultSheetPrint meeting exam={exam} data={data} rows={sort.rows} title={title} titleUrl={branding.titleUrl} />, 'landscape')}>
+                <Printer className="mr-1 size-3.5" />Result sheet for meeting
+              </Button>
+            )}
             {multi?.exams.length > 1 && (
               <Button type="button" size="sm" variant="outline" disabled={!data.rows.length} onClick={() => printMulti(data.rows)}
                 title={`One marks sheet with ${multi.exams.map((e) => e.name).join(', ')}`}>

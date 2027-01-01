@@ -2,10 +2,11 @@ const { Op } = require('sequelize');
 const {
   sequelize, ClassTest, ClassTestMark, ExamPaper, Exam, ClassGroup, Section, Subject, Staff, Enrollment, Student, PortalNotice,
 } = require('../../../models');
-const { currentSession } = require('../../../utils/currentSession');
+const { currentSession, sessionIdsFor } = require('../../../utils/currentSession');
 const ApiError = require('../../../utils/ApiError');
-const { num, round2, subjectTeachers, teaches } = require('../utils/examRules');
+const { num, round2, subjectTeachers, subjectTeachersNow, teaches } = require('../utils/examRules');
 const { localToday } = require('../../rota/utils/localDate');
+const { teachingClasses, sessionsIn } = require('../../../utils/runningClasses');
 const { clean: cleanNotice } = require('../../requests/services/notices.service');
 
 // Class tests and quizzes (step 38): a TEMPORARY arrangement any teacher makes for a class +
@@ -33,10 +34,13 @@ const INCLUDE = [
   { model: Staff, as: 'staff', attributes: ['id', 'full_name', 'gender'] },
 ];
 
+// { id (the current session), ids (every active session: two may be active together after a
+// partial promotion; a class id says its session, a test takes the session of its class) }
 const activeSession = async (campusId) => {
   const s = await currentSession(campusId);
   if (!s) throw new ApiError(409, 'There is no active session');
-  return s;
+  const ids = await sessionIdsFor(null);
+  return { id: s.id, ids: ids.length ? ids : [s.id] };
 };
 
 const testDto = (t, actor, extra = {}) => ({
@@ -67,13 +71,16 @@ const testDto = (t, actor, extra = {}) => ({
 // The class + section + subject pairs the teacher teaches (office: every pair of the timetable).
 const options = async (campusId, actor) => {
   const session = await activeSession(campusId);
-  const map = await subjectTeachers(campusId, session.id, { withAppointed: false });
+  const { map } = await subjectTeachersNow(campusId, { withAppointed: false });
   const [classes, subjects] = await Promise.all([
-    ClassGroup.findAll({ where: { campus_id: campusId, session_id: session.id }, attributes: ['id', 'name', 'level'], include: [{ model: Section, as: 'sections', attributes: ['id', 'name'] }] }),
+    ClassGroup.findAll({ where: { campus_id: campusId, session_id: session.ids }, attributes: ['id', 'name', 'level', 'session_id'], include: [{ model: Section, as: 'sections', attributes: ['id', 'name'] }] }),
     Subject.findAll({ attributes: ['id', 'name'], raw: true }),
   ]);
   const classOf = new Map(classes.map((c) => [c.id, c]));
   const subjectName = new Map(subjects.map((s) => [s.id, s.name]));
+  // two sessions running: class names carry their session ("9th · 2027")
+  const live = await teachingClasses(campusId);
+  const nameOf = (c) => (sessionsIn(live) > 1 && live.get(c.id) ? `${c.name} · ${live.get(c.id).sessionName}` : c.name);
   const pairs = [];
   for (const [key, staff] of map) {
     const [cg, sec, subj] = key.split('-').map(Number);
@@ -81,7 +88,7 @@ const options = async (campusId, actor) => {
     if (!c) continue;
     if (!actor.manageTests && !staff.some((s) => s.id === actor.staffId)) continue;
     pairs.push({
-      classGroupId: cg, className: c.name, level: c.level, sectionId: sec, sectionName: c.sections.find((s) => s.id === sec)?.name ?? '',
+      classGroupId: cg, className: nameOf(c), level: c.level, sessionId: c.session_id, sectionId: sec, sectionName: c.sections.find((s) => s.id === sec)?.name ?? '',
       subjectId: subj, subject: subjectName.get(subj) ?? '', teachers: staff.map((s) => ({ id: s.id, name: s.name })),
     });
   }
@@ -93,14 +100,14 @@ const options = async (campusId, actor) => {
 // office / readers: every test of the campus.
 const listTests = async (campusId, actor, { from, to, classGroupId, sectionId, mine } = {}) => {
   const session = await activeSession(campusId);
-  const where = { campus_id: campusId, session_id: session.id };
+  const where = { campus_id: campusId, session_id: session.ids };
   if (from || to) where.test_date = { ...(from ? { [Op.gte]: from } : {}), ...(to ? { [Op.lte]: to } : {}) };
   if (classGroupId) where.class_group_id = classGroupId;
   if (sectionId) where.section_id = sectionId;
   if (mine && actor.staffId) where.staff_id = actor.staffId;
   let rows = await ClassTest.findAll({ where, include: INCLUDE, order: [['test_date', 'ASC'], ['start_time', 'ASC'], ['id', 'ASC']] });
   if (!actor.readTests) {
-    const map = await subjectTeachers(campusId, session.id, { withAppointed: false });
+    const { map } = await subjectTeachersNow(campusId, { withAppointed: false });
     const mySections = new Set();
     for (const [key, staff] of map) if (staff.some((s) => s.id === actor.staffId)) mySections.add(key.split('-').slice(0, 2).join('-'));
     rows = rows.filter((t) => t.staff_id === actor.staffId || mySections.has(`${t.class_group_id}-${t.section_id}`));
@@ -125,14 +132,14 @@ const assertOwner = (t, actor) => {
 // The checks for a new / moved test. Returns the teacher (staff id) of the test.
 const check = async (campusId, session, actor, d, selfId = null, transaction = null) => {
   const [cg, section, subject] = await Promise.all([
-    ClassGroup.findOne({ where: { id: d.classGroupId, campus_id: campusId, session_id: session.id }, transaction }),
+    ClassGroup.findOne({ where: { id: d.classGroupId, campus_id: campusId, session_id: session.ids }, transaction }),
     Section.findOne({ where: { id: d.sectionId, class_group_id: d.classGroupId }, transaction }),
     Subject.findByPk(d.subjectId, { transaction }),
   ]);
   if (!cg || !section) throw new ApiError(404, 'Class / section not found in the active session');
   if (!subject) throw new ApiError(404, 'Subject not found');
   if (d.date < localToday()) throw new ApiError(422, 'A class test cannot be arranged for a past date');
-  const map = await subjectTeachers(campusId, session.id, { withAppointed: false });
+  const map = await subjectTeachers(campusId, cg.session_id, { withAppointed: false });
   let staffId = actor.staffId;
   if (!actor.manageTests) {
     if (!teaches(map, actor.staffId, d.classGroupId, d.subjectId, d.sectionId)) {
@@ -146,7 +153,7 @@ const check = async (campusId, session, actor, d, selfId = null, transaction = n
   // never on a day the class writes an exam paper
   const paper = await ExamPaper.findOne({
     where: { class_group_id: d.classGroupId, paper_date: d.date },
-    include: [{ model: Exam, as: 'exam', attributes: ['id', 'name', 'status'], where: { campus_id: campusId, session_id: session.id } }, { model: Subject, as: 'subject', attributes: ['name'] }],
+    include: [{ model: Exam, as: 'exam', attributes: ['id', 'name', 'status'], where: { campus_id: campusId, session_id: cg.session_id } }, { model: Subject, as: 'subject', attributes: ['name'] }],
     transaction,
   });
   if (paper) throw new ApiError(409, `The class writes an exam paper that day (${paper.exam?.name}: ${paper.subject?.name}). Choose another day.`);
@@ -166,7 +173,7 @@ const check = async (campusId, session, actor, d, selfId = null, transaction = n
       throw new ApiError(409, `The section already has a ${o.subject?.name} ${KIND[o.kind].toLowerCase()} that day`);
     }
   }
-  return { staffId, className: cg.name, sectionName: section.name, subjectName: subject.name };
+  return { staffId, sessionId: cg.session_id, className: cg.name, sectionName: section.name, subjectName: subject.name };
 };
 
 const noticeOf = (d, names, cancelled = false) => {
@@ -211,7 +218,7 @@ const createTest = async (campusId, actor, d) => {
   return sequelize.transaction(async (transaction) => {
     const names = await check(campusId, session, actor, d, null, transaction);
     const t = await ClassTest.create({
-      ...values(d), campus_id: campusId, session_id: session.id, class_group_id: d.classGroupId, section_id: d.sectionId, subject_id: d.subjectId,
+      ...values(d), campus_id: campusId, session_id: names.sessionId, class_group_id: d.classGroupId, section_id: d.sectionId, subject_id: d.subjectId,
       staff_id: names.staffId, status: 'scheduled', created_by: actor.userId, updated_by: actor.userId,
     }, { transaction });
     if (d.tellStudents !== false) await t.update({ notice_id: await announce(campusId, t, d, names, actor.userId, transaction) }, { transaction });

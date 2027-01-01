@@ -3,7 +3,7 @@ const {
   sequelize, LibraryBook, LibraryCopy, LibraryLoan, LibrarySetting,
   Student, Staff, StaffPosting, Enrollment, ClassGroup, Section, User,
 } = require('../../../models');
-const { currentSession } = require('../../../utils/currentSession');
+const { sessionIdsFor } = require('../../../utils/currentSession');
 const ApiError = require('../../../utils/ApiError');
 const { money } = require('../../fees/utils/feeMath');
 const { localToday } = require('../../rota/utils/localDate');
@@ -193,16 +193,18 @@ const updateCopy = async (campusId, copyId, { status, conditionNote }) => {
 };
 
 // ── Borrowers (the campus's students and staff) ────────────────────────────────
-const activeSession = (campusId) => currentSession(campusId);
+// A student studying now = an active enrollment in any active session (two sessions may be active
+// together after a partial promotion; a student has one active enrollment).
+const activeSessionIds = () => sessionIdsFor(null);
 
 const searchBorrowers = async (campusId, q) => {
   const text = String(q ?? '').trim();
   if (text.length < 2) return { borrowers: [] };
   const like = { [Op.like]: `%${text}%` };
-  const session = await activeSession(campusId);
+  const sessionIds = await activeSessionIds();
   const [students, staff] = await Promise.all([
-    session ? Enrollment.findAll({
-      where: { campus_id: campusId, session_id: session.id, status: 'active' },
+    sessionIds.length ? Enrollment.findAll({
+      where: { campus_id: campusId, session_id: sessionIds, status: 'active' },
       include: [
         { model: Student, as: 'student', required: true, attributes: ['id', 'full_name', 'gr_no', 'father_name', 'gender', 'photo_url'], where: { [Op.or]: [{ full_name: like }, { gr_no: like }] } },
         { model: ClassGroup, as: 'classGroup', attributes: ['name'] }, { model: Section, as: 'section', attributes: ['name'] },
@@ -253,8 +255,8 @@ const borrowerWhere = (type, id) => (type === 'student' ? { borrower_type: 'stud
 // the borrower must belong to the campus: a student actively enrolled there, staff posted there
 const assertBorrower = async (campusId, type, id) => {
   if (type === 'student') {
-    const session = await activeSession(campusId);
-    const e = session && await Enrollment.findOne({ where: { student_id: id, campus_id: campusId, session_id: session.id, status: 'active' } });
+    const sessionIds = await activeSessionIds();
+    const e = sessionIds.length && await Enrollment.findOne({ where: { student_id: id, campus_id: campusId, session_id: sessionIds, status: 'active' } });
     if (!e) throw new ApiError(404, 'This student is not enrolled at this campus');
     return e;
   }

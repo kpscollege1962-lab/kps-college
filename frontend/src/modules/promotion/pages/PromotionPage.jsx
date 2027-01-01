@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { useAbility } from '@casl/react'
-import { ArrowRight, Copy, GraduationCap, Printer, Search, TrendingUp } from 'lucide-react'
+import { ArrowRight, ArrowRightLeft, Copy, GraduationCap, Printer, Search, TrendingUp } from 'lucide-react'
 import { AbilityContext } from '@/casl/AbilityProvider'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -21,6 +22,7 @@ import { usePrintJob } from '@/modules/fees/components/FeePrint'
 import { cloneClassesService } from '@/modules/classes/services/classes.service'
 import { usePromotion } from '../hooks/usePromotion'
 import MoveUpDialog from '../components/MoveUpDialog'
+import MoveRuleDialog from '../components/MoveRuleDialog'
 
 const SHOW = [
   { value: 'all', label: 'Every student' },
@@ -32,6 +34,8 @@ const SHOW = [
 ]
 const pct = (v) => (v === null || v === undefined ? '—' : `${v}%`)
 const classText = (c, s) => [c, s].filter(Boolean).join(' ')
+// "3rd EAGLE · Male Campus" when the student goes to another campus
+const placeText = (c, s, campus) => [classText(c, s), campus].filter(Boolean).join(' · ')
 // what the row shows / prints: the plan before "Promote students", the outcome after it
 const stateOf = (row) => (row.done ? row.done.outcome : row.plan)
 const matches = (row, show) => {
@@ -74,11 +78,15 @@ function PromotionBody({ campusId, sessionId }) {
   const [percent, setPercent] = useState(null) // the percentage applied to the list
   const [typed, setDraft] = useState(null) // null = the percentage in use
   const [show, setShow] = useState('all')
+  const [classFilter, setClassFilter] = useState('all') // 'all' | classGroupId: the classes shown
+  // classes NOT promoted now (client, 31 Dec 2026): unticked = they stay in this session for now
+  const [skip, setSkip] = useState(() => new Set())
   const [q, setQ] = useState('')
   const [confirm, setConfirm] = useState(false)
   const [busy, setBusy] = useState(false)
   const [moving, setMoving] = useState(null) // { row, cls }
-  const { data, loading, error, reload, promote, moveUp } = usePromotion(campusId, sessionId, { examId, percent })
+  const [ruleOpen, setRuleOpen] = useState(false)
+  const { data, loading, error, reload, promote, moveUp, saveMoveRule } = usePromotion(campusId, sessionId, { examId, percent })
   const branding = useSheetBranding(campusId)
   const { print, portal } = usePrintJob()
 
@@ -86,27 +94,50 @@ function PromotionBody({ campusId, sessionId }) {
 
   const counts = data?.counts
   const next = data?.nextSession
-  const waiting = counts?.waiting ?? 0
   const done = counts?.done ?? 0
-  // classes of this session whose students have nowhere to go in the next one
+  // classes with students still to promote, and the ones ticked to promote now
+  const openClasses = useMemo(() => (data?.classes ?? []).filter((c) => c.rows.some((r) => !r.done)), [data])
+  const ticked = useMemo(() => openClasses.filter((c) => !skip.has(c.classGroupId)), [openClasses, skip])
+  const allWaiting = counts?.waiting ?? 0
+  // the figures of the ticked classes (what "Promote students" does)
+  const now = useMemo(() => {
+    const out = { promote: 0, stay: 0, passed_out: 0, noResult: 0, waiting: 0, moving: 0 }
+    for (const c of ticked) {
+      for (const r of c.rows) {
+        if (r.done) continue
+        out.waiting += 1
+        out[r.plan] += 1
+        if (r.noResult) out.noResult += 1
+        if (r.away) out.moving += 1
+      }
+    }
+    return out
+  }, [ticked])
+  const waiting = now.waiting
+  const tickClass = (id, on) => setSkip((prev) => {
+    const n = new Set(prev)
+    if (on) n.delete(id); else n.add(id)
+    return n
+  })
+  // ticked classes whose students have nowhere to go in the next one
   const missing = useMemo(() => {
     if (!data?.classes || !next) return []
     const out = new Set()
-    for (const c of data.classes) {
-      const left = c.rows.filter((r) => !r.done)
-      if (left.some((r) => r.plan === 'promote' && !r.target)) out.add(`the class after ${c.className}`)
-      if (left.some((r) => r.plan === 'stay' && !r.target)) out.add(c.className)
+    for (const c of ticked) {
+      for (const r of c.rows) {
+        if (!r.done && r.missing) out.add(r.away ? r.missing : `${r.missing} at ${data.campus.name}`)
+      }
     }
     return [...out]
-  }, [data, next])
+  }, [data, next, ticked])
 
   const text = q.trim().toLowerCase()
-  const blocks = useMemo(() => (data?.classes ?? []).map((c) => ({
+  const blocks = useMemo(() => (data?.classes ?? []).filter((c) => classFilter === 'all' || String(c.classGroupId) === String(classFilter)).map((c) => ({
     ...c,
     shown: c.rows.filter((r) => matches(r, show) && (!text
       || String(r.student.fullName ?? '').toLowerCase().includes(text)
       || String(r.student.grNo ?? '').toLowerCase().includes(text))),
-  })).filter((c) => c.shown.length), [data, show, text])
+  })).filter((c) => c.shown.length), [data, show, text, classFilter])
 
   const applyPercent = () => {
     const n = Number(draft)
@@ -124,12 +155,12 @@ function PromotionBody({ campusId, sessionId }) {
 
   const doPromote = async () => {
     setBusy(true)
-    const r = await promote({ sessionId, examId: data.exam.id, percent: data.percent })
+    const r = await promote({ sessionId, examId: data.exam.id, percent: data.percent, classGroupIds: ticked.map((c) => c.classGroupId) })
     setBusy(false)
     if (!r.success) { toast.error(r.message); return }
     setConfirm(false)
     const d = r.data
-    toast.success(`Promoted ${d.promoted} · stayed ${d.stayed}${d.passedOut ? ` · passed out ${d.passedOut}` : ''}`)
+    toast.success(`Promoted ${d.promoted} · stayed ${d.stayed}${d.passedOut ? ` · passed out ${d.passedOut}` : ''}${d.moved ? ` · ${d.moved} moved to ${d.movedTo}` : ''}`)
     if (d.skipped?.length) toast.warning(`Left alone (already enrolled in ${next.name}): ${d.skipped.join(', ')}`, { duration: 10000 })
     setPercent(null)
     setDraft(null)
@@ -141,11 +172,25 @@ function PromotionBody({ campusId, sessionId }) {
     if (r.success) {
       toast.success(r.data?.outcome === 'passed_out'
         ? `${moving.row.student.fullName} is marked Passed out`
-        : `${moving.row.student.fullName} moved to ${classText(r.data.className, r.data.sectionName)}`)
+        : `${moving.row.student.fullName} moved to ${placeText(r.data.className, r.data.sectionName, r.data.campusName)}`)
       reload()
     }
     return r
   }
+
+  const saveRule = async (body) => {
+    const r = await saveMoveRule(body)
+    if (r.success) { toast.success(r.message || 'Saved'); reload() }
+    return r
+  }
+  const ruleBar = (
+    <>
+      <MoveRuleBar move={data?.move} campusName={data?.campus?.name} canManage={canManage} onChange={() => setRuleOpen(true)} />
+      {ruleOpen && data?.move && (
+        <MoveRuleDialog open onOpenChange={setRuleOpen} campusName={data.campus.name} move={data.move} onSave={saveRule} />
+      )}
+    </>
+  )
 
   const printList = () => print(
     <div className="fee-page report-print space-y-2 text-black">
@@ -163,6 +208,8 @@ function PromotionBody({ campusId, sessionId }) {
 
   if (!data.exam) {
     return (
+      <div className="space-y-4">
+      {ruleBar}
       <Alert>
         <GraduationCap className="size-4" />
         <AlertDescription>
@@ -170,6 +217,7 @@ function PromotionBody({ campusId, sessionId }) {
           (Examination → Exams → Publish). No exam of this session is published yet.
         </AlertDescription>
       </Alert>
+      </div>
     )
   }
 
@@ -206,12 +254,14 @@ function PromotionBody({ campusId, sessionId }) {
         </p>
       </div>
 
+      {ruleBar}
+
       {next && missing.length > 0 && waiting > 0 && (
         <Alert className="border-amber-300 bg-amber-50 dark:border-amber-800 dark:bg-amber-950/30">
           <AlertDescription className="flex flex-wrap items-center gap-3">
             <span>
               {data.nextClasses.length
-                ? <>{next.name} has no {missing.join(', ')} at {data.campus.name} yet: add {missing.length > 1 ? 'them' : 'it'} in Classes ({next.name}) before promoting.</>
+                ? <>{next.name} has no {missing.join(', ')} yet: add {missing.length > 1 ? 'them' : 'it'} in Classes ({next.name}) before promoting.</>
                 : <>{next.name} has no classes at {data.campus.name} yet. Copy the classes and sections of {data.session.name} first.</>}
             </span>
             {!data.nextClasses.length && canCopyClasses && (
@@ -225,15 +275,25 @@ function PromotionBody({ campusId, sessionId }) {
 
       {/* figures */}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Tile label="Going up" value={counts.promote} tone="good" note={`${data.percent}% or more`} />
+        <Tile label="Going up" value={counts.promote} tone="good"
+          note={counts.moving ? `${data.percent}% or more · ${counts.moving} to ${data.move.toCampus?.name}` : `${data.percent}% or more`} />
         <Tile label="Staying in the class" value={counts.stay} tone="warn"
           note={counts.noResult ? `${counts.noResult} with no result (marks missing)` : `below ${data.percent}%`} />
         <Tile label="Passing out" value={counts.passed_out} note="last class, passed" />
-        <Tile label="Done" value={done} note={waiting ? `${waiting} waiting` : 'everyone promoted'} />
+        <Tile label="Done" value={done} note={allWaiting ? `${allWaiting} waiting` : 'everyone promoted'} />
       </div>
 
       {/* list tools + the button */}
       <div className="flex flex-wrap items-center gap-2 print:hidden">
+        <Select value={String(classFilter)} onValueChange={(v) => setClassFilter(v)}>
+          <SelectTrigger className="h-8 w-44 text-sm">
+            <SelectValue>{(v) => (v === 'all' ? 'All classes' : data.classes.find((c) => String(c.classGroupId) === v)?.className ?? 'Class')}</SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All classes</SelectItem>
+            {data.classes.map((c) => <SelectItem key={c.classGroupId} value={String(c.classGroupId)}>{c.className}</SelectItem>)}
+          </SelectContent>
+        </Select>
         <Select value={show} onValueChange={setShow}>
           <SelectTrigger className="h-8 w-56 text-sm">
             <SelectValue>{() => SHOW.find((s) => s.value === show)?.label}</SelectValue>
@@ -247,17 +307,25 @@ function PromotionBody({ campusId, sessionId }) {
         <Button size="sm" variant="outline" onClick={printList} disabled={!blocks.length}>
           <Printer className="mr-1.5 size-3.5" />Print list
         </Button>
-        {canManage && waiting > 0 && (
-          <Button size="sm" className="ml-auto" onClick={() => setConfirm(true)} disabled={!next || missing.length > 0 || loading}>
-            <TrendingUp className="mr-1.5 size-3.5" />Promote students ({waiting})
-          </Button>
+        {canManage && openClasses.length > 0 && (
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            <span className="text-xs text-muted-foreground">
+              Promote now: {ticked.length} of {openClasses.length} class{openClasses.length === 1 ? '' : 'es'}
+            </span>
+            <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => setSkip(new Set())} disabled={!skip.size}>Tick all</Button>
+            <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => setSkip(new Set(openClasses.map((c) => c.classGroupId)))} disabled={!ticked.length}>Untick all</Button>
+            <Button size="sm" onClick={() => setConfirm(true)} disabled={!next || missing.length > 0 || loading || !waiting}>
+              <TrendingUp className="mr-1.5 size-3.5" />Promote students ({waiting})
+            </Button>
+          </div>
         )}
       </div>
 
       {!blocks.length && <p className="py-8 text-center text-sm text-muted-foreground">No student matches.</p>}
       {blocks.map((c) => (
         <ClassTable key={c.classGroupId} cls={c} rows={c.shown} nextName={next?.name}
-          onMove={canManage ? (row) => setMoving({ row, cls: c }) : null} />
+          onMove={canManage ? (row) => setMoving({ row, cls: c }) : null}
+          tick={canManage && openClasses.includes(c) ? { on: !skip.has(c.classGroupId), set: (on) => tickClass(c.classGroupId, on), nextName: next?.name } : null} />
       ))}
 
       <Dialog open={confirm} onOpenChange={(v) => !busy && setConfirm(v)}>
@@ -265,14 +333,20 @@ function PromotionBody({ campusId, sessionId }) {
           <DialogHeader>
             <DialogTitle>Promote {waiting} students of {data.campus.name}?</DialogTitle>
             <DialogDescription>
-              {data.exam.name}, promotion at {data.percent}%. Each student is enrolled in {next?.name}:
+              {data.exam.name}, promotion at {data.percent}%. Each student of {ticked.length === openClasses.length ? 'every class' : ticked.map((c) => c.className).join(', ')} is enrolled in {next?.name}:
             </DialogDescription>
           </DialogHeader>
           <ul className="space-y-1 text-sm">
-            <li><b>{counts.promote}</b> go up to the next class</li>
-            <li><b>{counts.stay}</b> stay in their class{counts.noResult ? <> (<b className="text-amber-700 dark:text-amber-400">{counts.noResult}</b> of them have no result: their marks are missing)</> : null}</li>
-            {counts.passed_out > 0 && <li><b>{counts.passed_out}</b> of the last class are marked Passed out</li>}
+            <li><b>{now.promote}</b> go up to the next class</li>
+            {now.moving > 0 && <li><b>{now.moving}</b> of them are enrolled at <b>{data.move.toCampus?.name}</b> ({data.move.whoLabel.toLowerCase()} from {data.move.moveClassName})</li>}
+            <li><b>{now.stay}</b> stay in their class{now.noResult ? <> (<b className="text-amber-700 dark:text-amber-400">{now.noResult}</b> of them have no result: their marks are missing)</> : null}</li>
+            {now.passed_out > 0 && <li><b>{now.passed_out}</b> of the last class are marked Passed out</li>}
           </ul>
+          {ticked.length < openClasses.length && (
+            <p className="rounded-md bg-muted px-2 py-1.5 text-xs">
+              Not ticked, staying in {data.session.name} for now: {openClasses.filter((c) => skip.has(c.classGroupId)).map((c) => c.className).join(', ')}. Promote them later from this page.
+            </p>
+          )}
           <p className="text-xs text-muted-foreground">
             Nothing of {data.session.name} changes (marks, fees, attendance stay), except the Passed out mark. Fees, roll numbers and
             attendance start fresh in {next?.name}. A student who stays can be moved up later (re-exam, father's affidavit) here.
@@ -286,9 +360,31 @@ function PromotionBody({ campusId, sessionId }) {
 
       {moving && (
         <MoveUpDialog open onOpenChange={(v) => !v && setMoving(null)} row={moving.row} cls={moving.cls}
-          nextClasses={data.nextClasses} nextSession={next} onSave={saveMove} />
+          nextClasses={data.nextClasses} moveClasses={data.moveClasses ?? []} nextSession={next} onSave={saveMove} />
       )}
       {portal}
+    </div>
+  )
+}
+
+// "Boys go to the Male Campus from 3rd (automatic)" + Change (Super Admin / School Admin)
+function MoveRuleBar({ move, campusName, canManage, onChange }) {
+  if (!move?.campuses?.length || (!move.set && !canManage)) return null
+  return (
+    <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card px-3 py-2 text-sm print:hidden">
+      <ArrowRightLeft className="size-4 text-muted-foreground" />
+      {move.set
+        ? <span>
+            <b>{move.whoLabel}</b> of {campusName} go to <b>{move.toCampus.name}</b> from{' '}
+            <b>{move.moveClassName ?? 'its lowest class'}</b>{move.auto ? ' (automatic: its lowest class)' : ''}.
+          </span>
+        : <span className="text-muted-foreground">Nobody moves to another campus at promotion.</span>}
+      {!move.ready && <span className="text-xs text-amber-700 dark:text-amber-400">Database step 72 is not run yet.</span>}
+      {canManage && (
+        <Button size="sm" variant="outline" className="ml-auto h-7 text-xs" onClick={onChange} disabled={!move.ready}>
+          {move.set ? 'Change' : 'Set up moving to another campus'}
+        </Button>
+      )}
     </div>
   )
 }
@@ -311,7 +407,7 @@ function Decision({ row, cls, nextName, forPrint }) {
   if (d) {
     const changed = d.changed
     const head = d.outcome === 'promoted'
-      ? <span className="text-emerald-700 dark:text-emerald-400">Promoted → {classText(d.to?.className, d.to?.sectionName)}</span>
+      ? <span className="text-emerald-700 dark:text-emerald-400">Promoted → {placeText(d.to?.className, d.to?.sectionName, d.to?.campusName)}</span>
       : d.outcome === 'stayed'
         ? <span className="text-amber-700 dark:text-amber-400">Stayed in {classText(d.to?.className, d.to?.sectionName) || cls.className}</span>
         : <span className="text-sky-700 dark:text-sky-400">Passed out</span>
@@ -327,8 +423,8 @@ function Decision({ row, cls, nextName, forPrint }) {
     )
   }
   if (row.plan === 'passed_out') return <span className="text-sky-700 dark:text-sky-400">Passes out</span>
-  if (!row.target) return <span className="text-destructive">No {row.plan === 'promote' ? 'next class' : cls.className} in {nextName ?? 'the next session'} yet</span>
-  const where = classText(row.target.className, row.target.sectionName)
+  if (!row.target) return <span className="text-destructive">No {row.missing ?? (row.plan === 'promote' ? 'next class' : cls.className)} in {nextName ?? 'the next session'} yet</span>
+  const where = placeText(row.target.className, row.target.sectionName, row.target.campusName)
   if (row.plan === 'promote') return <span className="text-emerald-700 dark:text-emerald-400">Goes up → {where}</span>
   return (
     <div>
@@ -338,7 +434,7 @@ function Decision({ row, cls, nextName, forPrint }) {
   )
 }
 
-function ClassTable({ cls, rows, nextName, onMove, forPrint }) {
+function ClassTable({ cls, rows, nextName, onMove, forPrint, tick = null }) {
   const sort = useTableSort(rows, {
     no: (r) => r.classNo,
     gr: (r) => r.student.grNo,
@@ -353,15 +449,25 @@ function ClassTable({ cls, rows, nextName, onMove, forPrint }) {
   const td = 'px-2 py-1.5 align-top'
   const up = cls.rows.filter((r) => ['promote', 'promoted'].includes(stateOf(r))).length
   const stay = cls.rows.filter((r) => ['stay', 'stayed'].includes(stateOf(r))).length
+  const away = cls.rows.filter((r) => (r.done ? r.done.to?.campusName : r.away)).length
+  const awayTo = cls.rows.find((r) => r.target?.campusName)?.target.campusName ?? cls.rows.find((r) => r.done?.to?.campusName)?.done.to.campusName
   return (
     <section className={cn(forPrint ? 'break-inside-avoid-page pt-2' : 'overflow-hidden rounded-xl border border-border bg-card')}>
       <header className={cn('flex flex-wrap items-baseline justify-between gap-2', forPrint ? 'pb-1' : 'border-b border-border px-3 py-2')}>
         <h3 className="font-semibold">
           {cls.className}{cls.last ? ' (last class)' : cls.upClass ? ` → ${cls.upClass.name}` : ''}
         </h3>
-        <p className="text-xs text-muted-foreground">
-          {cls.rows.length} students · {up} up · {stay} stay{!cls.hasResult ? ' · no result for this class yet' : ''}
-        </p>
+        <div className="flex flex-wrap items-center gap-3">
+          <p className="text-xs text-muted-foreground">
+            {cls.rows.length} students · {up} up · {stay} stay{away ? ` · ${away} to ${awayTo}` : ''}{!cls.hasResult ? ' · no result for this class yet' : ''}
+          </p>
+          {tick && !forPrint && (
+            <label className="flex cursor-pointer items-center gap-1.5 text-xs font-medium" title={tick.on ? `Goes to ${tick.nextName ?? 'the next session'} with "Promote students"` : 'Stays in this session for now'}>
+              <Checkbox checked={tick.on} onCheckedChange={(v) => tick.set(Boolean(v))} />
+              {tick.on ? 'Promote now' : 'Stays in this session for now'}
+            </label>
+          )}
+        </div>
       </header>
       <div className="overflow-x-auto">
         <table className={cn('w-full text-sm', forPrint && 'border-collapse [&_td]:border [&_th]:border [&_td]:border-black/40 [&_th]:border-black/40')}>

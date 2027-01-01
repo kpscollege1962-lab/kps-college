@@ -516,10 +516,11 @@ const printoutSigns = async (campusId, purpose) => {
 // ── Campus settings → Signatures ─────────────────────────────────────────────
 // Per kind of document: the mode and, per line, who signs it (whose saved signature prints).
 const signingOverview = async (campusId) => {
-  const { currentSession } = require('../../../utils/currentSession');
-  const [modes, session] = await Promise.all([signingModes(campusId), currentSession(campusId).catch(() => null)]);
+  const { sessionIdsFor } = require('../../../utils/currentSession');
+  const [modes, sessionIds] = await Promise.all([signingModes(campusId), sessionIdsFor(null).catch(() => [])]);
   const holders = Object.fromEntries(await Promise.all(['exam_controller', 'principal', 'accountant'].map(async (s) => [s, await holdersOf(campusId, s)])));
-  const fm = session ? await formMastersOf(campusId, session.id) : new Map();
+  // form masters of every active session (two may be active together after a partial promotion)
+  const fm = new Map((await Promise.all(sessionIds.map((id) => formMastersOf(campusId, id)))).flatMap((m) => [...m]));
   const masters = [...fm.values()].flat();
   const masterIds = [...new Set(masters.map((f) => f.userId).filter(Boolean))];
   const [sigs, stamp] = await Promise.all([signaturesOf([...Object.values(holders).flat(), ...masterIds]), stampOf(campusId)]);

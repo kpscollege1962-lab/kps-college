@@ -1,6 +1,6 @@
 const { Exam, ExamPaper, Enrollment, Student, ClassGroup, Section, ExamCandidate } = require('../../../models');
 const { STUDIED_SESSION } = require('../../../utils/enrollmentStatus');
-const { currentSession } = require('../../../utils/currentSession');
+const { currentSession, sessionOfClass } = require('../../../utils/currentSession');
 const ApiError = require('../../../utils/ApiError');
 const { round2 } = require('../utils/examRules');
 const { classResults } = require('./results.service');
@@ -100,7 +100,8 @@ const activeSessionId = async (sessionId, campusId = null) => sessionId ?? (awai
 // A class + section: each student's % in every exam, their average and trend.
 const sectionProgress = async (campusId, actor, { classGroupId, sectionId, sessionId }) => {
   await assertMayRead(campusId, actor, classGroupId, sectionId);
-  const sid = await activeSessionId(sessionId, campusId);
+  // a class belongs to one session: its own wins over the picked one
+  const sid = (await sessionOfClass(classGroupId)) ?? await activeSessionId(sessionId, campusId);
   const cls = await ClassGroup.findOne({ where: { id: classGroupId, campus_id: campusId, session_id: sid }, attributes: ['id', 'name', 'level'] });
   if (!cls) throw new ApiError(404, 'Class not found in the session');
   const publishedOnly = !actor.readResults;

@@ -4,7 +4,7 @@ const {
   ClassGroup, Section, Subject, Enrollment, Student, User,
 } = require('../../../models');
 const { STUDIED_SESSION } = require('../../../utils/enrollmentStatus');
-const { currentSession } = require('../../../utils/currentSession');
+const { sessionIdsFor } = require('../../../utils/currentSession');
 const ApiError = require('../../../utils/ApiError');
 const { uploadBufferToCloudinary, deleteFromCloudinary } = require('../../../utils/cloudinaryUpload');
 const { num, round2, passMarksOf, partsOf, paperTotalOf, subjectTeachers, teaches, findExam, paperEndsAt, marksClosedReason, sheetPagesOf, sheetPagesText } = require('../utils/examRules');
@@ -175,6 +175,8 @@ const getAwardList = async (campusId, examId, paperId, sectionId, actor) => {
     marksOpen: marksOpenNow,
     // { date, status: submitted | draft | null (not taken) }
     register: { date: day(paper.paper_date), status: register?.status ?? null },
+    // false = this exam's checked answer copies are not page-counted (step 71)
+    pagesChecked: exam.check_sheet_pages !== false,
     marksClosedReason: marksClosedReason(paper),
     paperEndsAt: paperEndsAt(paper)?.toISOString() ?? null,
     canUnlock: actor.manageMarks && list?.status === 'submitted' && exam.status !== 'published',
@@ -442,9 +444,10 @@ const awardListProgress = async (campusId, examId, actor) => {
 
 // A teacher's exams at the campus (active session) with the award lists they must fill.
 const myAwardLists = async (campusId, actor) => {
-  const session = await currentSession(campusId);
-  if (!session) return { exams: [] };
-  const exams = await Exam.findAll({ where: { campus_id: campusId, session_id: session.id }, order: [['start_date', 'DESC'], ['id', 'DESC']] });
+  // the exams of every active session (two may be active together after a partial promotion)
+  const sessionIds = await sessionIdsFor(null);
+  if (!sessionIds.length) return { exams: [] };
+  const exams = await Exam.findAll({ where: { campus_id: campusId, session_id: sessionIds }, order: [['start_date', 'DESC'], ['id', 'DESC']] });
   const out = [];
   for (const exam of exams) {
     const { rows, totals } = await awardListProgress(campusId, exam.id, { ...actor, readMarks: false });
@@ -491,8 +494,10 @@ const findMarkRow = async (campusId, examId, paperId, enrollmentId, actor) => {
 const uploadAnswerSheet = async (campusId, examId, paperId, enrollmentId, actor, file) => {
   if (!file) throw new ApiError(422, 'Choose the answer sheet (photo or PDF)');
   const row = await findMarkRow(campusId, examId, paperId, enrollmentId, actor);
+  const exam = await findExam(campusId, examId);
   const need = sheetPagesOf(row.extra_sheet_nos, row.extra_sheet_singles);
-  const got = await pageCountOf(file.buffer);
+  // step 71: an exam marked so (the Dec 2026 Annual Examination) takes the file without counting pages
+  const got = exam.check_sheet_pages === false ? need.expected : await pageCountOf(file.buffer);
   if (got === null) throw new ApiError(422, 'Upload the answer sheet as a PDF or photos (scan every page): the pages of this file cannot be counted');
   if (got < need.expected) {
     const missing = need.expected - got;

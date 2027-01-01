@@ -52,10 +52,16 @@ export default function PrintoutsPage() {
   const canShare = Boolean(list.data?.canShare)
   const documents = templates.filter((t) => isDocumentKind(t.kind))
   // the documents' categories (A→Z), each with its documents; documents without one come last
-  const categories = [...new Set(documents.map((t) => t.category).filter(Boolean))].sort((a, b) => a.localeCompare(b))
+  // a document may go under one of the printout sections above (Fees and accounts, Examination,
+  // Admissions: listed there after the printouts) or under a category of the school's own
+  const sectionOf = (cat) => PRINTOUT_GROUPS.find((g) => g.label.toLowerCase() === String(cat ?? '').toLowerCase())?.label ?? null
+  const inSection = (label) => documents.filter((t) => sectionOf(t.category) === label)
+  const ownDocs = documents.filter((t) => !sectionOf(t.category))
+  const ownCategories = [...new Set(ownDocs.map((t) => t.category).filter(Boolean))].sort((a, b) => a.localeCompare(b))
+  const categories = [...PRINTOUT_GROUPS.map((g) => g.label), ...ownCategories]
   const docGroups = [
-    ...categories.map((c) => ({ key: c, label: c, list: documents.filter((t) => t.category === c) })),
-    ...(documents.some((t) => !t.category) ? [{ key: '', label: categories.length ? 'Other documents' : '', list: documents.filter((t) => !t.category) }] : []),
+    ...ownCategories.map((c) => ({ key: c, label: c, list: ownDocs.filter((t) => t.category === c) })),
+    ...(ownDocs.some((t) => !t.category) ? [{ key: '', label: ownCategories.length ? 'Other documents' : '', list: ownDocs.filter((t) => !t.category) }] : []),
   ]
   const [adding, setAdding] = useState(false)
   const [moving, setMoving] = useState(null)
@@ -86,6 +92,33 @@ export default function PrintoutsPage() {
     setBusy(null)
     if (!s.success) { toast.error(s.message); return }
     navigate(withCampus(`/portal/cards/templates/${r.data.template.id}`))
+  }
+
+  const docCard = (t) => {
+    // a document's tile (Print, Edit design, Category, Put away)
+    const mayEdit = canDesign && (!t.shared || canShare)
+    return (
+      <div key={t.id} className="flex flex-col overflow-hidden rounded-xl border bg-card">
+        <button type="button" className="flex h-48 items-center justify-center bg-muted/40 p-3" onClick={() => navigate(withCampus(`/portal/cards/printouts/documents/${t.id}`))} title="Print it">
+          <CardThumb design={t.design} data={{ ...sample, title: t.name }} box={isCardSize(t.design.size) ? 140 : 170} sides="front" />
+        </button>
+        <div className="flex flex-1 flex-col gap-2 p-3">
+          <div>
+            <p className="font-medium leading-tight">{t.name}</p>
+            <div className="mt-1 flex flex-wrap gap-1">
+              <Badge variant="outline">{AUDIENCES[t.audience]}</Badge>
+              {t.shared && <Badge variant="outline" className="border-primary/40 text-primary">Both campuses</Badge>}
+            </div>
+          </div>
+          <div className="mt-auto flex flex-wrap gap-1.5">
+            <Button size="sm" onClick={() => navigate(withCampus(`/portal/cards/printouts/documents/${t.id}`))}><Printer /> Print</Button>
+            {mayEdit && <Button size="sm" variant="outline" onClick={() => navigate(withCampus(`/portal/cards/templates/${t.id}`))}><Pencil /> Edit design</Button>}
+            {mayEdit && <Button size="sm" variant="ghost" onClick={() => setMoving(t)} title="Category: move it to another one or a new one"><Tag /></Button>}
+            {mayEdit && <Button size="sm" variant="ghost" onClick={() => putAway(t)} title="Put away"><Archive /></Button>}
+          </div>
+        </div>
+      </div>
+    )
   }
 
   if (uses.loading || list.loading) return <div className="grid gap-3 lg:grid-cols-2">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-56 rounded-xl" />)}</div>
@@ -149,6 +182,9 @@ export default function PrintoutsPage() {
           )
         })}
       </div>
+      {inSection(group.label).length > 0 && (
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{inSection(group.label).map(docCard)}</div>
+      )}
       </div>
       ))}
 
@@ -161,9 +197,9 @@ export default function PrintoutsPage() {
         </div>
         {canDesign && <Button size="sm" onClick={() => setAdding(true)}><FilePlus2 /> Add document</Button>}
       </div>
-      {!documents.length ? (
+      {!ownDocs.length ? (
         <div className="rounded-xl border border-dashed py-8 text-center text-sm text-muted-foreground">
-          No documents yet.{canDesign ? ' Press “Add document” to make the first one.' : ''}
+          {documents.length ? 'Every document is listed under a printout section above.' : 'No documents yet.'}{canDesign ? ' Press “Add document” to make the first one.' : ''}
         </div>
       ) : (
         <div className="space-y-4">
@@ -175,31 +211,7 @@ export default function PrintoutsPage() {
             </h3>
           )}
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {g.list.map((t) => {
-            const mayEdit = canDesign && (!t.shared || canShare)
-            return (
-              <div key={t.id} className="flex flex-col overflow-hidden rounded-xl border bg-card">
-                <button type="button" className="flex h-48 items-center justify-center bg-muted/40 p-3" onClick={() => navigate(withCampus(`/portal/cards/printouts/documents/${t.id}`))} title="Print it">
-                  <CardThumb design={t.design} data={{ ...sample, title: t.name }} box={isCardSize(t.design.size) ? 140 : 170} sides="front" />
-                </button>
-                <div className="flex flex-1 flex-col gap-2 p-3">
-                  <div>
-                    <p className="font-medium leading-tight">{t.name}</p>
-                    <div className="mt-1 flex flex-wrap gap-1">
-                      <Badge variant="outline">{AUDIENCES[t.audience]}</Badge>
-                      {t.shared && <Badge variant="outline" className="border-primary/40 text-primary">Both campuses</Badge>}
-                    </div>
-                  </div>
-                  <div className="mt-auto flex flex-wrap gap-1.5">
-                    <Button size="sm" onClick={() => navigate(withCampus(`/portal/cards/printouts/documents/${t.id}`))}><Printer /> Print</Button>
-                    {mayEdit && <Button size="sm" variant="outline" onClick={() => navigate(withCampus(`/portal/cards/templates/${t.id}`))}><Pencil /> Edit design</Button>}
-                    {mayEdit && <Button size="sm" variant="ghost" onClick={() => setMoving(t)} title="Category: move it to another one or a new one"><Tag /></Button>}
-                    {mayEdit && <Button size="sm" variant="ghost" onClick={() => putAway(t)} title="Put away"><Archive /></Button>}
-                  </div>
-                </div>
-              </div>
-            )
-          })}
+          {g.list.map(docCard)}
         </div>
         </div>
         ))}
@@ -298,9 +310,9 @@ function AddDocumentDialog({ campusId, canShare, categories, onClose, onCreated 
 // ── Document categories ("Letters", "Forms" …): pick an existing one or type a new one ──
 const NEW = '__new__'
 const NONE = '__none__'
-const startCategory = (categories, current) => (current
-  ? { pick: current, typed: '' }
-  : categories.length ? { pick: categories[0], typed: '' } : { pick: NEW, typed: '' })
+// a new document starts with no category (listed under "School's own documents")
+const startCategory = (categories, current) => ({ pick: current && (current === NONE || categories.includes(current)) ? current : NONE, typed: '' })
+const SECTION_LABELS = new Set(PRINTOUT_GROUPS.map((g) => g.label))
 const categoryValue = (c) => (c.pick === NEW ? c.typed.trim() || null : c.pick === NONE ? null : c.pick)
 
 function CategoryPicker({ categories, value, onChange }) {
@@ -311,7 +323,9 @@ function CategoryPicker({ categories, value, onChange }) {
       <Select value={value.pick} onValueChange={(v) => v && onChange({ ...value, pick: v })}>
         <SelectTrigger className="w-full"><SelectValue>{label}</SelectValue></SelectTrigger>
         <SelectContent>
-          {categories.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+          {categories.map((c) => (
+            <SelectItem key={c} value={c}>{c}{SECTION_LABELS.has(c) && <span className="ml-1 text-xs text-muted-foreground">(printout section)</span>}</SelectItem>
+          ))}
           <SelectItem value={NEW}>New category…</SelectItem>
           <SelectItem value={NONE}>No category</SelectItem>
         </SelectContent>
@@ -320,7 +334,7 @@ function CategoryPicker({ categories, value, onChange }) {
         <Input autoFocus maxLength={60} placeholder="e.g. Letters, Forms, Slips" value={value.typed}
           onChange={(e) => onChange({ ...value, typed: e.target.value })} aria-label="New category" />
       )}
-      <p className="text-[11px] text-muted-foreground">Documents of one category are listed together on this page.</p>
+      <p className="text-[11px] text-muted-foreground">A printout section lists it there with the printouts; your own categories are listed under School&apos;s own documents.</p>
     </div>
   )
 }

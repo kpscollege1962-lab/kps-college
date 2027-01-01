@@ -1,7 +1,16 @@
 const { Op } = require('sequelize');
-const { TimetableSlot, TimetablePeriod, Subject, Staff, ClassGroup, Section, StaffPosting } = require('../../../models');
+const { TimetableSlot, TimetablePeriod, Subject, Staff, ClassGroup, Section, StaffPosting, AcademicSession } = require('../../../models');
 const ApiError = require('../../../utils/ApiError');
 const { findPeriodOrFail, assertTeachingPeriod } = require('./period.service');
+const { clashScope } = require('../../../utils/runningClasses');
+
+// The classes whose lessons run at the same hour as these classes' (runningClasses.js): an emptied
+// class of an older session or a finished session's class never blocks a teacher.
+const scopeOf = async (campusId, classGroupIds, transaction) => {
+  const out = new Set();
+  for (const id of new Set(classGroupIds)) for (const x of await clashScope(campusId, id, { transaction })) out.add(x);
+  return [...out];
+};
 
 // ── Shared slot includes (exported — also used by timetable.service read queries) ─
 
@@ -63,12 +72,13 @@ const checkStaffPeriodConflict = async ({ staffId, periodId, campusId, label, ex
     where: {
       [Op.or]:  [{ staff_id_1: staffId }, { staff_id_2: staffId }],
       period_id: periodId,
+      class_group_id: await scopeOf(campusId, excludePositions.map((p) => p.classGroupId)),
       [Op.and]: excludePositions.map(({ classGroupId, sectionId }) => ({
         [Op.not]: { class_group_id: classGroupId, section_id: sectionId },
       })),
     },
     include: [
-      { model: ClassGroup, as: 'classGroup', attributes: ['name'] },
+      { model: ClassGroup, as: 'classGroup', attributes: ['name', 'session_id'], include: [{ model: AcademicSession, as: 'session', attributes: ['id', 'name'] }] },
       { model: Section,    as: 'section',    attributes: ['name'] },
     ],
   });
@@ -88,8 +98,12 @@ const checkStaffPeriodConflict = async ({ staffId, periodId, campusId, label, ex
     (role === 'alternate' && conflictRole === 'primary');
   if (isComplementary) return;
 
+  // a class of the other active session is named with its session ("9th · 2026 EAGLE")
+  const mine = excludePositions[0]?.classGroupId;
+  const mySession = mine ? (await ClassGroup.findByPk(mine, { attributes: ['session_id'] }))?.session_id : null;
+  const otherSession = conflict.classGroup?.session && conflict.classGroup.session_id !== mySession ? ` · ${conflict.classGroup.session.name}` : '';
   const where = conflict.classGroup
-    ? ` (${conflict.classGroup.name}${conflict.section?.name ? ` ${conflict.section.name}` : ''})`
+    ? ` (${conflict.classGroup.name}${otherSession}${conflict.section?.name ? ` ${conflict.section.name}` : ''})`
     : ''
   throw new ApiError(409, `This Staff is already assigned to period${where}`)
 };
@@ -224,7 +238,7 @@ const applyContents = async (campusId, cells, transaction) => {
   }
 
   const slots = await TimetableSlot.findAll({
-    where: { period_id: periodIds },
+    where: { period_id: periodIds, class_group_id: await scopeOf(campusId, cells.map((c) => c.classGroupId), transaction) },
     include: [
       { model: ClassGroup, as: 'classGroup', attributes: ['name'] },
       { model: Section, as: 'section', attributes: ['name'] },
@@ -337,7 +351,13 @@ const swapSlots = async ({ campusId, slotA, slotB }) => {
   if (sameCell) throw new ApiError(422, 'Cannot swap a slot with itself');
 
   return sequelize.transaction(async (t) => {
-    const slots = await TimetableSlot.findAll({ where: { period_id: [...new Set([slotA.periodId, slotB.periodId])] }, transaction: t });
+    const slots = await TimetableSlot.findAll({
+      where: {
+        period_id: [...new Set([slotA.periodId, slotB.periodId])],
+        class_group_id: await scopeOf(campusId, [slotA.classGroupId, slotB.classGroupId], t),
+      },
+      transaction: t,
+    });
     const at = (periodId, key) => slots.find((s) => s.period_id === periodId && posKey(s.class_group_id, s.section_id) === key) ?? null;
     const sharers = (periodId, key) => {
       const own = staffOf(contentOf(at(periodId, key)));

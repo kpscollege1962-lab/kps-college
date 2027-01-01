@@ -12,6 +12,7 @@ const saveRules = [
   body('status').isIn(['draft', 'issued']).withMessage('status must be draft or issued'),
   body('absentStaffIds').isArray({ max: 200 }).withMessage('absentStaffIds must be a list'),
   body('absentStaffIds.*').isInt({ min: 1 }).toInt(),
+  body('sessionId').optional({ values: 'null' }).isInt({ min: 1 }).withMessage('Invalid session'),
   body('entries').isArray({ max: 500 }).withMessage('entries must be a list'),
   body('entries.*.periodId').isInt({ min: 1 }).toInt(),
   body('entries.*.classGroupId').isInt({ min: 1 }).toInt(),

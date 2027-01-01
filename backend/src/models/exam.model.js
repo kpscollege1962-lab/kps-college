@@ -25,6 +25,8 @@ module.exports = (sequelize) => sequelize.define('Exam', {
   // step 43: the paper-day attendance comes from the daily register (true, every new exam); false =
   // every student counts present (the award list is marked by hand; used for the Dec 2026 annual exam)
   attendance_from_register: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
+  // false = checked answer copies are not page-counted (step 71: only the Dec 2026 Annual Examination)
+  check_sheet_pages: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
   instructions: { type: DataTypes.TEXT, allowNull: true, comment: 'Printed on admit cards' },
   datesheet_rules: { type: DataTypes.TEXT, allowNull: true, comment: 'Rules and regulations printed with the date sheet (addStep11.js)' },
   roll_prefix: { type: DataTypes.STRING(10), allowNull: true },

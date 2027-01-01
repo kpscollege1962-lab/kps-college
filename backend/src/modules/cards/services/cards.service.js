@@ -5,7 +5,7 @@
 const crypto = require('crypto');
 const { Op } = require('sequelize');
 const {
-  sequelize, CardTemplate, CardIssue, CardIssueItem, CardTemplateUse, Campus, User, UserGlobalRole, Student, Staff, WebsiteContent,
+  sequelize, CardTemplate, CardIssue, CardIssueItem, CardTemplateUse, Campus, User, UserGlobalRole, Student, Staff, WebsiteContent, Enrollment,
 } = require('../../../models');
 const { TEMPLATE_KINDS, PRINTOUT_KINDS, STAFF_PRINTOUTS, DOCUMENT_KINDS } = require('../../../constants/cardKinds');
 const ApiError = require('../../../utils/ApiError');
@@ -14,9 +14,16 @@ const { listPhotos } = require('../../photos/services/photos.service');
 const { cleanDesign } = require('../utils/design');
 const { activeSession, commonData, peopleData, leaversData, day, shortDate, longDate } = require('../utils/cardData');
 
-// a school leaving certificate (SLC): a certificate whose title / design name says "leaving" / SLC
-const SLC_RE = /leaving|\bSLC\b/i;
-const isLeavingCert = (template, title = '') => template?.kind === 'certificate' && SLC_RE.test(`${title} ${template.name ?? ''}`);
+// a school leaving certificate (SLC): a certificate whose title / design name says "leaving" / SLC;
+// a character certificate: "character" (Jan 2027: SLC = students who left, character = passed out)
+const { isLeavingCert, isCharacterCert, SLC_LEFT, PASSED_OUT } = require('../utils/certKinds');
+// which students a certificate goes to (peopleData options)
+const whoGets = (template, title, audience) => {
+  if (audience !== 'student') return {};
+  if (isLeavingCert(template, title)) return { leavers: true };
+  if (isCharacterCert(template, title)) return { leavers: PASSED_OUT, current: false };
+  return {};
+};
 const { merge } = require('../../website/utils/defaults');
 // signatures are cancelled when a certificate changes (step 52); required lazily (it requires us back)
 const signatures = () => require('../../signatures/services/signatures.service');
@@ -185,17 +192,20 @@ const assertNoLiveCopy = async ({ audience, kind, templateId, people, names, exc
 
 // templateId (optional): each row also says whether the person already has that card in force
 // (`liveCard`); for an ID card such a person cannot be ticked (`blocked`).
-const listPeople = async (campusId, { type, classGroupId, sectionId, search, templateId }) => {
-  const res = await listPhotos({ campusId, kind: type === 'staff' ? 'staff' : 'students', classGroupId, sectionId, search });
+const listPeople = async (campusId, { type, classGroupId, sectionId, search, templateId, sessionId }) => {
+  const res = await listPhotos({ campusId, sessionId, kind: type === 'staff' ? 'staff' : 'students', classGroupId, sectionId, search });
   if (!templateId) return res;
   const template = await findTemplate(campusId, templateId);
   const audience = type === 'staff' ? 'staff' : 'student';
   // a leaving certificate: the students who LEFT this campus are listed too (after the current
   // ones), with when and why they left, so the SLC is issued after "Left school"
   let rows = res.rows ?? [];
-  if (audience === 'student' && isLeavingCert(template)) {
+  // a character certificate: ONLY the students who passed out (completed the last class here)
+  const character = audience === 'student' && isCharacterCert(template);
+  if (character) rows = [];
+  if (audience === 'student' && (isLeavingCert(template) || character)) {
     const here = new Set(rows.map((r) => r.id));
-    const left = [...(await leaversData(campusId)).entries()].filter(([id]) => !here.has(id));
+    const left = [...(await leaversData(campusId, null, character ? PASSED_OUT : SLC_LEFT)).entries()].filter(([id]) => !here.has(id));
     rows = [...rows, ...left.map(([id, d]) => ({
       id, name: d.name, fatherName: d.father_name, code: d.gr_no, classNo: d.roll_no ? Number(d.roll_no) : null,
       classGroupId: d._ctx.classGroupId, sectionId: d._ctx.sectionId, className: d.class_name || null, sectionName: d.section || null,
@@ -206,6 +216,7 @@ const listPeople = async (campusId, { type, classGroupId, sectionId, search, tem
   return {
     ...res,
     leaving: audience === 'student' && isLeavingCert(template),
+    character,
     rows: rows.map((r) => {
       const c = live.get(r.id)?.[0];
       return c ? { ...r, liveCard: { code: c.code, title: c.title, validUntil: c.validUntil, extraText: c.extraText, blocked: template.kind === 'id_card' } } : r;
@@ -214,7 +225,7 @@ const listPeople = async (campusId, { type, classGroupId, sectionId, search, tem
 };
 
 const personPreview = async (campusId, type, id) => {
-  const { map } = await peopleData(campusId, type, [id], { leavers: true });
+  const { map } = await peopleData(campusId, type, [id], { leavers: [...SLC_LEFT, ...PASSED_OUT] });
   const d = map.get(id);
   if (!d) throw new ApiError(404, type === 'staff' ? 'This staff member is not at this campus' : 'This student is not in this campus this session');
   const { _sort, _left, ...data } = d; // eslint-disable-line no-unused-vars
@@ -385,6 +396,31 @@ const findIssue = async (campusId, id, transaction) => {
 // A certificate (SLC, character, bonafide…) never expires: it gets no "valid until" (Dec 2026, client).
 const NO_VALIDITY = ['certificate'];
 
+// Why the chosen students cannot get it (422 naming them): not at this campus, or the wrong
+// certificate (a passed-out student gets the character certificate, a leaver the SLC).
+const refuseMissing = async (campusId, ids, { slc, character }) => {
+  if (!slc && !character) throw new ApiError(422, `${ids.length} of the chosen people are not at this campus this session`);
+  const rows = await Enrollment.findAll({
+    where: { campus_id: campusId, student_id: ids },
+    attributes: ['student_id', 'status', 'left_on', 'id'],
+    include: [{ model: Student, as: 'student', attributes: ['id', 'full_name', 'gender'] }],
+    order: [['left_on', 'DESC'], ['id', 'DESC']],
+  });
+  const latest = new Map();
+  for (const e of rows) if (!latest.has(e.student_id)) latest.set(e.student_id, e);
+  const name = (id) => latest.get(id)?.student?.full_name ?? `student ${id}`;
+  if (slc) {
+    const passed = ids.filter((id) => latest.get(id)?.status === 'passed_out');
+    if (passed.length) {
+      throw new ApiError(422, `${passed.map(name).join(', ')} passed out (completed the last class): give the character certificate, not a leaving certificate`);
+    }
+  }
+  if (character) {
+    throw new ApiError(422, `Only students who passed out (promoted from the last class) get a character certificate: ${ids.map(name).join(', ')} did not. A student who left gets the leaving certificate (SLC).`);
+  }
+  throw new ApiError(422, `${ids.length} of the chosen people are not at this campus`);
+};
+
 const createIssue = async (campusId, userId, { templateId, title, audience, issueDate, validUntil: askedUntil, people }) => {
   const template = await findTemplate(campusId, templateId);
   const validUntil = NO_VALIDITY.includes(template.kind) ? null : askedUntil;
@@ -400,10 +436,12 @@ const createIssue = async (campusId, userId, { templateId, title, audience, issu
   if (validUntil && issueDate && validUntil < issueDate) throw new ApiError(422, '"Valid until" cannot be before the issue date');
   const finalTitle = (title || template.name || '').trim();
   const slc = audience === 'student' && isLeavingCert(template, finalTitle);
-  // a leaving certificate may go to a student who already left this campus
-  const { session, map } = await peopleData(campusId, audience, ids, { leavers: slc });
+  const character = audience === 'student' && isCharacterCert(template, finalTitle);
+  // a leaving certificate may go to a student who already left this campus; a character
+  // certificate only to a student who passed out here
+  const { session, map } = await peopleData(campusId, audience, ids, whoGets(template, finalTitle, audience));
   const missing = ids.filter((id) => !map.has(id));
-  if (missing.length) throw new ApiError(422, `${missing.length} of the chosen people are not at this campus this session`);
+  if (missing.length) await refuseMissing(campusId, missing, { slc, character });
   // date of leaving on the certificate: the day marked "Left school", else the issue date
   if (slc) {
     const on = issueDate || today();
@@ -423,8 +461,9 @@ const createIssue = async (campusId, userId, { templateId, title, audience, issu
   }
   // school leaving certificate = the student's accounts are closed: the fee account closed by the
   // accounts office (Fees → Clearance), library clearance (no book out, no unpaid library fine) and
-  // the discipline account closed by the Chief Proctor (Discipline → Clearance)
-  if (slc) {
+  // the discipline account closed by the Chief Proctor (Discipline → Clearance). The character
+  // certificate of a passed-out student needs the same clearance (client, Jan 2027).
+  if (slc || character) {
     const { clearanceOf } = require('../../library/services/library.service');
     const { closedStudentIds, owedOf } = require('../../fees/services/feeClearance.service');
     const discipline = require('../../discipline/services/discipline.service');
@@ -444,7 +483,7 @@ const createIssue = async (campusId, userId, { templateId, title, audience, issu
       ].filter(Boolean);
       if (why.length) blocked.push(`${map.get(pid).name}: ${why.join(', ')}`);
     }
-    if (blocked.length) throw new ApiError(409, `No clearance, so no leaving certificate: ${blocked.join('; ')}`);
+    if (blocked.length) throw new ApiError(409, `No clearance, so no ${character ? 'character' : 'leaving'} certificate: ${blocked.join('; ')}`);
   }
 
   const id = await sequelize.transaction(async (transaction) => {
@@ -469,6 +508,17 @@ const createIssue = async (campusId, userId, { templateId, title, audience, issu
       extra_text: extra.get(pid),
       data: stripSort(map.get(pid)),
     })), { transaction });
+    // an SLC to a student still studying here: the enrollment becomes "Left school" (the records
+    // then tag them "Took SLC"); a student who already left keeps their status
+    if (slc) {
+      for (const [i, pid] of order.entries()) {
+        await Enrollment.update({
+          status: 'withdrawn', left_on: issue.issue_date,
+          status_reason: `School leaving certificate issued (${codes[i]})`,
+          status_changed_by: userId, status_changed_at: new Date(),
+        }, { where: { campus_id: campusId, student_id: pid, status: 'active' }, transaction });
+      }
+    }
     return issue.id;
   });
   return getIssue(campusId, id);
@@ -584,7 +634,7 @@ const reissue = async (campusId, id, userId) => {
   if (!template) throw new ApiError(409, 'The template of this issue no longer exists');
   const items = await CardIssueItem.findAll({ where: { issue_id: issue.id } });
   const ids = items.map((i) => i.student_id ?? i.staff_id);
-  const { map } = await peopleData(campusId, issue.audience, ids, { leavers: issue.audience === 'student' && isLeavingCert(template, issue.title) });
+  const { map } = await peopleData(campusId, issue.audience, ids, whoGets(template, issue.title, issue.audience));
   let refreshed = 0;
   await sequelize.transaction(async (transaction) => {
     await issue.update({ design: template.design }, { transaction });

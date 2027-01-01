@@ -1,6 +1,7 @@
 const { sequelize, Homework, HomeworkSubmission, Subject, ClassGroup, Section, Staff } = require('../../../models');
 const { uploadBufferToCloudinary, deleteFromCloudinary } = require('../../../utils/cloudinaryUpload');
 const ApiError = require('../../../utils/ApiError');
+const { sessionIdsFor, sessionOfClass } = require('../../../utils/currentSession');
 
 const CLOUDINARY_FOLDER = 'homework/posts';
 
@@ -37,7 +38,8 @@ const getHomeworkById = async (homeworkId, campusId) => {
 // ── List homework. With no class/section given, returns everything matching the
 // other filters (the controller only allows that for a teacher's own posts). ──
 const listHomework = async ({ campusId, sessionId, classGroupId, sectionId, dueDate, staffId, page = 1, limit = 20 }) => {
-  const where = { campus_id: campusId, session_id: sessionId };
+  // A class id already says its session; while two sessions are active the list covers both.
+  const where = { campus_id: campusId, session_id: classGroupId ? (await sessionOfClass(classGroupId)) ?? sessionId : await sessionIdsFor(sessionId) };
   if (classGroupId) where.class_group_id = classGroupId;
   if (sectionId)    where.section_id = sectionId;
   if (dueDate)      where.due_date = dueDate;
@@ -60,6 +62,9 @@ const listHomework = async ({ campusId, sessionId, classGroupId, sectionId, dueD
 // ── Create homework (optional file attachment) ──────────────────────────────
 const createHomework = async ({ campusId, sessionId, classGroupId, sectionId, subjectId, staffId, type, title, description, assignedDate, dueDate, file }) => {
   assertDueNotBeforeAssigned(assignedDate, dueDate);
+  // The homework belongs to the session of its class (never a session sent by the browser).
+  const classSession = await sessionOfClass(classGroupId);
+  if (!classSession) throw new ApiError(422, 'Class not found');
 
   let attachment = {};
   if (file) {
@@ -73,7 +78,7 @@ const createHomework = async ({ campusId, sessionId, classGroupId, sectionId, su
 
   const homework = await Homework.create({
     campus_id: campusId,
-    session_id: sessionId,
+    session_id: classSession,
     class_group_id: classGroupId,
     section_id: sectionId,
     subject_id: subjectId,

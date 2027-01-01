@@ -15,6 +15,7 @@ import { classNameText } from '@/modules/homework/utils/labels'
 import { useFeeCampus } from '@/modules/fees/hooks/useFeeCampus'
 import { useFeeQuery } from '@/modules/fees/hooks/useFeeQuery'
 import { photosService, removePhotoService, savePhotoService } from '../services/photos.service'
+import { useSessionContext } from '@/shells/portal/hooks/useSessionContext'
 
 const ALL = 'all'
 const LEVELS = [
@@ -43,11 +44,12 @@ export default function PhotosPage() {
     setParams(next, { replace: true })
   }
 
+  const { activeSession } = useSessionContext() // the sidebar session: whose students are listed
   // The whole campus loads once per tab; level / class / section / search filter it here. (Asking
   // the server per class reloaded the list, and the class menu, which comes with it, emptied
   // for a moment, so the picked class did not stay chosen.)
-  const key = campusId ? `${campusId}|photos|${tab}` : null
-  const list = useFeeQuery(key, () => photosService(campusId, { kind: tab }))
+  const key = campusId ? `${campusId}|photos|${tab}|${activeSession?.id ?? ''}` : null
+  const list = useFeeQuery(key, () => photosService(campusId, { kind: tab, sessionId: activeSession?.id }))
 
   const [selected, setSelected] = useState(null)
   const [chain, setChain] = useState(false)

@@ -33,6 +33,9 @@ const TONE = {
 const STATE_LABEL = { blocked: 'Blocked', ready: 'Ready to issue', issued: 'Issued' }
 // a school leaving certificate design: a certificate whose name says "leaving" / SLC (same rule as the server)
 const SLC_RE = /leaving|\bSLC\b/i
+// passed out students (promoted from the last class) get the character certificate instead
+const CHARACTER_RE = /character/i
+const certName = (r) => (r.certificate === 'character' ? 'character certificate' : 'SLC')
 const day = (iso) => (iso ? longDate(String(iso).slice(0, 10)) : '')
 const libraryText = (l) => (l.clear ? 'Clear' : [l.books ? `${l.books} book(s) out` : '', l.fines > 0 ? `fine ${rupees(l.fines)}` : ''].filter(Boolean).join(' · '))
 
@@ -52,7 +55,9 @@ export default function LeaversReport({ campusId, campusName, q, state, from, to
   const canIssue = ability.can('create', 'CardIssue')
   const tpls = useFeeQuery(canIssue ? `${campusId}|slc-templates` : null, () => templatesService(campusId, false))
   const slcTemplate = (tpls.data?.templates ?? []).find((t) => t.kind === 'certificate' && SLC_RE.test(t.name ?? '')) ?? null
-  const issueLink = (r) => `/portal/cards/issue?campus=${campusId}&template=${slcTemplate.id}&student=${r.id}`
+  const characterTemplate = (tpls.data?.templates ?? []).find((t) => t.kind === 'certificate' && !SLC_RE.test(t.name ?? '') && CHARACTER_RE.test(t.name ?? '')) ?? null
+  const templateFor = (r) => (r.certificate === 'character' ? characterTemplate : slcTemplate)
+  const issueLink = (r) => `/portal/cards/issue?campus=${campusId}&template=${templateFor(r).id}&student=${r.id}`
   const sort = useTableSort(rows, {
     name: (r) => r.fullName, cls: (r) => `${r.className ?? ''} ${r.sectionName ?? ''}`, left: (r) => r.leftOn,
     owed: (r) => r.owed, state: (r) => r.state,
@@ -79,7 +84,7 @@ export default function LeaversReport({ campusId, campusName, q, state, from, to
               <td className="border border-black px-1.5 py-1">{r.owed > 0 ? rupees(r.owed) : '—'}</td>
               <td className="border border-black px-1.5 py-1">{libraryText(r.library)}</td>
               <td className="border border-black px-1.5 py-1">{r.feeAccount.closed ? `Closed ${day(r.feeAccount.closedAt)}` : 'Open'}</td>
-              <td className="border border-black px-1.5 py-1">{r.slc ? `Issued ${day(r.slc.issuedOn)} (${r.slc.code})` : r.state === 'ready' ? 'Ready to issue' : `Blocked: ${r.reasons.join('; ')}`}</td>
+              <td className="border border-black px-1.5 py-1">{r.slc ? `${r.certificate === 'character' ? 'Character certificate' : 'SLC'} issued ${day(r.slc.issuedOn)} (${r.slc.code})` : r.state === 'ready' ? `Ready: ${certName(r)}` : `Blocked: ${r.reasons.join('; ')}`}</td>
             </tr>
           ))}
         </tbody>
@@ -111,7 +116,7 @@ export default function LeaversReport({ campusId, campusName, q, state, from, to
       </div>
       {totals && totals.all > 0 && (
         <p className="text-xs text-muted-foreground">
-          {totals.all} student(s) left · fees still owed {rupees(totals.owed)}. The SLC is issued from Cards &amp; certificates once the fee account is closed and the library is clear.
+          {totals.all} student(s) left · fees still owed {rupees(totals.owed)}. The SLC is issued from Cards &amp; certificates once the fee account is closed and the library is clear; students who passed out (last class) get the character certificate instead.
         </p>
       )}
       {rep.error && <Alert variant="destructive"><AlertDescription>{rep.error}</AlertDescription></Alert>}
@@ -155,17 +160,18 @@ export default function LeaversReport({ campusId, campusName, q, state, from, to
                   <td className="px-3 py-2 text-xs">{r.feeAccount.closed ? <>Closed<p className="text-muted-foreground">{day(r.feeAccount.closedAt)}</p></> : 'Open'}</td>
                   <td className="px-3 py-2 text-xs">
                     <span className={cn('rounded-full px-2 py-0.5 font-medium', TONE[r.state])}>{STATE_LABEL[r.state]}</span>
+                    <p className="mt-0.5 text-[11px] text-muted-foreground">{r.certificate === 'character' ? 'Character certificate (passed out)' : 'School leaving certificate'}</p>
                     {r.slc && <p className="mt-0.5 text-muted-foreground">{day(r.slc.issuedOn)} · {r.slc.code}</p>}
                     {r.state === 'blocked' && <p className="mt-0.5 text-muted-foreground">{r.reasons.join('; ')}</p>}
                   </td>
                   <td className="px-3 py-2 text-right">
                     <div className="flex justify-end gap-1">
-                      {r.state === 'ready' && canIssue && (slcTemplate ? (
+                      {r.state === 'ready' && canIssue && (templateFor(r) ? (
                         <Link to={issueLink(r)} className="inline-flex h-6 items-center rounded-md bg-primary px-2 text-xs font-medium text-primary-foreground hover:bg-primary/90">
-                          <FileBadge className="mr-1 size-3.5" />Issue SLC
+                          <FileBadge className="mr-1 size-3.5" />{r.certificate === 'character' ? 'Issue character certificate' : 'Issue SLC'}
                         </Link>
                       ) : (
-                        <Link to={`/portal/cards?campus=${campusId}`} className="text-[11px] text-primary underline" title="Cards & certificates → Templates: ready-made School leaving certificate → Use this">Make the SLC design first</Link>
+                        <Link to={`/portal/cards?campus=${campusId}`} className="text-[11px] text-primary underline" title="Cards & certificates → Templates: ready-made certificate → Use this">Make the {certName(r)} design first</Link>
                       ))}
                       <Button type="button" size="xs" variant="outline" onClick={() => onOpen(r.id)}>Open</Button>
                     </div>

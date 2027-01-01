@@ -83,6 +83,8 @@ const STEPS = [
   ['68', 'Saved designs get boxes for the digital signatures', 'addStep68.js'],
   ['69', 'Challans printed combined or individual (a slip per category)', 'addStep69.js'],
   ['70', 'Categories for the school\'s own documents (Printouts)', 'addStep70.js'],
+  ['71', 'No page count on answer copies for the Dec 2026 Annual Examination only', 'addStep71.js'],
+  ['72', 'Students who move to another campus at promotion (Female Campus boys to the Male Campus)', 'addStep72.js'],
 ];
 
 const backendDir = path.resolve(__dirname, '..', '..');

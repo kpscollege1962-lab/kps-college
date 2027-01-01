@@ -13,7 +13,7 @@ const getCtrl = async (req, res) => {
 // Body read from req.body: express-validator drops nulls (substituteStaffId: null = not covered).
 const saveCtrl = async (req, res) => {
   const { date } = matchedData(req, { locations: ['params'] });
-  const { status, absentStaffIds = [], entries = [] } = req.body;
+  const { status, absentStaffIds = [], entries = [], sessionId } = req.body;
   const rota = await saveRotaDay({
     campusId: parseInt(req.params.campusId),
     date,
@@ -29,6 +29,7 @@ const saveCtrl = async (req, res) => {
       forceReason: e.forceReason ?? null,
     })),
     userId: req.user.id,
+    sessionId: sessionId ? parseInt(sessionId) : null,
   });
   res.json(ApiResponse.success(status === 'issued' ? 'Rota issued' : 'Rota saved as draft', { rota }));
 };

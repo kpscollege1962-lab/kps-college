@@ -8,8 +8,10 @@ const { currentSession } = require('../../../utils/currentSession');
 const ApiError = require('../../../utils/ApiError');
 const { savePersonPhoto, removePersonPhoto } = require('../../../utils/personPhoto');
 
-const activeSession = async (campusId) => {
-  const s = await currentSession(campusId);
+// The session of the sidebar switch (sessionId), else the current one.
+const activeSession = async (campusId, sessionId = null) => {
+  const { AcademicSession } = require('../../../models');
+  const s = sessionId ? await AcademicSession.findByPk(sessionId) : await currentSession(campusId);
   if (!s) throw new ApiError(422, 'There is no active session');
   return s;
 };
@@ -30,8 +32,8 @@ const summary = (rows) => ({ total: rows.length, withPhoto: rows.filter((r) => r
 
 // kind 'students' (active session, filters classGroupId → sectionId) or 'staff' (active postings).
 // missing = only the people without a photo; the counts are of the whole list before that filter.
-const listPhotos = async ({ campusId, kind = 'students', classGroupId, sectionId, missing, search }) => {
-  const session = await activeSession(campusId);
+const listPhotos = async ({ campusId, sessionId, kind = 'students', classGroupId, sectionId, missing, search }) => {
+  const session = await activeSession(campusId, sessionId);
   const classes = await classesOf(campusId, session.id);
   let rows;
   if (kind === 'staff') {

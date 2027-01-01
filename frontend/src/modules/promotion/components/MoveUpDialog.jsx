@@ -7,6 +7,8 @@ import { Label } from '@/components/ui/label'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { cn } from '@/lib/utils'
 
+const nameOf = (c) => (c.campusName ? `${c.name} · ${c.campusName}` : c.name)
+
 const REASONS = [
   { value: 're_exam', label: 'Re-exam passed', hint: 'The student sat a re-exam and passed it.' },
   { value: 'affidavit', label: "Father's affidavit", hint: 'The father gave an affidavit asking for time.' },
@@ -15,12 +17,20 @@ const REASONS = [
 
 // A student who stayed in the old class is moved up (Super Admin / School Admin): into a higher
 // class of the next session, or Passed out when it was the school's last class.
-export default function MoveUpDialog({ open, onOpenChange, row, cls, nextClasses, nextSession, onSave }) {
-  const last = Boolean(cls?.last)
-  const higher = useMemo(() => (nextClasses ?? []).filter((c) => c.level > (cls?.level ?? 0)), [nextClasses, cls])
+// A student who moves with the campus rule (the Female Campus's boys) gets the other campus's classes
+// from its move class up (moveClasses, "3rd · Male Campus").
+export default function MoveUpDialog({ open, onOpenChange, row, cls, nextClasses, moveClasses = [], nextSession, onSave }) {
+  const higher = useMemo(() => {
+    const from = cls?.level ?? 0
+    const there = row?.moving ? moveClasses.filter((c) => c.level > from) : []
+    const moveFrom = there.length ? Math.min(...moveClasses.map((c) => c.level)) : Infinity
+    const here = (nextClasses ?? []).filter((c) => c.level > from && c.level < moveFrom)
+    return [...here, ...there]
+  }, [nextClasses, moveClasses, cls, row])
+  const last = Boolean(cls?.last) && !higher.length
   const [reason, setReason] = useState('re_exam')
   const [note, setNote] = useState('')
-  const [classId, setClassId] = useState(() => String(cls?.upClass?.id ?? higher[0]?.id ?? ''))
+  const [classId, setClassId] = useState(() => String((higher.find((c) => c.id === cls?.upClass?.id) ?? higher[0])?.id ?? ''))
   const chosen = higher.find((c) => String(c.id) === classId) ?? null
   const sectionDefault = () => {
     const secs = chosen?.sections ?? []
@@ -91,10 +101,10 @@ export default function MoveUpDialog({ open, onOpenChange, row, cls, nextClasses
                 <Label>Class ({nextSession?.name})</Label>
                 <Select value={classId} onValueChange={pickClass}>
                   <SelectTrigger className="w-full">
-                    <SelectValue>{() => chosen?.name ?? 'Choose'}</SelectValue>
+                    <SelectValue>{() => (chosen ? nameOf(chosen) : 'Choose')}</SelectValue>
                   </SelectTrigger>
                   <SelectContent>
-                    {higher.map((c) => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}
+                    {higher.map((c) => <SelectItem key={c.id} value={String(c.id)}>{nameOf(c)}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </div>
@@ -123,7 +133,7 @@ export default function MoveUpDialog({ open, onOpenChange, row, cls, nextClasses
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>Cancel</Button>
           <Button onClick={save} disabled={!ready || saving}>
-            {saving ? 'Saving…' : last ? 'Mark passed out' : `Move to ${chosen?.name ?? 'the class'}`}
+            {saving ? 'Saving…' : last ? 'Mark passed out' : `Move to ${chosen ? nameOf(chosen) : 'the class'}`}
           </Button>
         </DialogFooter>
       </DialogContent>

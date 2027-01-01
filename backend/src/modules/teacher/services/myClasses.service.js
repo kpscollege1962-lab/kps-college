@@ -1,6 +1,6 @@
 const { Op } = require('sequelize');
 const { Staff, TimetableSlot, ClassGroup, Section, Subject } = require('../../../models');
-const { currentSession } = require('../../../utils/currentSession');
+const { teachingClasses, sessionsIn } = require('../../../utils/runningClasses');
 const ApiError = require('../../../utils/ApiError');
 const { issuedCoverFor } = require('../../rota/services/rotaEffects.service');
 const { localToday } = require('../../rota/utils/localDate');
@@ -18,8 +18,12 @@ const getMyStaffRecord = async (userId) => {
 const listMyTeachingClasses = async (userId, campusId) => {
   const staff = await getMyStaffRecord(userId);
 
-  const activeSession = await currentSession(campusId);
-  if (!activeSession) throw new ApiError(404, 'No active academic session is configured');
+  // Every class taught now, of every active session (runningClasses.js); each carries its session.
+  const live = await teachingClasses(campusId);
+  if (!live.size) throw new ApiError(404, 'No active academic session is configured');
+  // two sessions running: every class name carries its session ("9th · 2026")
+  const multi = sessionsIn(live) > 1;
+  const nameOf = (cg) => (multi && live.get(cg.id) ? `${cg.name} · ${live.get(cg.id).sessionName}` : cg.name);
 
   const slots = await TimetableSlot.findAll({
     where: {
@@ -30,7 +34,7 @@ const listMyTeachingClasses = async (userId, campusId) => {
       {
         model: ClassGroup,
         as: 'classGroup',
-        where: { campus_id: campusId, session_id: activeSession.id },
+        where: { campus_id: campusId, id: [...live.keys()] },
         attributes: ['id', 'name', 'level', 'academic_level'],
       },
       { model: Section, as: 'section', attributes: ['id', 'name'] },
@@ -45,7 +49,7 @@ const listMyTeachingClasses = async (userId, campusId) => {
     if (!byKey.has(key)) {
       byKey.set(key, {
         classGroupId: slot.classGroup.id,
-        className: slot.classGroup.name,
+        className: nameOf(slot.classGroup),
         level: slot.classGroup.level,
         academicLevel: slot.classGroup.academic_level,
         sectionId: slot.section.id,
@@ -60,12 +64,12 @@ const listMyTeachingClasses = async (userId, campusId) => {
 
   // Today's issued rota: classes this teacher takes for an absent teacher (for today only).
   for (const { entry, subjects } of await issuedCoverFor({ staffId: staff.id, date: localToday(), campusId })) {
-    if (entry.classGroup?.session_id !== activeSession.id) continue;
+    if (!live.has(entry.class_group_id)) continue;
     const key = `${entry.class_group_id}-${entry.section_id}`;
     if (!byKey.has(key)) {
       byKey.set(key, {
         classGroupId: entry.class_group_id,
-        className: entry.classGroup.name,
+        className: nameOf(entry.classGroup),
         level: entry.classGroup.level,
         academicLevel: entry.classGroup.academic_level,
         sectionId: entry.section_id,
@@ -85,6 +89,8 @@ const listMyTeachingClasses = async (userId, campusId) => {
       academicLevel: entry.academicLevel,
       sectionId: entry.sectionId,
       sectionName: entry.sectionName,
+      sessionId: live.get(entry.classGroupId)?.sessionId ?? null,
+      sessionName: live.get(entry.classGroupId)?.sessionName ?? null,
       rotaToday: Boolean(entry.rotaToday),
       subjects: [...entry.subjectsById.entries()]
         .map(([id, name]) => ({ id, name }))

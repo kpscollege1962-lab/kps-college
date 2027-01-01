@@ -3,6 +3,7 @@ import Sidebar from './parts/Sidebar'
 import Topbar from './parts/Topbar'
 import NoticeAlerts from '@/modules/requests/components/NoticeAlerts'
 import WaitingAlerts from '@/modules/signatures/components/WaitingAlerts'
+import TwoSessionsBanner from '@/shells/portal/components/TwoSessionsBanner'
 
 export default function PortalLayout() {
   return (
@@ -13,6 +14,8 @@ export default function PortalLayout() {
       <div className="flex flex-col flex-1 min-w-0">
         <Topbar />
         <main className="flex-1 overflow-y-auto p-4 md:p-6">
+          {/* two sessions active together (partial promotion): which one the office pages show */}
+          <TwoSessionsBanner />
           <Outlet />
         </main>
       </div>

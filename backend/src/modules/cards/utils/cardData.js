@@ -127,23 +127,38 @@ const studentRow = (e) => {
 // Students of the campus in the active session (ids = only those). Returns Map(studentId -> data).
 // `leavers` (leaving certificates): also the students who LEFT this campus (Left school /
 // Transferred, any session) and are not active anywhere, with the class they left from.
-const studentsData = async (campusId, session, ids = null, { leavers = false } = {}) => {
-  const where = { campus_id: campusId, session_id: session.id, status: 'active' };
+// Two sessions may be active together (a class held back at promotion): every student with an
+// active enrollment in an active session counts, and their card prints THEIR session.
+// leavers: true = Left school / Transferred (SLC), or a list of statuses (['passed_out'] for the
+// character certificate); current: false = only the leavers (no current student).
+const leaverStatuses = (leavers) => (Array.isArray(leavers) ? leavers : leavers ? ['withdrawn', 'transferred'] : null);
+const studentsData = async (campusId, session, ids = null, { leavers = false, current = true } = {}) => {
+  const statuses = leaverStatuses(leavers);
+  if (!current) return statuses ? leaversData(campusId, ids, statuses) : new Map();
+  const { sessionIdsFor } = require('../../../utils/currentSession');
+  const { AcademicSession } = require('../../../models');
+  const active = await sessionIdsFor(null);
+  const sessionIds = active.length ? active : [session.id];
+  const names = new Map((await AcademicSession.findAll({ where: { id: sessionIds }, attributes: ['id', 'name'] })).map((x) => [x.id, x.name]));
+  const where = { campus_id: campusId, session_id: sessionIds, status: 'active' };
   if (ids) where.student_id = ids;
   const rows = await Enrollment.findAll({
     where,
-    attributes: ['id', 'student_id', 'class_no', 'class_group_id', 'section_id', 'status', 'left_on', 'status_reason'],
+    attributes: ['id', 'student_id', 'session_id', 'class_no', 'class_group_id', 'section_id', 'status', 'left_on', 'status_reason'],
     include: studentIncludes(),
   });
   const out = new Map();
-  for (const e of rows) out.set(e.student.id, studentRow(e));
-  if (leavers) for (const [id, d] of await leaversData(campusId, ids)) if (!out.has(id)) out.set(id, d);
+  for (const e of rows) out.set(e.student.id, { ...studentRow(e), ...(sessionIds.length > 1 ? { session: names.get(e.session_id) ?? '' } : {}) });
+  if (statuses) for (const [id, d] of await leaversData(campusId, ids, statuses)) if (!out.has(id)) out.set(id, d);
   return out;
 };
 
 // Students who left this campus and are not active anywhere: their latest Left / Transferred
 // enrollment here. Map(studentId -> data with _left { on, reason, status }).
-const leaversData = async (campusId, ids = null) => {
+// statuses: which leavers (default every kind: Left school, Transferred, Passed out)
+// (the student's LATEST leaving here decides: a student who passed out is not an SLC leaver
+// because of an older "Left school")
+const leaversData = async (campusId, ids = null, statuses = LEFT) => {
   const where = { campus_id: campusId, status: LEFT };
   if (ids) where.student_id = ids;
   const rows = await Enrollment.findAll({
@@ -157,8 +172,11 @@ const leaversData = async (campusId, ids = null) => {
     where: { student_id: [...new Set(rows.map((e) => e.student_id))], status: 'active' }, attributes: ['student_id'], raw: true,
   })).map((r) => r.student_id));
   const out = new Map();
+  const seen = new Set();
   for (const e of rows) {
-    if (active.has(e.student_id) || out.has(e.student_id)) continue;
+    if (active.has(e.student_id) || seen.has(e.student_id)) continue;
+    seen.add(e.student_id);
+    if (!statuses.includes(e.status)) continue;
     out.set(e.student_id, { ...studentRow(e), _left: { on: day(e.left_on), reason: e.status_reason ?? null, status: e.status } });
   }
   return out;
@@ -216,11 +234,11 @@ const staffData = async (campusId, ids = null) => {
 // Details of the given people (type 'student' | 'staff'): Map(id -> data incl. the common part).
 // A person not at the campus is simply missing from the map.
 // `leavers`: students who left the campus count too (leaving certificates).
-const peopleData = async (campusId, type, ids = null, { leavers = false } = {}) => {
+const peopleData = async (campusId, type, ids = null, { leavers = false, current = true } = {}) => {
   const session = await activeSession(campusId);
   const [common, people] = await Promise.all([
     commonData(campusId, session),
-    type === 'staff' ? staffData(campusId, ids) : studentsData(campusId, session, ids, { leavers }),
+    type === 'staff' ? staffData(campusId, ids) : studentsData(campusId, session, ids, { leavers, current }),
   ]);
   const out = new Map();
   for (const [id, d] of people) out.set(id, { ...common, ...d });

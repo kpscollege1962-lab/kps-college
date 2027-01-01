@@ -3,10 +3,9 @@ const {
   sequelize, CourseChapter, ExamSyllabus, QuestionBankItem, ExamQuestionPaper, ExamPaper,
   ClassGroup, Subject, User, ExamPaperMaker,
 } = require('../../../models');
-const { currentSession } = require('../../../utils/currentSession');
 const ApiError = require('../../../utils/ApiError');
 const { uploadBufferToCloudinary, deleteFromCloudinary } = require('../../../utils/cloudinaryUpload');
-const { num, round2, subjectTeachers, findExam } = require('../utils/examRules');
+const { num, round2, subjectTeachers, subjectTeachersNow, findExam } = require('../utils/examRules');
 
 // Course articulation (chapters + exam syllabus), the question bank and question papers built in
 // the system. The exam office (read / manage ExamContent) works on every subject; a teacher
@@ -25,11 +24,14 @@ const userName = (u) => (u ? [u.first_name, u.last_name].filter(Boolean).join(' 
 // { all: bool, keys: Set(`${subjectId}-${level}`) } for the actor at the campus (active session).
 const scopeOf = async (campusId, actor, sessionId = null) => {
   if (actor.readContent) return { all: true, keys: null };
-  const sid = sessionId ?? (await currentSession(campusId))?.id;
-  if (!sid || !actor.staffId) return { all: false, keys: new Set() };
+  if (!actor.staffId) return { all: false, keys: new Set() };
+  // a chosen session (an exam's) or every session taught now (two may be active together)
+  const now = sessionId ? null : await subjectTeachersNow(campusId);
+  const sids = sessionId ? [sessionId] : now.sessionIds;
+  if (!sids.length) return { all: false, keys: new Set() };
   const [teachers, classes] = await Promise.all([
-    subjectTeachers(campusId, sid),
-    ClassGroup.findAll({ where: { campus_id: campusId, session_id: sid }, attributes: ['id', 'level'], raw: true }),
+    now ? now.map : subjectTeachers(campusId, sessionId),
+    ClassGroup.findAll({ where: { campus_id: campusId, session_id: sids }, attributes: ['id', 'level'], raw: true }),
   ]);
   const levelOf = new Map(classes.map((c) => [c.id, c.level]));
   const keys = new Set();
@@ -51,12 +53,12 @@ const assertScope = (scope, subjectId, level, write, actor) => {
 
 // Subjects + class levels the actor can work on, with the class names (for the pickers).
 const mySubjects = async (campusId, actor) => {
-  const session = await currentSession(campusId);
-  if (!session) return { subjects: [] };
+  const now = await subjectTeachersNow(campusId);
+  if (!now.sessionIds.length) return { subjects: [] };
   const [teachers, classes, scope] = await Promise.all([
-    subjectTeachers(campusId, session.id),
-    ClassGroup.findAll({ where: { campus_id: campusId, session_id: session.id }, attributes: ['id', 'name', 'level'] }),
-    scopeOf(campusId, actor, session.id),
+    now.map,
+    ClassGroup.findAll({ where: { campus_id: campusId, session_id: now.sessionIds }, attributes: ['id', 'name', 'level'] }),
+    scopeOf(campusId, actor),
   ]);
   const classOf = new Map(classes.map((c) => [c.id, c]));
   const out = new Map();

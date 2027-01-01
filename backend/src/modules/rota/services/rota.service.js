@@ -5,6 +5,7 @@ const {
 } = require('../../../models');
 const ApiError = require('../../../utils/ApiError');
 const { localToday } = require('../utils/localDate');
+const { teachingClasses } = require('../../../utils/runningClasses');
 
 // ── Rota: the daily arrangement for absent teachers ──────────────────────────────
 // A rota belongs to one campus and one date. It lists the absent teachers and, for each of
@@ -67,7 +68,10 @@ const getRotaDay = async ({ campusId, date }) => toDto(await loadDay(campusId, d
 //   - each entry is a real slot of the absent teacher in a TEACHING period (never assembly);
 //   - a substitute who is busy that period (own class, another rota period that day, or absent)
 //     needs `forced` (an admin's deliberate override), which is recorded.
-const saveRotaDay = async ({ campusId, date, status, absentStaffIds, entries, userId }) => {
+// sessionId (the timetable page's session): while two sessions are active, the page shows one
+// session's classes, so only the entries of THAT session's classes are replaced; the other
+// session's entries of the day are kept (and their absent teachers stay absent).
+const saveRotaDay = async ({ campusId, date, status, absentStaffIds, entries: sent, userId, sessionId = null }) => {
   if (date < localToday()) throw new ApiError(422, 'A past rota cannot be changed');
   // A day with an issued temporary timetable uses that timetable: change the teachers there.
   if (status === 'issued') {
@@ -78,7 +82,25 @@ const saveRotaDay = async ({ campusId, date, status, absentStaffIds, entries, us
 
   return sequelize.transaction(async (transaction) => {
     const teachers = await campusTeacherIds(campusId, transaction);
+    let entries = sent;
     const absent = new Set(absentStaffIds);
+    if (sessionId) {
+      const before = await loadDay(campusId, date, transaction);
+      const rows = before?.entries ?? [];
+      const { ClassGroup } = require('../../../models');
+      const groups = rows.length
+        ? await ClassGroup.findAll({ where: { id: [...new Set(rows.map((e) => e.class_group_id))] }, attributes: ['id', 'session_id'], transaction })
+        : [];
+      const sessionOf = new Map(groups.map((g) => [g.id, g.session_id]));
+      const kept = rows.filter((e) => sessionOf.get(e.class_group_id) !== sessionId).map((e) => ({
+        periodId: e.period_id, classGroupId: e.class_group_id, sectionId: e.section_id,
+        absentStaffId: e.absent_staff_id, substituteStaffId: e.substitute_staff_id,
+        forced: Boolean(e.forced), forceReason: e.force_reason,
+      }));
+      const sentKeys = new Set(sent.map((e) => `${e.periodId}-${e.classGroupId}-${e.sectionId}-${e.absentStaffId}`));
+      entries = [...sent, ...kept.filter((e) => !sentKeys.has(`${e.periodId}-${e.classGroupId}-${e.sectionId}-${e.absentStaffId}`))];
+      for (const e of kept) absent.add(e.absentStaffId);
+    }
     for (const id of absent) {
       if (!teachers.has(id)) throw new ApiError(422, 'An absent teacher is not a teacher of this campus');
     }
@@ -91,8 +113,10 @@ const saveRotaDay = async ({ campusId, date, status, absentStaffIds, entries, us
       : [];
     const slotAt = (e) => slots.find((s) =>
       s.period_id === e.periodId && s.class_group_id === e.classGroupId && s.section_id === e.sectionId);
+    // Own class = a class taught now (an emptied class of an older session or a finished one does not count).
+    const live = await teachingClasses(campusId, { transaction });
     const hasOwnClass = (staffId, periodId) => slots.some((s) =>
-      s.period_id === periodId && (s.staff_id_1 === staffId || s.staff_id_2 === staffId));
+      s.period_id === periodId && live.has(s.class_group_id) && (s.staff_id_1 === staffId || s.staff_id_2 === staffId));
 
     const seen = new Set();
     const taken = new Map(); // `${periodId}-${substituteId}` -> count in this rota

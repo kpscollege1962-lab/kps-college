@@ -1,5 +1,5 @@
 import { handleApiCall } from '@/lib/apiUtils'
-import { promotionPlanApi, promoteStudentsApi, moveUpApi } from '../api/promotion.api'
+import { promotionPlanApi, promoteStudentsApi, moveUpApi, saveMoveRuleApi } from '../api/promotion.api'
 
 // validator messages read better than the generic one
 const call = async (fn, fallback) => {
@@ -10,4 +10,5 @@ const call = async (fn, fallback) => {
 
 export const promotionPlanService = (campusId, params) => call(() => promotionPlanApi(campusId, params), 'Could not load the promotion')
 export const promoteStudentsService = (campusId, data) => call(() => promoteStudentsApi(campusId, data), 'Could not promote the students')
+export const saveMoveRuleService = (campusId, data) => call(() => saveMoveRuleApi(campusId, data), 'Could not save who moves to another campus')
 export const moveUpService = (campusId, promotionId, data) => call(() => moveUpApi(campusId, promotionId, data), 'Could not change the class')

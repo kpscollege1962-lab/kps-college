@@ -27,7 +27,9 @@ const listEnrollments = async ({ campusId, sessionId, classGroupId, sectionId, s
   const where = {};
 
   if (campusId) where.campus_id = parseInt(campusId);
-  if (sessionId) where.session_id = parseInt(sessionId);
+  // a class belongs to ONE session: with a class picked, its own session counts (a teacher's class
+  // of the other active session must not come up empty while the sidebar shows another session)
+  if (sessionId && !classGroupId) where.session_id = parseInt(sessionId);
   if (classGroupId) where.class_group_id = parseInt(classGroupId);
   if (sectionId) where.section_id = parseInt(sectionId);
   if (status !== undefined) where.status = status;
@@ -78,7 +80,18 @@ const listEnrollments = async ({ campusId, sessionId, classGroupId, sectionId, s
     distinct: true,
   });
 
-  return { data: rows, total: count, page, limit };
+  // the records tag a leaver "Took SLC" / a passed-out student "Character certificate" (the live
+  // certificate, Jan 2027)
+  const { certificatesOf } = require('../../cards/utils/certKinds');
+  const gone = rows.filter((r) => ['withdrawn', 'transferred', 'passed_out'].includes(r.status));
+  const certs = gone.length ? await certificatesOf(gone.map((r) => r.student_id)) : new Map();
+  const data = rows.map((r) => {
+    const c = certs.get(r.student_id);
+    const cert = !c ? null : r.status === 'passed_out' ? c.character : c.slc;
+    if (!cert || !gone.includes(r)) return r;
+    return { ...r.toJSON(), certificate: { kind: r.status === 'passed_out' ? 'character' : 'slc', code: cert.code, issuedOn: cert.issuedOn } };
+  });
+  return { data, total: count, page, limit };
 };
 
 // ── Create ─────────────────────────────────────────────────────────────────────

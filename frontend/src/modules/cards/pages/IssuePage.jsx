@@ -16,6 +16,7 @@ import { useCardSample } from '../hooks/useCardSample'
 import { AUDIENCES, KINDS, isCardSize, isIssuedKind } from '../utils/design'
 import { dmy, hasValidity, longDay, todayIso } from '../utils/fields'
 import CardThumb from '../components/CardThumb'
+import { useSessionContext } from '@/shells/portal/hooks/useSessionContext'
 
 const ALL = 'all'
 const usesExtra = (design) => design.sides.some((s) => s.elements.some((e) => e.type === 'text' && /\{extra\}/.test(e.text?.content ?? '')))
@@ -77,8 +78,10 @@ function IssueForm({ tpl, campusId, sample, startStudent = null, onDone }) {
 
   // the whole campus once (rows carry classGroupId / sectionId); class, section and search filter
   // in the browser, so the class list never empties while a new list loads
-  const people = useFeeQuery(`card-people:${campusId}:${tpl.id}:${audience}`, () => peopleService(campusId, {
+  const { activeSession } = useSessionContext() // the sidebar session: whose students are listed
+  const people = useFeeQuery(`card-people:${campusId}:${tpl.id}:${audience}:${activeSession?.id ?? ''}`, () => peopleService(campusId, {
     type: audience,
+    sessionId: activeSession?.id,
     templateId: tpl.id, // rows say who already has this card in force
   }))
   const classes = people.data?.classes ?? []
@@ -87,8 +90,10 @@ function IssueForm({ tpl, campusId, sample, startStudent = null, onDone }) {
   // a leaving certificate also lists the students who left (marked Left school / Transferred):
   // Left the school (default) | Current students | All
   const leaving = Boolean(people.data?.leaving)
+  // a character certificate: only the students who passed out (promoted from the last class)
+  const character = Boolean(people.data?.character)
   const [who, setWho] = useState('left')
-  const whoNow = leaving ? who : 'current'
+  const whoNow = character ? 'left' : leaving ? who : 'current'
   const leftCount = (people.data?.rows ?? []).filter((r) => r.left).length
   const rows = useMemo(() => (people.data?.rows ?? []).filter((r) => (
     (whoNow === 'all' || (whoNow === 'left') === Boolean(r.left))
@@ -102,7 +107,7 @@ function IssueForm({ tpl, campusId, sample, startStudent = null, onDone }) {
   const allShown = tickable.length > 0 && tickable.every((r) => picked.has(r.id))
 
   // a student who left: their own line starts with the reason marked when they left
-  const lineFor = (id) => (people.data?.rows ?? []).find((r) => r.id === id)?.left?.reason ?? ''
+  const lineFor = (id) => (character ? '' : (people.data?.rows ?? []).find((r) => r.id === id)?.left?.reason ?? '')
   const toggle = (id) => setPicked((m) => {
     const next = new Map(m)
     if (next.has(id)) next.delete(id)
@@ -113,7 +118,7 @@ function IssueForm({ tpl, campusId, sample, startStudent = null, onDone }) {
     const next = new Map(m)
     for (const r of rows) {
       if (on && r.liveCard?.blocked) continue
-      if (on && !next.has(r.id)) next.set(r.id, r.left?.reason ?? '')
+      if (on && !next.has(r.id)) next.set(r.id, lineFor(r.id))
       if (!on) next.delete(r.id)
     }
     return next
@@ -133,7 +138,7 @@ function IssueForm({ tpl, campusId, sample, startStudent = null, onDone }) {
     setStarted(true)
     if (startRow) {
       if (!startRow.left) setWho('current')
-      setPicked((m) => new Map(m).set(startRow.id, startRow.left?.reason ?? ''))
+      setPicked((m) => new Map(m).set(startRow.id, lineFor(startRow.id)))
     }
   }
   useEffect(() => {
@@ -205,6 +210,11 @@ function IssueForm({ tpl, campusId, sample, startStudent = null, onDone }) {
                 <SelectContent><SelectItem value="student">Students</SelectItem><SelectItem value="staff">Staff</SelectItem></SelectContent>
               </Select>
             )}
+            {character && (
+              <p className="text-xs text-muted-foreground">
+                Passed out ({leftCount}): only students promoted from the last class get the character certificate. A student who left gets the SLC.
+              </p>
+            )}
             {leaving && (
               <div className="flex gap-1">
                 {[['left', `Left the school (${leftCount})`], ['current', 'Current students'], ['all', 'All']].map(([v, label]) => (
@@ -212,6 +222,9 @@ function IssueForm({ tpl, campusId, sample, startStudent = null, onDone }) {
                     className={`rounded-full border px-2.5 py-1 text-xs ${who === v ? 'border-primary bg-primary text-primary-foreground' : 'border-border hover:bg-muted'}`}>{label}</button>
                 ))}
               </div>
+            )}
+            {leaving && whoNow !== 'left' && (
+              <p className="text-xs text-amber-700 dark:text-amber-400">A current student who gets the SLC is marked Left school.</p>
             )}
             {audience === 'student' && whoNow !== 'left' && (
               <>

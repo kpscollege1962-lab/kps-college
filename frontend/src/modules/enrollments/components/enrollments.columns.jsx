@@ -93,6 +93,12 @@ export function getEnrollmentColumns({ page, limit, onAction }) {
           <div title={e.status_reason || undefined}>
             <Badge variant="outline" className={config.className}>{config.label}</Badge>
             {status !== 'active' && e.left_on && <p className="mt-0.5 text-[11px] text-muted-foreground">since {e.left_on}</p>}
+            {e.certificate && (
+              <Badge variant="outline" className="mt-0.5 border-0 bg-violet-100 text-[10px] text-violet-700 dark:bg-violet-900/30 dark:text-violet-300"
+                title={`${e.certificate.code} · ${e.certificate.issuedOn}`}>
+                {e.certificate.kind === 'slc' ? 'Took SLC' : 'Character certificate'}
+              </Badge>
+            )}
           </div>
         )
       },

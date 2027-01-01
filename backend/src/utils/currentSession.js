@@ -28,4 +28,22 @@ const activeEnrollmentOf = async (studentId, { include = [], transaction } = {})
   });
 };
 
-module.exports = { currentSession, activeEnrollmentOf };
+// The sessions a list should cover for a chosen session: while two sessions are ACTIVE together
+// (a class held back at promotion) a teacher's work of both is running, so an active session
+// means every active one (each class / homework row still carries its own session). A chosen
+// session that is not active (completed, upcoming) = that session alone. No session = every active one.
+const sessionIdsFor = async (sessionId, { transaction } = {}) => {
+  const { AcademicSession } = require('../models');
+  const actives = (await AcademicSession.findAll({ where: { status: ['active', 'closing'] }, attributes: ['id'], transaction })).map((s) => s.id);
+  if (!sessionId) return actives;
+  return actives.includes(Number(sessionId)) ? actives : [Number(sessionId)];
+};
+
+// The session a class belongs to (a class is made per session). null = no such class.
+const sessionOfClass = async (classGroupId, { transaction } = {}) => {
+  const { ClassGroup } = require('../models');
+  const g = await ClassGroup.findByPk(classGroupId, { attributes: ['id', 'session_id'], transaction });
+  return g?.session_id ?? null;
+};
+
+module.exports = { currentSession, activeEnrollmentOf, sessionIdsFor, sessionOfClass };

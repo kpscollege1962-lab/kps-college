@@ -8,6 +8,8 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import MathToolbar, { MathPreview } from '@/components/math/MathToolbar'
+import { useMathFields } from '@/components/math/useMathFields'
 import { createQuestionService, updateQuestionService } from '../services/examContent.service'
 import { DIFFICULTY, OPTION_LETTERS, QUESTION_SOURCES, QUESTION_TYPES, difficultyLabel, typeLabel } from '../utils/contentFormat'
 
@@ -45,7 +47,14 @@ export default function QuestionDialog({ target, campusId, subject, chapters, de
   }
   if (key === null && formFor !== null) setFormFor(null)
   const [saving, setSaving] = useState(false)
+  // Maths toolbar (√, fractions, powers, symbols): writes into the box clicked last
+  const maths = useMathFields('text')
   if (!target || !form) return null
+  const patchForm = (fn) => setForm((f) => ({ ...f, ...fn(f) }))
+  const mathText = maths.field('text', (v) => patchForm(() => ({ text: v })))
+  const mathAnswer = maths.field('answer', (v) => patchForm(() => ({ answer: v })))
+  const mathOption = (i) => maths.field(`o${i}`, (v) => patchForm((f) => ({ options: f.options.map((x, j) => (j === i ? v : x)) })))
+  const mathPair = (i, side) => maths.field(`p${i}${side}`, (v) => patchForm((f) => ({ pairs: f.pairs.map((p, j) => (j === i ? { ...p, [side]: v } : p)) })))
 
   const set = (patch) => setForm((f) => ({ ...f, ...patch }))
   const setType = (type) => set({
@@ -179,8 +188,11 @@ export default function QuestionDialog({ target, campusId, subject, chapters, de
             </div>
             <div className="space-y-1.5 sm:col-span-4">
               <Label htmlFor="q-text">Question</Label>
+              <MathToolbar maths={maths} />
               <Textarea id="q-text" rows={3} dir="auto" value={form.text} maxLength={5000} autoFocus onChange={(e) => set({ text: e.target.value })}
+                {...mathText}
                 placeholder={form.type === 'fill_blank' ? 'Use ____ for the blank, e.g. The capital of Pakistan is ____.' : ''} />
+              <MathPreview text={form.text} />
             </div>
           </div>
 
@@ -194,13 +206,14 @@ export default function QuestionDialog({ target, campusId, subject, chapters, de
                       form.correctOption === i ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-border text-muted-foreground')}>
                     {OPTION_LETTERS[i]}
                   </button>
-                  <Input dir="auto" value={o} maxLength={500} onChange={(e) => set({ options: form.options.map((x, j) => (j === i ? e.target.value : x)) })} />
+                  <Input dir="auto" value={o} maxLength={500} {...mathOption(i)} onChange={(e) => set({ options: form.options.map((x, j) => (j === i ? e.target.value : x)) })} />
                   <Button type="button" size="icon-sm" variant="ghost" disabled={form.options.length <= 2}
                     onClick={() => set({ options: form.options.filter((_, j) => j !== i), correctOption: form.correctOption === i ? 0 : form.correctOption > i ? form.correctOption - 1 : form.correctOption })}>
                     <Trash2 className="size-3.5" />
                   </Button>
                 </div>
               ))}
+              <MathPreview text={form.options.some((o) => o.includes('$')) ? form.options.map((o, i) => `(${OPTION_LETTERS[i]}) ${o}`).join('   ') : ''} />
               {form.options.length < 6 && (
                 <Button type="button" size="xs" variant="ghost" onClick={() => set({ options: [...form.options, ''] })}><Plus className="mr-1 size-3.5" />Option</Button>
               )}
@@ -212,9 +225,9 @@ export default function QuestionDialog({ target, campusId, subject, chapters, de
               {form.pairs.map((x, i) => (
                 <div key={i} className="flex items-center gap-2">
                   <span className="w-5 text-right text-xs text-muted-foreground">{i + 1}.</span>
-                  <Input dir="auto" value={x.left} maxLength={300} placeholder="Column A" onChange={(e) => set({ pairs: form.pairs.map((p, j) => (j === i ? { ...p, left: e.target.value } : p)) })} />
+                  <Input dir="auto" value={x.left} maxLength={300} placeholder="Column A" {...mathPair(i, 'left')} onChange={(e) => set({ pairs: form.pairs.map((p, j) => (j === i ? { ...p, left: e.target.value } : p)) })} />
                   <span className="text-muted-foreground">↔</span>
-                  <Input dir="auto" value={x.right} maxLength={300} placeholder="Column B" onChange={(e) => set({ pairs: form.pairs.map((p, j) => (j === i ? { ...p, right: e.target.value } : p)) })} />
+                  <Input dir="auto" value={x.right} maxLength={300} placeholder="Column B" {...mathPair(i, 'right')} onChange={(e) => set({ pairs: form.pairs.map((p, j) => (j === i ? { ...p, right: e.target.value } : p)) })} />
                   <Button type="button" size="icon-sm" variant="ghost" disabled={form.pairs.length <= 2} onClick={() => set({ pairs: form.pairs.filter((_, j) => j !== i) })}><Trash2 className="size-3.5" /></Button>
                 </div>
               ))}
@@ -232,7 +245,8 @@ export default function QuestionDialog({ target, campusId, subject, chapters, de
           {!['mcq', 'true_false', 'matching'].includes(form.type) && (
             <div className="space-y-1.5">
               <Label htmlFor="q-answer">{form.type === 'fill_blank' ? 'Answer' : 'Answer key / model answer (optional)'}</Label>
-              <Textarea id="q-answer" rows={form.type === 'long' ? 4 : 2} dir="auto" value={form.answer} maxLength={5000} onChange={(e) => set({ answer: e.target.value })} />
+              <Textarea id="q-answer" rows={form.type === 'long' ? 4 : 2} dir="auto" value={form.answer} maxLength={5000} {...mathAnswer} onChange={(e) => set({ answer: e.target.value })} />
+              <MathPreview text={form.answer} />
             </div>
           )}
 

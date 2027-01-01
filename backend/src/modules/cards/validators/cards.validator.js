@@ -25,6 +25,7 @@ module.exports = {
     query('sectionId').optional({ values: 'falsy' }).isInt({ min: 1 }).toInt(),
     query('search').optional().isString().trim().isLength({ max: 100 }),
     query('templateId').optional({ values: 'falsy' }).isInt({ min: 1 }).toInt(),
+    query('sessionId').optional({ values: 'falsy' }).isInt({ min: 1 }).toInt(),
   ],
   person: [param('type').isIn(['student', 'staff']), id('personId')],
   createIssue: [
