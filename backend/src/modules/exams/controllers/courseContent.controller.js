@@ -44,5 +44,15 @@ module.exports = {
     ok(res, v.approve ? 'Question paper approved' : 'Sent back to the teacher', await s.reviewQuestionPaper(campus(req), await actorOf(req), v.qpId, v));
   },
   deleteQP: async (req, res) => { await s.deleteQuestionPaper(campus(req), await actorOf(req), d(req).qpId); ok(res, 'Question paper deleted', {}); },
+  // answered on the question paper: which papers, and the printed copies with serial numbers (step 74)
+  answerOnPaper: async (req, res) => {
+    const v = d(req);
+    const r = await s.setAnswerOnPaper(campus(req), v.examId, v.items);
+    ok(res, r.changed ? 'Saved' : 'Nothing changed', r);
+  },
+  copies: async (req, res) => ok(res, 'Copies', await s.listCopies(campus(req), await actorOf(req), d(req).qpId)),
+  makeCopies: async (req, res) => ok(res, 'Copies made', await s.addCopies(campus(req), await actorOf(req), d(req).qpId, d(req)), 201),
+  reprintCopies: async (req, res) => ok(res, 'Copies', await s.printCopiesAgain(campus(req), await actorOf(req), d(req).qpId, d(req))),
+  deleteCopies: async (req, res) => ok(res, 'Unused copies deleted', await s.deleteUnusedCopies(campus(req), await actorOf(req), d(req).qpId)),
   suggest: async (req, res) => ok(res, 'Suggestions', await s.suggestQuestions(campus(req), await actorOf(req), d(req).qpId, d(req))),
 };

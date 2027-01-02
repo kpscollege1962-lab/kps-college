@@ -21,3 +21,9 @@ export const submitQuestionPaperService = (campusId, qpId) => handleApiCall(() =
 export const reviewQuestionPaperService = (campusId, qpId, body) => handleApiCall(() => a.reviewQuestionPaperApi(campusId, qpId, body), 'Could not complete the request (review question paper)')
 export const deleteQuestionPaperService = (campusId, qpId) => handleApiCall(() => a.deleteQuestionPaperApi(campusId, qpId), 'Could not complete the request (delete question paper)')
 export const suggestQuestionsService = (campusId, qpId, body) => handleApiCall(() => a.suggestQuestionsApi(campusId, qpId, body), 'Could not complete the request (suggest questions)')
+
+export const answerOnPaperService = (campusId, examId, items) => handleApiCall(() => a.answerOnPaperApi(campusId, examId, items), 'Could not save the classes')
+export const paperCopiesService = (campusId, qpId) => handleApiCall(() => a.paperCopiesApi(campusId, qpId), 'Could not load the copies')
+export const makePaperCopiesService = (campusId, qpId, body) => handleApiCall(() => a.makePaperCopiesApi(campusId, qpId, body), 'Could not make the copies')
+export const reprintPaperCopiesService = (campusId, qpId, body) => handleApiCall(() => a.reprintPaperCopiesApi(campusId, qpId, body), 'Could not prepare the copies')
+export const deletePaperCopiesService = (campusId, qpId) => handleApiCall(() => a.deletePaperCopiesApi(campusId, qpId), 'Could not delete the copies')

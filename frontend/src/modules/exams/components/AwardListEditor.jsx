@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { useOutletContext } from 'react-router'
 import { toast } from 'sonner'
-import { ArrowLeft, ClipboardCheck, Clock, ExternalLink, FileUp, Lock, Printer, Scale, Unlock, X } from 'lucide-react'
+import { ArrowLeft, ClipboardCheck, Clock, ExternalLink, FileUp, Lock, Printer, Scale, ScanLine, Unlock, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import DocumentScanner from '@/components/scan/DocumentScanner'
@@ -12,11 +12,13 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import RichText from '@/modules/homework/components/RichText'
 import { classLabelText } from '@/modules/homework/utils/labels'
 import { useFeeQuery } from '@/modules/fees/hooks/useFeeQuery'
-import { getAwardListService, saveAwardListService, setPaperWeightageService, unlockAwardListService, uploadAnswerSheetService, removeAnswerSheetService } from '../services/exams.service'
+import { getAwardListService, saveAwardListService, setPaperWeightageService, unlockAwardListService, uploadAnswerSheetService, removeAnswerSheetService, setPaperSerialService } from '../services/exams.service'
 import { removeExtraSheetService } from '../services/examExtras.service'
-import { isSingleNo, pagesProblem, sheetPagesText } from '../utils/sheetPages'
+import { isSingleNo, pagesProblem, sheetPagesText, withPaperPages } from '../utils/sheetPages'
 import { longDate, marksText } from '../utils/examFormat'
 import { Stat } from './Bits'
+import PaperPileDialog from './PaperPileDialog'
+import PaperSerialCell from './PaperSerialCell'
 import { AnswerSheetCoversPrint, AwardListPrint } from './PrintSheets'
 import CardPrint from '@/modules/cards/components/CardPrint'
 import { usePrintDesign } from '@/modules/cards/hooks/usePrintDesign'
@@ -52,6 +54,18 @@ const markOf = (d, paper) => {
 }
 const str = (v) => (v === null || v === undefined ? '' : String(v))
 
+// the list after a student was given another question paper (or none): step 74
+const withSerial = (list, enrollmentId, serialNo) => {
+  const copies = (list.copies ?? []).map((c) => (
+    c.serialNo === serialNo ? { ...c, enrollmentId, student: list.students.find((x) => x.enrollmentId === enrollmentId)?.student.fullName ?? null }
+      : c.enrollmentId === enrollmentId ? { ...c, enrollmentId: null, student: null } : c))
+  const pages = copies.find((c) => c.serialNo === serialNo)?.pages ?? null
+  return {
+    ...list, copies,
+    students: list.students.map((x) => (x.enrollmentId === enrollmentId ? { ...x, answerSheetNo: serialNo ?? null, sheetPages: withPaperPages(x.sheetPages, pages) } : x)),
+  }
+}
+
 // The daily register decides P / A (user's rule, Dec 2026): a student in the register of the
 // paper's day has a locked Present / Absent; only Ex (exempt from this paper) can be set here.
 // Without a register line (register not taken) P / A / Ex are marked on the list.
@@ -81,7 +95,9 @@ export default function AwardListEditor({ paperId, sectionId, onBack }) {
   const list = q.data?.list
   const [draft, setDraft] = useState(null)
   const [draftFor, setDraftFor] = useState(null)
-  if (list && draftFor !== list) { setDraftFor(list); setDraft(toDraft(list.students, list.paper)) }
+  // a change of one student's sheet keeps the marks typed so far: such a list remembers the one it came from
+  const loaded = list?.origin ?? list
+  if (list && draftFor !== loaded) { setDraftFor(loaded); setDraft(toDraft(list.students, list.paper)) }
   const [saving, setSaving] = useState(false)
   const [confirm, setConfirm] = useState(false)
   const [unlockOpen, setUnlockOpen] = useState(false)
@@ -91,6 +107,7 @@ export default function AwardListEditor({ paperId, sectionId, onBack }) {
   const [sheetFor, setSheetFor] = useState(null)
   const [sheetBusy, setSheetBusy] = useState(null)
   const [sheetScan, setSheetScan] = useState(null)
+  const [pileOpen, setPileOpen] = useState(false)
 
   const total = list?.paper.totalMarks ?? 0
   const pass = list?.paper.passMarks ?? 0
@@ -137,6 +154,8 @@ export default function AwardListEditor({ paperId, sectionId, onBack }) {
   const marksOpen = list.marksOpen !== false
   // oral paper: no answer sheets (step 42); sheet numbers are written by the hall supervisor
   const written = list.paper.mode !== 'oral'
+  // the answers are written on the question paper, each printed copy has a serial number (step 74)
+  const onPaper = written && list.paper.answerOnPaper
   const markEditable = editable && marksOpen
 
   const set = (id, patch) => setDraft((d) => ({ ...d, [id]: { ...d[id], ...patch } }))
@@ -182,18 +201,23 @@ export default function AwardListEditor({ paperId, sectionId, onBack }) {
   // the page count must match the Exam hall entry (`sheetPages`, step 57; the server checks too)
   const pickSheet = (enrollmentId) => { setSheetFor({ enrollmentId }); fileRef.current?.click() }
   // Update just that student's sheet; marks typed but not saved stay as they are.
-  const patchSheet = (enrollmentId, answerSheet) => {
-    const next = { ...list, students: list.students.map((st) => (st.enrollmentId === enrollmentId ? { ...st, answerSheet } : st)) }
-    setDraftFor(next)
-    q.setData({ list: next })
+  const patchList = (change) => q.setData((cur) => (cur?.list?.paper.id === list.paper.id
+    ? { list: { ...change(cur.list), origin: cur.list.origin ?? cur.list } } : cur))
+  const patchStudent = (enrollmentId, patch) => patchList((cur) => ({ ...cur, students: cur.students.map((st) => (st.enrollmentId === enrollmentId ? { ...st, ...patch } : st)) }))
+  // the paper (serial number) a student wrote on: saved at once, one number = one student
+  const pickSerial = async (enrollmentId, serialNo) => {
+    setSheetBusy(enrollmentId)
+    const result = await setPaperSerialService(campusId, exam.id, paperId, enrollmentId, serialNo)
+    setSheetBusy(null)
+    if (!result.success) { toast.error(result.message); if (!dirty) q.reload(); return }
+    patchList((cur) => withSerial(cur, enrollmentId, result.data.answerSheetNo))
   }
+  // after an upload: the file, and for a question paper its serial number
+  const sheetSent = (enrollmentId, { answerSheet, answerSheetNo }) => patchList((cur) => {
+    const next = onPaper && answerSheetNo ? withSerial(cur, enrollmentId, answerSheetNo) : cur
+    return { ...next, students: next.students.map((st) => (st.enrollmentId === enrollmentId ? { ...st, answerSheet } : st)) }
+  })
   // photos of the checked sheet go through the scanner first (several photos = one PDF)
-  // checked copies of the extra (continuation) sheets; the typed sheet numbers stay as they are
-  const patchExtra = (enrollmentId, { extraSheets, extraSheetFiles }) => {
-    const next = { ...list, students: list.students.map((st) => (st.enrollmentId === enrollmentId ? { ...st, extraSheets, extraSheetFiles } : st)) }
-    setDraftFor(next)
-    q.setData({ list: next })
-  }
   const sendSheet = async (enrollmentId, file) => {
     if (file.size > 10 * 1024 * 1024) { toast.error('At most 10 MB'); return }
     setSheetBusy(enrollmentId)
@@ -203,12 +227,12 @@ export default function AwardListEditor({ paperId, sectionId, onBack }) {
     setSheetBusy(null)
     if (!result.success) { toast.error(result.message, { duration: 10000 }); return }
     toast.success('Answer sheet attached')
-    patchSheet(enrollmentId, result.data.answerSheet)
+    sheetSent(enrollmentId, result.data)
   }
   const needOf = (enrollmentId) => {
     if (list.pagesChecked === false) return null // step 71: this exam takes the copy without counting pages
     const p = list.students.find((x) => x.enrollmentId === enrollmentId)?.sheetPages
-    return p ? { count: p.expected, text: sheetPagesText(p), problem: (n) => pagesProblem(p, n) } : null
+    return p?.expected ? { count: p.expected, text: sheetPagesText(p), problem: (n) => pagesProblem(p, n) } : null
   }
   const uploadSheet = (e) => {
     const files = [...(e.target.files ?? [])]
@@ -223,14 +247,14 @@ export default function AwardListEditor({ paperId, sectionId, onBack }) {
     const result = await removeExtraSheetService(campusId, exam.id, paperId, enrollmentId, index)
     setSheetBusy(null)
     if (!result.success) { toast.error(result.message); return }
-    patchExtra(enrollmentId, result.data)
+    patchStudent(enrollmentId, { extraSheets: result.data.extraSheets, extraSheetFiles: result.data.extraSheetFiles })
   }
   const removeSheet = async (enrollmentId) => {
     setSheetBusy(enrollmentId)
     const result = await removeAnswerSheetService(campusId, exam.id, paperId, enrollmentId)
     setSheetBusy(null)
     if (!result.success) { toast.error(result.message); return }
-    patchSheet(enrollmentId, null)
+    patchStudent(enrollmentId, { answerSheet: null })
   }
 
   const focusNext = (index) => {
@@ -259,7 +283,11 @@ export default function AwardListEditor({ paperId, sectionId, onBack }) {
           {list.canUnlock && (
             <Button type="button" size="sm" variant="outline" onClick={() => setUnlockOpen(true)}><Unlock className="mr-1 size-3.5" />Unlock</Button>
           )}
-          {written && <Button type="button" size="sm" variant="ghost"
+          {onPaper && canSheets && (
+            <Button type="button" size="sm" variant="outline" disabled={!list.copies?.length} title={list.copies?.length ? 'All the papers together, in any order' : 'No paper with a serial number is printed yet (Paper making)'}
+              onClick={() => setPileOpen(true)}><ScanLine className="mr-1 size-3.5" />Scan the pile</Button>
+          )}
+          {written && !onPaper && <Button type="button" size="sm" variant="ghost"
             onClick={() => printer.print(coverDesign.design
               ? <CardPrint design={coverDesign.design} cards={list.students.map((s) => ({ key: s.enrollmentId, data: answerCoverData(coverDesign.common, list, s) }))} />
               : <AnswerSheetCoversPrint list={list} titleUrl={branding.titleUrl} />, 'portrait')}>
@@ -302,11 +330,13 @@ export default function AwardListEditor({ paperId, sectionId, onBack }) {
         <Alert>
           <Clock className="size-4" />
           <AlertDescription>
-            {list.marksClosedReason}{written ? ' The hall supervisor writes the answer sheet numbers on the Exam hall page.' : ''}
+            {list.marksClosedReason}{onPaper ? ' The hall supervisor can write the paper numbers on the Exam hall page before that.' : written ? ' The hall supervisor writes the answer sheet numbers on the Exam hall page.' : ''}
           </AlertDescription>
         </Alert>
       )}
-      {written ? (
+      {onPaper ? (
+        <p className="text-xs text-muted-foreground">Answered on the question paper: each student&apos;s paper number (Q…) is chosen once, here or on the Exam hall page. &quot;Scan the pile&quot; then puts every scanned paper with its student.{list.copies?.length ? '' : ' No paper with a serial number is printed yet: print them in Paper making first.'}</p>
+      ) : written ? (
         <p className="text-xs text-muted-foreground">Answer sheet and continuation sheet numbers are written by the supervisor of the student&apos;s exam hall (Examination → Exam hall); they show here read-only.</p>
       ) : (
         <p className="text-xs text-muted-foreground">Oral paper: no answer sheets.</p>
@@ -334,15 +364,19 @@ export default function AwardListEditor({ paperId, sectionId, onBack }) {
           onClose={() => setSheetScan(null)}
           onDone={(file) => { const { enrollmentId: id } = sheetScan; setSheetScan(null); sendSheet(id, file) }} />
       )}
+      {pileOpen && (
+        <PaperPileDialog campusId={campusId} examId={exam.id} paperId={paperId} list={list}
+          isOff={(s) => isOff(draft[s.enrollmentId]?.attendance)} onUploaded={sheetSent} onClose={() => setPileOpen(false)} />
+      )}
       <div className="overflow-x-auto rounded-2xl border border-border bg-card">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-border text-left text-xs text-muted-foreground">
-              {[['sno', 'S.No.'], ['roll', 'Roll'], ...(written ? [['sheet', 'Sheet no.'], ['', 'Continuation sheet nos.']] : []), ['name', 'Student'],
+              {[['sno', 'S.No.'], ['roll', 'Roll'], ...(written ? [['sheet', onPaper ? 'Paper no.' : 'Sheet no.'], ['', 'Continuation sheet nos.']] : []), ['name', 'Student'],
                 ...(list.paper.split || list.paper.weighted
                   ? [...boxesOf(list.paper).map(([f, max]) => `${{ obj: 'Obj / Oral', subj: 'Subj.', marks: 'Paper', att: 'Attendance', perf: 'Class perf.' }[f]} (/${max})`), `Total (/${total})`]
                   : [`Marks (/${total})`]).map((h) => ['', h]),
-                ['', 'Attendance'], ['', 'Remarks'], ...(written ? [['', 'Answer sheet']] : [])].map(([k, h]) => <SortHead key={h} sort={sort} k={k} className="px-3 py-2 font-medium">{h}</SortHead>)}
+                ['', 'Attendance'], ['', 'Remarks'], ...(written ? [['', onPaper ? 'Checked paper' : 'Answer sheet']] : [])].map(([k, h]) => <SortHead key={h} sort={sort} k={k} className="px-3 py-2 font-medium">{h}</SortHead>)}
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
@@ -375,7 +409,9 @@ export default function AwardListEditor({ paperId, sectionId, onBack }) {
                   <td className="px-3 py-1.5 font-mono text-xs">{s.rollNo ?? ''}</td>
                   {written && <>
                     <td className="px-3 py-1.5">
-                      <span className="font-mono text-xs">{off ? <span className="font-sans text-muted-foreground">{d.attendance === 'absent' ? 'Absent' : 'Exempt'}</span> : (s.answerSheetNo || '—')}</span>
+                      {onPaper && canSheets && !off && !s.answerSheet
+                        ? <PaperSerialCell value={s.answerSheetNo} copies={list.copies ?? []} disabled={sheetBusy === s.enrollmentId} onChange={(v) => pickSerial(s.enrollmentId, v)} />
+                        : <span className="font-mono text-xs">{off ? <span className="font-sans text-muted-foreground">{d.attendance === 'absent' ? 'Absent' : 'Exempt'}</span> : (s.answerSheetNo || '—')}</span>}
                       {off && editable && s.answerSheetNo && <p className="text-[11px] text-amber-700 dark:text-amber-400">No. {s.answerSheetNo} goes on Save</p>}
                     </td>
                     <td className="px-3 py-1.5">
@@ -457,12 +493,14 @@ export default function AwardListEditor({ paperId, sectionId, onBack }) {
                           <button type="button" title="Remove" disabled={sheetBusy === s.enrollmentId} onClick={() => removeSheet(s.enrollmentId)}><X className="size-3" /></button>
                         )}
                       </span>
+                    ) : canSheets && !off && onPaper && !s.answerSheetNo ? (
+                      <span className="text-xs text-muted-foreground">Choose its number first</span>
                     ) : canSheets && !off ? (
                       <div>
                         <Button type="button" size="xs" variant="ghost" disabled={sheetBusy === s.enrollmentId} onClick={() => pickSheet(s.enrollmentId)}>
                           <FileUp className="mr-1 size-3.5" />{sheetBusy === s.enrollmentId ? 'Uploading…' : 'Attach'}
                         </Button>
-                        {s.sheetPages && list.pagesChecked !== false && <p className="px-2 text-[10px] text-muted-foreground" title={sheetPagesText(s.sheetPages)}>{s.sheetPages.expected} pages in one file</p>}
+                        {s.sheetPages?.expected && list.pagesChecked !== false && <p className="px-2 text-[10px] text-muted-foreground" title={sheetPagesText(s.sheetPages)}>{s.sheetPages.expected} pages in one file</p>}
                       </div>
                     ) : <span className="text-xs text-muted-foreground">—</span>}
                     {(s.extraSheetFiles ?? []).map((f, x) => (

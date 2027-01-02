@@ -45,6 +45,7 @@ const paperDays = async (examId) => {
       paperId: p.id, classGroupId: p.class_group_id, className: p.classGroup?.name ?? null, level: p.classGroup?.level ?? null,
       subjectId: p.subject_id, subject: p.subject?.name ?? null, startTime: p.start_time ? String(p.start_time).slice(0, 5) : null,
       durationMinutes: p.duration_minutes ?? null,
+      answerOnPaper: Boolean(p.answer_on_paper), // no answer sheet: the question paper's serial number (step 74)
     });
   }
   return { days: [...days.values()], classes };

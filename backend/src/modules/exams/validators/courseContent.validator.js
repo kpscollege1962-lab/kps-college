@@ -68,10 +68,26 @@ module.exports = {
     body('setLabel').optional().isString().isLength({ max: 20 }),
     body('instructions').optional({ nullable: true }).isString().isLength({ max: 2000 }),
     body('layout').optional().isIn(['together', 'separate']),
+    // a paper answered on the paper: size of the letters (null = by the class), room per question
+    body('textSize').optional({ nullable: true }).isIn(['normal', 'large', 'xlarge', null]),
     body('sections').isArray({ max: 12 }),
     body('sections.*.questions').isArray({ max: 100 }),
     body('sections.*.questions.*.questionId').isInt({ min: 1 }),
     body('sections.*.questions.*.marks').optional({ values: 'falsy' }).isFloat({ min: 0.25, max: 100 }), // empty = the question's own marks
+  ],
+  // step 74: papers answered on the question paper, printed copies with serial numbers
+  answerOnPaper: [
+    id('examId'), body('items').isArray({ min: 1, max: 500 }),
+    body('items.*.paperId').isInt({ min: 1 }).toInt(), body('items.*.on').isBoolean().toBoolean(),
+  ],
+  makeCopies: [
+    id('qpId'),
+    body('count').isInt({ min: 1, max: 300 }).withMessage('1 to 300 copies at a time').toInt(),
+    body('pages').isInt({ min: 1, max: 60 }).withMessage('A paper has 1 to 60 pages').toInt(),
+  ],
+  reprintCopies: [
+    id('qpId'), body('copyIds').isArray({ min: 1, max: 1000 }), body('copyIds.*').isInt({ min: 1 }).toInt(),
+    body('pages').isInt({ min: 1, max: 60 }).toInt(),
   ],
   suggest: [
     id('qpId'),

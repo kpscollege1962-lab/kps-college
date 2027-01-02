@@ -48,6 +48,9 @@ export const myResultApi = (examId) => api.get(`/me/exams/${examId}/result`)
 // Checked answer sheets (award list) and the gazette
 export const uploadAnswerSheetApi = (campusId, examId, paperId, enrollmentId, formData) =>
   api.post(`${base(campusId)}/${examId}/papers/${paperId}/answer-sheets/${enrollmentId}`, formData, { headers: { 'Content-Type': 'multipart/form-data' } })
+// serial number of a question paper answered on the paper (step 74); null = taken back
+export const setPaperSerialApi = (campusId, examId, paperId, enrollmentId, serialNo) =>
+  api.put(`${base(campusId)}/${examId}/papers/${paperId}/answer-sheets/${enrollmentId}/serial`, { serialNo })
 export const removeAnswerSheetApi = (campusId, examId, paperId, enrollmentId) =>
   api.delete(`${base(campusId)}/${examId}/papers/${paperId}/answer-sheets/${enrollmentId}`)
 export const gazetteApi = (campusId, examId, params) => api.get(`${base(campusId)}/${examId}/gazette`, { params })

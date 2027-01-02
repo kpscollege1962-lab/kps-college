@@ -19,3 +19,8 @@ export function PaperModeToggle({ value, onChange, disabled }) {
 export function OralTag({ className }) {
   return <span className={cn('rounded bg-violet-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-violet-800 dark:bg-violet-500/20 dark:text-violet-300', className)}>Oral</span>
 }
+
+// answered on the question paper itself, each copy with its own serial number (step 74)
+export function OnPaperTag({ className }) {
+  return <span className={cn('rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold text-sky-800 dark:bg-sky-500/20 dark:text-sky-300', className)} title="The answers are written on the question paper (no answer sheet)">On the paper</span>
+}

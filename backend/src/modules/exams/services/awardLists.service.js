@@ -12,7 +12,10 @@ const { pageCountOf } = require('../../../utils/pageCount');
 const { examDto } = require('./exams.service');
 const { exclusionsOf, keepIn } = require('../utils/exclusions');
 const { registersOn, examAttendanceOf, REGISTER_LABEL } = require('../utils/registerAttendance');
+const { copiesOf, claimCopy, paperPagesFor } = require('./paperCopies.service');
 const { autoAttendanceFor, presenceOf, refitPaperMarks, weightageValues } = require('../utils/paperWeightage');
+
+const { normalSerial } = require('../utils/serialNo');
 
 const day = (d) => (d ? String(d).slice(0, 10) : null);
 
@@ -60,7 +63,8 @@ const assertMayOpen = async (exam, paper, sectionId, actor, { write = false } = 
 // Late) or Absent (Absent / Leave), whatever was saved; only Exempt (the paper excused) stays.
 // A student missing from the register (register not taken) is marked on the list. `notes` (the
 // paper is over): an absent student's remarks say why ("Absent in the daily register: …").
-const rowsFor = async (exam, paper, sectionId, { register = null, live = false, notes = false } = {}) => {
+// `copies` = the printed copies of a paper answered on the question paper (step 74), else null.
+const rowsFor = async (exam, paper, sectionId, { register = null, live = false, notes = false, copies = null } = {}) => {
   const enrollments = keepIn(await Enrollment.findAll({
     where: { campus_id: exam.campus_id, session_id: exam.session_id, class_group_id: paper.class_group_id, section_id: sectionId, status: STUDIED_SESSION },
     include: [{ model: Student, as: 'student', attributes: ['id', 'full_name', 'father_name', 'gr_no', 'gender', 'photo_url'] }],
@@ -124,7 +128,8 @@ const rowsFor = async (exam, paper, sectionId, { register = null, live = false, 
       extraSheetNos: m?.extra_sheet_nos ?? [],
       singleSheetNos: (m?.extra_sheet_singles ?? []).filter((n) => (m?.extra_sheet_nos ?? []).includes(n)),
       // pages the checked answer copy must have (answer sheet 4 + continuation sheets, step 57)
-      sheetPages: sheetPagesOf(m?.extra_sheet_nos ?? [], m?.extra_sheet_singles ?? []),
+      // or the pages of the student's own question paper (step 74)
+      sheetPages: sheetPagesOf(m?.extra_sheet_nos ?? [], m?.extra_sheet_singles ?? [], copies ? { pages: paperPagesFor(copies, m?.answer_sheet_no) } : null),
       extraSheetFiles: (m?.extra_sheet_files ?? []).map((f) => ({ url: f.url, name: f.name })),
     };
   });
@@ -144,6 +149,7 @@ const getAwardList = async (campusId, examId, paperId, sectionId, actor) => {
   // the section's daily register of the paper's day: the exam attendance comes from it
   const register = (await registersOn({ exam, campusId, sessionId: exam.session_id, sectionIds: [Number(sectionId)], date: day(paper.paper_date) })).get(Number(sectionId)) ?? null;
   const marksOpenNow = !marksClosedReason(paper);
+  const copies = paper.answer_on_paper ? (await copiesOf([paper.id])).get(paper.id) : null;
   let editable = !reason;
   if (editable && !actor.manageMarks) {
     // a reader without write rights (principal) or a teacher of another subject cannot write
@@ -161,7 +167,11 @@ const getAwardList = async (campusId, examId, paperId, sectionId, actor) => {
       attendanceMarks: partsOf(paper).att, performanceMarks: partsOf(paper).perf, paperMarks: partsOf(paper).core, weighted: partsOf(paper).weighted,
       // oral = no answer sheets (step 42); the sheet numbers come from the hall supervisor
       mode: paper.paper_mode === 'oral' ? 'oral' : 'written',
+      // answered on the question paper: the serial number printed on it is the sheet number (step 74)
+      answerOnPaper: Boolean(paper.answer_on_paper),
     },
+    // the serial numbers printed for this paper and who has them (any section of the class)
+    copies: copies ? copies.map((c) => ({ serialNo: c.serialNo, pages: c.pages, setLabel: c.setLabel, enrollmentId: c.enrollmentId, student: c.student })) : null,
     section: { id: section.id, name: section.name },
     teachers: teachers.map((t) => t.name),
     status: list?.status ?? 'none',
@@ -185,7 +195,7 @@ const getAwardList = async (campusId, examId, paperId, sectionId, actor) => {
     weightage: await weightageState(exam, paper, actor),
     // the register's attendance only on a list that can still be changed (a submitted list
     // shows what was saved)
-    students: await rowsFor(exam, paper, sectionId, { register, live: !reason, notes: marksOpenNow }),
+    students: await rowsFor(exam, paper, sectionId, { register, live: !reason, notes: marksOpenNow, copies }),
   };
 };
 
@@ -491,11 +501,23 @@ const findMarkRow = async (campusId, examId, paperId, enrollmentId, actor) => {
 // The checked answer copy = ONE file with every page: the answer sheet (4 pages) and the
 // continuation sheets entered in the hall (double 4, single 2 pages) (step 57). A file with a page
 // missing (or more pages than entered) is refused, nothing is saved.
-const uploadAnswerSheet = async (campusId, examId, paperId, enrollmentId, actor, file) => {
+// A paper answered on the question paper (step 74) needs its serial number: `serialNo` (the scanned
+// pile reads it from the page), or the one the student already has.
+const uploadAnswerSheet = async (campusId, examId, paperId, enrollmentId, actor, file, serialNo = null) => {
   if (!file) throw new ApiError(422, 'Choose the answer sheet (photo or PDF)');
   const row = await findMarkRow(campusId, examId, paperId, enrollmentId, actor);
   const exam = await findExam(campusId, examId);
-  const need = sheetPagesOf(row.extra_sheet_nos, row.extra_sheet_singles);
+  const paper = await paperOf(exam, paperId);
+  let copy = null;
+  if (paper.answer_on_paper) {
+    const wanted = serialNo || row.answer_sheet_no;
+    if (!wanted) throw new ApiError(422, 'Choose the serial number of this student\'s question paper first');
+    if (serialNo && row.answer_sheet_url && normalSerial(serialNo) !== row.answer_sheet_no) {
+      throw new ApiError(409, `This student already has the paper ${row.answer_sheet_no} attached: remove it first`);
+    }
+    copy = await claimCopy(paper, row.enrollment_id, wanted);
+  }
+  const need = sheetPagesOf(row.extra_sheet_nos, row.extra_sheet_singles, copy ? { pages: copy.pages } : null);
   // step 71: an exam marked so (the Dec 2026 Annual Examination) takes the file without counting pages
   const got = exam.check_sheet_pages === false ? need.expected : await pageCountOf(file.buffer);
   if (got === null) throw new ApiError(422, 'Upload the answer sheet as a PDF or photos (scan every page): the pages of this file cannot be counted');
@@ -514,9 +536,33 @@ const uploadAnswerSheet = async (campusId, examId, paperId, enrollmentId, actor,
     throw new ApiError(502, 'The file could not be uploaded right now. Please try again.');
   }
   const old = row.answer_sheet_public_id;
-  await row.update({ answer_sheet_url: up.secure_url, answer_sheet_public_id: up.public_id, answer_sheet_name: file.originalname });
+  const values = { answer_sheet_url: up.secure_url, answer_sheet_public_id: up.public_id, answer_sheet_name: file.originalname };
+  try {
+    await sequelize.transaction(async (transaction) => {
+      // the copy is claimed again under a lock: nobody took the number while the file was saved
+      if (copy) values.answer_sheet_no = (await claimCopy(paper, row.enrollment_id, copy.serial_no, transaction)).serial_no;
+      await row.update(values, { transaction });
+    });
+  } catch (err) {
+    await deleteFromCloudinary(up.public_id);
+    throw err;
+  }
   if (old) await deleteFromCloudinary(old);
-  return { enrollmentId, answerSheet: { url: row.answer_sheet_url, name: row.answer_sheet_name } };
+  return { enrollmentId, answerSheetNo: row.answer_sheet_no, answerSheet: { url: row.answer_sheet_url, name: row.answer_sheet_name } };
+};
+
+// The serial number of a student's question paper, picked on the award list when the hall
+// supervisor did not write it (step 74). null = taken back (the number is free again).
+const setPaperSerial = async (campusId, examId, paperId, enrollmentId, actor, serialNo) => {
+  const row = await findMarkRow(campusId, examId, paperId, enrollmentId, actor);
+  const paper = await paperOf(await findExam(campusId, examId), paperId);
+  if (!paper.answer_on_paper) throw new ApiError(409, 'This paper has separate answer sheets: the hall supervisor writes their numbers');
+  if (row.answer_sheet_url) throw new ApiError(409, 'Remove the attached paper first, then change its number');
+  await sequelize.transaction(async (transaction) => {
+    const copy = serialNo ? await claimCopy(paper, row.enrollment_id, serialNo, transaction) : null;
+    await row.update({ answer_sheet_no: copy?.serial_no ?? null }, { transaction });
+  });
+  return { enrollmentId, answerSheetNo: row.answer_sheet_no };
 };
 
 // Extra (continuation) sheets (step 38): their checked copies were separate files (up to 10).
@@ -545,5 +591,5 @@ const removeAnswerSheet = async (campusId, examId, paperId, enrollmentId, actor)
 };
 
 module.exports = {
-  getAwardList, saveAwardList, unlockAwardList, setPaperWeightage, awardListProgress, myAwardLists, uploadAnswerSheet, removeAnswerSheet, uploadExtraSheet, removeExtraSheet,
+  getAwardList, saveAwardList, unlockAwardList, setPaperWeightage, awardListProgress, myAwardLists, uploadAnswerSheet, setPaperSerial, removeAnswerSheet, uploadExtraSheet, removeExtraSheet,
 };

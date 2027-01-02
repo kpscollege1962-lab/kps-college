@@ -1,11 +1,14 @@
 const { Op } = require('sequelize');
 const {
   sequelize, CourseChapter, ExamSyllabus, QuestionBankItem, ExamQuestionPaper, ExamPaper,
-  ClassGroup, Subject, User, ExamPaperMaker,
+  ClassGroup, Subject, User, ExamPaperMaker, ExamPaperCopy,
 } = require('../../../models');
 const ApiError = require('../../../utils/ApiError');
 const { uploadBufferToCloudinary, deleteFromCloudinary } = require('../../../utils/cloudinaryUpload');
 const { num, round2, subjectTeachers, subjectTeachersNow, findExam } = require('../utils/examRules');
+const {
+  copiesOf, setAnswerOnPaper, copiesView, makeCopies, reprintCopies, removeUnusedCopies,
+} = require('./paperCopies.service');
 
 // Course articulation (chapters + exam syllabus), the question bank and question papers built in
 // the system. The exam office (read / manage ExamContent) works on every subject; a teacher
@@ -432,7 +435,17 @@ const deleteQuestion = async (campusId, actor, id) => {
 
 // ── Question papers built in the system ──────────────────────────────────────
 
+// Room to write the answer on the question paper itself (step 74): kind lines (ruled) | four
+// (four-line English) | squares (maths) | box (drawing) | none, and how many rows. Not sent = null
+// = automatic (by the kind of question; front utils/answerSpace.js).
+const SPACE_KINDS = ['lines', 'four', 'squares', 'box', 'none'];
+const cleanSpace = (v) => {
+  if (!v || !SPACE_KINDS.includes(v.kind)) return null;
+  return { kind: v.kind, rows: v.kind === 'none' ? 0 : Math.min(60, Math.max(1, Math.round(Number(v.rows) || 1))) };
+};
+
 const DEFAULT_INSTRUCTIONS = 'Attempt all questions. Write your roll number on the answer sheet.';
+const ON_PAPER_INSTRUCTIONS = 'Attempt all questions. Write your answers on this paper.';
 
 const sectionTotal = (s) => {
   const marks = (s.questions ?? []).map((q) => Number(q.marks) || 0).sort((a, b) => b - a);
@@ -446,6 +459,7 @@ const qpDto = (p, paper, extra = {}) => ({
   setLabel: p.set_label,
   instructions: p.instructions,
   layout: p.layout === 'separate' ? 'separate' : 'together',
+  textSize: p.text_size ?? null, // letters of a paper answered on the paper; null = by the class
   sections: (p.sections ?? []).map((s) => ({ ...s, total: sectionTotal(s) })),
   totalMarks: num(p.total_marks),
   paperTotal: paper ? num(paper.total_marks) : null,
@@ -489,6 +503,7 @@ const listQuestionPapers = async (campusId, examId, actor) => {
     ],
     order: [[{ model: ClassGroup, as: 'classGroup' }, 'level', 'ASC'], ['paper_date', 'ASC'], ['id', 'ASC']],
   });
+  const copies = await copiesOf(papers.filter((p) => p.answer_on_paper).map((p) => p.id));
   return {
     canManage: actor.manageContent,
     papers: papers
@@ -498,6 +513,9 @@ const listQuestionPapers = async (campusId, examId, actor) => {
         classGroupId: p.class_group_id,
         className: p.classGroup?.name,
         level: p.classGroup?.level,
+        mode: p.paper_mode === 'oral' ? 'oral' : 'written',
+        answerOnPaper: Boolean(p.answer_on_paper),
+        copies: copies.get(p.id)?.length ?? 0,
         subjectId: p.subject_id,
         subject: p.subject?.name,
         date: p.paper_date ? String(p.paper_date).slice(0, 10) : null,
@@ -534,6 +552,7 @@ const getQuestionPaper = async (campusId, actor, id) => {
       id: paper.id, subjectId: paper.subject_id, subject: paper.subject?.name, classGroupId: paper.class_group_id, className: paper.classGroup?.name,
       level: paper.classGroup?.level, date: paper.paper_date ? String(paper.paper_date).slice(0, 10) : null,
       startTime: paper.start_time ? String(paper.start_time).slice(0, 5) : null, durationMinutes: paper.duration_minutes, totalMarks: num(paper.total_marks),
+      answerOnPaper: Boolean(paper.answer_on_paper),
     },
     syllabusChapterIds: syllabi?.chapter_ids ?? [],
   };
@@ -546,7 +565,7 @@ const createQuestionPaper = async (campusId, examId, paperId, actor, { setLabel 
   const label = (setLabel ?? '').trim() || String.fromCharCode(65 + await ExamQuestionPaper.count({ where: { exam_paper_id: paper.id } }));
   if (await ExamQuestionPaper.findOne({ where: { exam_paper_id: paper.id, set_label: label } })) throw new ApiError(409, `Set ${label} already exists`);
   const row = await ExamQuestionPaper.create({
-    exam_paper_id: paper.id, set_label: label.slice(0, 20), instructions: DEFAULT_INSTRUCTIONS,
+    exam_paper_id: paper.id, set_label: label.slice(0, 20), instructions: paper.answer_on_paper ? ON_PAPER_INSTRUCTIONS : DEFAULT_INSTRUCTIONS,
     sections: [
       { key: 's1', title: 'Section A: Objective', instructions: '', type: 'objective', attempt: null, questions: [] },
       { key: 's2', title: 'Section B: Short questions', instructions: 'Answer the following questions briefly.', type: 'short', attempt: null, questions: [] },
@@ -559,7 +578,7 @@ const createQuestionPaper = async (campusId, examId, paperId, actor, { setLabel 
 
 // Saves the paper: sections with question ids + marks; the question content is copied from the
 // bank (only questions of this subject and class level).
-const saveQuestionPaper = async (campusId, actor, id, { setLabel, instructions, sections, layout }) => {
+const saveQuestionPaper = async (campusId, actor, id, { setLabel, instructions, sections, layout, textSize }) => {
   const { qp, paper, exam } = await loadQuestionPaper(campusId, id);
   await paperScopeCheck(campusId, actor, exam, paper, true);
   if (qp.status === 'approved') throw new ApiError(409, 'This paper is approved: the exam office must send it back before it can change');
@@ -579,6 +598,7 @@ const saveQuestionPaper = async (campusId, actor, id, { setLabel, instructions, 
       return {
         questionId: b.id, type: b.type, text: b.text, options: b.options, correctOption: b.correct_option, answer: b.answer,
         imageUrl: b.image_url, marks: Number(q.marks) > 0 ? round2(Number(q.marks)) : num(b.marks),
+        ...(cleanSpace(q.space) ? { space: cleanSpace(q.space) } : {}),
       };
     }),
   }));
@@ -592,6 +612,7 @@ const saveQuestionPaper = async (campusId, actor, id, { setLabel, instructions, 
     ...(setLabel?.trim() ? { set_label: setLabel.trim().slice(0, 20) } : {}),
     instructions: instructions?.trim() || null,
     ...(layout ? { layout: layout === 'separate' ? 'separate' : 'together' } : {}),
+    ...(textSize !== undefined ? { text_size: textSize || null } : {}),
     sections: clean,
     total_marks: round2(clean.reduce((a, s) => a + sectionTotal(s), 0)),
     updated_by: actor.userId,
@@ -629,6 +650,9 @@ const reviewQuestionPaper = async (campusId, actor, id, { approve, note }) => {
     await countUse(qp);
   } else {
     if (qp.status === 'approved') {
+      // printed copies carry this paper's questions: it cannot change under them (step 74)
+      const printed = await ExamPaperCopy.count({ where: { question_paper_id: qp.id } });
+      if (printed) throw new ApiError(409, `${printed} copies with serial numbers are printed from this paper. Delete the unused copies first (Copies), then send it back.`);
       const ids = (qp.sections ?? []).flatMap((s) => s.questions.map((q) => q.questionId));
       if (ids.length) await QuestionBankItem.decrement('times_used', { where: { id: ids, times_used: { [Op.gt]: 0 } } });
     }
@@ -644,6 +668,18 @@ const deleteQuestionPaper = async (campusId, actor, id) => {
   if (qp.status === 'approved') throw new ApiError(409, 'Send the paper back to draft before deleting it');
   await qp.destroy();
 };
+
+// Printed copies with serial numbers of a set answered on the question paper (step 74): who may
+// open the paper sees them; only the exam office makes / prints them (checked by the route).
+const copiesContext = async (campusId, actor, id) => {
+  const ctx = await loadQuestionPaper(campusId, id);
+  await paperScopeCheck(campusId, actor, ctx.exam, ctx.paper, false);
+  return ctx;
+};
+const listCopies = async (campusId, actor, id) => copiesView(await copiesContext(campusId, actor, id));
+const addCopies = async (campusId, actor, id, body) => makeCopies(await copiesContext(campusId, actor, id), body, actor.userId);
+const printCopiesAgain = async (campusId, actor, id, body) => reprintCopies(await copiesContext(campusId, actor, id), body);
+const deleteUnusedCopies = async (campusId, actor, id) => removeUnusedCopies(await copiesContext(campusId, actor, id));
 
 // Random questions from the bank for a section ("Pick for me"): by type, chapters, difficulty,
 // leaving out questions already on the paper; least-used questions first, then random.
@@ -667,4 +703,5 @@ module.exports = {
   listQuestions, createQuestion, updateQuestion, deleteQuestion,
   listQuestionPapers, getQuestionPaper, createQuestionPaper, saveQuestionPaper, submitQuestionPaper,
   reviewQuestionPaper, deleteQuestionPaper, suggestQuestions, mayMakePapers,
+  listCopies, addCopies, printCopiesAgain, deleteUnusedCopies, setAnswerOnPaper,
 };

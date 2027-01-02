@@ -60,7 +60,9 @@ router.get('/:examId/analysis', ...either([['read', 'ExamResults'], ['enter', 'E
 router.get('/:examId/gazette', ...guard('read', 'ExamResults', v.gazette), c.gazette);
 // Checked answer sheets in the award list (the subject teacher or the exam office)
 router.post('/:examId/papers/:paperId/answer-sheets/:enrollmentId', authenticate, loadAbility, requirePermission('enter', 'ExamMarks'),
-  upload.single('file'), ...v.answerSheet, validate, c.uploadAnswerSheet);
+  upload.single('file'), ...v.paperSerial, validate, c.uploadAnswerSheet);
+// Serial number of a question paper answered on the paper (step 74), picked on the award list
+router.put('/:examId/papers/:paperId/answer-sheets/:enrollmentId/serial', ...guard('enter', 'ExamMarks', v.paperSerial), c.setPaperSerial);
 router.delete('/:examId/papers/:paperId/answer-sheets/:enrollmentId', ...guard('enter', 'ExamMarks', v.answerSheet), c.removeAnswerSheet);
 // Extra (continuation) sheets tied to a student's answer sheet (step 38)
 router.post('/:examId/papers/:paperId/answer-sheets/:enrollmentId/extra', authenticate, loadAbility, requirePermission('enter', 'ExamMarks'),

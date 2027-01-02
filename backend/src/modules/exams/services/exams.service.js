@@ -1,6 +1,6 @@
 const { Op } = require('sequelize');
 const {
-  sequelize, Exam, SchoolExam, ExamPaper, ExamAwardList, ExamMark, ExamCandidate, ExamPaperFile,
+  sequelize, Exam, SchoolExam, ExamPaper, ExamAwardList, ExamMark, ExamCandidate, ExamPaperFile, ExamPaperCopy,
   ClassGroup, Section, Subject, Enrollment, Student, ExamSeat, ExamRoom, ExamPaperTeacher, Staff, StaffPosting,
 } = require('../../../models');
 const { STUDIED_SESSION } = require('../../../utils/enrollmentStatus');
@@ -8,6 +8,7 @@ const ApiError = require('../../../utils/ApiError');
 const {
   DEFAULT_GRADE_SCALE, STATUSES, isExamSubject, num, scaleOf, passMarksOf, passPercentOf, partsOf, subjectTeachers, levelPaperMap, findExam,
 } = require('../utils/examRules');
+const { onPaperDefault } = require('./paperCopies.service');
 const { weightageValues, refitPaperMarks } = require('../utils/paperWeightage');
 const { exclusionsOf, keepIn } = require('../utils/exclusions');
 
@@ -92,6 +93,8 @@ const paperDto = (p, exam) => ({
   paperMarks: partsOf(p).core,
   // written = answer sheets + a seat in the sitting plan; oral = neither (step 42)
   mode: p.paper_mode === 'oral' ? 'oral' : 'written',
+  // answered on the question paper itself, no answer sheet (step 74; set in Paper making)
+  answerOnPaper: Boolean(p.answer_on_paper),
   // own pass % (null = the exam's), the % in force and the marks it means (step 56)
   passPercent: num(p.pass_percent),
   effectivePassPercent: passPercentOf(p, exam),
@@ -441,8 +444,15 @@ const saveClassPapers = async (campusId, examId, classGroupId, papers, { markers
 
   await sequelize.transaction(async (transaction) => {
     const existing = await ExamPaper.findAll({ where: { exam_id: exam.id, class_group_id: classGroupId }, transaction });
+    const onPaper = papers.some((p) => !existing.some((e) => e.subject_id === p.subjectId))
+      && await onPaperDefault(exam, classGroupId, { transaction });
     const keep = new Set(papers.map((p) => p.subjectId));
     for (const old of existing.filter((e) => !keep.has(e.subject_id))) {
+      const copies = await ExamPaperCopy.count({ where: { exam_paper_id: old.id }, transaction });
+      if (copies) {
+        const subj = await Subject.findByPk(old.subject_id, { transaction });
+        throw new ApiError(409, `${subj?.name ?? 'A paper'} has ${copies} printed copies with serial numbers: delete them first (Paper making → the set → Copies)`);
+      }
       const used = await ExamMark.count({ where: { exam_paper_id: old.id }, transaction })
         + await ExamPaperFile.count({ where: { exam_paper_id: old.id }, transaction });
       if (used) {
@@ -481,9 +491,18 @@ const saveClassPapers = async (campusId, examId, classGroupId, papers, { markers
         }
         // attendance / class performance parts changed: the stored marks follow (step 65)
         await refitPaperMarks(exam, row, partsOf(row), next, transaction);
+        // an oral paper has nothing to write on (step 74)
+        if (values.paper_mode === 'oral' && row.answer_on_paper) {
+          if (await ExamPaperCopy.count({ where: { exam_paper_id: row.id }, transaction })) throw new ApiError(409, 'Copies with serial numbers are printed: this paper stays written');
+          values.answer_on_paper = false;
+        }
         await row.update(values, { transaction });
       } else {
-        await ExamPaper.create({ ...values, exam_id: exam.id, class_group_id: classGroupId, subject_id: p.subjectId }, { transaction });
+        // a class that answers on the question paper does so in a new paper too (step 74)
+        await ExamPaper.create({
+          ...values, answer_on_paper: values.paper_mode !== 'oral' && onPaper,
+          exam_id: exam.id, class_group_id: classGroupId, subject_id: p.subjectId,
+        }, { transaction });
       }
     }
 
@@ -526,10 +545,13 @@ const copyClassPapers = async (campusId, examId, fromClassGroupId, toClassGroupI
   }
   await sequelize.transaction(async (transaction) => {
     for (const cls of targets) {
+      const onPaper = await onPaperDefault(exam, cls.id, { transaction });
       await ExamPaper.bulkCreate(source.map((p) => ({
         exam_id: exam.id, class_group_id: cls.id, subject_id: p.subject_id, paper_date: p.paper_date, start_time: p.start_time,
         duration_minutes: p.duration_minutes, total_marks: p.total_marks, obj_marks: p.obj_marks,
         attendance_marks: p.attendance_marks, performance_marks: p.performance_marks, paper_mode: p.paper_mode, pass_marks: p.pass_marks, pass_percent: p.pass_percent,
+        // the class copied TO decides (the small classes of the last exam), not the class copied from
+        answer_on_paper: p.paper_mode !== 'oral' && onPaper,
       })), { transaction });
     }
     if (markers.length) await writeAppointments(campusId, markers, userId, transaction);

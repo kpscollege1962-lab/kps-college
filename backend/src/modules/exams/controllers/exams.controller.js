@@ -102,7 +102,11 @@ module.exports = {
   gazette: async (req, res) => ok(res, 'Gazette', await results.gazette(campus(req), data(req).examId, data(req))),
   uploadAnswerSheet: async (req, res) => {
     const d = data(req);
-    ok(res, 'Answer sheet attached', await lists.uploadAnswerSheet(campus(req), d.examId, d.paperId, d.enrollmentId, await actorOf(req), req.file));
+    ok(res, 'Answer sheet attached', await lists.uploadAnswerSheet(campus(req), d.examId, d.paperId, d.enrollmentId, await actorOf(req), req.file, d.serialNo || null));
+  },
+  setPaperSerial: async (req, res) => {
+    const d = data(req);
+    ok(res, d.serialNo ? 'Serial number saved' : 'Serial number taken back', await lists.setPaperSerial(campus(req), d.examId, d.paperId, d.enrollmentId, await actorOf(req), d.serialNo || null));
   },
   uploadExtraSheet: async (req, res) => {
     const d = data(req);

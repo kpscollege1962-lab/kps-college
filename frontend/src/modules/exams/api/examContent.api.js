@@ -26,3 +26,10 @@ export const submitQuestionPaperApi = (campusId, qpId) => api.post(`${base(campu
 export const reviewQuestionPaperApi = (campusId, qpId, body) => api.post(`${base(campusId)}/question-papers/${qpId}/review`, body)
 export const deleteQuestionPaperApi = (campusId, qpId) => api.delete(`${base(campusId)}/question-papers/${qpId}`)
 export const suggestQuestionsApi = (campusId, qpId, body) => api.post(`${base(campusId)}/question-papers/${qpId}/suggest`, body)
+
+// answered on the question paper (step 74): which papers, and the printed copies with serial numbers
+export const answerOnPaperApi = (campusId, examId, items) => api.put(`${base(campusId)}/exams/${examId}/answer-on-paper`, { items })
+export const paperCopiesApi = (campusId, qpId) => api.get(`${base(campusId)}/question-papers/${qpId}/copies`)
+export const makePaperCopiesApi = (campusId, qpId, body) => api.post(`${base(campusId)}/question-papers/${qpId}/copies`, body)
+export const reprintPaperCopiesApi = (campusId, qpId, body) => api.patch(`${base(campusId)}/question-papers/${qpId}/copies`, body)
+export const deletePaperCopiesApi = (campusId, qpId) => api.delete(`${base(campusId)}/question-papers/${qpId}/copies`)

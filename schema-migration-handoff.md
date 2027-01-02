@@ -1206,3 +1206,13 @@ node backend/src/scripts/addStep67.js --apply    # backup, then the change
 - Left alone and listed: a student with a payment or any other record in the next session, enrolled there by hand, or active somewhere else. Promoted, failed (repeating) and passed-out students are not touched.
 - The dry run also lists students whose challan of a month existed only in the next session: generate that month again in the old session afterwards.
 - Safe to run again.
+
+## 74. Question papers answered on the paper, with serial numbers
+
+`node src/scripts/addStep74.js` (dry run), then `node src/scripts/addStep74.js --apply` (takes a backup first).
+
+- Adds `exam_papers.answer_on_paper TINYINT(1) NOT NULL DEFAULT 0`: 1 = the students write in the question paper itself (Nursery, KG, 1st …), no separate answer sheet. Every paper stays 0 until the exam office chooses its class (Examination → Paper making → "Answer on the question paper").
+- Adds `exam_question_papers.text_size VARCHAR(10) NULL` (normal | large | xlarge, NULL = by the class).
+- New table `exam_paper_copies`: a row per printed copy (`serial_no` Q00001 …, unique, never used twice; `pages`). Whose copy it is = `exam_marks.answer_sheet_no`.
+- The frontend needs `npm install` (new package `jsqr`, reads the small code on a scanned page).
+- Safe to run again.

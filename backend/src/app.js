@@ -22,6 +22,8 @@ app.use(
 app.use(helmet());
 app.use(cors());
 app.use(compression());
+// a scanned pile of answered papers is uploaded one student after another (step 74)
+const ANSWER_SHEET = /^\/api\/v1\/campuses\/\d+\/exams\/\d+\/papers\/\d+\/answer-sheets\/\d+$/;
 // whiteboard pages (pen strokes) can be larger than the usual 100 KB
 const BOARD_PAGE = /^\/api\/v1\/campuses\/\d+\/lecture\/boards\/\d+\/pages\/\d+$/;
 const boardJson = express.json({ limit: '10mb' });
@@ -43,8 +45,9 @@ app.use(require('./utils/activityLog').activityMiddleware);
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 200,
-  // whiteboard autosave (a save a few seconds after the teacher stops writing) is not counted
-  skip: (req) => req.method === 'PUT' && BOARD_PAGE.test(req.path),
+  // whiteboard autosave (a save a few seconds after the teacher stops writing) and checked answer
+  // copies (a class's pile = an upload per student) are not counted
+  skip: (req) => (req.method === 'PUT' && BOARD_PAGE.test(req.path)) || (req.method === 'POST' && ANSWER_SHEET.test(req.path)),
 });
 app.use(limiter);
 

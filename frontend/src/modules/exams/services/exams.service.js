@@ -30,6 +30,7 @@ export const deletePaperFileService = (campusId, examId, fileId) => handleApiCal
 export const myExamsService = () => handleApiCall(() => a.myExamsApi(), 'Could not load your exams')
 export const myResultService = (examId) => handleApiCall(() => a.myResultApi(examId), 'Could not load your result')
 export const uploadAnswerSheetService = (campusId, examId, paperId, enrollmentId, formData) => handleApiCall(() => a.uploadAnswerSheetApi(campusId, examId, paperId, enrollmentId, formData), 'Could not upload the answer sheet')
+export const setPaperSerialService = (campusId, examId, paperId, enrollmentId, serialNo) => handleApiCall(() => a.setPaperSerialApi(campusId, examId, paperId, enrollmentId, serialNo), 'Could not save the serial number')
 export const removeAnswerSheetService = (campusId, examId, paperId, enrollmentId) => handleApiCall(() => a.removeAnswerSheetApi(campusId, examId, paperId, enrollmentId), 'Could not remove the answer sheet')
 export const gazetteService = (campusId, examId, params) => handleApiCall(() => a.gazetteApi(campusId, examId, params), 'Could not load the gazette')
 export const postponePaperService = (campusId, examId, paperId, body) => handleApiCall(() => a.postponePaperApi(campusId, examId, paperId, body), 'Could not postpone the paper')

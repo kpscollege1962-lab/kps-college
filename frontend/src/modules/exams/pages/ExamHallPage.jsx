@@ -14,6 +14,7 @@ import { examHallService, saveExamHallService } from '../services/examExtras.ser
 import { Empty } from '../components/Bits'
 import SheetNos from '../components/SheetNos'
 import { sheetNoText } from '../utils/sheetPages'
+import { normalSerial } from '../utils/paperSerial'
 import { clock, longDate, shortDate } from '../utils/examFormat'
 import ReportTitle from '@/components/print/ReportTitle'
 
@@ -77,7 +78,7 @@ export default function ExamHallPage() {
           )}
           {data.halls.map((h) => (
             <HallCard key={`${data.date}|${h.roomId ?? 'none'}|${JSON.stringify(h.rows.map((r) => [r.answerSheetNo, r.extraSheetNos, r.singleSheetNos]))}`}
-              campusId={campusId} exam={exam} date={data.date} hall={h} printer={printer} branding={branding} onSaved={q.reload} />
+              campusId={campusId} exam={exam} date={data.date} hall={h} copies={data.copies} printer={printer} branding={branding} onSaved={q.reload} />
           ))}
         </>
       )}
@@ -85,7 +86,7 @@ export default function ExamHallPage() {
   )
 }
 
-function HallCard({ campusId, exam, date, hall, printer, branding, onSaved }) {
+function HallCard({ campusId, exam, date, hall, copies, printer, branding, onSaved }) {
   const start = () => Object.fromEntries(hall.rows.map((r) => [keyOf(r), { sheet: r.answerSheetNo ?? '', nos: r.extraSheetNos ?? [], singles: r.singleSheetNos ?? [] }]))
   const [draft, setDraft] = useState(start)
   const [from, setFrom] = useState('')
@@ -98,19 +99,46 @@ function HallCard({ campusId, exam, date, hall, printer, branding, onSaved }) {
   })
   const set = (k, patch) => setDraft((x) => ({ ...x, [k]: { ...x[k], ...patch } }))
   const writable = hall.rows.filter((r) => r.canWrite)
-  // number the empty boxes in seat order: 1001, 1002, …
+  // Papers answered on the question paper (step 74): their printed serial numbers nobody has yet,
+  // here or in another hall
+  const typed = new Set(hall.rows.filter((r) => r.answerOnPaper).map((r) => normalSerial(draft[keyOf(r)].sheet)).filter(Boolean))
+  const mine = new Set(hall.rows.map((r) => r.enrollmentId))
+  const freeOf = (paperId) => (copies?.[paperId] ?? []).filter((c) => (!c.enrollmentId || mine.has(c.enrollmentId)) && !typed.has(c.serialNo)).map((c) => c.serialNo)
+  const serialProblem = (r) => {
+    const v = draft[keyOf(r)].sheet.trim()
+    if (!r.answerOnPaper || !v) return null
+    const no = normalSerial(v)
+    if (!no || !(copies?.[r.paperId] ?? []).some((c) => c.serialNo === no)) return 'Not a printed paper of this subject'
+    return hall.rows.some((x) => x !== r && x.answerOnPaper && normalSerial(draft[keyOf(x)].sheet) === no) ? 'Written twice' : null
+  }
+  const onPaperRows = writable.some((r) => r.answerOnPaper)
+  // number the empty boxes in seat order: 1001, 1002, … (separate answer sheets). A first number
+  // that is a printed question paper numbers the students of that paper, from that number on.
   const fill = () => {
+    const first = normalSerial(from)
+    const paperId = first && Object.keys(copies ?? {}).find((id) => copies[id].some((c) => c.serialNo === first) && writable.some((r) => r.answerOnPaper && String(r.paperId) === id))
+    if (paperId) {
+      const free = freeOf(paperId).filter((no) => no >= first)
+      const empty = writable.filter((r) => r.answerOnPaper && String(r.paperId) === paperId && !draft[keyOf(r)].sheet.trim())
+      const next = { ...draft }
+      empty.slice(0, free.length).forEach((r, i) => { next[keyOf(r)] = { ...next[keyOf(r)], sheet: free[i] } })
+      setDraft(next)
+      const n = Math.min(free.length, empty.length)
+      if (empty.length > n) toast.warning(`${n} box(es) numbered, ${empty.length - n} left: no more printed papers from ${first} on`)
+      else toast.success(n ? `${n} box(es) numbered` : 'No empty box to number')
+      return
+    }
     let n = 0
     const next = { ...draft }
     for (const r of writable) {
-      if (next[keyOf(r)].sheet.trim()) continue
+      if (r.answerOnPaper || next[keyOf(r)].sheet.trim()) continue
       const v = n === 0 ? from.trim() : nextSerial(from.trim(), n)
       if (!v) { toast.error('Start from a number, e.g. 1001 or A-0001'); return }
       next[keyOf(r)] = { ...next[keyOf(r)], sheet: v }
       n += 1
     }
     setDraft(next)
-    toast.success(n ? `${n} box(es) numbered` : 'No empty box to number')
+    toast.success(n ? `${n} box(es) numbered` : onPaperRows ? 'No empty answer sheet box. For the papers answered on the question paper start from a printed number, e.g. Q00001' : 'No empty box to number')
   }
   const save = async () => {
     setBusy(true)
@@ -154,8 +182,12 @@ function HallCard({ campusId, exam, date, hall, printer, branding, onSaved }) {
   )
   // the n-th writable box (Enter jumps to the next one)
   const order = new Map(writable.map((r, i) => [keyOf(r), i]))
+  const problems = writable.filter(serialProblem).length
   return (
     <section className="overflow-hidden rounded-2xl border border-border bg-card">
+      {[...new Set(writable.filter((r) => r.answerOnPaper).map((r) => r.paperId))].map((id) => (
+        <datalist key={id} id={`serials-${hall.roomId ?? 'none'}-${id}`}>{freeOf(id).map((no) => <option key={no} value={no} />)}</datalist>
+      ))}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-4 py-2">
         <p className="flex items-center gap-1.5 font-semibold"><DoorOpen className="size-4" />{hall.name}</p>
         <p className="text-xs text-muted-foreground">{hall.students} student(s){hall.absent ? ` · ${hall.absent} absent` : ''}{hall.roomId ? ` · Supervisor: ${hall.supervisors.join(', ') || 'not given'}` : ''}</p>
@@ -167,14 +199,14 @@ function HallCard({ campusId, exam, date, hall, printer, branding, onSaved }) {
             </>
           )}
           <Button type="button" size="sm" variant="ghost" onClick={print}><Printer className="mr-1 size-3.5" />Print</Button>
-          {hall.canWrite && <Button type="button" size="sm" disabled={busy || !changed.length} onClick={save}><Save className="mr-1 size-3.5" />{busy ? 'Saving…' : `Save${changed.length ? ` (${changed.length})` : ''}`}</Button>}
+          {hall.canWrite && <Button type="button" size="sm" disabled={busy || !changed.length || problems > 0} onClick={save}><Save className="mr-1 size-3.5" />{busy ? 'Saving…' : `Save${changed.length ? ` (${changed.length})` : ''}`}</Button>}
         </div>
       </div>
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-border text-left text-xs text-muted-foreground">
-              {['Seat', 'Roll', 'Student', 'Class', 'Paper', 'Attendance', 'Answer sheet no.', 'Continuation sheet nos. (D 4 pages · S 2)'].map((x) => <th key={x} className="px-3 py-2 font-medium">{x}</th>)}
+              {['Seat', 'Roll', 'Student', 'Class', 'Paper', 'Attendance', onPaperRows ? 'Sheet / paper no.' : 'Answer sheet no.', 'Continuation sheet nos. (D 4 pages · S 2)'].map((x) => <th key={x} className="px-3 py-2 font-medium">{x}</th>)}
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
@@ -195,12 +227,15 @@ function HallCard({ campusId, exam, date, hall, printer, branding, onSaved }) {
                   </td>
                   <td className="px-3 py-1.5">
                     {r.canWrite ? (
-                      <Input data-hall={hall.roomId ?? 'none'} data-sheet-index={my} className="h-8 w-28 font-mono text-xs" maxLength={30} value={d.sheet}
+                      <Input data-hall={hall.roomId ?? 'none'} data-sheet-index={my} className={cn('h-8 w-28 font-mono text-xs', serialProblem(r) && 'border-destructive')} maxLength={30} value={d.sheet}
+                        {...(r.answerOnPaper ? { list: `serials-${hall.roomId ?? 'none'}-${r.paperId}`, placeholder: 'Paper no.', onBlur: () => { const no = normalSerial(d.sheet); if (no && no !== d.sheet) set(keyOf(r), { sheet: no }) } } : {})}
                         onChange={(e) => set(keyOf(r), { sheet: e.target.value })}
                         onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); focusNext(my) } }} />
                     ) : (
                       <span className="font-mono text-xs">{off ? <span className="font-sans text-muted-foreground">No answer sheet</span> : (d.sheet || '—')}</span>
                     )}
+                    {r.canWrite && serialProblem(r) && <p className="mt-0.5 text-[11px] text-destructive">{serialProblem(r)}</p>}
+                    {r.canWrite && r.answerOnPaper && !serialProblem(r) && <p className="mt-0.5 text-[11px] text-muted-foreground">{(copies?.[r.paperId] ?? []).length ? 'Number on the question paper' : 'No paper with a number is printed yet'}</p>}
                     {r.lock && !off && <p className="mt-0.5 flex items-center gap-1 text-[11px] text-muted-foreground"><Lock className="size-3" />{r.lock}</p>}
                   </td>
                   <td className="px-3 py-1.5">

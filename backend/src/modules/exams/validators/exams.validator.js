@@ -121,5 +121,7 @@ module.exports = {
   updateFile: [examId, id('fileId'), body('approve').optional().isBoolean().toBoolean(), body('sharedWithStudents').optional().isBoolean().toBoolean()],
   fileId: [examId, id('fileId')],
   answerSheet: [examId, id('paperId'), id('enrollmentId')],
+  // serial number of a question paper answered on the paper (step 74); empty = none / taken back
+  paperSerial: [examId, id('paperId'), id('enrollmentId'), body('serialNo').optional({ values: 'falsy' }).isString().trim().isLength({ max: 20 }).withMessage('Choose a serial number')],
   extraSheet: [examId, id('paperId'), id('enrollmentId'), param('index').isInt({ min: 0, max: 49 }).toInt()],
 };

@@ -6,6 +6,8 @@ const ApiError = require('../../../utils/ApiError');
 const { findExam } = require('../utils/examRules');
 const { listCandidates } = require('./exams.service');
 const { paperDays } = require('./sittingPlan.service');
+const { copiesOf, claimCopy } = require('./paperCopies.service');
+const { normalSerial } = require('../utils/serialNo');
 const { registersOn, examAttendanceOf, REGISTER_LABEL } = require('../utils/registerAttendance');
 
 // Examination duties (step 42, user's design Dec 2026):
@@ -124,7 +126,7 @@ const buildHall = async (campusId, examId, date, actor) => {
     role: myRole,
     office: Boolean(actor.office),
   };
-  if (!theDay) return { ...base, papers: [], oral: [], halls: [], index: new Map() };
+  if (!theDay) return { ...base, copies: {}, papers: [], oral: [], halls: [], index: new Map() };
 
   const myRooms = new Set(duties.filter((d) => d.role === 'supervisor' && day(d.duty_date) === chosen && d.staff_id === actor.staffId).map((d) => d.room_id));
   const papersOf = new Map();
@@ -188,6 +190,8 @@ const buildHall = async (campusId, examId, date, actor) => {
         extraSheetNos: m?.extra_sheet_nos ?? [],
         // the continuation sheets above that are single (2 pages); the rest are double (step 57)
         singleSheetNos: (m?.extra_sheet_singles ?? []).filter((n) => (m?.extra_sheet_nos ?? []).includes(n)),
+        // step 74: the number is the serial number printed on the student's question paper
+        answerOnPaper: p.answerOnPaper,
         lock,
         canWrite: canWrite && !lock,
       };
@@ -217,8 +221,13 @@ const buildHall = async (campusId, examId, date, actor) => {
     h.absent = new Set(h.rows.filter((r) => r.attendance === 'absent').map((r) => r.enrollmentId)).size;
     delete h.sortOrder;
   }
+  // the serial numbers to pick from, for the papers answered on the question paper (step 74); only
+  // for who may write them (the numbers say nothing about the paper's questions)
+  const onPaper = theDay.written.filter((p) => p.answerOnPaper).map((p) => p.paperId);
+  const copies = await copiesOf(onPaper);
   return {
     ...base,
+    copies: Object.fromEntries([...copies].map(([paperId, l]) => [paperId, l.map((c) => ({ serialNo: c.serialNo, enrollmentId: c.enrollmentId }))])),
     papers: theDay.written,
     oral: theDay.oral,
     halls: list,
@@ -239,7 +248,9 @@ const saveHall = async (campusId, examId, actor, { date, records }) => {
   for (const r of records) {
     const row = index.get(`${r.enrollmentId}-${r.paperId}`);
     if (!row) throw new ApiError(422, 'A student in the list does not sit a written paper on this day');
-    const sheetNo = String(r.answerSheetNo ?? '').trim() || null;
+    const typed = String(r.answerSheetNo ?? '').trim() || null;
+    // answered on the question paper: "121" / "q121" = the printed serial number Q00121
+    const sheetNo = typed && row.answerOnPaper ? normalSerial(typed) ?? typed : typed;
     const nos = [...new Set((r.extraSheetNos ?? []).map((n) => String(n).trim()).filter(Boolean))];
     const singleSet = new Set((r.singleSheetNos ?? []).map((n) => String(n).trim().toLowerCase()));
     const singles = nos.filter((n) => singleSet.has(n.toLowerCase()));
@@ -277,7 +288,12 @@ const saveHall = async (campusId, examId, actor, { date, records }) => {
   }
 
   await sequelize.transaction(async (transaction) => {
+    // the changed lines let go of their old serial numbers first, so two students can swap theirs
+    for (const c of clean.filter((x) => x.row.answerOnPaper && x.row.answerSheetNo && x.row.answerSheetNo !== x.sheetNo)) {
+      await ExamMark.update({ answer_sheet_no: null }, { where: { exam_paper_id: c.paperId, enrollment_id: c.enrollmentId }, transaction });
+    }
     for (const c of clean) {
+      if (c.sheetNo && c.row.answerOnPaper) await claimCopy({ id: c.paperId }, c.enrollmentId, c.sheetNo, transaction);
       const m = await ExamMark.findOne({ where: { exam_paper_id: c.paperId, enrollment_id: c.enrollmentId }, transaction, lock: transaction.LOCK.UPDATE });
       if (m) {
         const files = m.extra_sheet_files?.length ?? 0;

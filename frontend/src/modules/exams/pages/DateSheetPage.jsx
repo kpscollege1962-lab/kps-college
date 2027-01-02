@@ -17,7 +17,7 @@ import { classNameText } from '@/modules/homework/utils/labels'
 import { saveClassPapersService, copyPapersService, updateExamService } from '../services/exams.service'
 import { updateSchoolExamService } from '../services/schoolExams.service'
 import { duration, shortDate, timeRange } from '../utils/examFormat'
-import { PaperModeToggle, OralTag } from '../components/PaperMode'
+import { PaperModeToggle, OnPaperTag, OralTag } from '../components/PaperMode'
 import { guessPaperMode } from '../utils/paperMode'
 import { Empty } from '../components/Bits'
 import { DateSheetPrint } from '../components/PrintSheets'
@@ -128,7 +128,7 @@ function ClassView({ cls, printSheet }) {
             {cls.papers.map((p) => (
               <tr key={p.id}>
                 <td className="whitespace-nowrap px-3 py-2">{shortDate(p.date)}{p.postponedFrom && <PostponedTag p={p} />}</td>
-                <td className="px-3 py-2 font-medium">{p.subject}{p.mode === 'oral' && <OralTag className="ml-1.5" />}</td>
+                <td className="px-3 py-2 font-medium">{p.subject}{p.mode === 'oral' && <OralTag className="ml-1.5" />}{p.answerOnPaper && <OnPaperTag className="ml-1.5" />}</td>
                 <td className="whitespace-nowrap px-3 py-2">{timeRange(p.startTime, p.durationMinutes) || '—'}</td>
                 <td className="px-3 py-2">{duration(p.durationMinutes) || '—'}</td>
                 <td className="px-3 py-2">{p.totalMarks}{p.objMarks > 0 && <span className="block text-[11px] text-muted-foreground">{p.subjMarks > 0 ? `Obj/Oral ${p.objMarks} + Subj. ${p.subjMarks}` : 'Obj / Oral'}</span>}{weightLine(p) && <span className="block text-[11px] text-muted-foreground">{weightLine(p)}</span>}</td>
@@ -176,6 +176,7 @@ const toRow = (p) => ({
   attMarks: p.attendanceMarks ? String(p.attendanceMarks) : '',
   perfMarks: p.performanceMarks ? String(p.performanceMarks) : '',
   mode: p.mode ?? 'written',
+  answerOnPaper: Boolean(p.answerOnPaper),
   passPercent: p.passPercent !== null && p.passPercent !== undefined ? String(p.passPercent) : '',
 })
 const strip = (r) => ({ subjectId: r.subjectId, date: r.date, startTime: r.startTime, endTime: r.endTime, totalMarks: r.totalMarks, objMarks: r.objMarks, attMarks: r.attMarks, perfMarks: r.perfMarks, mode: r.mode, passPercent: r.passPercent })
@@ -390,6 +391,7 @@ function ClassEditor({ campusId, exam, cls, classes, onSaved, onCopied, printShe
                   </td>
                   <td className="px-2 py-1.5 pt-2">
                     <PaperModeToggle value={r.mode} onChange={(v) => setRow(r.key, { mode: v })} />
+                    {r.mode !== 'oral' && r.answerOnPaper && <p className="mt-1"><OnPaperTag /></p>}
                     {r.mode === 'oral' && <p className="mt-0.5 max-w-[7.5rem] text-[10px] leading-tight text-muted-foreground">No answer sheet, no seat that day</p>}
                   </td>
                   <td className="px-2 py-1.5">

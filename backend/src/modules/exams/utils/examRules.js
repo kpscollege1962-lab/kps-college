@@ -64,18 +64,22 @@ const isSingleNo = (n, singles = []) => {
   if (/^d/i.test(text)) return false;
   return singles.some((x) => String(x).trim().toLowerCase() === text.toLowerCase());
 };
-const sheetPagesOf = (nos = [], singles = []) => {
+// `onPaper` (step 74): the paper is answered on the question paper itself, so its printed pages
+// take the place of the answer sheet: { pages } = the pages of the student's copy, pages null =
+// not known yet (no serial number given) and nothing can be counted (expected null).
+const sheetPagesOf = (nos = [], singles = [], onPaper = null) => {
   const list = nos ?? [];
   const singlesCount = list.filter((n) => isSingleNo(n, singles ?? [])).length;
   const doubles = list.length - singlesCount;
+  const base = onPaper ? onPaper.pages : ANSWER_SHEET_PAGES;
   return {
-    answerSheet: ANSWER_SHEET_PAGES, doubles, singles: singlesCount,
-    expected: ANSWER_SHEET_PAGES + doubles * CONTINUATION_PAGES.double + singlesCount * CONTINUATION_PAGES.single,
+    answerSheet: base, onPaper: Boolean(onPaper), doubles, singles: singlesCount,
+    expected: base === null ? null : base + doubles * CONTINUATION_PAGES.double + singlesCount * CONTINUATION_PAGES.single,
   };
 };
 // "answer sheet 4 + 2 double continuation sheets (8) + 1 single (2)"
 const sheetPagesText = (p) => [
-  `answer sheet ${p.answerSheet}`,
+  `${p.onPaper ? 'question paper' : 'answer sheet'} ${p.answerSheet}`,
   p.doubles ? `${p.doubles} double continuation sheet${p.doubles === 1 ? '' : 's'} (${p.doubles * CONTINUATION_PAGES.double})` : null,
   p.singles ? `${p.singles} single continuation sheet${p.singles === 1 ? '' : 's'} (${p.singles * CONTINUATION_PAGES.single})` : null,
 ].filter(Boolean).join(' + ');

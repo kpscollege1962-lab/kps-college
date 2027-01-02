@@ -2,7 +2,7 @@ module.exports = (db) => {
   const {
     Campus, AcademicSession, ClassGroup, Section, Subject, Enrollment, User,
     Exam, ExamPaper, ExamAwardList, ExamMark, ExamCandidate, ExamPaperFile,
-    CourseChapter, ExamSyllabus, QuestionBankItem, ExamQuestionPaper,
+    CourseChapter, ExamSyllabus, QuestionBankItem, ExamQuestionPaper, ExamPaperCopy,
     EntryTest, EntryTestPaper, EntryTestApplicant, EntryTestMark, Student, SchoolExam,
     ExamExclusion, ExamFine, ClassTest, ClassTestMark, ExamRoom, ExamSeat, ExamDuty, ExamPaperMaker, Staff,
   } = db;
@@ -71,6 +71,9 @@ module.exports = (db) => {
   ExamQuestionPaper.belongsTo(ExamPaper, { foreignKey: 'exam_paper_id', as: 'paper' });
   ExamPaper.hasMany(ExamQuestionPaper, { foreignKey: 'exam_paper_id', as: 'questionPapers' });
   ExamQuestionPaper.belongsTo(User, { foreignKey: 'created_by', as: 'createdByUser' });
+  ExamPaperCopy.belongsTo(ExamPaper, { foreignKey: 'exam_paper_id', as: 'paper' });
+  ExamPaperCopy.belongsTo(ExamQuestionPaper, { foreignKey: 'question_paper_id', as: 'questionPaper' });
+  ExamQuestionPaper.hasMany(ExamPaperCopy, { foreignKey: 'question_paper_id', as: 'copies' });
 
   // Entry (admission) tests
   EntryTest.belongsTo(Campus, { foreignKey: 'campus_id', as: 'campus' });

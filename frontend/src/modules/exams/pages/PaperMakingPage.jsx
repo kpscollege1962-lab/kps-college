@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useOutletContext, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
-import { Plus, Trash2, UserCog } from 'lucide-react'
+import { PenLine, Plus, Trash2, UserCog } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -15,6 +15,7 @@ import { shortDate } from '../utils/examFormat'
 import { Empty, Stat } from '../components/Bits'
 import QuestionPaperBuilder from '../components/QuestionPaperBuilder'
 import PaperMakersDialog from '../components/PaperMakersDialog'
+import AnswerOnPaperDialog from '../components/AnswerOnPaperDialog'
 
 // Examination → Paper making: every paper of the exam (teachers: the ones they teach) with its
 // question paper sets. Start a set, open it in the builder (?qp=<id>; Back closes it).
@@ -22,6 +23,7 @@ export default function PaperMakingPage() {
   const { campusId, exam, canWriteContent, can } = useOutletContext()
   const office = can('manage', 'ExamContent')
   const [makers, setMakers] = useState(false)
+  const [onPaper, setOnPaper] = useState(false)
   const [params, setParams] = useSearchParams()
   const q = useFeeQuery(exam ? `${campusId}|qps|${exam.id}` : null, () => questionPapersService(campusId, exam.id))
   const papers = useMemo(() => q.data?.papers ?? [], [q.data])
@@ -63,8 +65,14 @@ export default function PaperMakingPage() {
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <p className="text-xs text-muted-foreground">Questions come from the Question bank. Write the course articulation first: “Pick for me” then uses its chapters.</p>
-        {office && <Button type="button" size="sm" variant="outline" className="ml-auto" onClick={() => setMakers(true)}><UserCog className="mr-1 size-3.5" />Teachers who make papers</Button>}
+        {office && (
+          <div className="ml-auto flex flex-wrap gap-2">
+            {papers.length > 0 && exam.status !== 'published' && <Button type="button" size="sm" variant="outline" onClick={() => setOnPaper(true)}><PenLine className="mr-1 size-3.5" />Answer on the question paper</Button>}
+            <Button type="button" size="sm" variant="outline" onClick={() => setMakers(true)}><UserCog className="mr-1 size-3.5" />Teachers who make papers</Button>
+          </div>
+        )}
       </div>
+      {onPaper && <AnswerOnPaperDialog campusId={campusId} exam={exam} groups={groups} onClose={() => setOnPaper(false)} onSaved={() => { setOnPaper(false); q.reload() }} />}
       {makers && <PaperMakersDialog campusId={campusId} exam={exam} onClose={() => setMakers(false)} />}
       {q.loading && <Skeleton className="h-48 w-full rounded-2xl" />}
       {q.error && <Alert variant="destructive"><AlertDescription>{q.error}</AlertDescription></Alert>}
@@ -75,7 +83,13 @@ export default function PaperMakingPage() {
           <div className="divide-y divide-border">
             {g.papers.map((p) => (
               <div key={p.paperId} className="flex flex-wrap items-center gap-2 px-4 py-2">
-                <p className="min-w-40 font-medium">{p.subject} <span className="text-xs font-normal text-muted-foreground">· {shortDate(p.date)} · {p.totalMarks} marks</span></p>
+                <p className="min-w-40 font-medium">{p.subject} <span className="text-xs font-normal text-muted-foreground">· {shortDate(p.date)} · {p.totalMarks} marks</span>
+                  {p.answerOnPaper && (
+                    <span className="ml-1.5 rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold text-sky-800 dark:bg-sky-500/20 dark:text-sky-300">
+                      Answered on the paper{p.copies ? ` · ${p.copies} copies` : ''}
+                    </span>
+                  )}
+                </p>
                 <div className="flex flex-wrap gap-1">
                   {p.sets.map((s) => (
                     <span key={s.id} className="inline-flex items-center gap-1">

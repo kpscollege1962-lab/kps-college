@@ -116,6 +116,7 @@ const defineCourseChapter = require('./courseChapter.model');
 const defineExamSyllabus = require('./examSyllabus.model');
 const defineQuestionBankItem = require('./questionBankItem.model');
 const defineExamQuestionPaper = require('./examQuestionPaper.model');
+const defineExamPaperCopy = require('./examPaperCopy.model');
 const defineEntryTest = require('./entryTest.model');
 const defineEntryTestPaper = require('./entryTestPaper.model');
 const defineEntryTestApplicant = require('./entryTestApplicant.model');
@@ -230,6 +231,7 @@ const CourseChapter = defineCourseChapter(sequelize);
 const ExamSyllabus = defineExamSyllabus(sequelize);
 const QuestionBankItem = defineQuestionBankItem(sequelize);
 const ExamQuestionPaper = defineExamQuestionPaper(sequelize);
+const ExamPaperCopy = defineExamPaperCopy(sequelize);
 const EntryTest = defineEntryTest(sequelize);
 const EntryTestPaper = defineEntryTestPaper(sequelize);
 const EntryTestApplicant = defineEntryTestApplicant(sequelize);
@@ -346,6 +348,7 @@ const db = {
   ExamSyllabus,
   QuestionBankItem,
   ExamQuestionPaper,
+  ExamPaperCopy,
   EntryTest,
   EntryTestPaper,
   EntryTestApplicant,

@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from 'react'
 
 // Loads `load()` whenever `key` changes (null key = nothing to load). Results are tied to the key,
 // so an answer for an old key never shows under a new one. `reload()` fetches the same key again
-// quietly; `setData` replaces the current answer (e.g. with what a save returned).
+// quietly; `setData` replaces the current answer (e.g. with what a save returned); given a function,
+// it gets the current answer (several saves one after another).
 export const useFeeQuery = (key, load) => {
   const [state, setState] = useState({ key: null, data: null, error: null })
   const [nonce, setNonce] = useState(0)
@@ -27,6 +28,6 @@ export const useFeeQuery = (key, load) => {
     error: current ? state.error : null,
     loading: Boolean(key) && !current,
     reload: useCallback(() => setNonce((n) => n + 1), []),
-    setData: useCallback((data) => setState((s) => ({ ...s, data, error: null })), []),
+    setData: useCallback((data) => setState((s) => ({ ...s, data: typeof data === 'function' ? data(s.data) : data, error: null })), []),
   }
 }

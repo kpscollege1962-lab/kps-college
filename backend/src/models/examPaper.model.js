@@ -19,6 +19,9 @@ module.exports = (sequelize) => sequelize.define('ExamPaper', {
   performance_marks: { type: DataTypes.DECIMAL(6, 2), allowNull: true },
   // written (answer sheets, a seat in the sitting plan) or oral (step 42)
   paper_mode: { type: DataTypes.ENUM('written', 'oral'), allowNull: false, defaultValue: 'written' },
+  // 1 = answered ON the question paper (Nursery, KG, 1st ...): no answer sheet, each printed copy has
+  // its own serial number (exam_paper_copies, step 74). Written papers only.
+  answer_on_paper: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
   pass_marks: { type: DataTypes.DECIMAL(6, 2), allowNull: true },
   pass_percent: { type: DataTypes.DECIMAL(5, 2), allowNull: true }, // own pass % (step 56)
   note: { type: DataTypes.STRING(255), allowNull: true },

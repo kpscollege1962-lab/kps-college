@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useOutletContext } from 'react-router'
 import { toast } from 'sonner'
-import { ArrowDown, ArrowLeft, ArrowUp, Check, FileKey, Library, Plus, Printer, Shuffle, Trash2, Undo2, Wand2 } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowUp, Check, Files, FileKey, Library, Plus, Printer, Shuffle, Trash2, Undo2, Wand2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -25,10 +25,16 @@ import QuestionDialog from './QuestionDialog'
 import { SourceBadge, SourceFilter } from './QuestionSource'
 import ReturnDialog from './ReturnDialog'
 import { QuestionPaperPrint } from './ContentPrint'
+import { AnswerPaperPages } from './AnswerPaperPrint'
+import PaperCopiesDialog from './PaperCopiesDialog'
+import SpaceEditor from './SpaceEditor'
+import { layoutAnswerPaper } from '../utils/layoutAnswerPaper'
+import { TEXT_SIZES, textSizeOf } from '../utils/answerSpace'
 
 const toDraft = (qp) => ({
   setLabel: qp.setLabel,
   layout: qp.layout ?? 'together',
+  textSize: qp.textSize ?? null,
   instructions: qp.instructions ?? '',
   sections: qp.sections.map((s) => ({
     key: s.key, title: s.title, instructions: s.instructions ?? '', type: s.type ?? '', attempt: s.attempt ? String(s.attempt) : '',
@@ -38,19 +44,25 @@ const toDraft = (qp) => ({
 const payload = (d) => ({
   setLabel: d.setLabel,
   layout: d.layout,
+  textSize: d.textSize,
   instructions: d.instructions,
   sections: d.sections.map((s) => ({
     key: s.key, title: s.title, instructions: s.instructions, type: s.type || null, attempt: s.attempt ? Number(s.attempt) : null,
-    questions: s.questions.map((q) => ({ questionId: q.questionId, marks: Number(q.marks) })),
+    questions: s.questions.map((q) => ({
+      questionId: q.questionId, marks: Number(q.marks),
+      ...(q.space ? { space: { kind: q.space.kind, rows: q.space.kind === 'none' ? 0 : Number(q.space.rows) || 1 } } : {}),
+    })),
   })),
 })
+const sizeLabel = (v) => TEXT_SIZES.find((t) => t.value === v)?.label
 const fromBank = (q) => ({ questionId: q.id, type: q.type, text: q.text, options: q.options, correctOption: q.correctOption, answer: q.answer, imageUrl: q.imageUrl, marks: q.marks })
 
 // Paper making: build a question paper from the question bank. Sections (objective, short,
 // long…), "attempt any N", marks per question, reorder; add from the bank, "Pick for me" (random,
 // least used first, from the syllabus chapters) or write a new question. Save; Submit (the total
 // must equal the date sheet's total marks); the exam office approves or sends back. Prints the
-// paper and the answer key.
+// paper and the answer key. A paper answered on the paper (step 74): room to write per question,
+// bigger letters for small classes, and printed copies with serial numbers once it is approved.
 export default function QuestionPaperBuilder({ qpId, onBack }) {
   const { campusId, printer, branding, can } = useOutletContext()
   const office = can('manage', 'ExamContent')
@@ -63,6 +75,7 @@ export default function QuestionPaperBuilder({ qpId, onBack }) {
   const [picker, setPicker] = useState(null) // { sectionKey, mode: 'bank' | 'auto' }
   const [newFor, setNewFor] = useState(null) // section key
   const [returning, setReturning] = useState(false)
+  const [copiesOpen, setCopiesOpen] = useState(false)
   const subject = data ? { subjectId: data.paper.subjectId, level: data.paper.level, subject: data.paper.subject } : null
   const chaptersQ = useFeeQuery(subject ? `${campusId}|chapters|${subject.subjectId}-${subject.level}` : null,
     () => chaptersService(campusId, { subjectId: subject.subjectId, level: subject.level }))
@@ -159,10 +172,21 @@ export default function QuestionPaperBuilder({ qpId, onBack }) {
     q.setData(result.data)
     return true
   }
-  const print = (answerKey) => printer.print(
-    <QuestionPaperPrint data={{ ...data, questionPaper: { ...qp, ...payload(draft), sections: draft.sections.map((s) => ({ ...s, attempt: s.attempt ? Number(s.attempt) : null })) } }} titleUrl={branding.titleUrl} answerKey={answerKey} />,
-    'portrait',
-  )
+  const onPaper = paper.answerOnPaper
+  const print = async (answerKey) => {
+    const now = { ...data, questionPaper: { ...qp, ...payload(draft), sections: draft.sections.map((s) => ({ ...s, attempt: s.attempt ? Number(s.attempt) : null })) } }
+    if (!onPaper || answerKey) {
+      printer.print(<QuestionPaperPrint data={now} titleUrl={branding.titleUrl} answerKey={answerKey} />, 'portrait')
+      return
+    }
+    // a check copy without a serial number; the real copies come from "Copies"
+    setBusy(true)
+    try {
+      const layout = await layoutAnswerPaper(now, branding.titleUrl)
+      printer.print(<AnswerPaperPages data={now} layout={layout} serials={[null]} />, 'portrait')
+    } catch { toast.error('The paper could not be laid out') }
+    setBusy(false)
+  }
 
   return (
     <div className="space-y-3">
@@ -178,8 +202,14 @@ export default function QuestionPaperBuilder({ qpId, onBack }) {
           </p>
         </div>
         <div className="ml-auto flex flex-wrap gap-1">
-          <Button type="button" size="sm" variant="ghost" onClick={() => print(false)}><Printer className="mr-1 size-3.5" />Paper</Button>
+          <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => print(false)}><Printer className="mr-1 size-3.5" />{onPaper ? 'Check copy' : 'Paper'}</Button>
           <Button type="button" size="sm" variant="ghost" onClick={() => print(true)}><FileKey className="mr-1 size-3.5" />Answer key</Button>
+          {onPaper && office && (
+            <Button type="button" size="sm" disabled={qp.status !== 'approved'} onClick={() => setCopiesOpen(true)}
+              title={qp.status !== 'approved' ? 'Approve the paper first' : 'Print the copies for the students, each with its own serial number'}>
+              <Files className="mr-1 size-3.5" />Copies with serial numbers
+            </Button>
+          )}
           {qp.canReview && (
             <>
               <Button type="button" size="sm" onClick={() => review(true)}><Check className="mr-1 size-3.5" />Approve</Button>
@@ -210,8 +240,21 @@ export default function QuestionPaperBuilder({ qpId, onBack }) {
       <label className="flex items-center gap-2 text-sm">
         <Switch checked={draft.layout === 'separate'} disabled={!editable} onCheckedChange={(v) => setDraft((d) => ({ ...d, layout: v ? 'separate' : 'together' }))} />
         Objective and subjective on separate pages
-        <span className="text-xs text-muted-foreground">(each page then has Name and Roll No. lines; on one paper they are not needed)</span>
+        {!onPaper && <span className="text-xs text-muted-foreground">(each page then has Name and Roll No. lines; on one paper they are not needed)</span>}
       </label>
+      {onPaper && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-primary/30 bg-primary/5 px-3 py-2 text-sm">
+          <span className="font-medium">Answered on this paper</span>
+          <span className="ml-auto text-muted-foreground">Letters</span>
+          <Select value={draft.textSize ?? 'auto'} disabled={!editable} onValueChange={(v) => setDraft((d) => ({ ...d, textSize: v === 'auto' ? null : v }))}>
+            <SelectTrigger className="h-8 w-52"><SelectValue>{(v) => (v === 'auto' ? `For the class: ${sizeLabel(textSizeOf(null, paper.level))}` : sizeLabel(v))}</SelectValue></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="auto">For the class: {sizeLabel(textSizeOf(null, paper.level))}</SelectItem>
+              {TEXT_SIZES.map((t) => <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </div>
+      )}
 
       {draft.sections.map((s, si) => (
         <div key={s.key} className="overflow-hidden rounded-2xl border border-border bg-card">
@@ -243,7 +286,10 @@ export default function QuestionPaperBuilder({ qpId, onBack }) {
               {s.questions.map((x, qi) => (
                 <li key={`${x.questionId}-${qi}`} className="flex items-start gap-2 py-2">
                   <span className="w-6 shrink-0 pt-0.5 text-right text-xs text-muted-foreground">{qi + 1}.</span>
-                  <div className="min-w-0 flex-1"><QuestionView q={x} showAnswer compact /></div>
+                  <div className="min-w-0 flex-1">
+                    <QuestionView q={x} showAnswer compact />
+                    {onPaper && <SpaceEditor question={x} paper={paper} value={x.space ?? null} disabled={!editable} onChange={(space) => setQuestion(s.key, qi, { space })} />}
+                  </div>
                   <Input className="h-7 w-16 shrink-0" type="number" min="0.25" step="any" value={x.marks} disabled={!editable}
                     onChange={(e) => setQuestion(s.key, qi, { marks: e.target.value })} title="Marks" />
                   {editable && (
@@ -287,6 +333,9 @@ export default function QuestionPaperBuilder({ qpId, onBack }) {
         </div>
       )}
 
+      {copiesOpen && (
+        <PaperCopiesDialog campusId={campusId} qpId={qpId} data={data} titleUrl={branding.titleUrl} printer={printer} onClose={() => setCopiesOpen(false)} />
+      )}
       {picker && (
         <BankPicker campusId={campusId} qpId={qpId} subject={subject} chapters={chapters} syllabusChapterIds={data.syllabusChapterIds}
           section={draft.sections.find((s) => s.key === picker.sectionKey)} mode={picker.mode} usedIds={usedIds}
