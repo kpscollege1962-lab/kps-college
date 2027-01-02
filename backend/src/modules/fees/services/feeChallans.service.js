@@ -6,6 +6,7 @@ const {
 const { concessionsForMonth } = require('./concessions.service');
 const { concessionLines } = require('../utils/concessionLines');
 const ApiError = require('../../../utils/ApiError');
+const { tell } = require('../../../utils/messageEvents');
 const { olderOf, collectScope, classOf } = require('../utils/movedOn');
 const {
   money, periodLabel, periodIndex, challanNoFor, buildDueDate, OPEN, statusFor,
@@ -440,6 +441,7 @@ const generateChallans = async ({ campusId, sessionId, classGroupId, classGroupI
 
   const target = periodIndex(month, year);
   let created = 0;
+  const made = []; // the parents are told after the save (messages)
   let skippedExisting = 0;
   let skippedNoStructure = 0;
   let carried = 0;
@@ -598,10 +600,13 @@ const generateChallans = async ({ campusId, sessionId, classGroupId, classGroupI
         }
         const label = group || 'Main fee';
         byGroup[label] = (byGroup[label] ?? 0) + 1;
+        made.push(challan.id);
         created++;
       }
     }
   });
+
+  if (made.length) tell('challansMade', made);
 
   return { created, skippedExisting, skippedNoStructure, skippedClosed, carried, byGroup, totalEnrollments: enrollments.length };
 };

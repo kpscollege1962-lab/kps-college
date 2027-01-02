@@ -1,5 +1,5 @@
 import {
-  LayoutDashboard, GraduationCap, Landmark, ClipboardCheck, User, Settings, Globe, IdCard, Bell, Library, ShieldAlert,
+  LayoutDashboard, GraduationCap, Landmark, ClipboardCheck, User, Settings, Globe, IdCard, Bell, Library, ShieldAlert, MessageCircle,
 } from 'lucide-react'
 import ROLES from '@/constants/roles'
 import { roleLabel } from '@/shells/portal/utils/roleLabels'
@@ -69,6 +69,9 @@ export const MASTER_NAV = [
       { id: 'student-requests', title: "Students' requests", page: '/portal/student-requests', roles: [SUPER_ADMIN, CAMPUS_ADMIN, PRINCIPAL, RECEPTIONIST, PRO] },
     ],
   },
+
+  // messages to parents and staff: WhatsApp (opened and sent by hand), emails, history, wording
+  { id: 'messages', title: 'Messages', icon: MessageCircle, page: '/portal/messages', roles: [SUPER_ADMIN, CAMPUS_ADMIN, PRINCIPAL, PRO] },
 
   {
     type: 'group', id: 'academics', title: 'Academics', icon: GraduationCap,

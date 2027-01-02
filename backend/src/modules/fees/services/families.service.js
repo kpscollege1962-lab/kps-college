@@ -3,6 +3,7 @@ const {
   sequelize, FeeChallan, Enrollment, Student, StudentContact, GuardianStudent, ClassGroup, Section, Campus,
 } = require('../../../models');
 const ApiError = require('../../../utils/ApiError');
+const { tell } = require('../../../utils/messageEvents');
 const { money, OPEN, getFeeSettings, fineDueOn, localToday } = require('../utils/feeMath');
 const { listChallans, getChallanDetail } = require('./feeChallans.service');
 const { normName, isDummyCnic } = require('../utils/siblingCheck');
@@ -213,6 +214,7 @@ const payFamily = async ({ campusId, sessionId, familyNo, group, amount, payment
     }
     return out;
   });
+  tell('feePaid', receipts.map((r) => r.paymentId));
   for (const r of receipts) {
     const detail = await getChallanDetail(r.challanId, r.campusId);
     r.receiptNo = detail.challan?.payments?.find((p) => p.id === r.paymentId)?.receiptNo ?? null;

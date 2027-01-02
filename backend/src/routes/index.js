@@ -26,6 +26,7 @@ router.use('/teacher', require('../modules/teacher/routes'));
 router.use('/dashboard',   require('../modules/dashboard/routes/dashboard.routes'));
 router.use('/users',       require('../modules/users/routes/accountProfiles.routes'));
 router.use('/activity',    require('../modules/activity/routes/activity.routes'));
+router.use('/messages',    require('../modules/messages/routes/messages.routes'));
 router.use('/erase',       require('../modules/erase/routes/erase.routes'));
 router.use('/report-looks', require('../modules/report-looks/report-looks.routes'));
 router.use('/website',     require('../modules/website/routes/website.routes'));

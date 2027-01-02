@@ -3,6 +3,7 @@ const {
   Staff, StaffPosting, StaffSalaryStructure, StaffAdvance, PayrollRun, Payslip, FinanceAccount, User, sequelize,
 } = require('../../../models');
 const ApiError = require('../../../utils/ApiError');
+const { tell } = require('../../../utils/messageEvents');
 const { money, periodLabel } = require('../../fees/utils/feeMath');
 const { localToday } = require('../../rota/utils/localDate');
 const { findAccount, postTxn, voidBySource, userName } = require('./ledger.service');
@@ -281,6 +282,7 @@ const setRunStatus = async ({ campusId, id, action, userId, accountId, paidDate,
       await run.update({ status: 'paid', account_id: accountId, paid_date: date, paid_by: userId }, { transaction });
     }
   });
+  if (action === 'pay') tell('salaryPaid', id);
   return getRun({ campusId, id });
 };
 

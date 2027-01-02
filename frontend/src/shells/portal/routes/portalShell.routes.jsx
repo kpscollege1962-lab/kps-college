@@ -27,6 +27,7 @@ import MyLibraryPage from '@/modules/library/pages/MyLibraryPage'
 import { libraryRoutes } from '@/modules/library/routes/library.routes'
 import PromotionPage from '@/modules/promotion/pages/PromotionPage'
 import ActivityLogPage from '@/modules/activity/pages/ActivityLogPage'
+import MessagesPage from '@/modules/messages/pages/MessagesPage'
 import { disciplineRoutes } from '@/modules/discipline/routes/discipline.routes'
 import StudentRequestsPage from '@/modules/requests/pages/StudentRequestsPage'
 import NoticesPage from '@/modules/requests/pages/NoticesPage'
@@ -75,6 +76,7 @@ export const portalShellRoutes = {
             { path: 'enrollments',         children: enrollmentRoutes },
             { path: 'promotion',           element: <PromotionPage /> },   // promotion after the final exam
             { path: 'activity',            element: <ActivityLogPage /> }, // activity log (Super Admin, School Admin)
+            { path: 'messages',            element: <MessagesPage /> },    // messages to parents and staff (WhatsApp, email)
             { path: 'discipline',          children: disciplineRoutes },  // rules, disciplinary records, discipline clearance (Chief Proctor)
             { path: 'subjects',            children: subjectRoutes },
             { path: 'timetable',           children: timetableRoutes },

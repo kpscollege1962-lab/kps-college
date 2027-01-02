@@ -5,6 +5,7 @@ const {
 } = require('../../../models');
 const { STUDIED_SESSION } = require('../../../utils/enrollmentStatus');
 const ApiError = require('../../../utils/ApiError');
+const { tell } = require('../../../utils/messageEvents');
 const {
   DEFAULT_GRADE_SCALE, STATUSES, isExamSubject, num, scaleOf, passMarksOf, passPercentOf, partsOf, subjectTeachers, levelPaperMap, findExam,
 } = require('../utils/examRules');
@@ -336,7 +337,8 @@ const setStatus = async (campusId, examId, userId, status, { force = false } = {
       throw new ApiError(409, `${missing} award list(s) are not submitted yet. Submit them, or publish anyway.`);
     }
   }
-  const unpublished = exam.status === 'published' && status !== 'published';
+  const was = exam.status;
+  const unpublished = was === 'published' && status !== 'published';
   await sequelize.transaction(async (transaction) => {
     await exam.update({
       status,
@@ -347,6 +349,11 @@ const setStatus = async (campusId, examId, userId, status, { force = false } = {
     // results taken back: the DMC signatures are cancelled (signed again after publishing)
     if (unpublished) await require('../../signatures/services/signatures.service').voidDmcSignatures(exam.id, 'Results taken back (unpublished)', userId, transaction);
   });
+  // the parents: date sheet out / results out (or what is not sent yet taken back)
+  if (status === 'scheduled' && !unpublished && was === 'draft') tell('dateSheet', exam.id);
+  if (status === 'draft') tell('examTakenBack', exam.id, 'exam_datesheet');
+  if (status === 'published') tell('results', exam.id);
+  if (unpublished) tell('examTakenBack', exam.id, 'exam_result');
   return examDto(exam);
 };
 
@@ -508,6 +515,7 @@ const saveClassPapers = async (campusId, examId, classGroupId, papers, { markers
 
     if (markers.length) await writeAppointments(campusId, markers, userId, transaction);
   });
+  if (exam.status === 'scheduled') tell('dateSheet', exam.id, { onlyWaiting: true }); // messages not sent yet: the new dates
   return getExam(campusId, examId);
 };
 

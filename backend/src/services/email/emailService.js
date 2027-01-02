@@ -15,6 +15,10 @@ const transporter = nodemailer.createTransport({
     user: process.env.SMTP_USER,
     pass: process.env.SMTP_PASS,
   },
+  // a mail server that does not answer must not hold everything up
+  connectionTimeout: 20000,
+  greetingTimeout: 20000,
+  socketTimeout: 60000,
 });
 
 // ── Handlebars compile plugin ─────────────────────────────────────────────────
@@ -38,13 +42,18 @@ transporter.use(
 
 // ── Public API ────────────────────────────────────────────────────────────────
 
-const sendEmail = ({ to, subject, template, context }) =>
-  transporter.sendMail({
-    from: `"${appConfig.name}" <${process.env.SMTP_USER}>`,
+// The mail account is filled in (SMTP_USER and SMTP_PASS in backend/.env). Without it nothing is sent.
+const isConfigured = () => Boolean(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS);
+
+const sendEmail = ({ to, subject, template, context }) => {
+  const appName = context?.appName ?? appConfig.name;
+  return transporter.sendMail({
+    from: { name: appName, address: process.env.SMTP_FROM || process.env.SMTP_USER },
     to,
     subject,
     template,
-    context: { ...context, appName: appConfig.name },
+    context: { ...context, appName },
   });
+};
 
-module.exports = { sendEmail };
+module.exports = { sendEmail, isConfigured };

@@ -1,6 +1,7 @@
 const { Op } = require('sequelize');
 const { sequelize, PortalNotice, WebsiteAnnouncement, Campus, User } = require('../../../models');
 const ApiError = require('../../../utils/ApiError');
+const { tell } = require('../../../utils/messageEvents');
 const { clean, stateOf, INCLUDE } = require('./notices.service');
 
 // ONE place to announce anything (Dec 2026): an announcement has a PORTAL part (a portal notice
@@ -136,6 +137,10 @@ const saveAnnouncement = async ({ campusId, key = null, data, userId, canShare, 
     }
     return notice ? `n${notice.id}` : `w${web.id}`;
   });
+  // "Also send as a message": to the parents / staff it is for (only what is in the portal)
+  const noticeId = savedKey.startsWith('n') ? Number(savedKey.slice(1)) : null;
+  if (noticeId && data.sendMessage) tell('announcement', noticeId);
+  else if (noticeId && !fields.is_published) tell('announcementGone', noticeId);
   return readOne(savedKey);
 };
 
@@ -150,11 +155,14 @@ const readOne = async (key) => {
 };
 
 const deleteAnnouncement = async ({ campusId, key, canShare, canWebsite }) => {
+  let gone = null;
   await sequelize.transaction(async (transaction) => {
     const { notice, web } = await partsOf(campusId, key, { canShare, canWebsite }, transaction);
     if (web) await web.destroy({ transaction });
     if (notice) await notice.destroy({ transaction });
+    gone = notice?.id ?? null;
   });
+  if (gone) tell('announcementGone', gone);
   return { ok: true };
 };
 

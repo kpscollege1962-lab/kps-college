@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import { useAbility } from '@casl/react'
-import { Globe, Pencil, Plus, Trash2, Users } from 'lucide-react'
+import { Globe, MessageCircle, Pencil, Plus, Trash2, Users } from 'lucide-react'
 import { AbilityContext } from '@/casl/AbilityProvider'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -203,6 +203,7 @@ function AnnouncementForm({ defaultCampusId, campuses, canShare, canWebsite, sta
     link: !link ? NONE : SITE_PAGES.some((p) => p.value === link) ? link : OTHER,
     linkUrl: link && !SITE_PAGES.some((p) => p.value === link) ? link : '',
     linkLabel: item.website?.linkLabel ?? '',
+    sendMessage: false,
   }))
   const [busy, setBusy] = useState(false)
   const set = (p) => setF((x) => ({ ...x, ...p }))
@@ -220,6 +221,7 @@ function AnnouncementForm({ defaultCampusId, campuses, canShare, canWebsite, sta
       ...(!isNew && campusId ? { campusId } : {}),
       classGroupId: oneClassAllowed && f.classGroupId !== 'all' ? Number(f.classGroupId) : null,
       startsOn: f.startsOn, endsOn: f.endsOn || null, important: f.important, published: f.published,
+      sendMessage: f.sendMessage && f.published && f.audience !== NONE,
       website: canWebsite && f.website, linkUrl, linkLabel: linkUrl ? (f.linkLabel.trim() || null) : null,
     }
     const r = isNew
@@ -313,6 +315,16 @@ function AnnouncementForm({ defaultCampusId, campuses, canShare, canWebsite, sta
                 </div>
               )}
             </div>
+          )}
+
+          {f.audience !== NONE && (
+            <label className={cn('flex items-center justify-between gap-3 rounded-xl border p-3 text-sm sm:col-span-2', f.sendMessage ? 'border-emerald-300 bg-emerald-50/60 dark:border-emerald-800 dark:bg-emerald-950/20' : 'border-border')}>
+              <span><span className="inline-flex items-center gap-1 font-medium"><MessageCircle className="size-3.5" />Also send as a message{isNew ? '' : ' (again, if the text was changed)'}</span>
+                <span className="block text-xs text-muted-foreground">
+                  To {f.audience === 'staff' ? 'the staff' : f.audience === 'students' ? 'the parents' : 'the parents and the staff'}: emails go by themselves, WhatsApp messages wait under Messages.
+                </span></span>
+              <Switch checked={f.sendMessage} onCheckedChange={(v) => set({ sendMessage: v })} />
+            </label>
           )}
 
           <label className="flex items-center gap-2 text-sm"><Switch checked={f.important} onCheckedChange={(v) => set({ important: v })} />Important (shown first, marked)</label>

@@ -19,7 +19,7 @@ const SKIP = [
 const LOGIN = /^\/api\/v1\/auth\/login\/?$/;
 const SECRET = /password|token|secret|hash|otp/i;
 const SKIP_FIELDS = new Set(['updatedAt', 'updated_at', 'createdAt', 'created_at']);
-const SKIP_MODELS = new Set(['ActivityLog']);
+const SKIP_MODELS = new Set(['ActivityLog', 'Message']); // messages keep their own history
 const MAX_CHANGES = 300;
 const MAX_TEXT = 300;
 

@@ -7,6 +7,7 @@
 const { Op } = require('sequelize');
 const { sequelize, Exam, ExamPaper, ExamMark, ExamAwardList, ClassGroup, Subject, Campus, PortalNotice } = require('../../../models');
 const ApiError = require('../../../utils/ApiError');
+const { tell } = require('../../../utils/messageEvents');
 const { localToday } = require('../../rota/utils/localDate');
 const { clean: cleanNotice } = require('../../requests/services/notices.service');
 
@@ -90,11 +91,13 @@ const postponePaper = async ({ campusId, examId, paperId, date, startTime, reaso
   if (date < localToday()) throw new ApiError(422, 'The new date cannot be in the past');
   const why = String(reason ?? '').trim().slice(0, 255);
 
-  return sequelize.transaction(async (transaction) => {
+  const moved = []; // papers moved (this campus, the linked one): the parents are told after the save
+  const answer = await sequelize.transaction(async (transaction) => {
     await paper.reload({ transaction, lock: transaction.LOCK.UPDATE });
     const block = await blockerOf(exam, paper, date, startTime, transaction);
     if (block) throw new ApiError(409, `This paper cannot be postponed: ${block}`);
     const was = await move(exam, paper, date, startTime, why, transaction);
+    moved.push(paper.id);
     let notices = await announce({ campusId, exam, paper, was, reason: why, tellStudents, tellStaff, userId, transaction });
 
     // the same paper at the other campus of a school exam
@@ -111,12 +114,15 @@ const postponePaper = async ({ campusId, examId, paperId, date, startTime, reaso
         const otherBlock = await blockerOf(other, twin, date, startTime, transaction);
         if (otherBlock) { others.push({ campus: campus?.name, moved: false, why: otherBlock }); continue; }
         await move(other, twin, date, startTime, why, transaction);
+        moved.push(twin.id);
         notices += await announce({ campusId: other.campus_id, exam: other, paper: twin, was, reason: why, tellStudents, tellStaff, userId, transaction });
         others.push({ campus: campus?.name, moved: true });
       }
     }
     return { paperId: paper.id, was, date, startTime: time(paper.start_time), notices, others };
   });
+  if (tellStudents) for (const id of moved) tell('paperPostponed', { paperId: id, was: answer.was, reason: why });
+  return answer;
 };
 
 module.exports = { postponePaper };

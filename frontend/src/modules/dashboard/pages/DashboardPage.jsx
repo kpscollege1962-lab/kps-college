@@ -12,6 +12,7 @@ import TeacherDashboard from '../components/TeacherDashboard'
 import StudentDashboard from '../components/StudentDashboard'
 import AnnouncementsBoard from '@/modules/requests/components/AnnouncementsBoard'
 import WaitingCard from '@/modules/signatures/components/WaitingCard'
+import MessagesToSend from '@/modules/messages/components/MessagesToSend'
 
 // Same check as the server (GET /dashboard/office): whoever runs a campus.
 const OFFICE = [['read', 'AttendanceReports'], ['read', 'FinanceReports'], ['manage', 'Exam'], ['read', 'EntryTest'], ['read', 'Student']]
@@ -87,6 +88,8 @@ export default function DashboardPage() {
       {!(role === ROLES.STUDENT || hasRole(ROLES.STUDENT)) && <AnnouncementsBoard />}
       {/* DMCs / certificates waiting for my signature, issue or approval (step 54) */}
       {!(role === ROLES.STUDENT || hasRole(ROLES.STUDENT)) && <WaitingCard />}
+      {/* WhatsApp messages to parents / staff waiting to be sent by hand */}
+      {ability.can('send', 'Message') && scope && <MessagesToSend campusId={scope === 'all' ? null : scope} />}
       {body}
     </div>
   )

@@ -21,6 +21,7 @@ module.exports = (can, _cannot) => {
   can('read', 'CourseMaterial');
   // Student portal: notices for the campus, and students' requests (leave, complaints, documents).
   can('manage', ['Notice', 'StudentRequest']);
+  can('read', 'Message'); // messages to parents and staff: see what was sent
   // Students' profile and Staff's profile of the campus: view.
   can('read', ['Student', 'Staff']);
   // Library of the campus: view (stock, loans, fines, summary).

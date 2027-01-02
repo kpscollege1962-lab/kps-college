@@ -35,6 +35,8 @@ module.exports = (can, _cannot) => {
   // Student portal: notices / alerts for the campus, and students' requests (leave, complaints,
   // documents): answer, approve / reject.
   can('manage', ['Notice', 'StudentRequest']);
+  // messages to parents and staff of the campus (the settings are the school's: Super / School Admin)
+  can(['read', 'send'], 'Message');
   // Students and enrollments of the campus: add, edit, photos, register entries, enroll / promote
   // (the campus is the student's own: middlewares/scopedAbility.js).
   can('manage', ['Student', 'Enrollment']);

@@ -22,6 +22,8 @@ module.exports = (can, _cannot) => {
   can('read', 'Promotion');
   // students' requests (leave, documents, complaints): read and answer (the old Receptionist desk)
   can(['read', 'update'], 'StudentRequest');
+  // messages to the parents (WhatsApp is opened and sent by hand); no staff messages, no settings
+  can(['read', 'send'], 'Message');
   // disciplinary records of STUDENTS (staff records need read Staff: discipline.service) and the
   // discipline clearance (SLC)
   can('read', ['DisciplineRecord', 'DisciplineClearance']);

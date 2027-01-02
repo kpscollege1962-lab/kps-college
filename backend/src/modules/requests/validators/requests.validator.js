@@ -21,6 +21,7 @@ const announcementFields = [
   body('website').optional().isBoolean().toBoolean(),
   body('linkUrl').optional({ values: 'null' }).isString().trim().isLength({ max: 500 }),
   body('linkLabel').optional({ values: 'null' }).isString().trim().isLength({ max: 60 }),
+  body('sendMessage').optional().isBoolean().toBoolean(), // also by WhatsApp / email (messages)
 ];
 const annKey = param('key').matches(/^[nw]\d{1,10}$/).withMessage('Announcement not found');
 

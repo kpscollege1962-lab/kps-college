@@ -3,6 +3,7 @@ const {
   StudentRequest, Student, Campus, ClassGroup, Section, User, CardIssue, CardIssueItem,
 } = require('../../../models');
 const ApiError = require('../../../utils/ApiError');
+const { tell } = require('../../../utils/messageEvents');
 const { saveBuffer, extOf } = require('../../../utils/localFiles');
 const { localToday } = require('../../rota/utils/localDate');
 const { getMyActiveEnrollment } = require('../../me/services/myFees.service');
@@ -159,6 +160,7 @@ const answerRequest = async ({ campusId, id, status, reply, userId }) => {
   const text = reply !== undefined ? (String(reply ?? '').trim().slice(0, 5000) || null) : r.reply;
   if (next === 'rejected' && !text) throw new ApiError(422, 'Write the reason in the reply');
   await r.update({ status: next, reply: text, handled_by: userId, handled_at: new Date() });
+  tell('requestAnswered', r.id);
   return requestDto(await StudentRequest.findByPk(r.id, { include: INCLUDE }));
 };
 

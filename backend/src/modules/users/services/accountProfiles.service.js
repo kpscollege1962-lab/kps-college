@@ -4,6 +4,7 @@ const {
 } = require('../../../models');
 const bcrypt = require('bcryptjs');
 const ApiError = require('../../../utils/ApiError');
+const { tell } = require('../../../utils/messageEvents');
 
 const SALT_ROUNDS = parseInt(process.env.BCRYPT_SALT_ROUNDS) || 12;
 
@@ -314,6 +315,7 @@ const createAccount = async ({ fullName, gender, username, password, email, phon
     await addRole({ userId: u.id, role, campusId, allCampuses, actor, transaction });
     return u;
   });
+  tell('accountMade', { userId: user.id, campusId: campusId ? Number(campusId) : null, role }); // never the password
   return { id: user.id, username: user.username, password: String(password) };
 };
 

@@ -4,6 +4,7 @@ const {
   Staff, StaffPosting, User,
 } = require('../../../models');
 const ApiError = require('../../../utils/ApiError');
+const { tell } = require('../../../utils/messageEvents');
 const { localToday } = require('../utils/localDate');
 const { runningClasses, teachingClasses } = require('../../../utils/runningClasses');
 const { posKey, loadRows, twinMap } = require('../../timetable/utils/twinClasses');
@@ -83,7 +84,7 @@ const saveRotaDay = async ({ campusId, date, status, absentStaffIds, entries: se
     if (temp) throw new ApiError(409, `${date} has the temporary timetable "${temp.title}": change the teachers there instead of a rota`);
   }
 
-  return sequelize.transaction(async (transaction) => {
+  const saved = await sequelize.transaction(async (transaction) => {
     const teachers = await campusTeacherIds(campusId, transaction);
     const periods = await TimetablePeriod.findAll({ where: { campus_id: campusId, temp_id: 0 }, transaction });
     const periodById = new Map(periods.map((p) => [p.id, p]));
@@ -206,6 +207,10 @@ const saveRotaDay = async ({ campusId, date, status, absentStaffIds, entries: se
 
     return toDto(await loadDay(campusId, date, transaction), date);
   });
+  // the substitutes are told their extra periods (or what is not sent yet is taken back)
+  if (status === 'issued') tell('rotaIssued', { campusId, date });
+  else if (saved.id) tell('rotaGone', saved.id);
+  return saved;
 };
 
 // ── Delete (cancel the whole day's rota) ───────────────────────────────────────
@@ -214,6 +219,7 @@ const deleteRotaDay = async ({ campusId, date }) => {
   const day = await RotaDay.findOne({ where: { campus_id: campusId, rota_date: date } });
   if (!day) throw new ApiError(404, 'There is no rota for this date');
   await day.destroy(); // absences and entries cascade
+  tell('rotaGone', day.id);
 };
 
 module.exports = { getRotaDay, saveRotaDay, deleteRotaDay };

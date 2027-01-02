@@ -1,0 +1,10 @@
+{{#if testFor}}
+<p style="margin:0 0 20px;padding:10px 14px;background-color:#fffbeb;border-left:4px solid #f6ad3e;font-size:13px;color:#7c5e00;font-family:Arial,Helvetica,sans-serif;">
+  Test: in normal use this message goes to {{testFor}}.
+</p>
+{{/if}}
+{{#each parts}}
+<p dir="auto" style="margin:0 0 20px;font-size:15px;color:#2d3748;font-family:Arial,Helvetica,sans-serif;line-height:1.75;">
+  {{#each this}}{{this}}{{#unless @last}}<br />{{/unless}}{{/each}}
+</p>
+{{/each}}

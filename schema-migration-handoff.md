@@ -1216,3 +1216,14 @@ node backend/src/scripts/addStep67.js --apply    # backup, then the change
 - New table `exam_paper_copies`: a row per printed copy (`serial_no` Q00001 …, unique, never used twice; `pages`). Whose copy it is = `exam_marks.answer_sheet_no`.
 - The frontend needs `npm install` (new package `jsqr`, reads the small code on a scanned page).
 - Safe to run again.
+
+## 75. Messages to parents and staff (email, WhatsApp)
+
+`node src/scripts/addStep75.js` (dry run), then `node src/scripts/addStep75.js --apply` (takes a backup first).
+
+- New table `messages`: every message to a parent or staff member with its text, number / email and state (waiting | sent | failed | skipped). `ref` + `channel` + `is_test` is unique, so nobody is told the same thing twice.
+- New table `message_settings`: test mode, test number / email, first and last lines, which messages are on and their wording.
+- **Test mode is ON** until the office presses "Start for real" (Messages -> Settings). Until then nothing goes to a parent, only to the test number / email.
+- Emails need `SMTP_USER` and `SMTP_PASS` in `backend/.env` (Gmail: the address and a 16 letter "app password", not the normal password), then restart the backend. Optional `SMTP_FROM`. Without them WhatsApp works and emails wait.
+- No extra program: the backend sends the emails itself (no Redis, no `npm run worker:email`).
+- No new packages. Safe to run again.

@@ -1,6 +1,7 @@
 const { FeeChallan, FeeChallanItem, FeeHead, FeePayment, FinanceAccount, Campus, sequelize } = require('../../../models');
 const { PARTS, PART_KEYS, challanParts } = require('../utils/challanParts');
 const ApiError = require('../../../utils/ApiError');
+const { tell } = require('../../../utils/messageEvents');
 const { money, receiptNoFor, OPEN, statusFor, getFeeSettings, localToday } = require('../utils/feeMath');
 const { applyFineIfDue, getChallanDetail } = require('./feeChallans.service');
 const { campusOfChallan, campusesOfChallans } = require('../utils/movedOn');
@@ -137,6 +138,7 @@ const recordPayment = async (args) => {
   const home = await campusOfChallan(args.challanId, args.campusId, { paying: true });
   const at = await atHome(args, home);
   const paymentId = await sequelize.transaction((transaction) => paymentInside(at, transaction));
+  tell('feePaid', [paymentId]);
   const detail = await getChallanDetail(args.challanId, home);
   return { paymentId, ...detail };
 };
@@ -155,6 +157,7 @@ const recordPayments = async ({ campusId, items, ...common }) => {
     for (const p of payments) out.push(await paymentInside(p, transaction));
     return out;
   });
+  tell('feePaid', paymentIds);
   const results = [];
   for (let i = 0; i < items.length; i += 1) {
     const detail = await getChallanDetail(Number(items[i].challanId), homes.get(Number(items[i].challanId)));
@@ -183,6 +186,7 @@ const voidPayment = async ({ paymentId, challanId, campusId, reason, userId }) =
       status: challan.status === 'cancelled' ? 'cancelled' : statusFor(challan.total_amount, paid),
     }, { transaction });
   });
+  tell('feeVoided', paymentId);
   return getChallanDetail(challanId, campusId);
 };
 

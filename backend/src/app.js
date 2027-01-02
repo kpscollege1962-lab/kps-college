@@ -42,12 +42,14 @@ app.use(morgan('dev'));
 // Activity log: who changed what (every add / edit / delete / sign-in); see utils/activityLog.js
 app.use(require('./utils/activityLog').activityMiddleware);
 
+const MESSAGE_SENT = /^\/api\/v1\/messages\/(sent|unsent)\/?$/;
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 200,
   // whiteboard autosave (a save a few seconds after the teacher stops writing) and checked answer
-  // copies (a class's pile = an upload per student) are not counted
-  skip: (req) => (req.method === 'PUT' && BOARD_PAGE.test(req.path)) || (req.method === 'POST' && ANSWER_SHEET.test(req.path)),
+  // copies (a class's pile = an upload per student) are not counted; nor is marking a WhatsApp
+  // message as sent (one click per parent, hundreds after the challans are made)
+  skip: (req) => (req.method === 'PUT' && BOARD_PAGE.test(req.path)) || (req.method === 'POST' && (ANSWER_SHEET.test(req.path) || MESSAGE_SENT.test(req.path))),
 });
 app.use(limiter);
 

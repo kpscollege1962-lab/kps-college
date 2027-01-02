@@ -4,6 +4,7 @@ const {
   ClassGroup, Section, Subject, AcademicSession, Student,
 } = require('../../../models');
 const ApiError = require('../../../utils/ApiError');
+const { tell } = require('../../../utils/messageEvents');
 const { uploadBufferToCloudinary, deleteFromCloudinary } = require('../../../utils/cloudinaryUpload');
 const { addOtherIncome, voidTxn, defaultAccount } = require('../../finance/services/ledger.service');
 const { createStudent } = require('../../students/services/students.service');
@@ -108,7 +109,10 @@ const setStatus = async (campusId, testId, status) => {
     const pending = await pendingMarksCount(t);
     if (pending) throw new ApiError(409, `${pending} applicant(s) have no marks yet: enter their marks or mark them absent`);
   }
+  const was = t.status;
   await t.update({ status, declared_at: status === 'declared' ? new Date() : null });
+  if (status === 'declared' && was !== 'declared') tell('entryResults', t.id);
+  if (was === 'declared' && status !== 'declared') tell('entryTakenBack', t.id);
   return testDto(t);
 };
 
@@ -374,6 +378,7 @@ const generateRollNumbers = async (campusId, testId, { overwrite = false, start 
       made += 1;
     }
   });
+  if (made) tell('entryRolls', t.id);
   return { made };
 };
 

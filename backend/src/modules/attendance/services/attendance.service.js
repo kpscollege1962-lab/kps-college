@@ -5,6 +5,7 @@ const {
   AttendanceSession, AttendanceRecord, Enrollment, Student, StudentContact, User,
 } = require('../../../models');
 const ApiError = require('../../../utils/ApiError');
+const { tell } = require('../../../utils/messageEvents');
 const { localToday } = require('../../rota/utils/localDate');
 const {
   isMyFormMasterClass, listMyFormMasterClasses, listCampusFormMasters,
@@ -372,6 +373,7 @@ const submitSession = async ({ ability, userId, campusId, attendanceSessionId })
   attendanceSession.submitted_at = new Date();
   attendanceSession.marked_by = userId;
   await attendanceSession.save();
+  tell('absent', attendanceSession.id); // the parents of the absent ones
 
   return attendanceSession;
 };
@@ -546,6 +548,7 @@ const saveRegister = async ({ ability, userId, campusId, sectionId, date, record
     attendanceSession.changed('updatedAt', true);
     await attendanceSession.save({ transaction });
   });
+  if (submit) tell('absent', attendanceSession.id); // the parents of the absent ones
 
   return getRegister({ ability, userId, campusId, sectionId, date: day });
 };
