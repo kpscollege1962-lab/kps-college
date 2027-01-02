@@ -26,6 +26,13 @@ const moveUp = async (req, res) => {
   res.json(ApiResponse.success('Class changed', result));
 };
 
+const undo = async (req, res) => {
+  const { campusId } = matchedData(req, { locations: ['params'] });
+  const { sessionId, classGroupIds } = matchedData(req, { locations: ['body'] });
+  const result = await svc.undo(campusId, { sessionId, classGroupIds }, req.user.id);
+  res.json(ApiResponse.success('Promotion undone', result));
+};
+
 const saveMoveRule = async (req, res) => {
   const { campusId } = matchedData(req, { locations: ['params'] });
   const { toCampusId, who, level } = matchedData(req, { locations: ['body'] });
@@ -33,4 +40,4 @@ const saveMoveRule = async (req, res) => {
   res.json(ApiResponse.success(rule ? 'Saved' : 'Nobody moves to another campus now', rule));
 };
 
-module.exports = { preview, promote, moveUp, saveMoveRule };
+module.exports = { preview, promote, moveUp, undo, saveMoveRule };

@@ -2,6 +2,7 @@ const { moneyActor } = require('../../../utils/moneyActor');
 const { matchedData } = require('express-validator');
 const ApiResponse = require('../../../utils/ApiResponse');
 const { listChallans, getChallanById, generateChallans, cancelChallan } = require('../services/feeChallans.service');
+const { campusOfChallan } = require('../utils/movedOn');
 const { setFamilyChallans, familyAccount, payFamily } = require('../services/families.service');
 
 const generateCtrl = async (req, res) => {
@@ -26,9 +27,9 @@ const generateCtrl = async (req, res) => {
 
 const listCtrl = async (req, res) => {
   const campusId = parseInt(req.params.campusId);
-  const { sessionId, classGroupId, sectionId, enrollmentId, status, month, year, search, familyNo, group, enrollmentIds, page, limit } = matchedData(req, { locations: ['query'] });
+  const { sessionId, classGroupId, sectionId, enrollmentId, status, month, year, search, familyNo, group, enrollmentIds, collect, page, limit } = matchedData(req, { locations: ['query'] });
   const result = await listChallans({
-    familyNo, group,
+    familyNo, group, collect: collect === true,
     enrollmentIds: enrollmentIds ? String(enrollmentIds).split(',').map(Number) : undefined,
     campusId,
     sessionId: parseInt(sessionId),
@@ -54,7 +55,7 @@ const getOneCtrl = async (req, res) => {
 const cancelCtrl = async (req, res) => {
   const campusId = parseInt(req.params.campusId);
   const challanId = parseInt(req.params.challanId);
-  const challan = await cancelChallan(challanId, campusId);
+  const challan = await cancelChallan(challanId, await campusOfChallan(challanId, campusId));
   res.json(ApiResponse.success('Fee challan cancelled', { challan }));
 };
 

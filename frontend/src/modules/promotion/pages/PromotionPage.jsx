@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
+import { openLessonsText } from '@/modules/timetable/utils/openLessons'
 import { useAbility } from '@casl/react'
-import { ArrowRight, ArrowRightLeft, Copy, GraduationCap, Printer, Search, TrendingUp } from 'lucide-react'
+import { ArrowRight, ArrowRightLeft, Copy, GraduationCap, Printer, Search, TrendingUp, Undo2 } from 'lucide-react'
 import { AbilityContext } from '@/casl/AbilityProvider'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -27,8 +28,8 @@ import MoveRuleDialog from '../components/MoveRuleDialog'
 const SHOW = [
   { value: 'all', label: 'Every student' },
   { value: 'promote', label: 'Going up' },
-  { value: 'stay', label: 'Staying in the class' },
-  { value: 'noResult', label: 'No result (marks missing)' },
+  { value: 'stay', label: 'Repeating the class' },
+  { value: 'wait', label: 'No result (marks missing)' },
   { value: 'passed_out', label: 'Passing out' },
   { value: 'changed', label: 'Class changed later' },
 ]
@@ -40,7 +41,6 @@ const placeText = (c, s, campus) => [classText(c, s), campus].filter(Boolean).jo
 const stateOf = (row) => (row.done ? row.done.outcome : row.plan)
 const matches = (row, show) => {
   if (show === 'all') return true
-  if (show === 'noResult') return row.noResult
   if (show === 'changed') return Boolean(row.done?.changed)
   const st = stateOf(row)
   if (show === 'promote') return st === 'promote' || st === 'promoted'
@@ -58,7 +58,7 @@ export default function PromotionPage() {
         <div>
           <h1 className="flex items-center gap-2 text-xl font-semibold"><TrendingUp className="size-5" />Promotion</h1>
           <p className="text-sm text-muted-foreground">
-            After the final exam result: students at or above the promotion percentage go up to the next class of the next session, the rest stay in their class.
+            After the final exam result: students at or above the promotion percentage go up to the next class of the next session; who is below it repeats the same class in the next session.
           </p>
         </div>
         <CampusFilter scope={scope} />
@@ -86,7 +86,8 @@ function PromotionBody({ campusId, sessionId }) {
   const [busy, setBusy] = useState(false)
   const [moving, setMoving] = useState(null) // { row, cls }
   const [ruleOpen, setRuleOpen] = useState(false)
-  const { data, loading, error, reload, promote, moveUp, saveMoveRule } = usePromotion(campusId, sessionId, { examId, percent })
+  const [undoing, setUndoing] = useState(null) // the class whose promotion is undone
+  const { data, loading, error, reload, promote, moveUp, saveMoveRule, undoPromotion } = usePromotion(campusId, sessionId, { examId, percent })
   const branding = useSheetBranding(campusId)
   const { print, portal } = usePrintJob()
 
@@ -95,19 +96,19 @@ function PromotionBody({ campusId, sessionId }) {
   const counts = data?.counts
   const next = data?.nextSession
   const done = counts?.done ?? 0
-  // classes with students still to promote, and the ones ticked to promote now
-  const openClasses = useMemo(() => (data?.classes ?? []).filter((c) => c.rows.some((r) => !r.done)), [data])
+  // classes with students still to promote (a student without a result waits for the marks), and the
+  // ones ticked to promote now
+  const openClasses = useMemo(() => (data?.classes ?? []).filter((c) => c.rows.some((r) => !r.done && r.plan !== 'wait')), [data])
   const ticked = useMemo(() => openClasses.filter((c) => !skip.has(c.classGroupId)), [openClasses, skip])
   const allWaiting = counts?.waiting ?? 0
   // the figures of the ticked classes (what "Promote students" does)
   const now = useMemo(() => {
-    const out = { promote: 0, stay: 0, passed_out: 0, noResult: 0, waiting: 0, moving: 0 }
+    const out = { promote: 0, stay: 0, passed_out: 0, wait: 0, waiting: 0, moving: 0 }
     for (const c of ticked) {
       for (const r of c.rows) {
         if (r.done) continue
-        out.waiting += 1
         out[r.plan] += 1
-        if (r.noResult) out.noResult += 1
+        if (r.plan !== 'wait') out.waiting += 1
         if (r.away) out.moving += 1
       }
     }
@@ -119,6 +120,19 @@ function PromotionBody({ campusId, sessionId }) {
     if (on) n.delete(id); else n.add(id)
     return n
   })
+  // every student of the exam's classes, before and after "Promote students"
+  const tally = useMemo(() => {
+    const out = { up: 0, stay: 0, out: 0, wait: 0, moving: 0 }
+    for (const r of (data?.classes ?? []).flatMap((c) => c.rows)) {
+      const state = stateOf(r)
+      if (['promote', 'promoted'].includes(state)) out.up += 1
+      else if (['stay', 'stayed'].includes(state)) out.stay += 1
+      else if (state === 'wait') out.wait += 1
+      else out.out += 1
+      if (r.done ? r.done.to?.campusName : r.away) out.moving += 1
+    }
+    return out
+  }, [data])
   // ticked classes whose students have nowhere to go in the next one
   const missing = useMemo(() => {
     if (!data?.classes || !next) return []
@@ -153,6 +167,13 @@ function PromotionBody({ campusId, sessionId }) {
     else toast.error(r.message)
   }
 
+  // the server copies the old session's timetable to the next session's classes that have none yet
+  const tellTimetable = (t) => {
+    if (!t) return
+    toast.success(`Timetable copied into ${next?.name ?? 'the next session'}: ${t.classes} class${t.classes === 1 ? '' : 'es'}, ${t.lessons} lessons`)
+    if (t.open.length) toast.warning(openLessonsText(t.open), { duration: 15000 })
+  }
+
   const doPromote = async () => {
     setBusy(true)
     const r = await promote({ sessionId, examId: data.exam.id, percent: data.percent, classGroupIds: ticked.map((c) => c.classGroupId) })
@@ -160,8 +181,9 @@ function PromotionBody({ campusId, sessionId }) {
     if (!r.success) { toast.error(r.message); return }
     setConfirm(false)
     const d = r.data
-    toast.success(`Promoted ${d.promoted} · stayed ${d.stayed}${d.passedOut ? ` · passed out ${d.passedOut}` : ''}${d.moved ? ` · ${d.moved} moved to ${d.movedTo}` : ''}`)
+    toast.success(`Promoted ${d.promoted} · repeating the class ${d.stayed}${d.noResult ? ` · waiting for marks ${d.noResult}` : ''}${d.passedOut ? ` · passed out ${d.passedOut}` : ''}${d.moved ? ` · ${d.moved} moved to ${d.movedTo}` : ''}`)
     if (d.skipped?.length) toast.warning(`Left alone (already enrolled in ${next.name}): ${d.skipped.join(', ')}`, { duration: 10000 })
+    tellTimetable(d.timetable)
     setPercent(null)
     setDraft(null)
     reload()
@@ -173,9 +195,21 @@ function PromotionBody({ campusId, sessionId }) {
       toast.success(r.data?.outcome === 'passed_out'
         ? `${moving.row.student.fullName} is marked Passed out`
         : `${moving.row.student.fullName} moved to ${placeText(r.data.className, r.data.sectionName, r.data.campusName)}`)
+      tellTimetable(r.data?.timetable)
       reload()
     }
     return r
+  }
+
+  const doUndo = async () => {
+    setBusy(true)
+    const r = await undoPromotion({ sessionId, classGroupIds: [undoing.classGroupId] })
+    setBusy(false)
+    if (!r.success) { toast.error(r.message, { duration: 12000 }); return }
+    const d = r.data
+    toast.success(`${d.undone} student${d.undone === 1 ? '' : 's'} of ${undoing.className} are active in ${data.session.name} again${d.challansRemoved ? ` · ${d.challansRemoved} unpaid ${next?.name ?? ''} challan${d.challansRemoved === 1 ? '' : 's'} removed` : ''}`)
+    setUndoing(null)
+    reload()
   }
 
   const saveRule = async (body) => {
@@ -198,7 +232,7 @@ function PromotionBody({ campusId, sessionId }) {
       <h2 className="text-base font-bold">
         Promotion list · {data.session.name}{next ? ` → ${next.name}` : ''} · {data.exam.name} · promotion at {data.percent}%
       </h2>
-      {blocks.map((c) => <ClassTable key={c.classGroupId} cls={c} rows={c.shown} forPrint />)}
+      {blocks.map((c) => <ClassTable key={c.classGroupId} cls={c} rows={c.shown} sessionName={data.session.name} nextName={next?.name} forPrint />)}
     </div>,
   )
 
@@ -274,14 +308,22 @@ function PromotionBody({ campusId, sessionId }) {
       )}
 
       {/* figures */}
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Tile label="Going up" value={counts.promote} tone="good"
-          note={counts.moving ? `${data.percent}% or more · ${counts.moving} to ${data.move.toCampus?.name}` : `${data.percent}% or more`} />
-        <Tile label="Staying in the class" value={counts.stay} tone="warn"
-          note={counts.noResult ? `${counts.noResult} with no result (marks missing)` : `below ${data.percent}%`} />
-        <Tile label="Passing out" value={counts.passed_out} note="last class, passed" />
-        <Tile label="Done" value={done} note={allWaiting ? `${allWaiting} waiting` : 'everyone promoted'} />
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+        <Tile label="Going up" value={tally.up} tone="good"
+          note={tally.moving ? `to ${next?.name ?? 'the next session'} · ${tally.moving} to ${data.move.toCampus?.name ?? 'another campus'}` : `to ${next?.name ?? 'the next session'} · ${data.percent}% or more`} />
+        <Tile label="Repeating the class" value={tally.stay} tone="warn"
+          note={`below ${data.percent}% · same class in ${next?.name ?? 'the next session'}`} />
+        <Tile label="No result" value={tally.wait} note={tally.wait ? `marks missing · wait in ${data.session.name}` : 'every student has a result'} />
+        <Tile label="Passing out" value={tally.out} note="last class, passed" />
+        <Tile label="Done" value={done} note={allWaiting ? `${allWaiting} waiting` : 'every class of the exam'} />
       </div>
+
+      {data.notInExam?.length > 0 && (
+        <p className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+          Not in {data.exam.name}, so not promoted by it: {data.notInExam.map((c) => `${c.className} (${c.students})`).join(', ')}.
+          Their students stay in {data.session.name}.
+        </p>
+      )}
 
       {/* list tools + the button */}
       <div className="flex flex-wrap items-center gap-2 print:hidden">
@@ -323,24 +365,27 @@ function PromotionBody({ campusId, sessionId }) {
 
       {!blocks.length && <p className="py-8 text-center text-sm text-muted-foreground">No student matches.</p>}
       {blocks.map((c) => (
-        <ClassTable key={c.classGroupId} cls={c} rows={c.shown} nextName={next?.name}
+        <ClassTable key={c.classGroupId} cls={c} rows={c.shown} nextName={next?.name} sessionName={data.session.name}
           onMove={canManage ? (row) => setMoving({ row, cls: c }) : null}
+          onUndo={canManage ? () => setUndoing(c) : null}
           tick={canManage && openClasses.includes(c) ? { on: !skip.has(c.classGroupId), set: (on) => tickClass(c.classGroupId, on), nextName: next?.name } : null} />
       ))}
 
       <Dialog open={confirm} onOpenChange={(v) => !busy && setConfirm(v)}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Promote {waiting} students of {data.campus.name}?</DialogTitle>
+            <DialogTitle>Promote the students of {data.campus.name}?</DialogTitle>
             <DialogDescription>
-              {data.exam.name}, promotion at {data.percent}%. Each student of {ticked.length === openClasses.length ? 'every class' : ticked.map((c) => c.className).join(', ')} is enrolled in {next?.name}:
+              {data.exam.name}, promotion at {data.percent}%, {ticked.length === openClasses.length ? 'every class of the exam' : ticked.map((c) => c.className).join(', ')}:
             </DialogDescription>
           </DialogHeader>
           <ul className="space-y-1 text-sm">
-            <li><b>{now.promote}</b> go up to the next class</li>
+            <li><b>{now.promote}</b> go up: enrolled in the next class of {next?.name}</li>
             {now.moving > 0 && <li><b>{now.moving}</b> of them are enrolled at <b>{data.move.toCampus?.name}</b> ({data.move.whoLabel.toLowerCase()} from {data.move.moveClassName})</li>}
-            <li><b>{now.stay}</b> stay in their class{now.noResult ? <> (<b className="text-amber-700 dark:text-amber-400">{now.noResult}</b> of them have no result: their marks are missing)</> : null}</li>
+            <li><b>{now.stay}</b> repeat the class: enrolled in the same class of {next?.name}</li>
+            {now.wait > 0 && <li><b className="text-amber-700 dark:text-amber-400">{now.wait}</b> have no result (marks missing): they wait in {data.session.name}. Enter the marks, then promote them here</li>}
             {now.passed_out > 0 && <li><b>{now.passed_out}</b> of the last class are marked Passed out</li>}
+            {now.promote + now.stay > 0 && <li>Classes of {next?.name} without a timetable get the timetable of the same class of {data.session.name}</li>}
           </ul>
           {ticked.length < openClasses.length && (
             <p className="rounded-md bg-muted px-2 py-1.5 text-xs">
@@ -348,12 +393,35 @@ function PromotionBody({ campusId, sessionId }) {
             </p>
           )}
           <p className="text-xs text-muted-foreground">
-            Nothing of {data.session.name} changes (marks, fees, attendance stay), except the Passed out mark. Fees, roll numbers and
-            attendance start fresh in {next?.name}. A student who stays can be moved up later (re-exam, father's affidavit) here.
+            Everyone who goes up or repeats starts fresh in {next?.name} (fees, roll numbers, attendance); their {data.session.name} record stays as it is.
+            Who repeats can be moved up later (re-exam, father's affidavit) here.
           </p>
           <DialogFooter>
             <Button variant="outline" onClick={() => setConfirm(false)} disabled={busy}>Cancel</Button>
             <Button onClick={doPromote} disabled={busy}>{busy ? 'Promoting…' : 'Promote students'}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={Boolean(undoing)} onOpenChange={(v) => !busy && !v && setUndoing(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Undo the promotion of {undoing?.className}?</DialogTitle>
+            <DialogDescription>
+              The {undoing?.rows.filter((r) => r.done).length ?? 0} students already promoted, repeating or passed out of {undoing?.className} go back to {data.session.name} as active students, as before "Promote students".
+            </DialogDescription>
+          </DialogHeader>
+          <ul className="list-disc space-y-1 pl-5 text-sm">
+            <li>Their enrollment in {next?.name ?? 'the next session'} is removed (with the own fee amounts copied there).</li>
+            <li>Unpaid {next?.name ?? ''} challans that never had a payment are removed with it.</li>
+            <li>Nothing of {data.session.name} is lost: marks, fees and attendance stay.</li>
+          </ul>
+          <p className="rounded-md bg-muted px-2 py-1.5 text-xs">
+            If any student already has a payment, attendance, marks or other records in {next?.name ?? 'the next session'}, nothing is undone and the names are shown.
+          </p>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setUndoing(null)} disabled={busy}>Cancel</Button>
+            <Button variant="destructive" onClick={doUndo} disabled={busy}>{busy ? 'Undoing…' : 'Undo promotion'}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -402,14 +470,14 @@ function Tile({ label, value, note, tone }) {
 }
 
 // what happens to the student: the plan before "Promote students", the outcome after it
-function Decision({ row, cls, nextName, forPrint }) {
+function Decision({ row, cls, nextName, sessionName, forPrint }) {
   const d = row.done
   if (d) {
     const changed = d.changed
     const head = d.outcome === 'promoted'
       ? <span className="text-emerald-700 dark:text-emerald-400">Promoted → {placeText(d.to?.className, d.to?.sectionName, d.to?.campusName)}</span>
       : d.outcome === 'stayed'
-        ? <span className="text-amber-700 dark:text-amber-400">Stayed in {classText(d.to?.className, d.to?.sectionName) || cls.className}</span>
+        ? <span className="text-amber-700 dark:text-amber-400">Repeats → {placeText(d.to?.className ?? cls.className, d.to?.sectionName, d.to?.campusName)} ({nextName ?? 'next session'})</span>
         : <span className="text-sky-700 dark:text-sky-400">Passed out</span>
     return (
       <div>
@@ -423,18 +491,21 @@ function Decision({ row, cls, nextName, forPrint }) {
     )
   }
   if (row.plan === 'passed_out') return <span className="text-sky-700 dark:text-sky-400">Passes out</span>
-  if (!row.target) return <span className="text-destructive">No {row.missing ?? (row.plan === 'promote' ? 'next class' : cls.className)} in {nextName ?? 'the next session'} yet</span>
-  const where = placeText(row.target.className, row.target.sectionName, row.target.campusName)
-  if (row.plan === 'promote') return <span className="text-emerald-700 dark:text-emerald-400">Goes up → {where}</span>
-  return (
-    <div>
-      <span className="text-amber-700 dark:text-amber-400">Stays in {where}</span>
-      {row.noResult && <p className="text-[11px] text-muted-foreground">no result: marks missing</p>}
-    </div>
-  )
+  if (row.plan === 'wait') {
+    return (
+      <div>
+        <span>Waits in {classText(cls.className, row.sectionName)} ({sessionName})</span>
+        <p className={cn('text-[11px]', !forPrint && 'text-muted-foreground')}>no result: marks missing</p>
+      </div>
+    )
+  }
+  if (!row.target) return <span className="text-destructive">{nextName ?? 'The next session'} has no {row.missing ?? 'next class'} yet</span>
+  const place = placeText(row.target.className, row.target.sectionName, row.target.campusName)
+  if (row.plan === 'stay') return <span className="text-amber-700 dark:text-amber-400">Repeats → {place} ({nextName ?? 'next session'})</span>
+  return <span className="text-emerald-700 dark:text-emerald-400">Goes up → {place}</span>
 }
 
-function ClassTable({ cls, rows, nextName, onMove, forPrint, tick = null }) {
+function ClassTable({ cls, rows, nextName, sessionName, onMove, onUndo, forPrint, tick = null }) {
   const sort = useTableSort(rows, {
     no: (r) => r.classNo,
     gr: (r) => r.student.grNo,
@@ -449,6 +520,7 @@ function ClassTable({ cls, rows, nextName, onMove, forPrint, tick = null }) {
   const td = 'px-2 py-1.5 align-top'
   const up = cls.rows.filter((r) => ['promote', 'promoted'].includes(stateOf(r))).length
   const stay = cls.rows.filter((r) => ['stay', 'stayed'].includes(stateOf(r))).length
+  const wait = cls.rows.filter((r) => stateOf(r) === 'wait').length
   const away = cls.rows.filter((r) => (r.done ? r.done.to?.campusName : r.away)).length
   const awayTo = cls.rows.find((r) => r.target?.campusName)?.target.campusName ?? cls.rows.find((r) => r.done?.to?.campusName)?.done.to.campusName
   return (
@@ -459,13 +531,18 @@ function ClassTable({ cls, rows, nextName, onMove, forPrint, tick = null }) {
         </h3>
         <div className="flex flex-wrap items-center gap-3">
           <p className="text-xs text-muted-foreground">
-            {cls.rows.length} students · {up} up · {stay} stay{away ? ` · ${away} to ${awayTo}` : ''}{!cls.hasResult ? ' · no result for this class yet' : ''}
+            {cls.rows.length} students · {up} up · {stay} repeat{wait ? ` · ${wait} no result` : ''}{away ? ` · ${away} to ${awayTo}` : ''}
           </p>
           {tick && !forPrint && (
             <label className="flex cursor-pointer items-center gap-1.5 text-xs font-medium" title={tick.on ? `Goes to ${tick.nextName ?? 'the next session'} with "Promote students"` : 'Stays in this session for now'}>
               <Checkbox checked={tick.on} onCheckedChange={(v) => tick.set(Boolean(v))} />
               {tick.on ? 'Promote now' : 'Stays in this session for now'}
             </label>
+          )}
+          {onUndo && !forPrint && cls.rows.some((r) => r.done) && (
+            <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={onUndo} title={`Bring the students of ${cls.className} back to this session`}>
+              <Undo2 className="mr-1 size-3.5" />Undo promotion
+            </Button>
           )}
         </div>
       </header>
@@ -493,7 +570,7 @@ function ClassTable({ cls, rows, nextName, onMove, forPrint, tick = null }) {
                 </td>
                 <td className={td}>{r.sectionName ?? ''}</td>
                 <td className={cn(td, 'text-right tabular-nums')}>{pct(r.done ? r.done.percent : r.percent)}</td>
-                <td className={td}><Decision row={r} cls={cls} nextName={nextName} forPrint={forPrint} /></td>
+                <td className={td}><Decision row={r} cls={cls} nextName={nextName} sessionName={sessionName} forPrint={forPrint} /></td>
                 {onMove && !forPrint && (
                   <td className={cn(td, 'text-right')}>
                     {r.done?.outcome === 'stayed' && (

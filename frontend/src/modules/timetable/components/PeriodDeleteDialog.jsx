@@ -10,7 +10,9 @@ import { periodLabel } from '../utils/periodLabel'
 
 // The × on a period heading: EMPTY the column (lessons removed; the period, its times and the
 // classes' break sides stay) or DELETE the period (everything in it; later periods move up one,
-// so the numbers stay without a gap). Deleting needs the period's name typed.
+// so the numbers stay without a gap). Deleting needs the period's name typed. The periods belong to
+// the campus: emptying is for the session on the page (`rows`), deleting takes the lessons of the
+// other running session's classes too.
 function Choice({ value, mode, setMode, icon, title, text, danger }) {
   return (
     <button
@@ -31,7 +33,7 @@ function Choice({ value, mode, setMode, icon, title, text, danger }) {
   )
 }
 
-export default function PeriodDeleteDialog({ period, periods, saving, onEmpty, onDelete, onClose }) {
+export default function PeriodDeleteDialog({ period, periods, rows, saving, onEmpty, onDelete, onClose }) {
   const [mode, setMode] = useState('empty')
   const [typed, setTyped] = useState('')
   const [shownFor, setShownFor] = useState(null)
@@ -43,7 +45,9 @@ export default function PeriodDeleteDialog({ period, periods, saving, onEmpty, o
   if (!period) return null
 
   const name = periodLabel(period.is_assembly, period.period_number)
-  const lessons = (period.slots ?? []).filter((s) => s.label || s.subject_id_1 || s.subject_id_2 || s.staff_id_1 || s.staff_id_2).length
+  const all = (period.slots ?? []).filter((s) => s.label || s.subject_id_1 || s.subject_id_2 || s.staff_id_1 || s.staff_id_2)
+  const lessons = all.filter((s) => rows.some((r) => r.classGroupId === s.class_group_id && r.sectionId === s.section_id)).length
+  const elsewhere = all.length - lessons
   const later = period.is_assembly ? 0 : periods.filter((p) => !p.is_assembly && p.period_number > period.period_number).length
   const canDelete = typed.trim().toUpperCase() === name.toUpperCase()
 
@@ -65,7 +69,7 @@ export default function PeriodDeleteDialog({ period, periods, saving, onEmpty, o
           <Choice
             mode={mode} setMode={setMode}
             value="delete" icon={<Trash2 />} danger title="Delete the period"
-            text={`${name} goes with its times${lessons ? ` and ${lessons} lesson${lessons === 1 ? '' : 's'}` : ''}.${later ? ` The ${later} later period${later === 1 ? '' : 's'} move up one (P${period.period_number + 1} becomes P${period.period_number}…).` : ''} This cannot be undone.`}
+            text={`${name} goes with its times${lessons ? ` and ${lessons} lesson${lessons === 1 ? '' : 's'}` : ''}${elsewhere ? `, and ${elsewhere} lesson${elsewhere === 1 ? '' : 's'} of the other running session` : ''}.${later ? ` The ${later} later period${later === 1 ? '' : 's'} move up one (P${period.period_number + 1} becomes P${period.period_number}…).` : ''} This cannot be undone.`}
           />
           {mode === 'delete' && (
             <div className="space-y-1 pt-1">

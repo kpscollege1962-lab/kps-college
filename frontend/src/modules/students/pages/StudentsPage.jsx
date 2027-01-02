@@ -35,15 +35,18 @@ export default function StudentsPage() {
   const [formFieldErrors, setFormFieldErrors] = useState({})
 
   const [search, setSearch]   = useState('')
-  // Current students (this session) by default; or the admission registers. Super Admin / School
+  // The students of the session picked in the sidebar by default (an old session keeps everybody who
+  // studied in it, promoted ones marked with where they are now); or the admission registers. Super Admin / School
   // Admin: both campuses together (Campus column) or one campus (then also the class filter).
-  const [filters, setFilters] = useState({ view: 'current', level: '', classId: '', sectionId: '', register: '' })
+  const [picked, setPicked]   = useState({ view: 'current', level: '', classId: '', sectionId: '', register: '', sessionId: null })
   const searchRef             = useRef('')
   const isFirstRender         = useRef(true)
   const scope = useCampusScope({ allowAll: true, defaultAll: true })
   const { activeSession } = useSessionContext()
   const campusId = scope.campusId // null = both campuses
   const sessionId = activeSession?.id ?? null
+  // a class belongs to ONE session: after a session switch no class / section is picked
+  const filters = picked.sessionId === sessionId ? picked : { ...picked, classId: '', sectionId: '' }
   const { classes, fetchClasses } = useClasses(campusId, sessionId)
 
   useEffect(() => {
@@ -53,8 +56,8 @@ export default function StudentsPage() {
   }, [sessionId, campusId]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const changeFilters = (patch) => {
-    const next = { ...filters, ...patch }
-    setFilters(next)
+    const next = { ...filters, ...patch, sessionId }
+    setPicked(next)
     fetchStudents({ ...paramsOf(next, sessionId, campusId), page: 1 })
   }
 
@@ -100,10 +103,10 @@ export default function StudentsPage() {
     }
   }
 
-  const columns = getStudentColumns({ page, limit, view: filters.view, register: filters.register, showCampus: scope.isAll })
+  const columns = getStudentColumns({ page, limit, view: filters.view, register: filters.register, showCampus: scope.isAll, ownCampusId: scope.canPick ? null : campusId })
   // another campus: its own classes, so the class / section filters start empty
   const changeCampus = (v) => {
-    setFilters((f) => ({ ...f, classId: '', sectionId: '' }))
+    setPicked((f) => ({ ...f, classId: '', sectionId: '' }))
     scope.setCampus(v)
   }
 
@@ -120,7 +123,7 @@ export default function StudentsPage() {
         filters={(
           <>
             {filters.view === 'current' && <CampusFilter scope={scope} onChange={changeCampus} className="h-7 w-44" />}
-            <StudentsFilters f={filters} onChange={changeFilters} classes={classes} classesAvailable={Boolean(campusId)} />
+            <StudentsFilters f={filters} onChange={changeFilters} classes={classes} classesAvailable={Boolean(campusId)} sessionName={activeSession?.name} />
           </>
         )}
       />

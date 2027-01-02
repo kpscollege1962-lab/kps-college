@@ -32,7 +32,7 @@ const batchUpdateTimingsCtrl = async (req, res) => {
 
 const updateBreaksCtrl = async (req, res) => {
   const { campusId, periodId } = matchedData(req, { locations: ['params'] });
-  const { fdBreakDuration, hdBreakDuration, beforeSlots, afterSlots } = req.body;
+  const { fdBreakDuration, hdBreakDuration, beforeSlots, afterSlots, sessionId } = req.body;
   const period = await updateBreaks({
     campusId:        parseInt(campusId),
     periodId:        parseInt(periodId),
@@ -40,6 +40,7 @@ const updateBreaksCtrl = async (req, res) => {
     hdBreakDuration: hdBreakDuration ?? null,
     beforeSlots:     beforeSlots ?? [],
     afterSlots:      afterSlots ?? [],
+    sessionId:       sessionId ? parseInt(sessionId) : null,
   });
   res.json(ApiResponse.success('Breaks updated', { period }));
 };
@@ -56,7 +57,8 @@ const deletePeriodCtrl = async (req, res) => {
 
 const emptyPeriodCtrl = async (req, res) => {
   const { campusId, periodId } = matchedData(req, { locations: ['params'] });
-  const result = await emptyPeriod({ campusId: parseInt(campusId), periodId: parseInt(periodId) });
+  const { sessionId } = req.body ?? {};
+  const result = await emptyPeriod({ campusId: parseInt(campusId), periodId: parseInt(periodId), sessionId: sessionId ? parseInt(sessionId) : null });
   res.json(ApiResponse.success('Period emptied', result));
 };
 

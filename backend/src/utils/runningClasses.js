@@ -57,10 +57,21 @@ const runningClasses = async (campusId, { transaction } = {}) => {
   return out;
 };
 
-// The classes teachers teach NOW (running, session started). Map like runningClasses.
-const teachingClasses = async (campusId, options) => {
+// The classes teachers teach NOW (running, session started). Map like runningClasses. While two
+// sessions run together a class without students is left out (2027's 10th while the 9th is still held
+// back in 2026): the promotion gives the new session its whole timetable, and a teacher would see
+// each class twice. With one session every class counts, also before its students come.
+const teachingClasses = async (campusId, options = {}) => {
   const all = await runningClasses(campusId, options);
-  return new Map([...all].filter(([, c]) => c.started));
+  const started = new Map([...all].filter(([, c]) => c.started));
+  if (sessionsIn(started) < 2) return started;
+  const { Enrollment } = require('../models');
+  const rows = await Enrollment.findAll({
+    where: { class_group_id: [...started.keys()], status: 'active' },
+    attributes: ['class_group_id'], group: ['class_group_id'], raw: true, transaction: options.transaction,
+  });
+  const withStudents = new Set(rows.map((r) => r.class_group_id));
+  return new Map([...started].filter(([id]) => withStudents.has(id)));
 };
 
 // The classes whose lessons happen at the same hour as `classGroupId`'s (for the teacher clash

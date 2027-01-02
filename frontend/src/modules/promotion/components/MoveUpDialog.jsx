@@ -15,7 +15,7 @@ const REASONS = [
   { value: 'other', label: 'Other', hint: 'Write the reason below.' },
 ]
 
-// A student who stayed in the old class is moved up (Super Admin / School Admin): into a higher
+// A student who repeats the class (failed) is moved up (Super Admin / School Admin): into a higher
 // class of the next session, or Passed out when it was the school's last class.
 // A student who moves with the campus rule (the Female Campus's boys) gets the other campus's classes
 // from its move class up (moveClasses, "3rd · Male Campus").
@@ -67,9 +67,9 @@ export default function MoveUpDialog({ open, onOpenChange, row, cls, nextClasses
         <DialogHeader>
           <DialogTitle>Change the class</DialogTitle>
           <DialogDescription>
-            {row?.student?.fullName} stayed in {cls?.className}
+            {row?.student?.fullName} repeats {cls?.className}
             {row?.done?.percent !== null && row?.done?.percent !== undefined ? ` (${row.done.percent}%)` : ' (no result)'}.
-            {last ? ' This is the last class: the student will be marked Passed out.' : ` Move to a higher class of ${nextSession?.name ?? 'the next session'}.`}
+            {last ? ' This is the last class: the student will be marked Passed out.' : ` Move up into a higher class of ${nextSession?.name ?? 'the next session'}.`}
           </DialogDescription>
         </DialogHeader>
 

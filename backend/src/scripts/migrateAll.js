@@ -85,6 +85,7 @@ const STEPS = [
   ['70', 'Categories for the school\'s own documents (Printouts)', 'addStep70.js'],
   ['71', 'No page count on answer copies for the Dec 2026 Annual Examination only', 'addStep71.js'],
   ['72', 'Students who move to another campus at promotion (Female Campus boys to the Male Campus)', 'addStep72.js'],
+  ['73', 'Students without a result, and classes outside the exam, go back from the next session to the old one', 'addStep73.js'],
 ];
 
 const backendDir = path.resolve(__dirname, '..', '..');

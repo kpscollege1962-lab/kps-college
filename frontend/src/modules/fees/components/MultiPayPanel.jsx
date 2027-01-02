@@ -35,7 +35,8 @@ export default function MultiPayPanel({ campusId, challans, onDone, withStudent 
   const total = r2(challans.reduce((s, c) => s + (amountOf(c) || 0), 0))
   const owedAll = r2(challans.reduce((s, c) => s + owedOf(c), 0))
   const paying = challans.filter((c) => amountOf(c) > 0)
-  const options = allowedAccounts(accounts, form.method, paying)
+  // (an old due of another campus goes into that campus's own account, whatever is chosen here)
+  const options = allowedAccounts(accounts, form.method, paying.filter((c) => !c.otherCampus))
   const dates = entryDateLimits(ability.can('backdate', 'FinanceTransaction'))
   // Spread one amount over the challans, the earliest due first.
   const spread = (value) => {
@@ -102,7 +103,7 @@ export default function MultiPayPanel({ campusId, challans, onDone, withStudent 
                     <p className="text-[11px] text-muted-foreground"><RichText text={classLabelText(c.class?.className, c.class?.sectionName)} ordinal /></p>
                   </td>
                 )}
-                <td className="py-1.5">{periodOf(c)} <span className="font-mono text-xs text-muted-foreground">{c.challanNo}</span>{c.pendingFine > 0 && <span className="block text-[11px] text-amber-700 dark:text-amber-400">incl. late fine {rupees(c.pendingFine)}</span>}</td>
+                <td className="py-1.5">{periodOf(c)} <span className="font-mono text-xs text-muted-foreground">{c.challanNo}</span>{c.fromSession && <span className="block text-[11px] text-amber-700 dark:text-amber-400">old dues, session {c.fromSession}{c.otherCampus ? ` · ${c.campusName}` : ''}</span>}{c.pendingFine > 0 && <span className="block text-[11px] text-amber-700 dark:text-amber-400">incl. late fine {rupees(c.pendingFine)}</span>}</td>
                 <td className="py-1.5 text-right tabular-nums">
                   {withStudent
                     ? <button type="button" title="Paid in full" className="underline decoration-dotted hover:text-primary" onClick={() => setPaid((p) => ({ ...p, [c.id]: String(owedOf(c)) }))}>{rupees(owedOf(c))}</button>

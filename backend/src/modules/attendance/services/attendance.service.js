@@ -9,6 +9,7 @@ const { localToday } = require('../../rota/utils/localDate');
 const {
   isMyFormMasterClass, listMyFormMasterClasses, listCampusFormMasters,
 } = require('../../teacher/utils/formMaster');
+const { REGISTER_STATUSES, isMoved, onRegisterOf, holdsMovedStudents } = require('../utils/registerStudents');
 
 // ── Who marks a register ─────────────────────────────────────────────────────────
 // The FORM MASTER of the class (the teacher of its Period 1, the first teaching period; assembly
@@ -36,19 +37,22 @@ const assertMayMark = async ({ userId, campusIdInt, classGroupId, sectionId, dat
 // Can this register (date + its attendance session, if any) still be changed?
 //   - never for a future date or a completed academic session, never once submitted;
 //   - a teacher marks TODAY; a past day only when its register already exists as a draft
-//     (started that day, or reopened by an admin). Admins may also start a past register.
+//     (started that day, or reopened by an admin). Admins may also start a past register;
+//   - a register of students who were promoted since is only to see and print (everybody).
 const LOCK_MESSAGES = {
   'view-only':      'You can view attendance but not change it.',
   future:           'Attendance cannot be taken for a future date.',
   'session-closed': 'Attendance cannot be modified for a completed session.',
   submitted:        'This attendance is already submitted. Ask the office to reopen it to make changes.',
+  promoted:         'The students of this register were promoted to the next session: it is only to see and print.',
   past:             'Attendance is taken on the day: a past day can only be changed after the office reopens it.',
 };
-const editState = ({ canUpdate, unrestricted, attendanceSession, academicSession, date }) => {
+const editState = ({ canUpdate, unrestricted, attendanceSession, academicSession, date, promoted = false }) => {
   const reason = (() => {
     if (!canUpdate) return 'view-only';
     if (date > localToday()) return 'future';
     if (!['active', 'closing'].includes(academicSession?.status)) return 'session-closed';
+    if (promoted) return 'promoted';
     if (attendanceSession?.status === 'submitted') return 'submitted';
     if (!unrestricted && date < localToday() && !attendanceSession) return 'past';
     return null;
@@ -67,16 +71,6 @@ const attachAttendanceStats = async (baseRows, { campusIdInt, academicSessionId,
 
   const sectionIds = baseRows.map((row) => row.sectionId);
 
-  const enrollmentCounts = await Enrollment.findAll({
-    attributes: ['section_id', [fn('COUNT', col('id')), 'count']],
-    where: { section_id: { [Op.in]: sectionIds }, status: 'active' },
-    group: ['section_id'],
-    raw: true,
-  });
-  const enrolledCountBySection = Object.fromEntries(
-    enrollmentCounts.map((row) => [row.section_id, parseInt(row.count, 10)]),
-  );
-
   const attendanceSessions = await AttendanceSession.findAll({
     where: {
       campus_id: campusIdInt,
@@ -91,6 +85,22 @@ const attachAttendanceStats = async (baseRows, { campusIdInt, academicSessionId,
   );
 
   const attendanceSessionIds = attendanceSessions.map((session) => session.id);
+
+  // the class as it was on that day: students promoted since count on the days before it
+  const [enrollments, marks] = await Promise.all([
+    Enrollment.findAll({
+      attributes: ['section_id', 'student_id', 'status', 'status_changed_at'],
+      where: { section_id: { [Op.in]: sectionIds }, status: REGISTER_STATUSES }, raw: true,
+    }),
+    attendanceSessionIds.length
+      ? AttendanceRecord.findAll({ attributes: ['student_id'], where: { attendance_session_id: { [Op.in]: attendanceSessionIds } }, raw: true })
+      : [],
+  ]);
+  const enrolledCountBySection = {};
+  for (const e of onRegisterOf(enrollments, dayOf(date), new Set(marks.map((m) => m.student_id)))) {
+    enrolledCountBySection[e.section_id] = (enrolledCountBySection[e.section_id] ?? 0) + 1;
+  }
+
   const statusCounts = attendanceSessionIds.length
     ? await AttendanceRecord.findAll({
       attributes: ['attendance_session_id', 'status', [fn('COUNT', col('id')), 'count']],
@@ -398,10 +408,10 @@ const getRegister = async ({ ability, userId, campusId, sectionId, date }) => {
   }
   const withContacts = ability.can('read', 'AttendanceReports');
 
-  const [attendanceSession, enrollments, masters] = await Promise.all([
+  const [attendanceSession, classEnrollments, masters] = await Promise.all([
     findDay(campusIdInt, section, day),
     Enrollment.findAll({
-      where: { section_id: section.id, status: 'active' },
+      where: { section_id: section.id, status: REGISTER_STATUSES },
       include: [{
         model: Student, as: 'student', required: true, attributes: ['id', 'full_name', 'gr_no', 'gender', 'father_name'],
         include: withContacts
@@ -415,6 +425,8 @@ const getRegister = async ({ ability, userId, campusId, sectionId, date }) => {
   const records = attendanceSession
     ? await AttendanceRecord.findAll({ where: { attendance_session_id: attendanceSession.id } })
     : [];
+  const enrollments = onRegisterOf(classEnrollments, day, new Set(records.map((r) => r.student_id)));
+  const promoted = enrollments.some(isMoved);
   // leave the office approved for this day (Requests): the register suggests "Leave" for them
   const leaves = await approvedLeavesOn(section.id, day);
 
@@ -424,6 +436,7 @@ const getRegister = async ({ ability, userId, campusId, sectionId, date }) => {
     attendanceSession,
     academicSession: section.classGroup.session,
     date: day,
+    promoted,
   });
 
   return {
@@ -462,7 +475,7 @@ const getRegister = async ({ ability, userId, campusId, sectionId, date }) => {
     lockedReason: state.lockedReason,
     lockedMessage: state.lockedReason ? LOCK_MESSAGES[state.lockedReason] : null,
     canSubmit: ability.can('submit', 'Attendance'),
-    canReopen: ability.can('reopen', 'Attendance') && attendanceSession?.status === 'submitted',
+    canReopen: ability.can('reopen', 'Attendance') && attendanceSession?.status === 'submitted' && !promoted,
   };
 };
 
@@ -480,13 +493,18 @@ const saveRegister = async ({ ability, userId, campusId, sectionId, date, record
 
   await sequelize.transaction(async (transaction) => {
     let attendanceSession = await findDay(campusIdInt, section, day, transaction);
+    const classEnrollments = await Enrollment.findAll({
+      where: { section_id: section.id, status: REGISTER_STATUSES }, attributes: ['student_id', 'status', 'status_changed_at'], transaction,
+    });
+    const marked = new Set(attendanceSession ? (await AttendanceRecord.findAll({
+      where: { attendance_session_id: attendanceSession.id }, attributes: ['student_id'], raw: true, transaction,
+    })).map((r) => r.student_id) : []);
     assertEditable(editState({
       canUpdate: true, unrestricted, attendanceSession, academicSession: section.classGroup.session, date: day,
+      promoted: onRegisterOf(classEnrollments, day, marked).some(isMoved),
     }));
 
-    const enrolled = new Set((await Enrollment.findAll({
-      where: { section_id: section.id, status: 'active' }, attributes: ['student_id'], transaction,
-    })).map((e) => e.student_id));
+    const enrolled = new Set(classEnrollments.filter((e) => !isMoved(e)).map((e) => e.student_id));
     if (records.some((r) => !enrolled.has(parseInt(r.studentId)))) {
       throw new ApiError(400, 'One or more students are not enrolled in this class');
     }
@@ -515,12 +533,12 @@ const saveRegister = async ({ ability, userId, campusId, sectionId, date, record
 
     attendanceSession.marked_by = userId;
     if (submit) {
-      const marked = await AttendanceRecord.count({
+      const markedNow = await AttendanceRecord.count({
         where: { attendance_session_id: attendanceSession.id, student_id: { [Op.in]: [...enrolled] } },
         transaction,
       });
-      if (marked < enrolled.size) {
-        throw new ApiError(422, `Mark every student before submitting: ${enrolled.size - marked} not marked yet.`);
+      if (markedNow < enrolled.size) {
+        throw new ApiError(422, `Mark every student before submitting: ${enrolled.size - markedNow} not marked yet.`);
       }
       attendanceSession.status = 'submitted';
       attendanceSession.submitted_at = new Date();
@@ -544,6 +562,7 @@ const reopenSession = async ({ campusId, attendanceSessionId }) => {
   if (attendanceSession.status !== 'submitted') {
     throw new ApiError(409, 'Only a submitted register can be reopened');
   }
+  if (await holdsMovedStudents(attendanceSession)) throw new ApiError(409, LOCK_MESSAGES.promoted);
 
   const academicSession = await AcademicSession.findByPk(attendanceSession.session_id);
   if (academicSession.status === 'completed') {
@@ -603,7 +622,7 @@ const getMonthly = async ({ ability, userId, campusId, sectionId, month }) => {
   const [y, m] = month.split('-').map(Number);
   const first = `${month}-01`;
   const last = `${month}-${String(new Date(y, m, 0).getDate()).padStart(2, '0')}`;
-  const [registers, enrollments] = await Promise.all([
+  const [registers, classEnrollments] = await Promise.all([
     AttendanceSession.findAll({
       where: {
         campus_id: campusIdInt, session_id: section.classGroup.session_id, section_id: section.id,
@@ -613,8 +632,8 @@ const getMonthly = async ({ ability, userId, campusId, sectionId, month }) => {
       order: [['date', 'ASC']],
     }),
     Enrollment.findAll({
-      where: { section_id: section.id, status: 'active' },
-      attributes: ['id', 'class_no', 'student_id'],
+      where: { section_id: section.id, status: REGISTER_STATUSES },
+      attributes: ['id', 'class_no', 'student_id', 'status'],
       include: [{ model: Student, as: 'student', required: true, attributes: ['id', 'full_name', 'gr_no', 'gender', 'father_name'] }],
       order: [['class_no', 'ASC'], ['id', 'ASC']],
     }),
@@ -638,6 +657,8 @@ const getMonthly = async ({ ability, userId, campusId, sectionId, month }) => {
     marksOf.get(r.student_id)[date] = r.remarks ? { status: r.status, remarks: r.remarks } : { status: r.status };
   }
 
+  // students promoted since: in the months they were marked
+  const enrollments = classEnrollments.filter((e) => !isMoved(e) || marksOf.has(e.student_id));
   const students = enrollments.map((e) => {
     const marks = marksOf.get(e.student_id) ?? {};
     const totals = emptyTotals();

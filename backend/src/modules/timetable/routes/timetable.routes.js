@@ -10,8 +10,9 @@ const {
   periodIdParamRules,
   classTimetableQueryRules,
   getTimetableQueryRules,
+  copyTimetableRules,
 } = require('../validators/timetable.validator');
-const { createPeriodRules, batchUpdateTimingsRules, deletePeriodRules, updateBreakRules } = require('../validators/period.validator');
+const { createPeriodRules, batchUpdateTimingsRules, deletePeriodRules, emptyPeriodRules, updateBreakRules } = require('../validators/period.validator');
 const { upsertSlotRules, clearSlotRules, swapSlotsRules, setSlotsRules }   = require('../validators/slot.validator');
 const tv = require('../validators/temp.validator');
 const tempCtrl = require('../controllers/temp.controller');
@@ -41,6 +42,20 @@ router.get('/class',
   authenticate, notStudentOnly, loadAbility,
   classTimetableQueryRules, validate, board,
   timetableCtrl.getClassTimetable);
+
+// ── A new session's timetable from the session before ───────────────────────────
+// GET = what would be copied; POST = copy it (classes without lessons only). Promotion does it by itself.
+router.get('/copy',
+  authenticate, notStudentOnly, loadAbility,
+  campusIdParamRules, getTimetableQueryRules, validate,
+  requirePermission('manage', 'Timetable'),
+  timetableCtrl.copyPreview);
+
+router.post('/copy',
+  authenticate, loadAbility,
+  campusIdParamRules, copyTimetableRules, validate,
+  requirePermission('manage', 'Timetable'),
+  timetableCtrl.copyIntoSession);
 
 // ── Temporary timetables (step 59) ─────────────────────────────────────────────
 // The list and the editing are for whoever can manage the timetable; /temps/on (the issued one of a
@@ -127,7 +142,7 @@ router.delete('/periods/:periodId',
 // Empty a column: lessons removed, the period, its times and the break sides stay.
 router.post('/periods/:periodId/empty',
   authenticate, loadAbility,
-  deletePeriodRules, validate,
+  emptyPeriodRules, validate,
   requirePermission('manage', 'Timetable'),
   periodCtrl.emptyPeriod);
 

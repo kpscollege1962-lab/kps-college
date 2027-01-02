@@ -1,8 +1,10 @@
 const { Op } = require('sequelize');
-const { TimetableSlot, TimetablePeriod, Subject, Staff, ClassGroup, Section, StaffPosting, AcademicSession } = require('../../../models');
+const { TimetableSlot, TimetablePeriod, Subject, Staff, StaffPosting } = require('../../../models');
 const ApiError = require('../../../utils/ApiError');
 const { findPeriodOrFail, assertTeachingPeriod } = require('./period.service');
 const { clashScope } = require('../../../utils/runningClasses');
+const { posKey, loadRows, twinMap } = require('../utils/twinClasses');
+const { isConcurrentExemptLabel, complementary, placesOf, isClash } = require('../utils/teacherClash');
 
 // The classes whose lessons run at the same hour as these classes' (runningClasses.js): an emptied
 // class of an older session or a finished session's class never blocks a teacher.
@@ -21,91 +23,37 @@ const slotIncludes = [
   { model: Staff,   as: 'staff2',   attributes: ['id', 'full_name', 'name_initials', 'gender'] },
 ];
 
-// ── Concurrent-period exemption by slot label ──────────────────────────────────
-// PT/DRILL periods are run by one staff member across several classes/sections
-// at the same time by design, so they're exempt from the "staff can only be in
-// one place per period" check — for whichever staff member is assigned, not
-// just a specific person. Match is case-insensitive and trims whitespace.
-
-const CONCURRENT_EXEMPT_LABELS = ['PT', 'DRILL'];
-
-const isConcurrentExemptLabel = (label) =>
-  !!label && CONCURRENT_EXEMPT_LABELS.includes(label.trim().toUpperCase());
-
-// ── Split-period (Primary/Alternate) role helper ────────────────────────────────
-// A slot is "split" only when BOTH staff_id_1 and staff_id_2 are set AND they
-// are two DIFFERENT people — that's the only case where the period's clock
-// time is genuinely divided in half between two teachers (Primary teaches the
-// first half, Alternate the second half). If staff_id_2 is empty, or the same
-// person fills both roles, one person covers the FULL period — there's no
-// free half to lend out, so this must never be treated as split.
-const isSplitSlot = (staffId1, staffId2) =>
-  staffId1 != null && staffId2 != null && staffId1 !== staffId2;
-
-// ── Staff period conflict check ────────────────────────────────────────────────
-// A staff member can only appear in one slot per period (across all class groups/
-// sections) — UNLESS the two placements are on complementary halves of a split
-// period. Concretely: a teacher who is the PRIMARY (first-half) teacher on one
-// split slot can also be the ALTERNATE (second-half) teacher on a different slot
-// in the very same period, and vice versa — those two commitments never overlap
-// in actual clock time. Any other combination is a genuine overlap and stays
-// blocked: the same role twice (primary+primary or alternate+alternate) means
-// occupying the same half of two different classes at once, and either side
-// being a FULL-period commitment (not split) leaves no free half to begin with.
-//
-// role: 'primary' | 'alternate' | 'full' — which half (if any) of the period
-// staffId is being assigned to on the slot currently being saved.
-
-// excludePositions: [{ classGroupId, sectionId }, ...] — one or more positions to
-// exclude from the conflict search. A swap excludes BOTH the source and destination
-// positions when they share the same period, since the staff member's own pre-swap
-// row may still physically occupy the other position until the transaction commits.
-const checkStaffPeriodConflict = async ({ staffId, periodId, campusId, label, excludePositions, role }) => {
-  if (isConcurrentExemptLabel(label)) return; // PT/DRILL — exempt regardless of staff
+// ── Staff period conflict check (one cell) ─────────────────────────────────────
+// The rule (one class per period; PT / DRILL, split halves, the same class of two sessions) is in
+// utils/teacherClash.js. `content` = what the cell will hold after this write.
+const checkStaffPeriodConflict = async ({ staffId, periodId, campusId, classGroupId, sectionId, content }) => {
+  if (isConcurrentExemptLabel(content.label)) return; // PT/DRILL — exempt regardless of staff
 
   const posting = await StaffPosting.findOne({
     where: { staff_id: staffId, campus_id: campusId },
   });
   if (posting?.allow_concurrent_periods) return; // exempt — no conflict check at all
 
-  const conflict = await TimetableSlot.findOne({
-    where: {
-      [Op.or]:  [{ staff_id_1: staffId }, { staff_id_2: staffId }],
-      period_id: periodId,
-      class_group_id: await scopeOf(campusId, excludePositions.map((p) => p.classGroupId)),
-      [Op.and]: excludePositions.map(({ classGroupId, sectionId }) => ({
-        [Op.not]: { class_group_id: classGroupId, section_id: sectionId },
-      })),
-    },
-    include: [
-      { model: ClassGroup, as: 'classGroup', attributes: ['name', 'session_id'], include: [{ model: AcademicSession, as: 'session', attributes: ['id', 'name'] }] },
-      { model: Section,    as: 'section',    attributes: ['name'] },
-    ],
+  const scope = await scopeOf(campusId, [classGroupId]);
+  const slots = await TimetableSlot.findAll({
+    where: { [Op.or]: [{ staff_id_1: staffId }, { staff_id_2: staffId }], period_id: periodId, class_group_id: scope },
   });
+  const key = posKey(classGroupId, sectionId);
+  const others = slots.filter((s) => posKey(s.class_group_id, s.section_id) !== key);
+  if (!others.length) return;
 
-  if (!conflict) return;
-
-  // Which role does staffId play on the CONFLICTING slot?
-  const conflictIsSplit = isSplitSlot(conflict.staff_id_1, conflict.staff_id_2);
-  let conflictRole = 'full';
-  if (conflictIsSplit) {
-    if (conflict.staff_id_1 === staffId) conflictRole = 'primary';
-    else if (conflict.staff_id_2 === staffId) conflictRole = 'alternate';
-  }
-
-  const isComplementary =
-    (role === 'primary'   && conflictRole === 'alternate') ||
-    (role === 'alternate' && conflictRole === 'primary');
-  if (isComplementary) return;
-
-  // a class of the other active session is named with its session ("9th · 2026 EAGLE")
-  const mine = excludePositions[0]?.classGroupId;
-  const mySession = mine ? (await ClassGroup.findByPk(mine, { attributes: ['session_id'] }))?.session_id : null;
-  const otherSession = conflict.classGroup?.session && conflict.classGroup.session_id !== mySession ? ` · ${conflict.classGroup.session.name}` : '';
-  const where = conflict.classGroup
-    ? ` (${conflict.classGroup.name}${otherSession}${conflict.section?.name ? ` ${conflict.section.name}` : ''})`
-    : ''
-  throw new ApiError(409, `This Staff is already assigned to period${where}`)
+  const rows = await loadRows(scope);
+  const rowOf = new Map(rows.map((r) => [r.key, r]));
+  // this session's classes first: a class running in both sessions is named by this one
+  const mySession = rowOf.get(key)?.sessionId;
+  const here = (s) => (rowOf.get(posKey(s.class_group_id, s.section_id))?.sessionId === mySession ? 0 : 1);
+  const state = new Map(others.sort((a, b) => here(a) - here(b)).map((s) => [posKey(s.class_group_id, s.section_id), { content: contentOf(s) }]));
+  state.set(key, { content });
+  const places = placesOf(state, staffId, twinMap(rows), { countDrill: true });
+  const mine = places.find((p) => p.keys.includes(key));
+  const clash = mine && places.find((p) => p !== mine && !complementary(mine.role, p.role));
+  if (!clash) return;
+  throw new ApiError(409, `This Staff is already assigned to period (${placeName(rowOf.get(clash.keys[0]), mySession)})`);
 };
 
 // ── Upsert slot ────────────────────────────────────────────────────────────────
@@ -130,21 +78,10 @@ const upsertSlot = async ({ campusId, classGroupId, sectionId, periodId, label, 
   const effectiveLabel    = label     !== undefined ? label     : (existingSlot?.label      ?? null);
   const effectiveStaffId1 = staffId1  !== undefined ? staffId1  : (existingSlot?.staff_id_1  ?? null);
   const effectiveStaffId2 = staffId2  !== undefined ? staffId2  : (existingSlot?.staff_id_2  ?? null);
-  const split = isSplitSlot(effectiveStaffId1, effectiveStaffId2);
+  const content = { label: effectiveLabel, staff_id_1: effectiveStaffId1, staff_id_2: effectiveStaffId2 };
 
-  if (staffId1 != null) {
-    await checkStaffPeriodConflict({
-      staffId: staffId1, periodId, campusId, label: effectiveLabel,
-      role: split ? 'primary' : 'full',
-      excludePositions: [{ classGroupId, sectionId }],
-    });
-  }
-  if (staffId2 != null) {
-    await checkStaffPeriodConflict({
-      staffId: staffId2, periodId, campusId, label: effectiveLabel,
-      role: split ? 'alternate' : 'full',
-      excludePositions: [{ classGroupId, sectionId }],
-    });
+  for (const staffId of new Set([staffId1, staffId2].filter((x) => x != null))) {
+    await checkStaffPeriodConflict({ staffId, periodId, campusId, classGroupId, sectionId, content });
   }
 
   const [slot, created] = await TimetableSlot.findOrCreate({
@@ -210,15 +147,20 @@ const findSlotAt = ({ periodId, classGroupId, sectionId }, transaction) =>
 const CONTENT_KEYS = ['label', 'subject_id_1', 'subject_id_2', 'staff_id_1', 'staff_id_2'];
 const contentOf = (slot) => Object.fromEntries(CONTENT_KEYS.map((k) => [k, slot?.[k] ?? null]));
 const isEmptyContent = (c) => !c || CONTENT_KEYS.every((k) => c[k] == null);
-const posKey = (classGroupId, sectionId) => `${classGroupId}-${sectionId}`;
 const staffOf = (c) => [c?.staff_id_1, c?.staff_id_2].filter((x) => x != null);
+const sameContent = (a, b) => CONTENT_KEYS.every((k) => (a?.[k] ?? null) === (b?.[k] ?? null));
+// "9th EAGLE", with the session when it is another one ("9th · 2026 EAGLE")
+const placeName = (row, sessionId) => {
+  if (!row) return 'another class';
+  const other = sessionId != null && row.sessionId !== sessionId && row.sessionName ? ` · ${row.sessionName}` : '';
+  return `${row.className}${other}${row.sectionName ? ` ${row.sectionName}` : ''}`;
+};
 
 // ── Write several cells at once (one transaction) ───────────────────────────────
 // cells: [{ periodId, classGroupId, sectionId, content | null }] (content in column names).
 // Every period must be a teaching period of this campus. Before anything is written, the
-// FINAL state of each period is checked for every teacher placed by these cells: a teacher
-// may be in one class per period, except PT / DRILL, teachers allowed in several classes at
-// once (Employment tab) and the two halves of a split period (primary + alternate).
+// FINAL state of each period is checked for every teacher placed by these cells
+// (utils/teacherClash.js: one class per period, with its exceptions).
 // Used by the swap (a shared lesson moves with all its classes) and by Undo / Reset.
 const applyContents = async (campusId, cells, transaction) => {
   const periodIds = [...new Set(cells.map((c) => c.periodId))];
@@ -237,37 +179,24 @@ const applyContents = async (campusId, cells, transaction) => {
     if (examOnly) throw new ApiError(422, `${examOnly.name} is an exam paper only (Subjects page): it cannot go in the timetable`);
   }
 
-  const slots = await TimetableSlot.findAll({
-    where: { period_id: periodIds, class_group_id: await scopeOf(campusId, cells.map((c) => c.classGroupId), transaction) },
-    include: [
-      { model: ClassGroup, as: 'classGroup', attributes: ['name'] },
-      { model: Section, as: 'section', attributes: ['name'] },
-    ],
-    transaction,
-  });
+  const scope = await scopeOf(campusId, cells.map((c) => c.classGroupId), transaction);
+  const slots = await TimetableSlot.findAll({ where: { period_id: periodIds, class_group_id: scope }, transaction });
+  const rows = await loadRows(scope, transaction);
+  const twins = twinMap(rows);
+  const rowOf = new Map(rows.map((r) => [r.key, r]));
+  const sessionId = rowOf.get(posKey(cells[0].classGroupId, cells[0].sectionId))?.sessionId;
+  const cellState = (key, content) => ({ content, place: placeName(rowOf.get(key), sessionId) });
   // period -> position -> { content, place (class name) }
   const finalState = new Map(periodIds.map((id) => [id, new Map()]));
-  for (const sl of slots) {
-    finalState.get(sl.period_id).set(posKey(sl.class_group_id, sl.section_id), {
-      content: contentOf(sl),
-      place: `${sl.classGroup?.name ?? ''}${sl.section?.name ? ` ${sl.section.name}` : ''}`.trim(),
-    });
-  }
-  const names = new Map();
-  const needNames = cells.filter((c) => !finalState.get(c.periodId).has(posKey(c.classGroupId, c.sectionId)));
-  if (needNames.length) {
-    const groups = await ClassGroup.findAll({ where: { id: [...new Set(needNames.map((c) => c.classGroupId))] }, attributes: ['id', 'name'], transaction });
-    const sections = await Section.findAll({ where: { id: [...new Set(needNames.map((c) => c.sectionId))] }, attributes: ['id', 'name'], transaction });
-    for (const c of needNames) {
-      const g = groups.find((x) => x.id === c.classGroupId);
-      const sec = sections.find((x) => x.id === c.sectionId);
-      names.set(posKey(c.classGroupId, c.sectionId), `${g?.name ?? ''}${sec?.name ? ` ${sec.name}` : ''}`.trim());
-    }
+  // this session's classes first: a class running in both sessions is named by this one
+  const here = (sl) => (rowOf.get(posKey(sl.class_group_id, sl.section_id))?.sessionId === sessionId ? 0 : 1);
+  for (const sl of [...slots].sort((a, b) => here(a) - here(b))) {
+    const key = posKey(sl.class_group_id, sl.section_id);
+    finalState.get(sl.period_id).set(key, cellState(key, contentOf(sl)));
   }
   for (const c of cells) {
     const key = posKey(c.classGroupId, c.sectionId);
-    const was = finalState.get(c.periodId).get(key);
-    finalState.get(c.periodId).set(key, { content: c.content ?? null, place: was?.place ?? names.get(key) ?? '' });
+    finalState.get(c.periodId).set(key, cellState(key, c.content ?? null));
   }
 
   // Teacher clashes in the final state (only for the teachers these cells place).
@@ -288,16 +217,8 @@ const applyContents = async (campusId, cells, transaction) => {
     for (const [periodId, staffIds] of placed) {
       for (const staffId of staffIds) {
         if (concurrent.has(staffId)) continue;
-        const where = [];
-        for (const { content, place } of finalState.get(periodId).values()) {
-          if (!content || isConcurrentExemptLabel(content.label)) continue;
-          const split = isSplitSlot(content.staff_id_1, content.staff_id_2);
-          if (content.staff_id_1 === staffId) where.push({ place, role: split ? 'primary' : 'full' });
-          else if (content.staff_id_2 === staffId) where.push({ place, role: split ? 'alternate' : 'full' });
-        }
-        if (where.length <= 1) continue;
-        const roles = where.map((w) => w.role).sort().join(',');
-        if (where.length === 2 && roles === 'alternate,primary') continue; // the two halves of split periods
+        const where = placesOf(finalState.get(periodId), staffId, twins);
+        if (!isClash(where)) continue;
         const p = periodById.get(periodId);
         const who = staffRows.find((x) => x.id === staffId)?.full_name ?? 'A teacher';
         throw new ApiError(409, `${who} would be in ${where.length} classes in P${p.period_number} (${where.map((w) => w.place).join(', ')})`);
@@ -336,8 +257,11 @@ const applyContents = async (campusId, cells, transaction) => {
 //   - two classes, same period: the two cells swap (the lesson stays in its period, nothing splits);
 //   - two classes in two periods: only lessons that are not shared (else 422: swap inside one
 //     class row or one period).
+// The SAME class of the other running session (twinClasses.js) with the same lesson moves along:
+// both sessions sit together, so their lessons stay together.
 // Everything is checked on the final state before anything is written (one transaction).
-// Answer: { slots: [{ periodId, classGroupId, sectionId, slot | null }], moved: classes moved }.
+// Answer: { slots: [{ periodId, classGroupId, sectionId, slot | null }], moved: classes moved (a class
+// of two sessions counts once) }.
 const swapSlots = async ({ campusId, slotA, slotB }) => {
   const { sequelize } = require('../../../models');
   const [periodA, periodB] = await Promise.all([
@@ -351,13 +275,12 @@ const swapSlots = async ({ campusId, slotA, slotB }) => {
   if (sameCell) throw new ApiError(422, 'Cannot swap a slot with itself');
 
   return sequelize.transaction(async (t) => {
+    const scope = await scopeOf(campusId, [slotA.classGroupId, slotB.classGroupId], t);
     const slots = await TimetableSlot.findAll({
-      where: {
-        period_id: [...new Set([slotA.periodId, slotB.periodId])],
-        class_group_id: await scopeOf(campusId, [slotA.classGroupId, slotB.classGroupId], t),
-      },
+      where: { period_id: [...new Set([slotA.periodId, slotB.periodId])], class_group_id: scope },
       transaction: t,
     });
+    const twins = twinMap(await loadRows(scope, t));
     const at = (periodId, key) => slots.find((s) => s.period_id === periodId && posKey(s.class_group_id, s.section_id) === key) ?? null;
     const sharers = (periodId, key) => {
       const own = staffOf(contentOf(at(periodId, key)));
@@ -368,15 +291,22 @@ const swapSlots = async ({ campusId, slotA, slotB }) => {
     };
     const keyA = posKey(slotA.classGroupId, slotA.sectionId);
     const keyB = posKey(slotB.classGroupId, slotB.sectionId);
+    // the cell + the same class of the other session when it holds the very same lesson
+    const withTwins = (periodId, key) => {
+      const own = contentOf(at(periodId, key));
+      if (isEmptyContent(own)) return [key];
+      return [key, ...[...(twins.get(key) ?? [])].filter((k) => sameContent(contentOf(at(periodId, k)), own))];
+    };
+    const crossed = () => [
+      ...withTwins(slotA.periodId, keyA).map((key) => ({ periodId: slotA.periodId, ...parse(key), content: contentOf(at(slotB.periodId, keyB)) })),
+      ...withTwins(slotB.periodId, keyB).map((key) => ({ periodId: slotB.periodId, ...parse(key), content: contentOf(at(slotA.periodId, keyA)) })),
+    ];
     const parse = (key) => { const [classGroupId, sectionId] = key.split('-').map(Number); return { classGroupId, sectionId }; };
 
     let cells;
     let moved = 1;
     if (slotA.periodId === slotB.periodId) {
-      cells = [
-        { periodId: slotA.periodId, ...parse(keyA), content: contentOf(at(slotB.periodId, keyB)) },
-        { periodId: slotB.periodId, ...parse(keyB), content: contentOf(at(slotA.periodId, keyA)) },
-      ];
+      cells = crossed();
     } else if (keyA === keyB) {
       const group = new Set([keyA]);
       const queue = [keyA];
@@ -388,19 +318,20 @@ const swapSlots = async ({ campusId, slotA, slotB }) => {
           }
         }
       }
-      moved = group.size;
+      moved = [...group].filter((key) => ![...(twins.get(key) ?? [])].some((k) => group.has(k) && k < key)).length;
       cells = [...group].flatMap((key) => [
         { periodId: slotA.periodId, ...parse(key), content: contentOf(at(slotB.periodId, key)) },
         { periodId: slotB.periodId, ...parse(key), content: contentOf(at(slotA.periodId, key)) },
       ]);
     } else {
-      if (sharers(slotA.periodId, keyA).length > 1 || sharers(slotB.periodId, keyB).length > 1) {
+      const shared = (periodId, key) => {
+        const own = withTwins(periodId, key);
+        return sharers(periodId, key).some((k) => !own.includes(k));
+      };
+      if (shared(slotA.periodId, keyA) || shared(slotB.periodId, keyB)) {
         throw new ApiError(422, 'A shared lesson (one teacher with several classes) can only be swapped inside one class row (another period) or inside one period');
       }
-      cells = [
-        { periodId: slotA.periodId, ...parse(keyA), content: contentOf(at(slotB.periodId, keyB)) },
-        { periodId: slotB.periodId, ...parse(keyB), content: contentOf(at(slotA.periodId, keyA)) },
-      ];
+      cells = crossed();
     }
     const out = await applyContents(campusId, cells, t);
     return { slots: out, moved };

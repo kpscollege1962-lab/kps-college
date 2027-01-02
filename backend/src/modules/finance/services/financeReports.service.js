@@ -162,7 +162,7 @@ const dashboard = async ({ campusIds, staffPay = true, campusShare = false }) =>
     FinanceTransaction.sum('amount', { where: { campus_id: { [Op.in]: campusIds }, source_type: 'fee_payment', direction: 'in', voided_at: null, txn_date: today } }),
     profitLoss({ campusIds, from, to, withAccounts: false }),
     listAccounts({ campusIds, campusShare }),
-    FeeChallan.findAll({ where: { campus_id: { [Op.in]: campusIds }, status: { [Op.in]: OPEN } }, attributes: ['total_amount', 'paid_amount', 'due_date', 'enrollment_id'] }),
+    FeeChallan.findAll({ where: { campus_id: { [Op.in]: campusIds }, status: { [Op.in]: OPEN } }, attributes: ['total_amount', 'paid_amount', 'due_date', 'enrollment_id'], include: [{ model: Enrollment, as: 'enrollment', attributes: ['id', 'student_id'] }] }),
     Expense.count({ where: { campus_id: { [Op.in]: campusIds }, status: 'pending' } }),
     FeePayment.findAll({
       where: { voided_at: null },
@@ -192,7 +192,7 @@ const dashboard = async ({ campusIds, staffPay = true, campusShare = false }) =>
     },
     fees: {
       outstanding,
-      overdueStudents: new Set(overdue.map((c) => c.enrollment_id)).size,
+      overdueStudents: new Set(overdue.map((c) => c.enrollment?.student_id ?? c.enrollment_id)).size,
       overdueAmount: money(overdue.reduce((s, c) => s + money(c.total_amount) - money(c.paid_amount), 0)),
     },
     pendingExpenses,

@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/select'
 
 export default function EnrollmentsHeader({
+  sessionName,
   total,
   loading,
   onAddClick,
@@ -48,6 +49,7 @@ export default function EnrollmentsHeader({
       <div>
         <h1 className="text-xl font-bold text-foreground">Enrollments</h1>
         <p className="text-xs text-muted-foreground">
+          {sessionName && <>Session <span className="font-semibold text-foreground">{sessionName}</span> · </>}
           {total} {total === 1 ? 'enrollment' : 'enrollments'}
         </p>
       </div>

@@ -13,7 +13,12 @@ export const getClassTimetableApi   = (campusId, classGroupId, sectionId)  =>
 
 export const createPeriodApi        = (campusId, data, tempId)       => api.post(`${BASE(campusId)}/periods`, { ...data, ...board(tempId) })
 export const deletePeriodApi        = (campusId, periodId)           => api.delete(`${BASE(campusId)}/periods/${periodId}`)
-export const emptyPeriodApi         = (campusId, periodId)           => api.post(`${BASE(campusId)}/periods/${periodId}/empty`)
+// sessionId: only that session's classes (the periods are shared by every session)
+export const emptyPeriodApi         = (campusId, periodId, sessionId) => api.post(`${BASE(campusId)}/periods/${periodId}/empty`, { sessionId })
+
+// A new session's timetable from the session before: what would be copied / copy it
+export const copyPreviewApi         = (campusId, sessionId) => api.get(`${BASE(campusId)}/copy`, { params: { sessionId } })
+export const copyTimetableApi       = (campusId, sessionId) => api.post(`${BASE(campusId)}/copy`, { sessionId })
 
 export const upsertSlotApi          = (campusId, periodId, classGroupId, sectionId, data) =>
   api.put(`${BASE(campusId)}/periods/${periodId}/classes/${classGroupId}/sections/${sectionId}/slot`, data)

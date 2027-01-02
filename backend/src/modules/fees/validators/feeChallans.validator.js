@@ -52,6 +52,8 @@ const listRules = [
   query('group').optional({ values: 'falsy' }).isString().trim().isLength({ max: 40 }),
   query('page').optional().isInt({ min: 1 }),
   query('limit').optional().isInt({ min: 1, max: 500 }),
+  // Collect fee: what is collected in this session (moved-on students out, their old dues where they are now)
+  query('collect').optional().isBoolean().toBoolean(),
   query('enrollmentId').optional().isInt({ min: 1 }).withMessage('enrollmentId must be a positive integer'),
   // several students at once (fee cards with the challan): "1,2,3", at most 500
   query('enrollmentIds').optional({ values: 'falsy' }).matches(/^\d+(,\d+){0,499}$/).withMessage('Invalid enrollmentIds'),

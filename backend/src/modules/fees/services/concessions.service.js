@@ -7,6 +7,7 @@ const { money, localToday, OPEN } = require('../utils/feeMath');
 const { concessionLines } = require('../utils/concessionLines');
 const { siblingChecks } = require('../utils/siblingCheck');
 const { syncChallans } = require('./concessionSync.service');
+const { movedOn, olderOf } = require('../utils/movedOn');
 
 // Saving one also changes the challans already made that are still to be paid (concessionSync);
 // a paid challan stays as it is.
@@ -81,18 +82,22 @@ const includes = [
 // The concessions of the students of a campus in a session (or of one enrollment's student):
 // permanent ones follow the student, so one given last session (or at the other campus) shows too.
 const listConcessions = async ({ campusId, sessionId, enrollmentId, activeOnly }) => {
-  const enrollments = await Enrollment.findAll({
+  const all = await Enrollment.findAll({
     where: enrollmentId ? { id: enrollmentId, campus_id: campusId } : { campus_id: campusId, session_id: sessionId },
     include: ENROLLMENT_INCLUDE,
   });
-  if (enrollmentId && !enrollments.length) return [];
+  if (enrollmentId && !all.length) return [];
+  // a student promoted to another session: the concession is listed (and changed) there
+  const gone = enrollmentId ? new Map() : await movedOn(all);
+  const enrollments = all.filter((e) => !gone.has(e.id));
+  const goneIds = [...gone.values()].map((e) => e.student_id);
   // the class shown = the student's enrollment at this campus this session (active first)
   const byStudent = new Map();
   for (const e of enrollments.sort((a, b) => Number(a.status === 'active') - Number(b.status === 'active'))) byStudent.set(e.student_id, e);
   const studentIds = [...byStudent.keys()];
   const where = enrollmentId
     ? { student_id: studentIds }
-    : { [Op.or]: [{ student_id: studentIds }, { campus_id: campusId, session_id: sessionId }] };
+    : { [Op.or]: [{ student_id: studentIds }, { campus_id: campusId, session_id: sessionId, student_id: { [Op.notIn]: goneIds } }] };
   if (activeOnly) where.is_active = true;
   const rows = await StudentConcession.findAll({ where, include: includes, order: [['is_active', 'DESC'], ['id', 'ASC']] });
   const checks = await siblingChecks(rows.filter((c) => c.duration === 'permanent' && c.kind === 'sibling').map((c) => c.student_id), sessionId);
@@ -163,7 +168,8 @@ const temporaryRoom = async ({ campusId, sessionId, enrollmentId, concessionId =
   if (!enrollment) throw new ApiError(404, 'That student is not enrolled at this campus in this session');
   const month = thisMonth();
   const [y, m] = month.split('-').map(Number);
-  const open = await FeeChallan.findAll({ where: { enrollment_id: enrollment.id, status: { [Op.in]: OPEN } }, attributes: ['total_amount', 'paid_amount'] });
+  const olds = (await olderOf([enrollment])).get(enrollment.id) ?? []; // the old session's unpaid challans count too
+  const open = await FeeChallan.findAll({ where: { enrollment_id: [enrollment.id, ...olds.map((o) => o.id)], status: { [Op.in]: OPEN } }, attributes: ['total_amount', 'paid_amount'] });
   const payableNow = money(open.reduce((sum, c) => sum + money(c.total_amount) - money(c.paid_amount), 0));
   // the month's challans: the main fee one + separate ones (transport, exam … step 67)
   const monthChallans = await FeeChallan.findAll({
@@ -217,6 +223,8 @@ const createConcession = async ({
 }) => {
   const enrollment = await Enrollment.findOne({ where: { id: enrollmentId, campus_id: campusId, session_id: sessionId } });
   if (!enrollment) throw new ApiError(422, 'That student is not enrolled at this campus in this session');
+  const now = (await movedOn([enrollment])).get(enrollment.id);
+  if (now) throw new ApiError(409, `This student is now in ${now.classGroup?.name ?? 'the next class'} (${now.session?.name ?? 'the new session'}): give the concession there`);
   await checkValues({ campusId, feeHeadId, mode, value });
   if (duration === 'temporary') {
     // this month only, an amount on the monthly fees

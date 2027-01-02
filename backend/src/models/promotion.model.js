@@ -1,8 +1,9 @@
 const { DataTypes } = require('sequelize');
 
 // Promotion to the next session (step 60): one row per enrollment promoted FROM, made by "Promote
-// students" after the final exam's result. outcome: promoted (enrolled in the next class), stayed
-// (enrolled again in the same class), passed_out (last class: the old enrollment is marked passed_out).
+// students" after the final exam's result. outcome: promoted (enrolled in the next class of the next
+// session), stayed (failed: enrolled in the same class of the next session), passed_out (last class:
+// the old enrollment is marked passed_out). A student without a result has no row: still waiting.
 // changed_*: a student who stayed was moved up later (re-exam passed / father's affidavit / other).
 module.exports = (sequelize) => sequelize.define('Promotion', {
   id: { type: DataTypes.INTEGER.UNSIGNED, primaryKey: true, autoIncrement: true },

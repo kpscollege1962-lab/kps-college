@@ -15,6 +15,9 @@ import {
 export const useTimetable = () => {
   const [periods, setPeriods] = useState([])
   const [rows, setRows] = useState([])
+  // Classes of the other running session (held back at promotion): a teacher may be busy there. Their
+  // lessons come inside periods[].slots too; the grid only draws `rows`.
+  const [others, setOthers] = useState([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
 
@@ -43,6 +46,15 @@ export const useTimetable = () => {
   const [undoing, setUndoing] = useState(false)
   const periodsRef = useRef(periods)
   useEffect(() => { periodsRef.current = periods }, [periods])
+  const rowsRef = useRef(rows)
+  useEffect(() => { rowsRef.current = rows }, [rows])
+  const inThisSession = (s) => rowsRef.current.some((r) => r.classGroupId === s.class_group_id && r.sectionId === s.section_id)
+  // A period answered by the server carries every session's lessons: this session's ones are taken from
+  // it, the rest stays as it was.
+  const takePeriod = (fresh) => setPeriods((prev) => prev.map((p) => (p.id !== fresh.id ? p : {
+    ...fresh,
+    slots: [...(p.slots ?? []).filter((s) => !inThisSession(s)), ...(fresh.slots ?? []).filter(inThisSession)],
+  })))
 
   const contentAt = (periodId, classGroupId, sectionId) => {
     const slot = periodsRef.current.find((p) => p.id === periodId)?.slots
@@ -92,6 +104,7 @@ export const useTimetable = () => {
     if (result.success) {
       setPeriods(result.data.periods)
       setRows(result.data.rows ?? [])
+      setOthers(result.data.others ?? [])
     } else {
       setError(result.message)
     }
@@ -167,15 +180,12 @@ export const useTimetable = () => {
     setSaving(true)
     setBreaksError(null)
 
-    const result = await updatePeriodBreaksService(campusId, periodId, data)
+    const result = await updatePeriodBreaksService(campusId, periodId, { ...data, sessionId: sessionIdRef.current })
 
     setSaving(false)
 
     if (result.success) {
-      const updatedPeriod = result.data.period
-      setPeriods((prev) =>
-        prev.map((p) => p.id === periodId ? updatedPeriod : p)
-      )
+      takePeriod(result.data.period)
     } else {
       const fieldErrors = result.data?.errors?.fieldErrors
       setBreaksError(
@@ -186,7 +196,7 @@ export const useTimetable = () => {
     }
 
     return { success: result.success, message: result.message, data: result.data }
-  }, [])
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── deletePeriod — full refetch (period column removed) ───────────────────────
 
@@ -311,14 +321,14 @@ export const useTimetable = () => {
   const emptyPeriod = useCallback(async (campusId, periodId) => {
     const period = periodsRef.current.find((p) => p.id === periodId)
     const cells = (period?.slots ?? [])
-      .filter((s) => s.label || s.subject_id_1 || s.subject_id_2 || s.staff_id_1 || s.staff_id_2)
+      .filter((s) => inThisSession(s) && (s.label || s.subject_id_1 || s.subject_id_2 || s.staff_id_1 || s.staff_id_2))
       .map((s) => ({ periodId, classGroupId: s.class_group_id, sectionId: s.section_id }))
     remember('Empty a column', cells)
     setSaving(true)
-    const result = await emptyPeriodService(campusId, periodId)
+    const result = await emptyPeriodService(campusId, periodId, sessionIdRef.current)
     setSaving(false)
     if (result.success) {
-      setPeriods((prev) => prev.map((p) => (p.id === periodId ? result.data.period : p)))
+      takePeriod(result.data.period)
     } else {
       setHistory((h) => h.slice(0, -1))
       setDeletePeriodError(result.message)
@@ -361,6 +371,7 @@ export const useTimetable = () => {
   return {
     periods,
     rows,
+    others,
     loading,
     error,
     saving,

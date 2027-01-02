@@ -54,7 +54,10 @@ export default function PaymentDialog({ open, onOpenChange, campusId, challan, f
     ? (options.find((a) => a.isDefault) ?? options[0])
     : (printedFirst ?? options.find((a) => a.isDefault && !a.shared) ?? options.find((a) => !a.shared) ?? options[0])
   const dates = entryDateLimits(ability.can('backdate', 'FinanceTransaction'))
-  const noAccount = canSeeAccounts && accountsQ.data && !options.length
+  // an old due billed by the other campus (the student moved here): the money goes into that
+  // campus's account, so there is nothing to choose
+  const otherCampus = !family && challan.otherCampus ? challan.campusName ?? 'the other campus' : null
+  const noAccount = canSeeAccounts && accountsQ.data && !options.length && !otherCampus
   const set = (patch) => setForm((f) => ({ ...f, ...patch }))
   const amount = Number(form.amount)
   const invalid = !(amount > 0) || amount > owed + 0.001 || noAccount
@@ -92,7 +95,7 @@ export default function PaymentDialog({ open, onOpenChange, campusId, challan, f
               {family
                 ? <>{family.challans.length} children · owed now <b>{rupees(owed)}</b>. Shared over the children&apos;s challans, the earliest due first; a receipt for each child.
                   {family.otherCampuses?.length > 0 && <> The share of a child at {family.otherCampuses.map((c) => c.name).join(', ')} goes into that campus&apos;s cash / bank account.</>}</>
-                : <>{challan.challanNo} · {periodOf(challan)} · owed now <b>{rupees(owed)}</b>
+                : <>{challan.challanNo} · {periodOf(challan)}{challan.fromSession ? ` (session ${challan.fromSession})` : ''} · owed now <b>{rupees(owed)}</b>
                   {challan.pendingFine > 0 && (!slip || slip.key === 'fees') && <> (includes the late fine of {rupees(challan.pendingFine)})</>}</>}
             </DialogDescription>
           </DialogHeader>
@@ -158,7 +161,8 @@ export default function PaymentDialog({ open, onOpenChange, campusId, challan, f
                 No active {wantType} account {wantType === 'bank' ? 'printed on this challan' : ''} at this campus: add one in Cash &amp; bank, or choose another way of paying.
               </p>
             )}
-            {canSeeAccounts && options.length > 0 && (
+            {otherCampus && <p className="text-xs text-muted-foreground sm:col-span-2">This challan was made by {otherCampus}: the money goes into that campus&apos;s account.</p>}
+            {canSeeAccounts && options.length > 0 && !otherCampus && (
               <div className="space-y-1.5 sm:col-span-2">
                 <Label>Into account</Label>
                 <Select value={form.accountId} onValueChange={(v) => set({ accountId: v })}>

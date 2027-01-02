@@ -92,7 +92,8 @@ export default function StudentsPayTable({ campusId, challans, showClass, onDone
     return items
   }
   const planned = plan()
-  const options = allowedAccounts(accounts, form.method, planned.map((i) => i.row))
+  // (an old due of another campus goes into that campus's own account, whatever is chosen here)
+  const options = allowedAccounts(accounts, form.method, planned.map((i) => i.row).filter((c) => !c.otherCampus))
   const dates = entryDateLimits(ability.can('backdate', 'FinanceTransaction'))
 
   const receive = async () => {

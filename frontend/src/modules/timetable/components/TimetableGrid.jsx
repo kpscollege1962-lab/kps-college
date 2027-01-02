@@ -10,6 +10,7 @@ import RotaRows         from '@/modules/rota/components/RotaRows'
 export default function TimetableGrid({
   periods,
   rows,
+  rotaRows = rows, // + the other running session's classes (names on the rota rows)
   subjects,
   staffList,
   savingSlot,
@@ -160,7 +161,7 @@ export default function TimetableGrid({
           ))}
 
           {/* The day's rota (absent teachers and who takes their periods), under the classes */}
-          <RotaRows rota={rota} periods={periods} rows={rows} staffList={staffList} trailingCell={canManage} />
+          <RotaRows rota={rota} periods={periods} rows={rotaRows} staffList={staffList} trailingCell={canManage} />
 
           {rows.length === 0 && (
             <tr>

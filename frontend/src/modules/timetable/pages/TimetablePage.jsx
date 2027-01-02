@@ -12,7 +12,7 @@ import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { listSubjectsService } from '@/modules/subjects/services/subjects.service'
-import { getTimetableStaffService, getTempService, tempOnService } from '../services/timetable.service'
+import { getTimetableStaffService, getTempService, tempOnService, copyPreviewService, copyTimetableService } from '../services/timetable.service'
 import StaffEditGrid from '../components/StaffEditGrid'
 import PeriodDeleteDialog from '../components/PeriodDeleteDialog'
 import { TempBar, TempListDialog } from '../components/TempTimetables'
@@ -30,6 +30,8 @@ import PrintPortal from '@/modules/homework/components/PrintPortal'
 import { useRota } from '@/modules/rota/hooks/useRota'
 import RotaPanel from '@/modules/rota/components/RotaPanel'
 import RotaSheet from '@/modules/rota/components/RotaSheet'
+import { openLessonsText } from '../utils/openLessons'
+import { rotaOfPage } from '@/modules/rota/utils/rotaPlanner'
 
 // Super Admin / School Admin pick the campus (filter in the header); everyone else: their own.
 // The page starts afresh on each campus (key), so nothing of one campus is ever saved on another.
@@ -63,7 +65,6 @@ function TimetableWorkspace({ campusId, tempId, campusFilter }) {
   const [rotaDate, setRotaDate] = useState(() => toLocalDateString())
   const [printingRota, setPrintingRota] = useState(false)
   const rotaState = useRota(campusId, rotaDate, canReadRota)
-  const rota = rotaState.rota?.date === rotaDate ? rotaState.rota : null
   const branding = useCampusPrintBranding(campusId)
 
   // Print the rota sheet: mount it in the print portal, print, then unmount.
@@ -76,7 +77,7 @@ function TimetableWorkspace({ campusId, tempId, campusFilter }) {
   }, [printingRota])
 
   const {
-    periods, rows, loading, error,
+    periods, rows, others, loading, error,
     saving, savingSlot,
     createPeriodError, recalcError, breaksError, upsertSlotError, clearSlotError,
     swapSlotsError,
@@ -92,6 +93,32 @@ function TimetableWorkspace({ campusId, tempId, campusFilter }) {
     emptyPeriod,
     history, undoing, undo, resetAll,
   } = useTimetable()
+
+  // The day's rota as this page shows it: the other running session's classes too, except the ones that
+  // are the same class as one here (they follow it).
+  const rota = rotaState.rota?.date === rotaDate ? rotaOfPage(rotaState.rota, rows, others) : null
+  const allRows = [...rows, ...others]
+
+  // A session whose classes have no lessons yet: offer the timetable of the session before.
+  const [copyFrom, setCopyFrom] = useState(null) // { from, to, classes, lessons, sessionId }
+  const [copying, setCopying] = useState(false)
+  useEffect(() => {
+    if (!canManage || tempId || !sessionId) return
+    let alive = true
+    copyPreviewService(campusId, sessionId).then((r) => { if (alive) setCopyFrom(r.success ? { ...r.data, sessionId } : null) })
+    return () => { alive = false }
+  }, [canManage, campusId, sessionId, tempId])
+  const canCopy = !tempId && copyFrom?.sessionId === sessionId && copyFrom.classes > 0
+  const copyTimetable = async () => {
+    setCopying(true)
+    const r = await copyTimetableService(campusId, sessionId)
+    setCopying(false)
+    if (!r.success) { toast.error(r.message); return }
+    setCopyFrom(null)
+    toast.success(`Timetable of ${r.data.from.name} copied: ${r.data.classes} classes, ${r.data.lessons} lessons`)
+    if (r.data.open.length) toast.warning(openLessonsText(r.data.open), { duration: 15000 })
+    fetchTimetable(campusId, sessionId, tempId)
+  }
 
   // Class-wise (rows = classes) or Teacher-wise (rows = teachers) editing; remembered per browser.
   const [view, setView] = useState(() => (localStorage.getItem('timetable.editView') === 'staff' ? 'staff' : 'class'))
@@ -467,6 +494,16 @@ function TimetableWorkspace({ campusId, tempId, campusFilter }) {
           </div>
         )}
 
+        {canCopy && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/40 bg-primary/5 px-4 py-2 text-sm">
+            <span>
+              <CalendarRange className="mr-1.5 inline size-4 text-primary" />
+              {copyFrom.classes} class{copyFrom.classes === 1 ? '' : 'es'} of <b>{copyFrom.to.name}</b> {copyFrom.classes === 1 ? 'has' : 'have'} no timetable yet. Copy the {copyFrom.lessons} lessons (subjects and teachers) of the same classes of <b>{copyFrom.from.name}</b>?
+            </span>
+            <Button size="sm" onClick={copyTimetable} disabled={copying || loading}>{copying ? 'Copying…' : `Copy from ${copyFrom.from.name}`}</Button>
+          </div>
+        )}
+
         {rotaOpen && canManageRota && !tempId && (
           <RotaPanel
             date={rotaDate}
@@ -481,6 +518,7 @@ function TimetableWorkspace({ campusId, tempId, campusFilter }) {
             onClose={() => setRotaOpen(false)}
             periods={periods}
             rows={rows}
+            others={others}
             staffList={staffList}
           />
         )}
@@ -488,7 +526,7 @@ function TimetableWorkspace({ campusId, tempId, campusFilter }) {
         {printingRota && rota && (
           <PrintPortal>
             <RotaSheet
-              rota={rota} periods={periods} rows={rows} staffList={staffList}
+              rota={rota} periods={periods} rows={allRows} staffList={staffList}
               titleUrl={branding.forReport('rota').titleUrl} signer={branding.forReport('rota').signer} footerText={branding.footerText}
             />
           </PrintPortal>
@@ -617,6 +655,7 @@ function TimetableWorkspace({ campusId, tempId, campusFilter }) {
                 <TimetableGrid
                   periods={periods}
                   rows={rows}
+                  rotaRows={allRows}
                   subjects={subjects}
                   staffList={staffList}
                   savingSlot={savingSlot}
@@ -654,6 +693,7 @@ function TimetableWorkspace({ campusId, tempId, campusFilter }) {
         <PeriodDeleteDialog
           period={deletingPeriod}
           periods={periods}
+          rows={rows}
           saving={saving || deleting}
           onEmpty={confirmEmptyPeriod}
           onDelete={confirmDeletePeriod}

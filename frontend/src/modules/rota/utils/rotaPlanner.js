@@ -4,6 +4,8 @@ import { classLabelText } from '@/modules/homework/utils/labels'
 //   periods: [{ id, period_number, is_assembly, timings, slots: [{ class_group_id, section_id,
 //              staff_id_1, staff_id_2, subject1, subject2, label }] }]
 //   rows:    [{ classGroupId, classGroupName, sectionId, sectionName }]
+//   others:  rows of the other running session's classes (classes held back at promotion); `twin` = the
+//            same class as one of `rows`: both sit together, its rota follows by itself
 //   entries: [{ periodId, classGroupId, sectionId, absentStaffId, substituteStaffId, forced, forceReason, include }]
 
 export const entryKey = (e) => `${e.periodId}-${e.classGroupId}-${e.sectionId}-${e.absentStaffId}`
@@ -38,11 +40,20 @@ const subjectsOf = (slot, staffId) => {
   return out
 }
 
-// A teacher's periods (teaching periods only) in timetable order.
+// The saved rota as one session's page shows it: entries of a twin class are left out (they say the
+// same as this session's class), other classes of the other session stay.
+export const rotaOfPage = (rota, rows, others) => {
+  if (!rota?.entries) return rota
+  const has = (list, e) => list.some((r) => r.classGroupId === e.classGroupId && r.sectionId === e.sectionId)
+  return { ...rota, entries: rota.entries.filter((e) => has(rows, e) || has(others.filter((o) => !o.twin), e)) }
+}
+
+// A teacher's periods in this session (teaching periods only) in timetable order.
 export const periodsOfTeacher = (periods, rows, staffId) =>
   teachingPeriods(periods).flatMap((period) =>
     (period.slots ?? [])
-      .filter((s) => s.staff_id_1 === staffId || s.staff_id_2 === staffId)
+      .filter((s) => (s.staff_id_1 === staffId || s.staff_id_2 === staffId)
+        && rows.some((r) => r.classGroupId === s.class_group_id && r.sectionId === s.section_id))
       .map((slot) => ({
         periodId: period.id,
         periodNumber: period.period_number,
@@ -55,16 +66,18 @@ export const periodsOfTeacher = (periods, rows, staffId) =>
       })),
   )
 
-// Why a teacher cannot simply take `periodId` (empty list = free).
-export const busyReasons = (staffId, periodId, { periods, rows, absentIds, entries, exceptKey }) => {
+// Why a teacher cannot simply take `periodId` (empty list = free). `kept` = the other session's saved
+// rota entries of the day (they stay as they are).
+export const busyReasons = (staffId, periodId, { periods, rows, others = [], kept = [], absentIds, entries, exceptKey }) => {
+  const names = [...rows, ...others]
   const reasons = []
   if (absentIds.has(staffId)) reasons.push('absent')
   const period = periods.find((p) => p.id === periodId)
   const own = (period?.slots ?? []).find((s) => s.staff_id_1 === staffId || s.staff_id_2 === staffId)
-  if (own) reasons.push(`own class ${classLabelOf(rows, own.class_group_id, own.section_id)}`)
-  const other = entries.find((e) =>
+  if (own) reasons.push(`own class ${classLabelOf(names, own.class_group_id, own.section_id)}`)
+  const other = [...entries, ...kept].find((e) =>
     e.include !== false && e.substituteStaffId === staffId && e.periodId === periodId && entryKey(e) !== exceptKey)
-  if (other) reasons.push(`rota: ${classLabelOf(rows, other.classGroupId, other.sectionId)}`)
+  if (other) reasons.push(`rota: ${classLabelOf(names, other.classGroupId, other.sectionId)}`)
   return reasons
 }
 

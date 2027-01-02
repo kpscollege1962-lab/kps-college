@@ -37,8 +37,10 @@ export default function UnpaidList({ campusId, sessionId, onPick, selectedId, on
     return out
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const [m, y] = period === 'all' ? [null, null] : period.split('-').map(Number)
+  // collect: what is collected in this session (promoted students are left out of the old one; their
+  // old unpaid months come with the new session's)
   const params = {
-    sessionId, limit: 500,
+    sessionId, limit: 500, collect: true,
     ...(status !== 'all' ? { status } : {}),
     ...(classId !== 'all' ? { classGroupId: classId } : {}),
     ...(m ? { month: m, year: y } : {}),
@@ -82,7 +84,7 @@ export default function UnpaidList({ campusId, sessionId, onPick, selectedId, on
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-medium">{c.student?.fullName}</p>
               <p className="truncate text-[11px] text-muted-foreground">
-                <RichText text={classLabelText(c.class?.className, c.class?.sectionName)} ordinal /> · {periodOf(c)}{c.familyNo ? ` · ${c.familyNo}` : ''}
+                <RichText text={classLabelText(c.class?.className, c.class?.sectionName)} ordinal /> · {periodOf(c)}{c.fromSession ? ` · old dues (${c.fromSession})` : ''}{c.familyNo ? ` · ${c.familyNo}` : ''}
               </p>
             </div>
             <span className={cn('shrink-0 text-xs font-semibold', c.balance > 0 ? 'text-red-600 dark:text-red-400' : 'text-emerald-600')}>

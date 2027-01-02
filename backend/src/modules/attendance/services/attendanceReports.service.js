@@ -3,6 +3,7 @@ const {
   AttendanceRecord, AttendanceSession, Section, ClassGroup, Student, StudentContact, Enrollment, AcademicSession,
 } = require('../../../models');
 const ApiError = require('../../../utils/ApiError');
+const { REGISTER_STATUSES, isMoved } = require('../utils/registerStudents');
 
 // Each listed student's attendance up to `upTo` (submitted registers of this campus + session):
 // days absent in a row ending on `upTo` (register days of the student, newest first), this month
@@ -155,13 +156,9 @@ const getClassRegisterReport = async ({ campusId, sessionId, sectionId, dateFrom
   if (!section) throw new ApiError(404, 'Section not found');
 
   const enrollments = await Enrollment.findAll({
-    where: { section_id: sectionIdInt, status: 'active' },
+    where: { section_id: sectionIdInt, status: REGISTER_STATUSES },
     include: [{ model: Student, as: 'student', required: true }],
   });
-  const students = enrollments
-    .map((e) => e.student)
-    .sort((a, b) => a.full_name.localeCompare(b.full_name));
-
   const attendanceSessions = await AttendanceSession.findAll({
     where: {
       campus_id: campusIdInt,
@@ -184,6 +181,13 @@ const getClassRegisterReport = async ({ campusId, sessionId, sectionId, dateFrom
       raw: true,
     })
     : [];
+
+  // students promoted since: in the periods they were marked
+  const marked = new Set(records.map((r) => r.student_id));
+  const students = enrollments
+    .filter((e) => !isMoved(e) || marked.has(e.student_id))
+    .map((e) => e.student)
+    .sort((a, b) => a.full_name.localeCompare(b.full_name));
 
   const statusByStudentAndSession = {};
   records.forEach((r) => {

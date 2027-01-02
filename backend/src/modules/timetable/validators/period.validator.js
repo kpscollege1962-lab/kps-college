@@ -41,11 +41,19 @@ const deletePeriodRules = [
   ...periodIdParamRules,
 ];
 
+// The session whose classes are shown: only its lessons / break sides are touched.
+const sessionIdBody = body('sessionId')
+  .optional({ nullable: true })
+  .isInt({ min: 1 }).withMessage('Invalid session');
+
+const emptyPeriodRules = [...deletePeriodRules, sessionIdBody];
+
 // ── PATCH /periods/:periodId/breaks ──────────────────────────────────────────
 
 const updateBreakRules = [
   ...campusIdParamRules,
   ...periodIdParamRules,
+  sessionIdBody,
 
   body('fdBreakDuration')
     .optional({ nullable: true })
@@ -79,4 +87,4 @@ const updateBreakRules = [
     .isInt({ min: 1 }).withMessage('Invalid sectionId in afterSlots'),
 ];
 
-module.exports = { createPeriodRules, batchUpdateTimingsRules, deletePeriodRules, updateBreakRules };
+module.exports = { createPeriodRules, batchUpdateTimingsRules, deletePeriodRules, emptyPeriodRules, updateBreakRules };

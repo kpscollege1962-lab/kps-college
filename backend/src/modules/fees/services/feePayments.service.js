@@ -1,8 +1,9 @@
-const { FeeChallan, FeeChallanItem, FeeHead, FeePayment, FinanceAccount, sequelize } = require('../../../models');
+const { FeeChallan, FeeChallanItem, FeeHead, FeePayment, FinanceAccount, Campus, sequelize } = require('../../../models');
 const { PARTS, PART_KEYS, challanParts } = require('../utils/challanParts');
 const ApiError = require('../../../utils/ApiError');
 const { money, receiptNoFor, OPEN, statusFor, getFeeSettings, localToday } = require('../utils/feeMath');
 const { applyFineIfDue, getChallanDetail } = require('./feeChallans.service');
+const { campusOfChallan, campusesOfChallans } = require('../utils/movedOn');
 const { defaultAccount, findAccount, postTxn, voidBySource, usable, checkEntryDate } = require('../../finance/services/ledger.service');
 
 const lockOpenChallan = async (challanId, campusId, transaction) => {
@@ -123,9 +124,20 @@ const paymentInside = async ({ challanId, campusId, amount, paymentDate, method,
   return payment.id;
 };
 
+// An old due of a student who moved to this campus (Female Campus → Male Campus at promotion): the
+// challan is the old campus's, so the money goes into THAT campus's default / printed account, like
+// a family payment taken at the other counter.
+const atHome = async (args, home) => {
+  if (home === args.campusId) return args;
+  const here = await Campus.findByPk(args.campusId, { attributes: ['id', 'name'] });
+  return { ...args, campusId: home, accountId: undefined, notes: args.notes || `Received at ${here?.name ?? 'the other campus'}` };
+};
+
 const recordPayment = async (args) => {
-  const paymentId = await sequelize.transaction((transaction) => paymentInside(args, transaction));
-  const detail = await getChallanDetail(args.challanId, args.campusId);
+  const home = await campusOfChallan(args.challanId, args.campusId, { paying: true });
+  const at = await atHome(args, home);
+  const paymentId = await sequelize.transaction((transaction) => paymentInside(at, transaction));
+  const detail = await getChallanDetail(args.challanId, home);
   return { paymentId, ...detail };
 };
 
@@ -135,14 +147,17 @@ const recordPayments = async ({ campusId, items, ...common }) => {
   if (!items?.length) throw new ApiError(422, 'Enter at least one amount');
   const ids = items.map((i) => Number(i.challanId));
   if (new Set(ids).size !== ids.length) throw new ApiError(422, 'A challan is in the list twice');
+  const homes = await campusesOfChallans(ids, campusId, { paying: true });
+  const payments = [];
+  for (const it of items) payments.push(await atHome({ ...common, campusId, challanId: Number(it.challanId), amount: it.amount }, homes.get(Number(it.challanId))));
   const paymentIds = await sequelize.transaction(async (transaction) => {
     const out = [];
-    for (const it of items) out.push(await paymentInside({ ...common, campusId, challanId: Number(it.challanId), amount: it.amount }, transaction));
+    for (const p of payments) out.push(await paymentInside(p, transaction));
     return out;
   });
   const results = [];
   for (let i = 0; i < items.length; i += 1) {
-    const detail = await getChallanDetail(Number(items[i].challanId), campusId);
+    const detail = await getChallanDetail(Number(items[i].challanId), homes.get(Number(items[i].challanId)));
     results.push({ challanId: Number(items[i].challanId), paymentId: paymentIds[i], ...detail });
   }
   return { results };

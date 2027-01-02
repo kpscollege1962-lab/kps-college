@@ -153,6 +153,17 @@ const studentsData = async (campusId, session, ids = null, { leavers = false, cu
   return out;
 };
 
+// The student's details with the class of ONE enrollment, whatever its status (a fee card belongs to
+// its enrollment: after promotion the old one still says the old class). Map(enrollmentId -> data).
+const enrollmentsData = async (ids) => {
+  const rows = ids.length ? await Enrollment.findAll({
+    where: { id: ids },
+    attributes: ['id', 'student_id', 'class_no', 'class_group_id', 'section_id', 'status', 'left_on', 'status_reason'],
+    include: studentIncludes(),
+  }) : [];
+  return new Map(rows.filter((e) => e.student).map((e) => [e.id, studentRow(e)]));
+};
+
 // Students who left this campus and are not active anywhere: their latest Left / Transferred
 // enrollment here. Map(studentId -> data with _left { on, reason, status }).
 // statuses: which leavers (default every kind: Left school, Transferred, Passed out)
@@ -245,4 +256,4 @@ const peopleData = async (campusId, type, ids = null, { leavers = false, current
   return { session, map: out };
 };
 
-module.exports = { activeSession, commonData, peopleData, studentsData, leaversData, shortDate, longDate, day };
+module.exports = { activeSession, commonData, peopleData, studentsData, enrollmentsData, leaversData, shortDate, longDate, day };

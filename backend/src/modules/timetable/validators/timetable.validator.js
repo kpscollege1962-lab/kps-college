@@ -1,4 +1,4 @@
-const { param, query } = require('express-validator');
+const { body, param, query } = require('express-validator');
 
 // ── Shared param rules (imported by period.validator and slot.validator) ────────
 
@@ -31,4 +31,11 @@ const getTimetableQueryRules = [
     .isInt({ min: 1 }).withMessage('Session ID must be a valid identifier'),
 ];
 
-module.exports = { campusIdParamRules, periodIdParamRules, classTimetableQueryRules, getTimetableQueryRules };
+// ── POST /copy: the session whose classes are filled ────────────────────────────
+
+const copyTimetableRules = [
+  body('sessionId')
+    .isInt({ min: 1 }).withMessage('Session ID must be a valid identifier'),
+];
+
+module.exports = { campusIdParamRules, periodIdParamRules, classTimetableQueryRules, getTimetableQueryRules, copyTimetableRules };

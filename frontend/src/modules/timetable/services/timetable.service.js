@@ -10,7 +10,7 @@ import {
   updatePeriodBreaksApi,
   batchUpdateTimingsApi,
   swapSlotsApi,
-  emptyPeriodApi, setSlotsApi,
+  emptyPeriodApi, setSlotsApi, copyPreviewApi, copyTimetableApi,
   listTempsApi, tempOnApi, getTempApi, createTempApi, updateTempApi, issueTempApi, withdrawTempApi, deleteTempApi,
   savePrintSettingsApi,
 } from '../api/timetable.api'
@@ -24,8 +24,13 @@ export const getClassTimetableService = (campusId, classGroupId, sectionId) =>
 export const createPeriodService = (campusId, data, tempId) =>
   handleApiCall(() => createPeriodApi(campusId, data, tempId), 'Failed to create period')
 
-export const emptyPeriodService = (campusId, periodId) =>
-  handleApiCall(() => emptyPeriodApi(campusId, periodId), 'Failed to empty the period')
+export const emptyPeriodService = (campusId, periodId, sessionId) =>
+  handleApiCall(() => emptyPeriodApi(campusId, periodId, sessionId), 'Failed to empty the period')
+
+export const copyPreviewService = (campusId, sessionId) =>
+  handleApiCall(() => copyPreviewApi(campusId, sessionId), 'Failed to look for an earlier timetable')
+export const copyTimetableService = (campusId, sessionId) =>
+  handleApiCall(() => copyTimetableApi(campusId, sessionId), 'Failed to copy the timetable')
 
 export const setSlotsService = (campusId, cells) =>
   handleApiCall(() => setSlotsApi(campusId, cells), 'Failed to change the timetable')

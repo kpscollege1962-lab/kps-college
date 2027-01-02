@@ -212,6 +212,11 @@ const RECORD_CHECKS = [
      WHERE r.student_id = :student AND a.campus_id = :campus AND a.session_id = :session`],
   ['libraryLoans', 'library loans', 'SELECT COUNT(*) n FROM library_loans WHERE enrollment_id = :id'],
   ['requests', 'leave / document requests', 'SELECT COUNT(*) n FROM student_requests WHERE enrollment_id = :id'],
+  // the database would remove (or unlink) these silently with the enrollment
+  ['classTests', 'class test marks', 'SELECT COUNT(*) n FROM class_test_marks WHERE enrollment_id = :id'],
+  ['examFines', 'exam fines', 'SELECT COUNT(*) n FROM exam_fines WHERE enrollment_id = :id'],
+  ['discipline', 'disciplinary records', 'SELECT COUNT(*) n FROM discipline_records WHERE enrollment_id = :id'],
+  ['feeClearance', 'fee clearance', 'SELECT COUNT(*) n FROM fee_clearances WHERE enrollment_id = :id'],
 ];
 
 const recordsOf = async (enrollmentId) => {
@@ -222,7 +227,8 @@ const recordsOf = async (enrollmentId) => {
   const records = RECORD_CHECKS.map(([key, label], i) => ({ key, label, count: counts[i] })).filter((r) => r.count > 0);
   const [[fee], [lib]] = await Promise.all([
     sequelize.query(`SELECT COUNT(*) n, COALESCE(SUM(total_amount - paid_amount), 0) owed FROM fee_challans
-      WHERE enrollment_id = :id AND status IN ('unpaid','partial','overdue')`, { replacements, type: sequelize.QueryTypes.SELECT }),
+      WHERE status IN ('unpaid','partial','overdue') AND (enrollment_id = :id
+        ${e.status === 'completed' ? '' : "OR enrollment_id IN (SELECT id FROM enrollments WHERE student_id = :student AND status = 'completed')"})`, { replacements, type: sequelize.QueryTypes.SELECT }),
     sequelize.query('SELECT COUNT(*) n FROM library_loans WHERE student_id = :student AND returned_on IS NULL',
       { replacements, type: sequelize.QueryTypes.SELECT }),
   ]);

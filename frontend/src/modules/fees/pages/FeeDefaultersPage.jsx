@@ -20,7 +20,8 @@ import ReportTitle from '@/components/print/ReportTitle'
 import { useSheetBranding } from '@/modules/homework/hooks/useSheetBranding'
 
 // Fees → Defaulters: students whose challan is past its due date and not fully paid, biggest
-// amount first, with how many months, the late fine waiting and the parents' numbers.
+// amount first, with how many months, the late fine waiting and the parents' numbers. One row per
+// student; a promoted student is listed in the new session, with the old session's unpaid months.
 export default function FeeDefaultersPage() {
   const ctx = useOutletContext()
   if (ctx.campusId !== 'all') return <FeeDefaultersPageCampus {...ctx} />
@@ -90,7 +91,7 @@ function FeeDefaultersPageCampus({ campusId, sessionId, campusQuery }) {
       </thead>
       <tbody className={forPrint ? '' : 'divide-y divide-border'}>
         {rows.map((r) => (
-          <tr key={r.challanId} className={forPrint ? '' : 'align-top'}>
+          <tr key={r.enrollmentId} className={forPrint ? '' : 'align-top'}>
             <td className={cn('px-3 py-2', forPrint && 'border border-black px-1.5 py-1')}>
               <p className="font-medium">{r.student.fullName}</p>
               <p className="text-[11px] text-muted-foreground">{r.student.fatherName} · GR {r.student.grNo}</p>
@@ -100,7 +101,7 @@ function FeeDefaultersPageCampus({ campusId, sessionId, campusQuery }) {
             </td>
             <td className={cn('px-3 py-2', forPrint && 'border border-black px-1.5 py-1', !forPrint && r.monthsPending > 1 && 'font-semibold text-red-600 dark:text-red-400')}>{r.monthsPending}</td>
             <td className={cn('whitespace-nowrap px-3 py-2 text-xs', forPrint && 'border border-black px-1.5 py-1')}>
-              {periodOf(r)}<br /><span className="text-muted-foreground">due {longDate(r.dueDate)} · {r.daysLate} day(s) late</span>
+              {(r.challans ?? [r]).map((c) => periodOf(c)).join(', ')}<br /><span className="text-muted-foreground">due {longDate(r.dueDate)} · {r.daysLate} day(s) late</span>
             </td>
             <td className={cn('px-3 py-2 text-right tabular-nums', forPrint && 'border border-black px-1.5 py-1')}>
               <span className="font-semibold text-red-600 dark:text-red-400">{rupees(r.balance)}</span>

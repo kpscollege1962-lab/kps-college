@@ -3,9 +3,32 @@ const {
   ClassGroup, Section, Staff, StaffPosting,
 } = require('../../../models');
 const { slotIncludes } = require('./slot.service');
+const { posKey, loadRows, twinMap } = require('../utils/twinClasses');
+const { runningClasses, clashScope } = require('../../../utils/runningClasses');
 const ApiError = require('../../../utils/ApiError');
 
 // ── GET full campus timetable ──────────────────────────────────────────────────
+
+// The periods are shared by every session. The page shows ONE session's classes (`rows`), but a teacher
+// may also be busy in another running session (classes held back at promotion): those classes come as
+// `others` [{ classGroupId, sectionId, classGroupName "9th · 2026", sectionName, twin }] (twin = it is
+// the same class as one of `rows`: they sit together). Lessons of any other class (finished session,
+// emptied class) are left out.
+const otherRunning = async (campusId, rows) => {
+  if (!rows.length) return [];
+  const live = await runningClasses(campusId);
+  const mine = new Set(rows.map((r) => r.classGroupId));
+  const ids = [...await clashScope(campusId, rows[0].classGroupId)].filter((id) => live.has(id) && !mine.has(id));
+  if (!ids.length) return [];
+  const all = await loadRows([...mine, ...ids]);
+  const twins = twinMap(all);
+  const shown = new Set(rows.map((r) => posKey(r.classGroupId, r.sectionId)));
+  return all.filter((r) => !mine.has(r.classGroupId)).map((r) => ({
+    classGroupId: r.classGroupId, sectionId: r.sectionId,
+    classGroupName: `${r.className} · ${r.sessionName}`, sectionName: r.sectionName,
+    twin: [...(twins.get(r.key) ?? [])].some((k) => shown.has(k)),
+  }));
+};
 
 // tempId: 0 = the normal timetable, else a temporary timetable (step 59).
 const getCampusTimetable = async ({ campusId, sessionId, tempId = 0 }) => {
@@ -74,7 +97,15 @@ const getCampusTimetable = async ({ campusId, sessionId, tempId = 0 }) => {
     return (a.sectionName ?? '').localeCompare(b.sectionName ?? '');
   });
 
-  return { periods, rows };
+  // ── 5. Only the lessons of this session and of the other running classes ─────
+  const others = tempId ? [] : await otherRunning(campusId, rows);
+  const known = new Set([...rows, ...others].map((r) => posKey(r.classGroupId, r.sectionId)));
+  const shown = periods.map((p) => {
+    const period = p.toJSON();
+    return { ...period, slots: (period.slots ?? []).filter((s) => known.has(posKey(s.class_group_id, s.section_id))) };
+  });
+
+  return { periods: shown, rows, others };
 };
 
 // ── GET class timetable ────────────────────────────────────────────────────────

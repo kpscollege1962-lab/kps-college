@@ -20,16 +20,19 @@ export const useStudents = () => {
   // Stores the last params used so refresh calls stay consistent
   const lastParamsRef = useRef({})
   const limitRef      = useRef(DEFAULT_LIMIT)
+  const requestRef    = useRef(0) // the newest request: an older answer never replaces its list
 
   const fetchStudents = useCallback(async (params = {}) => {
     const merged = { limit: limitRef.current, page, ...lastParamsRef.current, ...params }
     if (params.limit !== undefined) { limitRef.current = params.limit; setLimit(params.limit) }
     lastParamsRef.current = merged
+    const request = ++requestRef.current
 
     setLoading(true)
     setError(null)
 
     const result = await listStudentsService({ ...merged })
+    if (request !== requestRef.current) return
 
     setLoading(false)
 

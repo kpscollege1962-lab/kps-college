@@ -4,6 +4,8 @@ const {
 } = require('../../../models');
 const { money, OPEN, getFeeSettings, fineDueOn, periodLabel, localToday } = require('../utils/feeMath');
 
+const { collectScope } = require('../utils/movedOn');
+
 const userName = (u) => (u ? [u.first_name, u.last_name].filter(Boolean).join(' ') || u.username || null : null);
 const classOf = (e) => ({
   classGroupId: e.class_group_id, className: e.classGroup?.name ?? null, level: e.classGroup?.level ?? 0,
@@ -12,22 +14,26 @@ const classOf = (e) => ({
 
 // ── Defaulters ───────────────────────────────────────────────────────────────────
 // Students with an open challan past its due date: what they owe, since when, and the parents' numbers.
+// One row per STUDENT (all their overdue challans together, `challans` lists them), under the class
+// of today: the old session's unpaid challans of a promoted student are here with the new ones, and
+// the old session does not list that student any more (utils/movedOn.js).
 // Ranges: due date from / to, amount owed min / max, at least N months pending.
 const defaulters = async ({ campusId, sessionId, classGroupId, sectionId, dueFrom, dueTo, minBalance, maxBalance, minMonths }) => {
   const today = localToday();
   const due = { [Op.lt]: today };
   if (dueFrom) due[Op.gte] = String(dueFrom).slice(0, 10);
   if (dueTo && String(dueTo).slice(0, 10) < today) due[Op.lte] = String(dueTo).slice(0, 10);
-  const settings = await getFeeSettings(campusId);
-  const enrollmentWhere = {};
-  if (classGroupId) enrollmentWhere.class_group_id = classGroupId;
-  if (sectionId) enrollmentWhere.section_id = sectionId;
+  const settingsOf = new Map([[campusId, await getFeeSettings(campusId)]]);
+  const scope = await collectScope({ campusId, sessionId, classGroupId, sectionId });
 
   const challans = await FeeChallan.findAll({
-    where: { campus_id: campusId, session_id: sessionId, status: { [Op.in]: OPEN }, due_date: due },
+    where: {
+      [Op.or]: [{ campus_id: campusId, session_id: sessionId, enrollment_id: scope.own }, { enrollment_id: [...scope.old.keys()] }],
+      status: { [Op.in]: OPEN }, due_date: due,
+    },
     include: [
       {
-        model: Enrollment, as: 'enrollment', required: true, where: enrollmentWhere,
+        model: Enrollment, as: 'enrollment', required: true,
         include: [
           {
             model: Student, as: 'student', attributes: ['id', 'full_name', 'father_name', 'gr_no', 'gender'],
@@ -41,28 +47,48 @@ const defaulters = async ({ campusId, sessionId, classGroupId, sectionId, dueFro
     ],
   });
 
-  const rows = challans.map((c) => {
-    const arrears = c.items.filter((i) => i.kind === 'arrears');
+  for (const c of challans) if (!settingsOf.has(c.campus_id)) settingsOf.set(c.campus_id, await getFeeSettings(c.campus_id));
+  const byStudent = new Map();
+  for (const c of challans) {
     const balance = money(money(c.total_amount) - money(c.paid_amount));
-    const s = c.enrollment.student;
-    return {
+    if (!(balance > 0)) continue;
+    const due0 = scope.old.get(c.enrollment_id);
+    const e = due0?.current ?? c.enrollment;
+    if (!byStudent.has(e.id)) byStudent.set(e.id, { e, s: c.enrollment.student, list: [] });
+    byStudent.get(e.id).list.push({
       challanId: c.id,
       challanNo: c.challan_no,
-      enrollmentId: c.enrollment_id,
       period: periodLabel(c.month, c.year),
       group: c.challan_group || '',
       dueDate: c.due_date,
-      daysLate: Math.max(0, Math.round((Date.parse(today) - Date.parse(c.due_date)) / 86400000)),
-      monthsPending: 1 + arrears.length,
+      fromSession: due0 ? due0.old.session?.name ?? null : null,
+      monthsPending: 1 + c.items.filter((i) => i.kind === 'arrears').length,
       balance,
-      pendingFine: fineDueOn(c, c.items, settings, today),
+      pendingFine: fineDueOn(c, c.items, settingsOf.get(c.campus_id), today),
+    });
+  }
+  const rows = [...byStudent.values()].map(({ e, s, list }) => {
+    list.sort((a, b) => String(a.dueDate).localeCompare(String(b.dueDate)) || a.challanId - b.challanId);
+    const first = list[0]; // the oldest unpaid one: owed since then
+    return {
+      challanId: first.challanId,
+      challanNo: first.challanNo,
+      enrollmentId: e.id,
+      period: first.period,
+      group: first.group,
+      challans: list,
+      dueDate: first.dueDate,
+      daysLate: Math.max(0, Math.round((Date.parse(today) - Date.parse(first.dueDate)) / 86400000)),
+      monthsPending: list.reduce((n, x) => n + x.monthsPending, 0),
+      balance: money(list.reduce((n, x) => n + x.balance, 0)),
+      pendingFine: money(list.reduce((n, x) => n + x.pendingFine, 0)),
       student: {
         id: s.id, fullName: s.full_name, fatherName: s.father_name, grNo: s.gr_no,
         contacts: (s.contacts ?? [])
           .map((x) => ({ id: x.id, label: x.label, name: x.name, phone: x.phone, isPrimary: Boolean(x.is_primary) }))
           .sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary)),
       },
-      class: classOf(c.enrollment),
+      class: classOf(e),
     };
   }).filter((r) => r.balance > 0
       && (minBalance == null || r.balance >= minBalance)

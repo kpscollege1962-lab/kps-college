@@ -82,5 +82,8 @@ export const CHALLAN_GROUP_SUGGESTIONS = ['Transport', 'Examination', 'Fines']
 export const groupName = (g) => g || 'Main fee'
 // "Jan 2027" for the main fee challan, "Jan 2027 · Transport" for a separate one
 export const periodOf = (c) => (c?.group ? `${c.period} · ${c.group}` : c?.period ?? '')
+// An old due = an unpaid challan of the session a student was promoted from, collected with the new
+// ones (`fromSession`). It prints as it was billed: the class and enrollment of that session.
+export const asBilled = (c) => (c?.fromSession && c.billedEnrollmentId ? { ...c, enrollmentId: c.billedEnrollmentId, class: c.billedClass } : c)
 // the printed title: "FEE CHALLAN" / "TRANSPORT CHALLAN"
 export const challanTitle = (c, word = 'FEE CHALLAN') => (c?.group ? `${String(c.group).toUpperCase()} CHALLAN` : word)

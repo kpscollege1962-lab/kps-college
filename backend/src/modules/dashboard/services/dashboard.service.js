@@ -192,6 +192,9 @@ const studentDashboard = async (userId) => {
   const { enrollment, activeSession: session } = await getMyActiveEnrollment(userId);
   const today = localToday();
   const monthStart = `${today.slice(0, 7)}-01`;
+  // what is still owed on the session before (promoted) is paid now too
+  const { olderOf } = require('../../fees/utils/movedOn');
+  const feeEnrollments = [enrollment.id, ...((await olderOf([enrollment])).get(enrollment.id) ?? []).map((o) => o.id)];
   const [records, homework, challans, exams] = await Promise.all([
     AttendanceRecord.findAll({
       where: { student_id: enrollment.student_id },
@@ -200,7 +203,7 @@ const studentDashboard = async (userId) => {
       raw: true,
     }),
     myHomeworkSummary(userId),
-    FeeChallan.findAll({ where: { enrollment_id: enrollment.id, status: ['unpaid', 'partial', 'overdue'] }, attributes: ['total_amount', 'paid_amount', 'due_date'], raw: true }),
+    FeeChallan.findAll({ where: { enrollment_id: feeEnrollments, status: ['unpaid', 'partial', 'overdue'] }, attributes: ['total_amount', 'paid_amount', 'due_date'], raw: true }),
     Exam.findAll({ where: { campus_id: enrollment.campus_id, session_id: session.id, status: 'published' }, order: [['start_date', 'DESC'], ['id', 'DESC']], attributes: ['id'], raw: true }),
   ]);
   const att = { present: 0, absent: 0, late: 0, leave: 0 };

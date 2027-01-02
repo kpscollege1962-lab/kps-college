@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useOutletContext, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import { useAbility } from '@casl/react'
-import { Ban, ChevronDown, ChevronRight, FilePlus2, Printer, ReceiptText, Wallet } from 'lucide-react'
+import { ArrowRight, Ban, ChevronDown, ChevronRight, FilePlus2, Printer, ReceiptText, Wallet } from 'lucide-react'
 import { AbilityContext } from '@/casl/AbilityProvider'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -15,13 +15,14 @@ import {
 import RichText from '@/modules/homework/components/RichText'
 import { classLabelText } from '@/modules/homework/utils/labels'
 import ParentContacts from '@/modules/attendance/components/ParentContacts'
+import { useSessionContext } from '@/shells/portal/hooks/useSessionContext'
 import { useCampusPrintBranding } from '@/modules/timetable/hooks/useCampusPrintBranding'
 import { useFeeQuery } from '../hooks/useFeeQuery'
 import {
   studentFeeAccountService, getFeeSettingsService, waiveFeeFineService, cancelFeeChallanService, generateFeeChallansService,
   getFamilyService, leaveFamilyChallanService,
 } from '../services/feeOffice.service'
-import { CHALLAN_STATUS, concessionText, kindLabel, longDate, methodLabel, monthRangeText, periodOf, rupees } from '../utils/feeFormat'
+import { CHALLAN_STATUS, asBilled, concessionText, kindLabel, longDate, methodLabel, monthRangeText, periodOf, rupees } from '../utils/feeFormat'
 import ChallanPrintMenu from '../components/ChallanPrintMenu'
 import StudentSearch from '../components/StudentSearch'
 import UnpaidList from '../components/UnpaidList'
@@ -36,19 +37,28 @@ import { usePrintJob } from '../components/FeePrint'
 import { useFeeCards } from '../hooks/useFeeCards'
 import { useFeePrintouts } from '../hooks/useFeePrintouts'
 
+const ENROLLMENT_TEXT = { completed: 'Session completed', passed_out: 'Passed out', withdrawn: 'Left school', transferred: 'Transferred' }
+
 // Fees → Collect fee: the counter. Find a student, see what they owe, receive a payment (receipt
 // printed), print the challan, waive a late fine, cancel a challan or void a receipt. The student
 // is in the URL (?student=<enrollmentId>).
+// A student promoted to another session is not collected from in the old one: the account there only
+// shows its challans (see, print) and where the student is now. In the new session the old unpaid
+// months are paid together with the new ones; the next challan made brings them in as arrears.
 export default function FeeCollectPage() {
-  const { campusId, sessionId } = useOutletContext()
+  const { campusId, sessionId, sessionName, campusQuery } = useOutletContext()
+  const { sessions, selectSession } = useSessionContext()
   const ability = useAbility(AbilityContext)
   const [params, setParams] = useSearchParams()
-  const enrollmentId = Number(params.get('student')) || null
+  const urlId = Number(params.get('student')) || null
 
   const account = useFeeQuery(
-    enrollmentId ? `${campusId}|${sessionId}|${enrollmentId}` : null,
-    () => studentFeeAccountService(campusId, enrollmentId, { sessionId }),
+    urlId ? `${campusId}|${sessionId}|${urlId}` : null,
+    () => studentFeeAccountService(campusId, urlId, { sessionId }),
   )
+  // the session switched with a student open: the server answers with the same student's
+  // enrollment of the session picked
+  const enrollmentId = account.data?.enrollmentId ?? urlId
   const settings = useFeeQuery(`${campusId}|settings`, () => getFeeSettingsService(campusId))
   const branding = useCampusPrintBranding(campusId)
   const { print, portal } = usePrintJob()
@@ -70,13 +80,27 @@ export default function FeeCollectPage() {
 
   const acc = account.data
   const feeSettings = settings.data?.settings
+  // promoted out of this session: nothing is collected here
+  const moved = acc?.movedTo ?? null
+  const movedSession = moved ? sessions.find((s) => s.id === moved.sessionId) : null
+  // the other campus opens only for accounts that pick the campus (Super Admin / School Admin)
+  const canOpenMoved = Boolean(movedSession) && (moved.campusId === campusId || Boolean(campusQuery))
+  const openMoved = () => {
+    const next = new URLSearchParams(params)
+    next.set('student', String(moved.enrollmentId))
+    if (campusQuery) next.set('campus', String(moved.campusId))
+    selectSession(movedSession)
+    setParams(next)
+  }
+  // who and which class a challan / receipt prints: an old due keeps the class it was billed for
+  const printable = (c) => ({ ...asBilled(c), student: acc.student, class: c.billedClass ?? c.class ?? acc.class })
   // variant: 'bank' (3 copies) | 'cash' (school copy + fee card), from the print menu
   const printChallan = async (challan, variant) => {
-    const node = await printouts.challanOrFamily({ ...challan, student: acc.student, class: acc.class }, feeSettings, branding.titleUrl, variant, sessionId)
+    const node = await printouts.challanOrFamily(printable(challan), feeSettings, branding.titleUrl, variant, challan.sessionId ?? sessionId)
     if (node) print(node, 'landscape')
   }
   const printReceipt = (challan, payment) => print(
-    printouts.receipts([{ challan: { ...challan, student: acc.student, class: acc.class }, payment }], feeSettings, branding.titleUrl),
+    printouts.receipts([{ challan: printable(challan), payment }], feeSettings, branding.titleUrl),
   )
 
   const afterPayment = (result, { printReceipt: wantsReceipt }) => {
@@ -92,7 +116,7 @@ export default function FeeCollectPage() {
     if (!wants) return
     const pairs = results.map((r) => {
       const payment = r.challan.payments.find((p) => p.id === r.paymentId)
-      return payment && { challan: { ...r.challan, student: acc.student, class: acc.class }, payment }
+      return payment && { challan: printable(r.challan), payment }
     }).filter(Boolean)
     if (pairs.length) print(printouts.receipts(pairs, feeSettings, branding.titleUrl))
   }
@@ -142,12 +166,13 @@ export default function FeeCollectPage() {
 
   // A family challan: load the family (all the children's challans) and take one payment.
   // group: the challan group of that challan (the family's Transport challans are paid apart)
-  const openFamily = async (familyNo, group) => {
+  // session: the one the family's challans were made in (an old due: the old session)
+  const openFamily = async (familyNo, group, session = sessionId) => {
     setBusy(true)
-    const result = await getFamilyService(campusId, familyNo, { sessionId, group: group || 'main' })
+    const result = await getFamilyService(campusId, familyNo, { sessionId: session, group: group || 'main' })
     setBusy(false)
     if (!result.success) { toast.error(result.message); return }
-    setPayingFamily(result.data)
+    setPayingFamily({ ...result.data, sessionId: session })
   }
   // take this student off the family challan (the family ends when one child is left)
   const leaveFamily = async () => {
@@ -170,6 +195,11 @@ export default function FeeCollectPage() {
     else next.add(id)
     return next
   })
+
+  const historyProps = {
+    open: openHistory, onToggle: toggleHistory, onReceipt: printReceipt, onPrint: printChallan, onVoid: setVoiding,
+    canVoid: ability.can('void', 'FeePayment'), ready: Boolean(feeSettings), usual: printouts.defaultVariant,
+  }
 
   // Nobody picked and something to collect: one page = search + filters on top, the table below.
   const tableMode = !enrollmentId && Boolean(listRows?.some((c) => c.balance > 0)) && ability.can('create', 'FeePayment')
@@ -217,7 +247,7 @@ export default function FeeCollectPage() {
                   GR <span className="font-mono">{acc.student.grNo}</span> ·{' '}
                   <RichText text={classLabelText(acc.class.className, acc.class.sectionName)} ordinal />
                   {acc.class.classNo ? ` · Roll ${acc.class.classNo}` : ''}
-                  {acc.enrollmentStatus !== 'active' && <span className="text-amber-600"> · {acc.enrollmentStatus}</span>}
+                  {acc.enrollmentStatus !== 'active' && <span className="text-amber-600"> · {ENROLLMENT_TEXT[acc.enrollmentStatus] ?? acc.enrollmentStatus}</span>}
                 </p>
                 <div className="mt-2"><ParentContacts contacts={acc.student.contacts} fatherName={acc.student.fatherName} /></div>
                 {acc.concessions.filter((c) => c.state === 'active').length > 0 && (
@@ -227,10 +257,13 @@ export default function FeeCollectPage() {
                 )}
               </div>
               <div className="text-right">
-                <p className="text-xs text-muted-foreground">Owed now</p>
+                <p className="text-xs text-muted-foreground">{moved ? 'Unpaid on these challans' : 'Owed now'}</p>
                 <p className={cn('text-2xl font-bold', acc.totals.balance > 0 ? 'text-red-600 dark:text-red-400' : 'text-emerald-600')}>
                   {rupees(acc.totals.balance)}
                 </p>
+                {!moved && acc.totals.oldDues > 0 && (
+                  <p className="text-[11px] text-amber-700 dark:text-amber-400">{rupees(acc.totals.oldDues)} of it from session {[...new Set(acc.openChallans.map((c) => c.fromSession).filter(Boolean))].join(', ')}</p>
+                )}
                 <p className="text-[11px] text-muted-foreground">Paid this session {rupees(acc.totals.paid)}</p>
                 <Button type="button" size="xs" variant="outline" className="mt-2" disabled={feeCards.busy}
                   onClick={() => feeCards.printFeeCards(print, { sessionId, enrollmentId })} title="The session's fees month by month (design: Cards & certificates → Printouts)">
@@ -239,11 +272,25 @@ export default function FeeCollectPage() {
               </div>
             </div>
 
+            {moved && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-100">
+                <p className="min-w-0 flex-1">
+                  Now in <b><RichText text={classLabelText(moved.className, moved.sectionName)} ordinal /></b>, session <b>{moved.sessionName}</b>{moved.campusId !== campusId ? <> at <b>{moved.campusName}</b></> : null}.
+                  {' '}No fee is received in session {sessionName} any more{acc.totals.balance > 0 ? <>: the unpaid {rupees(acc.totals.balance)} is received in {moved.sessionName}</> : null}. The challans below are only to see and print.
+                </p>
+                {canOpenMoved && (
+                  <Button type="button" size="sm" onClick={openMoved}>Open in {moved.sessionName}<ArrowRight className="ml-1.5 size-3.5" /></Button>
+                )}
+              </div>
+            )}
+
+            {!moved && (<>
             <OwnFeesCard campusId={campusId} sessionId={sessionId} enrollmentId={enrollmentId} studentName={acc.student.fullName} />
             {/* fee clearance: close the account when the student leaves (needed for the SLC) */}
             <ClearanceCard campusId={campusId} studentId={acc.student.id} stamp={`${acc.totals.balance}|${acc.totals.paid}`}
               campusName={feeSettings?.campus?.name} onChanged={account.reload} />
             <SiblingsCard campusId={campusId} sessionId={sessionId} enrollmentId={enrollmentId} onOpen={(id) => pick({ enrollmentId: id })} onFamilyChanged={reloadAccount} />
+            </>)}
 
             {/* Several challans paid at once: owed, paid amount, balance */}
             {acc.openChallans.length > 0 && ability.can('create', 'FeePayment') && (
@@ -251,7 +298,7 @@ export default function FeeCollectPage() {
             )}
 
             {/* What is owed */}
-            {acc.openChallans.length === 0 ? (
+            {moved ? null : acc.openChallans.length === 0 ? (
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card p-4">
                 <p className="text-sm text-muted-foreground">Nothing is owed right now.</p>
                 {ability.can('create', 'FeeChallan') && (
@@ -264,7 +311,14 @@ export default function FeeCollectPage() {
               <div key={ch.id} className="rounded-2xl border-2 border-primary/30 bg-card p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <p className="font-semibold">{periodOf(ch)} <span className="font-mono text-xs text-muted-foreground">{ch.challanNo}</span></p>
+                    <p className="font-semibold">
+                      {periodOf(ch)} <span className="font-mono text-xs text-muted-foreground">{ch.challanNo}</span>
+                      {ch.fromSession && (
+                        <span className="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+                          Old dues · <RichText text={classLabelText(ch.billedClass?.className, ch.billedClass?.sectionName)} ordinal />, session {ch.fromSession}{ch.otherCampus ? `, ${ch.campusName}` : ''}
+                        </span>
+                      )}
+                    </p>
                     <p className={cn('text-xs', ch.isOverdue ? 'text-red-600 dark:text-red-400' : 'text-muted-foreground')}>
                       Due {longDate(ch.dueDate)}{ch.isOverdue ? ' · overdue' : ''}
                     </p>
@@ -277,9 +331,9 @@ export default function FeeCollectPage() {
                     <span>Family challan <b>{ch.familyNo}</b>: brothers / sisters pay together.</span>
                     <span className="flex flex-wrap gap-1">
                       {ability.can('create', 'FeePayment') && (
-                        <Button type="button" size="xs" variant="outline" disabled={busy} onClick={() => openFamily(ch.familyNo, ch.group)}>Receive family payment</Button>
+                        <Button type="button" size="xs" variant="outline" disabled={busy} onClick={() => openFamily(ch.familyNo, ch.group, ch.sessionId)}>Receive family payment</Button>
                       )}
-                      {ability.can('create', 'FeeChallan') && (
+                      {ability.can('create', 'FeeChallan') && !ch.fromSession && (
                         <Button type="button" size="xs" variant="ghost" disabled={busy} onClick={leaveFamily}>Separate</Button>
                       )}
                     </span>
@@ -313,67 +367,17 @@ export default function FeeCollectPage() {
               </div>
             ))}
 
-            {/* History */}
-            <div className="overflow-hidden rounded-2xl border border-border bg-card">
-              <p className="border-b border-border px-4 py-2 text-sm font-semibold">Challans this session</p>
-              {acc.challans.length === 0 && <p className="px-4 py-6 text-center text-sm text-muted-foreground">No challans yet.</p>}
-              <ul className="divide-y divide-border">
-                {acc.challans.map((ch) => {
-                  const isOpen = openHistory.has(ch.id)
-                  return (
-                    <li key={ch.id}>
-                      <button type="button" onClick={() => toggleHistory(ch.id)} className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm hover:bg-accent/30">
-                        {isOpen ? <ChevronDown className="size-4 shrink-0" /> : <ChevronRight className="size-4 shrink-0" />}
-                        <span className="w-20 shrink-0 font-medium">{periodOf(ch)}</span>
-                        <span className="hidden w-24 shrink-0 font-mono text-xs text-muted-foreground sm:inline">{ch.challanNo}</span>
-                        <span className="flex-1 text-xs text-muted-foreground">
-                          {rupees(ch.total)} · paid {rupees(ch.paid)}{ch.carriedToChallanNo ? ` · carried to ${ch.carriedToChallanNo}` : ''}
-                        </span>
-                        <StatusBadge status={ch.status} />
-                      </button>
-                      {isOpen && (
-                        <div className="space-y-3 bg-muted/30 px-4 py-3">
-                          <ChallanLines challan={ch} />
-                          {ch.payments.length > 0 && (
-                            <div className="space-y-1">
-                              <p className="text-xs font-semibold">Payments</p>
-                              {ch.payments.map((p) => (
-                                <div key={p.id} className={cn('flex flex-wrap items-center gap-x-3 gap-y-1 text-xs', p.voided && 'text-muted-foreground')}>
-                                  <span className={cn('font-mono', p.voided && 'line-through')}>{p.receiptNo}</span>
-                                  <span className={cn('font-semibold', p.voided && 'line-through')}>{rupees(p.amount)}</span>
-                                  <span>{longDate(p.paymentDate)} · {methodLabel(p.method)}{p.referenceNo ? ` · ${p.referenceNo}` : ''}</span>
-                                  {p.accountName && <span>into {p.accountName}</span>}
-                                  {p.receivedByName && <span>by {p.receivedByName}</span>}
-                                  {p.voided && <span className="text-destructive">Void: {p.voidReason} ({p.voidedByName})</span>}
-                                  <span className="ml-auto flex gap-1">
-                                    <Button type="button" size="xs" variant="ghost" onClick={() => printReceipt(ch, p)} disabled={!feeSettings}>
-                                      <ReceiptText className="mr-1 size-3" />Receipt
-                                    </Button>
-                                    {!p.voided && ability.can('void', 'FeePayment') && (
-                                      <Button type="button" size="xs" variant="ghost" className="text-destructive" onClick={() => setVoiding({ challan: ch, payment: p })}>
-                                        Void
-                                      </Button>
-                                    )}
-                                  </span>
-                                </div>
-                              ))}
-                            </div>
-                          )}
-                          <ChallanPrintMenu size="xs" align="start" label="Print challan" usual={printouts.defaultVariant}
-                            onPrint={(v) => printChallan(ch, v)} disabled={!feeSettings} />
-                        </div>
-                      )}
-                    </li>
-                  )
-                })}
-              </ul>
-            </div>
+            {/* History: this session, then the session(s) before the promotion */}
+            <ChallanHistory title={moved ? `Challans of session ${sessionName}` : 'Challans this session'} challans={acc.challans} {...historyProps} readOnly={Boolean(moved)} />
+            {[...new Set((acc.earlierChallans ?? []).map((c) => c.fromSession))].map((name) => (
+              <ChallanHistory key={name} title={`Challans of session ${name}`} challans={acc.earlierChallans.filter((c) => c.fromSession === name)} {...historyProps} />
+            ))}
           </>
         )}
       </div>
 
       <PaymentDialog open={Boolean(paying)} onOpenChange={(o) => !o && setPaying(null)} campusId={campusId} challan={paying} onDone={afterPayment} />
-      <PaymentDialog open={Boolean(payingFamily)} onOpenChange={(o) => !o && setPayingFamily(null)} campusId={campusId} sessionId={sessionId}
+      <PaymentDialog open={Boolean(payingFamily)} onOpenChange={(o) => !o && setPayingFamily(null)} campusId={campusId} sessionId={payingFamily?.sessionId ?? sessionId}
         family={payingFamily} onDone={afterFamilyPayment} />
       <VoidPaymentDialog target={voiding} onClose={() => setVoiding(null)} campusId={campusId} onDone={() => account.reload()} />
       <AlertDialog open={Boolean(confirm)} onOpenChange={(o) => !o && !busy && setConfirm(null)}>
@@ -419,6 +423,67 @@ function ChallanLines({ challan }) {
       {challan.balance > 0 && (
         <div className="flex justify-between font-semibold text-red-600 dark:text-red-400"><span>Balance</span><span className="tabular-nums">{rupees(challan.balance)}</span></div>
       )}
+    </div>
+  )
+}
+
+// The challans of one session with their lines, payments (receipt, void) and print. readOnly = a
+// session the student was promoted from, seen from that session: see and print only.
+function ChallanHistory({ title, challans, open, onToggle, onReceipt, onPrint, onVoid, canVoid, ready, usual, readOnly = false }) {
+  return (
+    <div className="overflow-hidden rounded-2xl border border-border bg-card">
+      <p className="border-b border-border px-4 py-2 text-sm font-semibold">{title}</p>
+      {challans.length === 0 && <p className="px-4 py-6 text-center text-sm text-muted-foreground">No challans yet.</p>}
+      <ul className="divide-y divide-border">
+        {challans.map((ch) => {
+          const isOpen = open.has(ch.id)
+          return (
+            <li key={ch.id}>
+              <button type="button" onClick={() => onToggle(ch.id)} className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm hover:bg-accent/30">
+                {isOpen ? <ChevronDown className="size-4 shrink-0" /> : <ChevronRight className="size-4 shrink-0" />}
+                <span className="w-20 shrink-0 font-medium">{periodOf(ch)}</span>
+                <span className="hidden w-24 shrink-0 font-mono text-xs text-muted-foreground sm:inline">{ch.challanNo}</span>
+                <span className="flex-1 text-xs text-muted-foreground">
+                  {rupees(ch.total)} · paid {rupees(ch.paid)}{ch.carriedToChallanNo ? ` · carried to ${ch.carriedToChallanNo}` : ''}
+                </span>
+                <StatusBadge status={ch.status} />
+              </button>
+              {isOpen && (
+                <div className="space-y-3 bg-muted/30 px-4 py-3">
+                  <ChallanLines challan={ch} />
+                  {ch.payments.length > 0 && (
+                    <div className="space-y-1">
+                      <p className="text-xs font-semibold">Payments</p>
+                      {ch.payments.map((p) => (
+                        <div key={p.id} className={cn('flex flex-wrap items-center gap-x-3 gap-y-1 text-xs', p.voided && 'text-muted-foreground')}>
+                          <span className={cn('font-mono', p.voided && 'line-through')}>{p.receiptNo}</span>
+                          <span className={cn('font-semibold', p.voided && 'line-through')}>{rupees(p.amount)}</span>
+                          <span>{longDate(p.paymentDate)} · {methodLabel(p.method)}{p.referenceNo ? ` · ${p.referenceNo}` : ''}</span>
+                          {p.accountName && <span>into {p.accountName}</span>}
+                          {p.receivedByName && <span>by {p.receivedByName}</span>}
+                          {p.voided && <span className="text-destructive">Void: {p.voidReason} ({p.voidedByName})</span>}
+                          <span className="ml-auto flex gap-1">
+                            <Button type="button" size="xs" variant="ghost" onClick={() => onReceipt(ch, p)} disabled={!ready}>
+                              <ReceiptText className="mr-1 size-3" />Receipt
+                            </Button>
+                            {!p.voided && canVoid && !readOnly && (
+                              <Button type="button" size="xs" variant="ghost" className="text-destructive" onClick={() => onVoid({ challan: ch, payment: p })}>
+                                Void
+                              </Button>
+                            )}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  <ChallanPrintMenu size="xs" align="start" label="Print challan" usual={usual}
+                    onPrint={(v) => onPrint(ch, v)} disabled={!ready} />
+                </div>
+              )}
+            </li>
+          )
+        })}
+      </ul>
     </div>
   )
 }

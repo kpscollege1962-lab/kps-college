@@ -45,6 +45,7 @@ export const useEnrollments = () => {
 
   const lastParamsRef = useRef({})
   const limitRef      = useRef(DEFAULT_LIMIT)
+  const requestRef    = useRef(0) // the newest request: an older answer never replaces its list
 
   // ── Fetch campuses once on mount ──────────────────────────────────────────
   useEffect(() => {
@@ -56,17 +57,22 @@ export const useEnrollments = () => {
   const campusList = ownCampusId ? [{ id: ownCampusId, name: ownCampusName }] : campuses
 
   // ── Fetch classes when campus or session changes ──────────────────────────
+  // A class belongs to ONE session: another session = another class list, nothing picked. An answer
+  // that comes after the campus / session changed again is thrown away.
   useEffect(() => {
+    let alive = true
     setClasses([])
     setClassFilter('')
     setSections([])
     setSectionFilter('')
-    if (!campusFilter || !activeSession?.id) return
+    if (!campusFilter || !activeSession?.id) { setClassesLoading(false); return }
     setClassesLoading(true)
     listClassesService(campusFilter, { sessionId: activeSession.id }).then(result => {
+      if (!alive) return
       setClassesLoading(false)
       if (result.success) setClasses(result.data?.data ?? [])
     })
+    return () => { alive = false }
   }, [campusFilter, activeSession?.id])
 
   // ── Derive sections from already-loaded classes when class selection changes ──
@@ -85,9 +91,11 @@ export const useEnrollments = () => {
     const merged = { limit: limitRef.current, page: 1, ...lastParamsRef.current, ...params }
     if (params.limit !== undefined) { limitRef.current = params.limit; setLimit(params.limit) }
     lastParamsRef.current = merged
+    const request = ++requestRef.current
     setLoading(true)
     setError(null)
     const result = await listEnrollmentsService(merged)
+    if (request !== requestRef.current) return
     setLoading(false)
     if (result.success) {
       setEnrollments(result.data.data)
@@ -99,13 +107,16 @@ export const useEnrollments = () => {
   }, [])
 
   // ── Re-fetch list when session changes ────────────────────────────────────
+  // Without class and section: the picked ones belong to the session before (the class filter goes
+  // back to All Classes above), and a class filter would bring that session's students.
   useEffect(() => {
     if (activeSession?.id) {
       fetchEnrollments({
         sessionId:    activeSession.id,
         campusId:     campusFilter   || undefined,
-        classGroupId: classFilter    || undefined,
-        sectionId:    sectionFilter  || undefined,
+        classGroupId: undefined,
+        sectionId:    undefined,
+        search:       search         || undefined,
         status:       statusFilter   || undefined,
         page: 1,
       })
@@ -122,6 +133,8 @@ export const useEnrollments = () => {
     fetchEnrollments({
       sessionId: activeSession?.id,
       campusId:  val || undefined,
+      classGroupId: undefined, // a class of the campus before
+      sectionId:    undefined,
       page: 1,
       status: statusFilter || undefined,
       search: search || undefined,
@@ -229,6 +242,7 @@ export const useEnrollments = () => {
 
   return {
     // reference data
+    sessionName: activeSession?.name ?? null,
     campuses: campusList,
     classes,
     sections,

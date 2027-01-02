@@ -17,7 +17,9 @@ const getMyActiveEnrollment = async (userId) => {
   return { student, enrollment, activeSession: enrollment.session };
 };
 
-// ── List my own fee challans (current active session, no cross-student leak) ──
+// ── List my own fee challans (no cross-student leak) ──
+// This session's, and the ones of the session(s) I was promoted from: what is still owed on them is
+// paid now too (fees/utils/movedOn.js); each of those carries `fromSession`.
 const listMyFeeChallans = async (userId) => {
   const { enrollment, activeSession } = await getMyActiveEnrollment(userId);
 
@@ -27,6 +29,12 @@ const listMyFeeChallans = async (userId) => {
     enrollmentId: enrollment.id,
     limit: 50,
   });
+  const { olderOf } = require('../../fees/utils/movedOn');
+  for (const old of (await olderOf([enrollment])).get(enrollment.id) ?? []) {
+    const before = await listChallans({ campusId: old.campus_id, sessionId: old.session_id, enrollmentId: old.id, limit: 50 });
+    list.data.push(...before.data.map((c) => ({ ...c, fromSession: old.session?.name ?? null })));
+    list.total += before.total;
+  }
   // what the printed challan needs: the campus's name / address, late fine, banks (no secrets)
   const { readFeeSettings } = require('../../fees/services/feeSettings.service');
   return { ...list, settings: await readFeeSettings(enrollment.campus_id), campusId: enrollment.campus_id };
@@ -36,8 +44,14 @@ const listMyFeeChallans = async (userId) => {
 const myFeeCard = async (userId) => {
   const { enrollment, activeSession } = await getMyActiveEnrollment(userId);
   const { feeCards } = require('../../fees/services/feeCards.service');
+  const { olderOf } = require('../../fees/utils/movedOn');
   const r = await feeCards({ campusId: enrollment.campus_id, sessionId: activeSession.id, enrollmentId: enrollment.id });
-  return { card: r.cards[0] ?? null };
+  // the cards of the sessions before (printing an old challan shows that session's card)
+  const before = [];
+  for (const old of (await olderOf([enrollment])).get(enrollment.id) ?? []) {
+    before.push(...(await feeCards({ campusId: old.campus_id, sessionId: old.session_id, enrollmentId: old.id })).cards);
+  }
+  return { card: r.cards[0] ?? null, cards: [...r.cards, ...before] };
 };
 
 module.exports = { getMyActiveEnrollment, listMyFeeChallans, myFeeCard };

@@ -1196,3 +1196,13 @@ node backend/src/scripts/addStep67.js --apply    # backup, then the change
 
 - Adds `campuses.promotion_move TEXT NULL`: JSON {toCampusId, who boys | girls | all, level null | class level}. The Female Campus's boys go to the Male Campus when they reach its lowest class (level null = automatic: the other campus's lowest class). Set on the Promotion page ("Moving to another campus"). NULL = nobody moves (as before).
 - Safe to run again.
+
+## 73. Students wrongly put into the next session at promotion go back to their old session
+
+`node src/scripts/addStep73.js` (dry run), then `node src/scripts/addStep73.js --apply` (takes a backup first).
+
+- No new column: a data repair. Until 2 Jan 2027 "Promote students" put every student below the percentage into the same class of the NEXT session, also classes that had no papers in the exam (9th, 10th) and students without a result. The rule is: only who FAILED the exam repeats the class in the next session; a class outside the exam, and a student whose marks are missing, stays in the old session.
+- For every student of these two groups: the next-session enrollment is removed (with the own fee amounts copied there and its challans that never had a payment), the old enrollment is active again and the promotion row is removed.
+- Left alone and listed: a student with a payment or any other record in the next session, enrolled there by hand, or active somewhere else. Promoted, failed (repeating) and passed-out students are not touched.
+- The dry run also lists students whose challan of a month existed only in the next session: generate that month again in the old session afterwards.
+- Safe to run again.

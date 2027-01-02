@@ -59,7 +59,8 @@ export function useFeePrintouts(campusId, { mine = false } = {}) {
     if (mine) {
       const r = await myFeeCardService()
       if (!r.success) throw new Error(r.message)
-      if (r.data.card) cards.set(r.data.card.enrollmentId, r.data.card)
+      // also the cards of the sessions before (an old unpaid challan prints with its own)
+      for (const card of r.data.cards ?? [r.data.card]) if (card) cards.set(card.enrollmentId, card)
       return cards
     }
     const bySession = new Map()

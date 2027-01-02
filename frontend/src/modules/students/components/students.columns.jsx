@@ -8,7 +8,8 @@ import { REGISTER_LEVEL_LABELS } from '../constants/registerLevels'
 const SHORT_REGISTER = { pre_primary: 'Pre-Primary', primary: 'Primary', middle: 'Middle', secondary: 'Secondary', higher_secondary: 'Higher Sec.' }
 const muted = <span className="text-muted-foreground">—</span>
 
-// view 'current': + Class column (current class, section, class no).
+// view 'current': + Class column (class of that session, section, class no; promoted since = also
+// where the student is now).
 // view 'register': + the register's admission no / class of admission / entry date (one register
 // chosen) or every register the student is in (all registers).
 const extraColumns = (view, register, showCampus) => {
@@ -30,6 +31,12 @@ const extraColumns = (view, register, showCampus) => {
           <div className="space-y-0.5">
             <p className="text-sm"><RichText text={classLabelText(c.className, c.sectionName)} ordinal /></p>
             {c.classNo != null && <p className="text-xs text-muted-foreground">Class no {c.classNo}</p>}
+            {c.now && (
+              <p className="text-xs text-amber-700 dark:text-amber-400">
+                Now in <RichText text={classLabelText(c.now.className, c.now.sectionName)} ordinal />, {c.now.sessionName}{c.now.campusId !== c.campusId ? ` (${c.now.campusName})` : ''}
+              </p>
+            )}
+            {c.status === 'passed_out' && <p className="text-xs text-amber-700 dark:text-amber-400">Passed out</p>}
           </div>
         )
       },
@@ -61,7 +68,9 @@ const extraColumns = (view, register, showCampus) => {
 
 
 // showCampus: both campuses listed together (Super Admin / School Admin): + Campus column
-export function getStudentColumns({ page, limit, view = 'current', register = '', showCampus = false }) {
+// ownCampusId: a campus account; a student who is at the other campus now is listed without a link
+// (the profile opens only for the campus the student is at)
+export function getStudentColumns({ page, limit, view = 'current', register = '', showCampus = false, ownCampusId = null }) {
   const cols = [
     {
       id: 'index',
@@ -87,7 +96,15 @@ export function getStudentColumns({ page, limit, view = 'current', register = ''
       header: 'Name',
       accessorKey: 'full_name',
       cell: ({ row }) => {
-        const { id, full_name, photo_url } = row.original // already "Mr. NAME" / "Miss NAME" from the server
+        const { id, full_name, photo_url, current } = row.original // already "Mr. NAME" / "Miss NAME" from the server
+        if (ownCampusId && current?.now && current.now.campusId !== ownCampusId) {
+          return (
+            <span className="flex items-center gap-2 font-medium" title={`Now at ${current.now.campusName}`}>
+              <PersonPhoto url={photo_url} name={full_name} className="size-8 text-[10px]" rounded="rounded-full" />
+              {full_name}
+            </span>
+          )
+        }
         return (
           <Link
             to={`/portal/students/${id}`}

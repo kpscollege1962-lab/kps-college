@@ -21,6 +21,8 @@ export default function StudentSearch({ campusId, sessionId, onPick, selectedId,
   const key = query ? `${campusId}|${sessionId}|${query}|${allCampuses}` : null
   const { data, loading } = useFeeQuery(key, () => searchFeeStudentsService(campusId, { sessionId, q: query, ...(allCampuses ? { allCampuses: true } : {}) }))
   const students = data?.students ?? []
+  // promoted out of this session: only named, with where they are now
+  const moved = data?.moved ?? []
 
   return (
     <div className="space-y-2">
@@ -37,7 +39,7 @@ export default function StudentSearch({ campusId, sessionId, onPick, selectedId,
       {query && (
         <div className={cn('overflow-y-auto rounded-xl border border-border', compact ? 'max-h-56' : 'max-h-[60vh]')}>
           {loading && <p className="px-3 py-2 text-xs text-muted-foreground">Searching…</p>}
-          {!loading && students.length === 0 && <p className="px-3 py-2 text-xs text-muted-foreground">No student found.</p>}
+          {!loading && students.length === 0 && moved.length === 0 && <p className="px-3 py-2 text-xs text-muted-foreground">No student found.</p>}
           {students.map((s) => (
             <button
               key={s.enrollmentId}
@@ -60,6 +62,14 @@ export default function StudentSearch({ campusId, sessionId, onPick, selectedId,
                 {s.balance > 0 ? rupees(s.balance) : 'Clear'}
               </span>
             </button>
+          ))}
+          {!loading && moved.map((m) => (
+            <div key={`moved-${m.student.id}`} className="border-b border-border bg-muted/40 px-3 py-2 text-muted-foreground last:border-b-0">
+              <p className="truncate text-sm">{m.student.fullName} <span className="font-mono text-[11px]">{m.student.grNo}</span></p>
+              <p className="text-[11px]">
+                Now in <RichText text={classLabelText(m.now.className, m.now.sectionName)} ordinal />, session {m.now.sessionName}{m.now.campusId !== campusId ? `, ${m.now.campusName}` : ''}: switch the session to {m.now.sessionName}.
+              </p>
+            </div>
           ))}
         </div>
       )}

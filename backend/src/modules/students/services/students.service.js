@@ -3,6 +3,8 @@ const { Student, StudentContact, StudentRegisterEntry, ClassGroup, Section, Enro
 const ApiError = require('../../../utils/ApiError');
 const { createEnrollment } = require('../../enrollments/services/enrollments.service');
 const { upsertRegisterEntry } = require('./registerEntries.service');
+const { ACTIVE, STUDIED_SESSION } = require('../../../utils/enrollmentStatus');
+const { movedOn, whereNow } = require('../../fees/utils/movedOn');
 
 // ── List ───────────────────────────────────────────────────────────────────────
 
@@ -83,8 +85,11 @@ const listStudents = async ({ view = 'register', search, registerLevel, sessionI
   return { data: rows, total: count, page, limit };
 };
 
+// A session's students = everybody who studied in it: attending now, promoted since ("Session
+// completed", `current.now` = where the student is today) or passed out. The old session keeps its
+// full list after the promotion (user, 2 Jan 2027). Without a session: only who attends now.
 const listCurrentStudents = async ({ search, sessionId, campusId, academicLevel, classGroupId, sectionId, page, limit }) => {
-  const where = { status: 'active' };
+  const where = { status: sessionId ? STUDIED_SESSION : ACTIVE };
   if (sessionId) where.session_id = sessionId;
   if (campusId) where.campus_id = campusId;
   if (classGroupId) where.class_group_id = classGroupId;
@@ -93,7 +98,7 @@ const listCurrentStudents = async ({ search, sessionId, campusId, academicLevel,
   // page of enrollments first (only belongs-to joins), then the students with their contacts
   const { count, rows } = await Enrollment.findAndCountAll({
     where,
-    attributes: ['id', 'student_id', 'class_no', 'class_group_id', 'section_id', 'campus_id'],
+    attributes: ['id', 'student_id', 'class_no', 'class_group_id', 'section_id', 'campus_id', 'status'],
     include: [
       { model: ClassGroup, as: 'classGroup', attributes: ['id', 'name', 'level', 'academic_level'], required: true, ...(academicLevel ? { where: { academic_level: academicLevel } } : {}) },
       { model: Section, as: 'section', attributes: ['id', 'name'], required: false },
@@ -111,6 +116,7 @@ const listCurrentStudents = async ({ search, sessionId, campusId, academicLevel,
   const byId = new Map(students.map((s) => [s.id, s]));
   // the campus of each row (both campuses listed together for Super Admin / School Admin)
   const campusNames = new Map((await Campus.findAll({ attributes: ['id', 'name'], raw: true })).map((c) => [c.id, c.name]));
+  const moved = await movedOn(rows);
   const data = rows.map((e) => {
     const s = byId.get(e.student_id);
     if (!s) return null;
@@ -125,6 +131,8 @@ const listCurrentStudents = async ({ search, sessionId, campusId, academicLevel,
         classNo: e.class_no,
         campusId: e.campus_id,
         campusName: campusNames.get(e.campus_id) ?? null,
+        status: e.status,
+        now: moved.has(e.id) ? whereNow(moved.get(e.id)) : null,
       },
     };
   }).filter(Boolean);

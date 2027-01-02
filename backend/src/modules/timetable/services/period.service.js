@@ -80,6 +80,16 @@ const batchUpdateTimings = async ({ campusId, timings }) => {
   return updatedTimings;
 };
 
+// Periods, times and break durations are the CAMPUS's (every session uses them); lessons and break
+// sides are a class's, so a session's. The page shows one session: what it empties or sets there must
+// not touch the other session's classes. -> the class ids of the session (null = no session given).
+const classIdsOf = async (campusId, sessionId, transaction) => {
+  if (!sessionId) return null;
+  const { ClassGroup } = require('../../../models');
+  const groups = await ClassGroup.findAll({ where: { campus_id: campusId, session_id: sessionId }, attributes: ['id'], transaction });
+  return groups.map((g) => g.id);
+};
+
 // ── Update breaks — batch update timing durations + slot break_positions ──────
 
 const updateBreaks = async ({
@@ -89,6 +99,7 @@ const updateBreaks = async ({
   hdBreakDuration,
   beforeSlots,
   afterSlots,
+  sessionId = null,
 }) => {
   const { TimetableSlot } = require('../../../models');
   const { sequelize } = require('../../../models');
@@ -134,12 +145,13 @@ const updateBreaks = async ({
         { transaction: t }
       );
     }
-    // 5. Clear break_position for all slots in this period NOT in either list
+    // 5. Clear break_position for the slots of this session in this period NOT in either list
     const assignedPairs = [
       ...(beforeSlots ?? []),
       ...(afterSlots  ?? []),
     ].map(({ classGroupId, sectionId }) => `${classGroupId}-${sectionId}`);
-    const allSlots = await TimetableSlot.findAll({ where: { period_id: periodId }, transaction: t });
+    const own = await classIdsOf(campusId, sessionId, t);
+    const allSlots = await TimetableSlot.findAll({ where: { period_id: periodId, ...(own ? { class_group_id: own } : {}) }, transaction: t });
     for (const slot of allSlots) {
       const key = `${slot.class_group_id}-${slot.section_id}`;
       if (!assignedPairs.includes(key) && slot.break_position !== null) {
@@ -181,15 +193,16 @@ const deletePeriod = async ({ campusId, periodId }) => {
   });
 };
 
-// Empties a column: every lesson of the period is removed, the period, its times and each
-// class's break side stay. Answer: the period with what is left (break-only rows).
-const emptyPeriod = async ({ campusId, periodId }) => {
+// Empties a column: every lesson of the period (of the session's classes) is removed, the period, its
+// times and each class's break side stay. Answer: the period with what is left (break-only rows).
+const emptyPeriod = async ({ campusId, periodId, sessionId = null }) => {
   const { sequelize, TimetableSlot } = require('../../../models');
   const { slotIncludes } = require('./slot.service');
   assertTeachingPeriod(await findPeriodOrFail({ periodId, campusId }));
   let removed = 0;
   await sequelize.transaction(async (t) => {
-    const slots = await TimetableSlot.findAll({ where: { period_id: periodId }, transaction: t });
+    const own = await classIdsOf(campusId, sessionId, t);
+    const slots = await TimetableSlot.findAll({ where: { period_id: periodId, ...(own ? { class_group_id: own } : {}) }, transaction: t });
     for (const slot of slots) {
       const had = slot.label || slot.subject_id_1 || slot.subject_id_2 || slot.staff_id_1 || slot.staff_id_2;
       if (had) removed += 1;

@@ -56,7 +56,7 @@ const draftFrom = (rota, periods, rows) => {
 // "+" at the end adds another absent teacher, "x" removes one.
 export default function RotaPanel({
   date, onDateChange, rota, loading, saving, onSave, onDelete, onPrint, onClose,
-  periods, rows, staffList,
+  periods, rows, others = [], staffList,
 }) {
   const ctxKey = `${date}|${rota?.status ?? ''}|${rota?.issuedAt ?? ''}|${(rota?.entries ?? []).length}|${periods.length}`
   const [draft, setDraft] = useState(() => draftFrom(rota, periods, rows))
@@ -75,7 +75,9 @@ export default function RotaPanel({
   const { blocks, entries } = draft
   const absentIds = new Set(blocks.map((b) => b.staffId).filter(Boolean))
   const included = entries.filter((e) => e.include)
-  const ctx = { periods, rows, absentIds, entries }
+  // the other running session's entries of the day: kept on saving, so their teachers are busy
+  const kept = (rota?.entries ?? []).filter((e) => !rows.some((r) => r.classGroupId === e.classGroupId && r.sectionId === e.sectionId))
+  const ctx = { periods, rows, others, kept, absentIds, entries }
   const reasonsFor = (staffId, e) => busyReasons(staffId, e.periodId, { ...ctx, exceptKey: entryKey(e) })
   const forcedOf = (e) => (e.include && e.substituteStaffId != null ? reasonsFor(e.substituteStaffId, e) : [])
 
@@ -107,7 +109,7 @@ export default function RotaPanel({
     let list = d.entries
     for (const e of list) {
       if (!e.include || e.substituteStaffId != null) continue
-      const pick = suggestFor(e, { staffList, periods, rows, absentIds: ids, entries: list })
+      const pick = suggestFor(e, { staffList, periods, rows, others, kept, absentIds: ids, entries: list })
       if (pick) list = list.map((x) => (entryKey(x) === entryKey(e) ? { ...x, substituteStaffId: pick.id, forceReason: '' } : x))
     }
     return { ...d, entries: list }

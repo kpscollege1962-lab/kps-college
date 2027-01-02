@@ -20,6 +20,14 @@ const promoteRules = [
   body('classGroupIds.*').isInt({ min: 1 }).toInt(),
 ];
 
+// undo the promotion of whole classes (their students back to this session)
+const undoRules = [
+  campusParam,
+  body('sessionId').isInt({ min: 1 }).withMessage('Session is required').toInt(),
+  body('classGroupIds').isArray({ min: 1, max: 100 }).withMessage('Choose the classes'),
+  body('classGroupIds.*').isInt({ min: 1 }).toInt(),
+];
+
 const moveUpRules = [
   campusParam,
   param('promotionId').isInt({ min: 1 }).toInt(),
@@ -38,4 +46,4 @@ const moveRuleRules = [
   body('level').optional({ values: 'null' }).isInt({ min: 0, max: 50 }).withMessage('Choose the class').toInt(),
 ];
 
-module.exports = { previewRules, promoteRules, moveUpRules, moveRuleRules };
+module.exports = { previewRules, promoteRules, undoRules, moveUpRules, moveRuleRules };

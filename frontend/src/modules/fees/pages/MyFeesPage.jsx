@@ -11,7 +11,8 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { useMyFeeChallans } from '../hooks/useMyFeeChallans'
 import { CHALLAN_STATUS, longDate, methodLabel, periodOf, rupees } from '../utils/feeFormat'
 
-// Student → My fees: what is owed now, each challan of the session with its lines and the
+// Student → My fees: what is owed now, each challan of the session (and of the session before the
+// promotion, tagged with it: what is unpaid there is paid now too) with its lines and the
 // payments made (receipt numbers); an unpaid challan can be printed (3 copies, to pay at the bank).
 // Views (URL `view`, one per sidebar entry): all | pending (to pay, by due date) | paid (payments made).
 const VIEWS = [
@@ -35,7 +36,7 @@ export default function MyFeesPage() {
 
   const live = challans.filter((c) => c.status !== 'cancelled')
   const owed = live.reduce((s, c) => s + (c.balance ?? 0), 0)
-  const open = live.find((c) => c.balance > 0)
+  const open = live.filter((c) => c.balance > 0).sort((a, b) => String(a.dueDate).localeCompare(String(b.dueDate)))[0] // the oldest first
   // every payment, newest first (Payments made)
   const paidList = live.flatMap((c) => c.payments.filter((p) => !p.voided).map((p) => ({ ...p, period: periodOf(c), challanNo: c.challanNo })))
     .sort((a, b) => String(b.paymentDate).localeCompare(String(a.paymentDate)) || b.id - a.id)
@@ -52,7 +53,7 @@ export default function MyFeesPage() {
       <div>
         <h1 className="text-2xl font-bold tracking-tight">My Fees</h1>
         <p className="mt-0.5 text-sm text-muted-foreground">
-          Your fee challans for this session. Pay at the school accounts office or at the bank shown on the challan (print it here).
+          Your fee challans. Pay at the school accounts office or at the bank shown on the challan (print it here).
         </p>
       </div>
       <div className="flex flex-wrap gap-1">
@@ -99,7 +100,7 @@ export default function MyFeesPage() {
               </tbody>
             </table>
           </div>
-        ) : <div className="rounded-2xl border border-dashed border-border py-12 text-center text-sm text-muted-foreground">No payments yet this session.</div>
+        ) : <div className="rounded-2xl border border-dashed border-border py-12 text-center text-sm text-muted-foreground">No payments yet.</div>
       )}
       {view === 'pending' && !loading && !error && challans.length > 0 && !shown.length && (
         <div className="rounded-2xl border border-dashed border-border py-12 text-center text-sm text-muted-foreground">Nothing pending: every challan is paid.</div>
@@ -112,7 +113,7 @@ export default function MyFeesPage() {
           return (
             <div key={c.id} className="space-y-2 rounded-2xl border border-border bg-card p-4">
               <div className="flex items-center justify-between gap-2">
-                <span className="font-semibold">{periodOf(c)} <span className="font-mono text-xs text-muted-foreground">{c.challanNo}</span></span>
+                <span className="font-semibold">{periodOf(c)} <span className="font-mono text-xs text-muted-foreground">{c.challanNo}</span>{c.fromSession && <span className="ml-1.5 text-xs font-normal text-muted-foreground">session {c.fromSession}</span>}</span>
                 <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-medium', meta?.className)}>{meta?.label ?? c.status}</span>
               </div>
               <div className="text-sm">

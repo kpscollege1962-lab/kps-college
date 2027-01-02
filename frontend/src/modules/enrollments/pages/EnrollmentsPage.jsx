@@ -17,7 +17,7 @@ import { StatusDialog, ChangeClassDialog, DeleteDialog } from '../components/Enr
 export default function EnrollmentsPage() {
   const {
     // reference data
-    campuses, classes, sections, classesLoading,
+    sessionName, campuses, classes, sections, classesLoading,
     // filters
     campusFilter, classFilter, sectionFilter, statusFilter, search,
     handleCampusFilterChange, handleClassFilterChange,
@@ -42,11 +42,14 @@ export default function EnrollmentsPage() {
 
   // ── Search debounce ───────────────────────────────────────────────────────
   const isFirstRender = useRef(true)
+  // the newest version: the session or a filter may change before the second is over
+  const searchNow = useRef(triggerSearchFetch)
+  useEffect(() => { searchNow.current = triggerSearchFetch }, [triggerSearchFetch])
   useEffect(() => {
     if (isFirstRender.current) { isFirstRender.current = false; return }
-    const timer = setTimeout(() => triggerSearchFetch(search), 1000)
+    const timer = setTimeout(() => searchNow.current(search), 1000)
     return () => clearTimeout(timer)
-  }, [search]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [search])
 
   // ── Create handlers ───────────────────────────────────────────────────────
   const handleOpenCreate = () => {
@@ -81,6 +84,7 @@ export default function EnrollmentsPage() {
     <div className="space-y-6">
 
       <EnrollmentsHeader
+        sessionName={sessionName}
         total={total}
         loading={loading}
         onAddClick={handleOpenCreate}

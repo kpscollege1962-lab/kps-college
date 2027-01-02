@@ -3,14 +3,17 @@
 // Accounts come from the ENROLLMENT, never from the session (user, 27 Dec 2026): the card shows
 // that enrollment's own challans (amount from its class), 12 months ending at its newest billed
 // month (a January 2027 challan billed before promotion = Feb 2026 … Jan 2027). After promotion the
-// new enrollment has its own records and card; the old one keeps everything.
+// new enrollment has its own records and card; the old one keeps everything. What is still owed on
+// the old one's challans is collected on the new enrollment (2 Jan 2027), so the new card starts
+// with a row for each of them ("Dec 2026 (old dues)") until the next challan carries them.
 // The design comes from Cards & certificates → Printouts (fee_card); this gives the details.
 // Rows and totals are ready to print (formatted text), so every design shows the same figures.
 const { Op } = require('sequelize');
 const { AcademicSession, Enrollment, FeeChallan, FeeChallanItem, FeePayment, ExamFine } = require('../../../models');
 const ApiError = require('../../../utils/ApiError');
 const { money, OPEN, localToday } = require('../utils/feeMath');
-const { studentsData, shortDate } = require('../../cards/utils/cardData');
+const { olderOf, movedOn } = require('../utils/movedOn');
+const { enrollmentsData, shortDate } = require('../../cards/utils/cardData');
 
 const SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 // 1500 -> "1,500"; 0 -> "" (blank boxes read better on a card than rows of zeros)
@@ -67,21 +70,29 @@ const examFineRows = (fines) => {
 
 // enrollmentIds = the students of printed challans (fee challan + fee card design): those who
 // left keep their card too, so no "active" filter then
-const feeCards = async ({ campusId, sessionId, classGroupId, sectionId, enrollmentId, enrollmentIds }) => {
+const campusCards = async ({ campusId, sessionId, classGroupId, sectionId, enrollmentId, enrollmentIds }) => {
   const session = await AcademicSession.findByPk(sessionId);
   if (!session) throw new ApiError(404, 'Session not found');
   const where = { campus_id: campusId, session_id: sessionId };
   if (enrollmentIds?.length) where.id = enrollmentIds;
+  else if (enrollmentId) where.id = enrollmentId; // one student: also one who left or was promoted
   else where.status = 'active';
-  if (enrollmentId) where.id = enrollmentId;
   if (classGroupId) where.class_group_id = classGroupId;
   if (sectionId) where.section_id = sectionId;
-  const enrollments = await Enrollment.findAll({ where, attributes: ['id', 'student_id'] });
+  const enrollments = await Enrollment.findAll({ where, attributes: ['id', 'student_id', 'status'] });
   if (enrollmentId && !enrollments.length) throw new ApiError(404, 'Student not found in this session');
   if (!enrollments.length) return { session: { id: session.id, name: session.name }, cards: [] };
 
+  const older = await olderOf(enrollments);
+  const oldIds = [...older.values()].flat().map((o) => o.id);
+  const oldDues = oldIds.length ? await FeeChallan.findAll({
+    where: { enrollment_id: oldIds, status: { [Op.in]: OPEN } },
+    attributes: ['id', 'enrollment_id', 'month', 'year', 'challan_no', 'due_date', 'total_amount', 'paid_amount', 'status'],
+    order: [['year', 'ASC'], ['month', 'ASC'], ['id', 'ASC']],
+  }) : [];
+
   const [people, challans, fines] = await Promise.all([
-    studentsData(campusId, session, enrollments.map((e) => e.student_id)),
+    enrollmentsData(enrollments.map((e) => e.id)),
     FeeChallan.findAll({
       where: { enrollment_id: enrollments.map((e) => e.id), status: { [Op.ne]: 'cancelled' } },
       attributes: ['id', 'enrollment_id', 'month', 'year', 'challan_group', 'due_date', 'total_amount', 'paid_amount', 'status'],
@@ -100,7 +111,7 @@ const feeCards = async ({ campusId, sessionId, classGroupId, sectionId, enrollme
   const months = sessionMonths(session);
   const cards = [];
   for (const e of enrollments) {
-    const person = people.get(e.student_id);
+    const person = people.get(e.id);
     if (!person) continue;
     const mine = challans.filter((c) => c.enrollment_id === e.id);
     // 12 months ending at the enrollment's newest billed month; nothing billed yet (or the newest
@@ -157,9 +168,22 @@ const feeCards = async ({ campusId, sessionId, classGroupId, sectionId, enrollme
       return list.map((c) => rowOf(c, c.challan_group ? `${label} · ${c.challan_group}` : label));
     });
 
+    // the old session's challans still owed: only what is left of them
+    const mineOld = (older.get(e.id) ?? []).map((o) => o.id);
+    const oldRows = oldDues.filter((c) => mineOld.includes(c.enrollment_id)).map((c) => {
+      const owed = money(money(c.total_amount) - money(c.paid_amount));
+      sum.balance += owed;
+      return {
+        month: `${SHORT[c.month - 1]} ${c.year} (old dues)`, group: '', fee: '', concession: '', arrears: fmt(owed), fine: '',
+        total: fmt(owed), paid: '', balance: fmt(owed, true), paid_on: '', receipt_no: '',
+        status: c.due_date < today ? 'Overdue' : 'Unpaid',
+      };
+    });
+
     // each fine under its month; a month that is not on the card = at the end
     const onCard = (x) => keys.some((k) => k.month === x.month && k.year === x.year);
     const rows = [
+      ...oldRows,
       ...keys.flatMap((k, i) => [...monthRows[i], ...extra.filter((x) => x.month === k.month && x.year === k.year).map((x) => x.row)]),
       ...extra.filter((x) => !onCard(x)).map((x) => x.row),
     ];
@@ -190,6 +214,31 @@ const feeCards = async ({ campusId, sessionId, classGroupId, sectionId, enrollme
   }
   cards.sort((a, b) => String(a.sort).localeCompare(String(b.sort)));
   return { session: { id: session.id, name: session.name }, cards: cards.map(({ sort, ...c }) => c) }; // eslint-disable-line no-unused-vars
+};
+
+// The cards of one campus. enrollmentIds may also hold old enrollments at the OTHER campus of
+// students who are at this one now (their old dues are collected and printed here): those cards
+// come from the campus they belong to.
+const feeCards = async (args) => {
+  const result = await campusCards(args);
+  const have = new Set(result.cards.map((c) => c.enrollmentId));
+  const missing = (args.enrollmentIds ?? []).map(Number).filter((id) => !have.has(id));
+  if (!missing.length) return result;
+  const others = await Enrollment.findAll({
+    where: { id: missing, session_id: args.sessionId, campus_id: { [Op.ne]: args.campusId } },
+    attributes: ['id', 'student_id', 'campus_id', 'status'],
+  });
+  const now = await movedOn(others);
+  const byCampus = new Map();
+  for (const e of others) {
+    if (now.get(e.id)?.campus_id !== Number(args.campusId)) continue;
+    byCampus.set(e.campus_id, [...(byCampus.get(e.campus_id) ?? []), e.id]);
+  }
+  for (const [campusId, ids] of byCampus) {
+    const more = await campusCards({ campusId, sessionId: args.sessionId, enrollmentIds: ids });
+    result.cards.push(...more.cards);
+  }
+  return result;
 };
 
 module.exports = { feeCards };

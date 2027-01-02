@@ -6,6 +6,7 @@ const {
 const { concessionsForMonth } = require('./concessions.service');
 const { concessionLines } = require('../utils/concessionLines');
 const ApiError = require('../../../utils/ApiError');
+const { olderOf, collectScope, classOf } = require('../utils/movedOn');
 const {
   money, periodLabel, periodIndex, challanNoFor, buildDueDate, OPEN, statusFor,
   getFeeSettings, fineDueOn, localToday,
@@ -109,6 +110,24 @@ const challanDto = (challan, settings, today = localToday()) => {
   };
 };
 
+// An old due: a challan of a session the student moved on from, collected on the CURRENT enrollment
+// (utils/movedOn.js). Shown under the student's class of today; `billedClass` / `billedEnrollmentId`
+// = what it was billed for (its print), `fromSession` = the old session.
+const oldDueDto = (challan, settings, { old, current }, campusId, today = localToday()) => {
+  const dto = challanDto(challan, settings, today);
+  return {
+    ...dto,
+    enrollmentId: current.id,
+    billedEnrollmentId: old.id,
+    class: classOf(current),
+    billedClass: classOf(old),
+    fromSession: old.session?.name ?? 'the old session',
+    campusId: old.campus_id,
+    campusName: old.campus?.name ?? null,
+    otherCampus: old.campus_id !== campusId,
+  };
+};
+
 const detailIncludes = ({ withContacts = false } = {}) => [
   {
     model: Enrollment, as: 'enrollment',
@@ -164,11 +183,20 @@ const getChallanDetail = async (challanId, campusId) => {
 
 // ── List ─────────────────────────────────────────────────────────────────────────
 // status 'overdue' = open (unpaid / partial) and past its due date.
+// collect (Collect fee): what is collected in this session. Students who moved on to another session
+// are left out, and the open challans of the old session of the students who are here now come in
+// (oldDueDto). Without it = the challans made in the session (the Challans page: history too).
 const listChallans = async ({
-  campusId, sessionId, classGroupId, sectionId, enrollmentId, enrollmentIds, status, month, year, search, familyNo, group, page = 1, limit = 20,
+  campusId, sessionId, classGroupId, sectionId, enrollmentId, enrollmentIds, status, month, year, search, familyNo, group, collect = false, page = 1, limit = 20,
 }) => {
   const today = localToday();
-  const where = { campus_id: campusId, session_id: sessionId };
+  const scope = collect ? await collectScope({ campusId, sessionId, classGroupId, sectionId }) : null;
+  const where = scope
+    ? { [Op.and]: [{ [Op.or]: [
+      { campus_id: campusId, session_id: sessionId, enrollment_id: scope.own },
+      { enrollment_id: [...scope.old.keys()], status: { [Op.in]: OPEN } },
+    ] }] }
+    : { campus_id: campusId, session_id: sessionId };
   if (status === 'overdue') {
     where.status = { [Op.in]: OPEN };
     where.due_date = { [Op.lt]: today };
@@ -192,7 +220,7 @@ const listChallans = async ({
       where: { [Op.or]: [{ full_name: like }, { gr_no: like }, { father_name: like }] }, attributes: ['id'], raw: true,
     });
     const enrollments = students.length
-      ? await Enrollment.findAll({ where: { student_id: students.map((x) => x.id), campus_id: campusId, session_id: sessionId }, attributes: ['id'], raw: true })
+      ? await Enrollment.findAll({ where: { student_id: students.map((x) => x.id), ...(scope ? {} : { campus_id: campusId, session_id: sessionId }) }, attributes: ['id'], raw: true })
       : [];
     const anyOf = [{ challan_no: { [Op.like]: `%${String(search).trim()}%` } }];
     if (enrollments.length) anyOf.push({ enrollment_id: enrollments.map((e) => e.id) });
@@ -200,8 +228,9 @@ const listChallans = async ({
   }
 
   const enrollmentWhere = {};
-  if (classGroupId) enrollmentWhere.class_group_id = classGroupId;
-  if (sectionId) enrollmentWhere.section_id = sectionId;
+  // collect: the class of TODAY was already applied (collectScope)
+  if (classGroupId && !scope) enrollmentWhere.class_group_id = classGroupId;
+  if (sectionId && !scope) enrollmentWhere.section_id = sectionId;
 
   const includes = detailIncludes();
   includes[0] = {
@@ -254,7 +283,14 @@ const listChallans = async ({
     for (const id of new Set(others.map((o) => o.campus_id))) settingsOf.set(id, await getFeeSettings(id));
     familyOthers = others.map((o) => ({ ...sortItems(challanDto(o, settingsOf.get(o.campus_id), today)), campusId: o.campus_id, campusName: o.campus?.name ?? null }));
   }
-  return { data: rows.map((r) => sortItems(challanDto(r, settings, today))), total: count, page, limit, familyOthers };
+  const settingsOf = new Map([[campusId, settings]]);
+  const data = [];
+  for (const r of rows) {
+    const due = scope?.old.get(r.enrollment_id);
+    if (!settingsOf.has(r.campus_id)) settingsOf.set(r.campus_id, await getFeeSettings(r.campus_id));
+    data.push(sortItems(due ? oldDueDto(r, settingsOf.get(r.campus_id), due, campusId, today) : challanDto(r, settings, today)));
+  }
+  return { data, total: count, page, limit, familyOthers };
 };
 
 // ── Fine (shared with payments) ──────────────────────────────────────────────────
@@ -278,6 +314,8 @@ const applyFineIfDue = async (challan, settings, transaction, today = localToday
 // default), yearly heads only if not charged yet this session, their concessions, and the unpaid
 // balance of every earlier open challan as arrears (late fine added first if due). Safe to re-run:
 // students who already have a challan for that month are skipped; a cancelled one is rebuilt.
+// A promoted student: the open challans (and unbilled old dues) of the old session come in as
+// arrears too, and a fee already billed for the month on the old enrollment is not charged again.
 // classGroupIds: several classes at once; feeHeadIds: only these fee heads are charged this time
 // (the rest of the class's amounts stay set for later months).
 // The bank account(s) to print on new challans: the ids chosen in Generate challans (must be active
@@ -304,6 +342,35 @@ const challanBankSnapshot = async (campusId, bankAccountIds) => {
   }));
 };
 
+// Why nothing can be billed: after promotion the old session's enrollments are "Session completed"
+// and the students' fees go on their enrollment of the new session, so say where they are now.
+const noStudentsReason = async (enrollmentWhere) => {
+  const [rows] = await sequelize.query(
+    `SELECT s.name AS session_name, COUNT(*) AS n
+       FROM enrollments old
+       JOIN enrollments cur ON cur.student_id = old.student_id AND cur.status = 'active' AND cur.session_id <> old.session_id
+       JOIN academic_sessions s ON s.id = cur.session_id
+      WHERE old.campus_id = :campusId AND old.session_id = :sessionId AND old.status = 'completed'
+        ${enrollmentWhere.class_group_id ? 'AND old.class_group_id IN (:classes)' : ''}
+        ${enrollmentWhere.section_id ? 'AND old.section_id = :sectionId' : ''}
+        ${enrollmentWhere.id ? 'AND old.id = :enrollmentId' : ''}
+      GROUP BY s.id, s.name ORDER BY n DESC`,
+    {
+      replacements: {
+        campusId: enrollmentWhere.campus_id,
+        sessionId: enrollmentWhere.session_id,
+        classes: [].concat(enrollmentWhere.class_group_id ?? []),
+        sectionId: enrollmentWhere.section_id ?? null,
+        enrollmentId: enrollmentWhere.id ?? null,
+      },
+    },
+  );
+  if (!rows.length) return 'No active students found for this selection';
+  const names = rows.map((r) => r.session_name).join(' / ');
+  const total = rows.reduce((t, r) => t + Number(r.n), 0);
+  return `These students were promoted (${total} student${total === 1 ? '' : 's'}): their session here is completed and their fees now go on their ${names} enrollment. Switch the session in the sidebar to ${names} to make their challans.`;
+};
+
 // separate (step 67, default true): heads with a challan group (Transport, Examination, Fines …)
 // go on a challan of their own (own number, payments, arrears); false = everything on the main one.
 const generateChallans = async ({ campusId, sessionId, classGroupId, classGroupIds, sectionId, enrollmentId, month, year, feeHeadIds, bankAccountIds, separate = true }) => {
@@ -318,7 +385,7 @@ const generateChallans = async ({ campusId, sessionId, classGroupId, classGroupI
 
   const found = await Enrollment.findAll({ where: enrollmentWhere });
   if (!found.length) {
-    throw new ApiError(404, 'No active students found for this selection');
+    throw new ApiError(404, await noStudentsReason(enrollmentWhere));
   }
   // a student whose fee account is closed (fee clearance for the SLC) gets no new challan
   const { closedStudentIds } = require('./feeClearance.service');
@@ -344,6 +411,12 @@ const generateChallans = async ({ campusId, sessionId, classGroupId, classGroupI
       include: [{ model: FeeHead, as: 'feeHead', where: { is_active: true } }],
     }),
   ]);
+  // the old (completed) enrollments of the same students, whose dues come along
+  const older = await olderOf(enrollments);
+  const settingsOf = new Map([[campusId, settings]]);
+  for (const o of [...older.values()].flat()) {
+    if (!settingsOf.has(o.campus_id)) settingsOf.set(o.campus_id, await getFeeSettings(o.campus_id));
+  }
   const headById = new Map(structures.map((s) => [s.fee_head_id, s.feeHead]));
   for (const o of ownItems) headById.set(o.fee_head_id, o.feeHead);
   // the challan a head goes on ('' = main)
@@ -380,6 +453,13 @@ const generateChallans = async ({ campusId, sessionId, classGroupId, classGroupI
         include: [{ model: FeeChallanItem, as: 'items', attributes: ['kind', 'fee_head_id'] }],
         transaction,
       });
+      // the same month billed on the old enrollment, before the promotion
+      const oldIds = (older.get(enrollment.id) ?? []).map((o) => o.id);
+      const oldMonth = oldIds.length ? await FeeChallan.findAll({
+        where: { enrollment_id: oldIds, month, year, status: { [Op.ne]: 'cancelled' } },
+        include: [{ model: FeeChallanItem, as: 'items', attributes: ['kind', 'fee_head_id'], include: [{ model: FeeHead, as: 'feeHead', attributes: ['id', 'name'] }] }],
+        transaction,
+      }) : [];
       const existingOf = new Map(monthChallans.map((c) => [c.challan_group ?? '', c]));
       const live = monthChallans.filter((c) => c.status !== 'cancelled');
       const isLive = (g) => live.some((c) => (c.challan_group ?? '') === g);
@@ -403,6 +483,18 @@ const generateChallans = async ({ campusId, sessionId, classGroupId, classGroupI
         const base = byHead.get(o.fee_head_id);
         byHead.set(o.fee_head_id, { fee_head_id: o.fee_head_id, feeHead: o.feeHead, amount: o.amount, due_day: base?.due_day ?? classDueDay, own: o });
       }
+      // fee heads belong to a campus: a student who moved campus matches them by name
+      const plain = (h) => String(h?.name ?? '').trim().toLowerCase();
+      const oldBilled = [];
+      for (const c of oldMonth) {
+        for (const i of c.items) {
+          if (i.kind !== 'fee' || !i.fee_head_id) continue;
+          const headId = byHead.has(i.fee_head_id) ? i.fee_head_id : [...byHead.values()].find((s) => plain(s.feeHead) === plain(i.feeHead))?.fee_head_id;
+          if (!headId || billedHere.has(headId)) continue;
+          billedHere.set(headId, '');
+          oldBilled.push({ fee_head_id: headId, owner: `#${c.id}` });
+        }
+      }
       const applicable = [...byHead.values()].filter((s) =>
         (!onlyHeads || onlyHeads.has(s.fee_head_id))
         && !billedHere.has(s.fee_head_id)
@@ -418,9 +510,9 @@ const generateChallans = async ({ campusId, sessionId, classGroupId, classGroupI
         .sort((a, b) => (a.owner === b.owner ? 0 : a.owner === '' ? -1 : b.owner === '' ? 1 : a.owner.localeCompare(b.owner)));
       // the concessions are worked out ONCE over the month's fee lines, also those already billed
       // (first, so they keep their share), then split over the challans
-      const billedLines = live.flatMap((c) => c.items.filter((i) => i.kind === 'fee').map((i) => ({
+      const billedLines = [...live.flatMap((c) => c.items.filter((i) => i.kind === 'fee').map((i) => ({
         fee_head_id: i.fee_head_id, amount: 0, owner: `#${c.id}`,
-      })));
+      }))), ...oldBilled.map((b) => ({ ...b, amount: 0 }))];
       for (const bl of billedLines) {
         const s = byHead.get(bl.fee_head_id);
         bl.amount = s ? money(s.amount) : 0;
@@ -429,9 +521,10 @@ const generateChallans = async ({ campusId, sessionId, classGroupId, classGroupI
         .filter((l) => !String(l.owner).startsWith('#'));
 
       // Earlier open challans: fine if due, then carry their balance in (into the challan of their
-      // own group; everything into the main one when not separate)
+      // own group; everything into the main one when not separate). After promotion also the ones of
+      // the old session (their own campus's fine rules)
       const earlier = (await FeeChallan.findAll({
-        where: { enrollment_id: enrollment.id, session_id: sessionId, status: { [Op.in]: OPEN } },
+        where: { enrollment_id: [enrollment.id, ...oldIds], status: { [Op.in]: OPEN } },
         include: [{ model: FeeChallanItem, as: 'items' }],
         transaction,
       })).filter((c) => periodIndex(c.month, c.year) < target);
@@ -439,7 +532,7 @@ const generateChallans = async ({ campusId, sessionId, classGroupId, classGroupI
       for (const old of earlier) {
         const into = separate ? old.challan_group ?? '' : '';
         if (isLive(into)) continue; // that group's challan of this month stands: it stays there
-        await applyFineIfDue(old, settings, transaction, today);
+        await applyFineIfDue(old, settingsOf.get(old.campus_id) ?? settings, transaction, today);
         const balance = money(money(old.total_amount) - money(old.paid_amount));
         if (balance > 0) {
           arrearsLines.push({
@@ -449,17 +542,17 @@ const generateChallans = async ({ campusId, sessionId, classGroupId, classGroupI
       }
 
       // Old dues from before the software (Fee setup → Opening balance), once, on the main challan.
-      const opening = isLive('') ? null : await FeeOpeningBalance.findOne({
-        where: { session_id: sessionId, enrollment_id: enrollment.id, carried_challan_id: null }, transaction,
-      });
-      const openingLine = opening && money(opening.amount) > 0
-        ? { fee_head_id: null, kind: 'arrears', label: opening.note ? `Previous dues (${opening.note})` : 'Previous dues', amount: money(opening.amount), owner: '' }
-        : null;
+      const openings = isLive('') ? [] : (await FeeOpeningBalance.findAll({
+        where: { enrollment_id: [enrollment.id, ...oldIds], carried_challan_id: null }, transaction,
+      })).filter((o) => money(o.amount) > 0);
+      const openingLines = openings.map((o) => ({
+        fee_head_id: null, kind: 'arrears', label: o.note ? `Previous dues (${o.note})` : 'Previous dues', amount: money(o.amount), owner: '',
+      }));
 
-      const all = [...feeLines, ...discountLines, ...(openingLine ? [openingLine] : []), ...arrearsLines.map((a) => a.line)];
+      const all = [...feeLines, ...discountLines, ...openingLines, ...arrearsLines.map((a) => a.line)];
       const groups = [...new Set(all.map((l) => l.owner))].sort((a, b) => (a === '' ? -1 : b === '' ? 1 : a.localeCompare(b)));
       if (!groups.length) {
-        if (live.length) skippedExisting++; else skippedNoStructure++;
+        if (live.length || oldMonth.length) skippedExisting++; else skippedNoStructure++;
         continue;
       }
 
@@ -493,7 +586,7 @@ const generateChallans = async ({ campusId, sessionId, classGroupId, classGroupI
           await challan.update({ challan_no: challanNoFor(challan.id) }, { transaction });
         }
         await FeeChallanItem.bulkCreate(lines.map((l) => ({ ...l, challan_id: challan.id })), { transaction });
-        if (openingLine && group === '') await opening.update({ carried_challan_id: challan.id }, { transaction });
+        if (group === '') for (const o of openings) await o.update({ carried_challan_id: challan.id }, { transaction });
         for (const { old, line } of arrearsLines) {
           if (line.owner !== group) continue;
           await old.update({ status: 'carried', carried_to_challan_id: challan.id }, { transaction });
@@ -555,5 +648,5 @@ const waiveFine = async (challanId, campusId) => sequelize.transaction(async (tr
 
 module.exports = {
   listChallans, getChallanById, getChallanDetail, generateChallans, cancelChallan, waiveFine,
-  applyFineIfDue, challanDto, detailIncludes, sortItems,
+  applyFineIfDue, challanDto, oldDueDto, detailIncludes, sortItems,
 };

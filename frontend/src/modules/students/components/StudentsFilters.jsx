@@ -9,19 +9,20 @@ const LEVEL_LABELS = {
 
 const trigger = 'h-7 text-sm'
 
-// Students' profile filters. "Current students" (default): level → class → section of the
-// current session. "Registers": the admission register (Primary, Middle, ...).
+// Students' profile filters. "Students of 2026" (default): level → class → section of the session
+// picked in the sidebar. "Registers": the admission register (Primary, Middle, ...).
 // f = { view, level, classId, sectionId, register }
-export default function StudentsFilters({ f, onChange, classes = [], classesAvailable = true }) {
+export default function StudentsFilters({ f, onChange, classes = [], classesAvailable = true, sessionName }) {
   const levelClasses = classes.filter((c) => !f.level || c.academic_level === f.level)
   const cls = classes.find((c) => String(c.id) === f.classId)
   const sections = cls?.sections ?? []
+  const sessionText = sessionName ? `Students of ${sessionName}` : 'Current students'
   return (
     <>
       <Select value={f.view} onValueChange={(v) => onChange({ view: v, level: '', classId: '', sectionId: '', register: '' })}>
-        <SelectTrigger className={`${trigger} w-40`}><SelectValue>{(v) => (v === 'register' ? 'Registers' : 'Current students')}</SelectValue></SelectTrigger>
+        <SelectTrigger className={`${trigger} w-40`}><SelectValue>{(v) => (v === 'register' ? 'Registers' : sessionText)}</SelectValue></SelectTrigger>
         <SelectContent>
-          <SelectItem value="current">Current students</SelectItem>
+          <SelectItem value="current">{sessionText}</SelectItem>
           <SelectItem value="register">Registers</SelectItem>
         </SelectContent>
       </Select>

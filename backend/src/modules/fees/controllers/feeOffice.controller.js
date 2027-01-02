@@ -10,7 +10,11 @@ const { feeCards } = require('../services/feeCards.service');
 const { waiveFine, getChallanDetail } = require('../services/feeChallans.service');
 const { voidPayment } = require('../services/feePayments.service');
 
+const { campusOfChallan } = require('../utils/movedOn');
+
 const campusOf = (req) => parseInt(req.params.campusId);
+// the campus of a challan (an old due of a student who moved here belongs to the old campus)
+const homeOf = (req) => campusOfChallan(parseInt(req.params.challanId), campusOf(req));
 
 const { siblingsOf, setFamilyCode, makeFamilyChallan, leaveFamilyChallan } = require('../services/families.service');
 const { Enrollment } = require('../../../models');
@@ -78,7 +82,7 @@ module.exports = {
 
   searchStudents: async (req, res) => {
     const { sessionId, q, allCampuses } = matchedData(req, { locations: ['query'] });
-    res.json(ApiResponse.success('Students', { students: await searchStudents({ campusId: campusOf(req), sessionId, q, allCampuses }) }));
+    res.json(ApiResponse.success('Students', await searchStudents({ campusId: campusOf(req), sessionId, q, allCampuses })));
   },
   studentAccount: async (req, res) => {
     const { sessionId } = matchedData(req, { locations: ['query'] });
@@ -105,18 +109,19 @@ module.exports = {
   },
 
   challanDetail: async (req, res) => {
-    res.json(ApiResponse.success('Fee challan', await getChallanDetail(parseInt(req.params.challanId), campusOf(req))));
+    res.json(ApiResponse.success('Fee challan', await getChallanDetail(parseInt(req.params.challanId), await homeOf(req))));
   },
   waiveFine: async (req, res) => {
     const challanId = parseInt(req.params.challanId);
-    const { removed } = await waiveFine(challanId, campusOf(req));
-    res.json(ApiResponse.success(removed ? `Late fine of Rs ${removed} waived` : 'Late fine waived', await getChallanDetail(challanId, campusOf(req))));
+    const home = await homeOf(req);
+    const { removed } = await waiveFine(challanId, home);
+    res.json(ApiResponse.success(removed ? `Late fine of Rs ${removed} waived` : 'Late fine waived', await getChallanDetail(challanId, home)));
   },
   voidPayment: async (req, res) => {
     const { paymentId } = matchedData(req, { locations: ['params'] });
     const { reason } = matchedData(req, { locations: ['body'] });
     const detail = await voidPayment({
-      paymentId, challanId: parseInt(req.params.challanId), campusId: campusOf(req), reason, userId: req.user.id,
+      paymentId, challanId: parseInt(req.params.challanId), campusId: await homeOf(req), reason, userId: req.user.id,
     });
     res.json(ApiResponse.success('Payment voided', detail));
   },

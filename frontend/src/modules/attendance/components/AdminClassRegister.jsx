@@ -106,6 +106,7 @@ export default function AdminClassRegister({ campusId, sectionId, date, onBack, 
                 <span className="text-muted-foreground">Attendance has not been taken for this day.</span>
               )}
             </p>
+            {register.lockedReason === 'promoted' && <p className="text-xs text-muted-foreground print:hidden">{register.lockedMessage}</p>}
           </div>
 
           {session && students.length > 0 && (

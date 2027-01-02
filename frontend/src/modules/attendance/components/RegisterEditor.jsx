@@ -160,7 +160,7 @@ export default function RegisterEditor({ campusId, sectionId }) {
               <span>
                 Submitted{register.session.submittedAt ? ` at ${timeOf(register.session.submittedAt)}` : ''}
                 {register.session.markedByName ? ` by ${register.session.markedByName}` : ''} and sent to the office.
-                Only the office can reopen it.
+                {' '}{register.lockedReason === 'promoted' ? register.lockedMessage : 'Only the office can reopen it.'}
               </span>
             </div>
           )}
